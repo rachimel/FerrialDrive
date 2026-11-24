@@ -55,6 +55,7 @@ DIALOGUE_LINE_PIXELS = 60
 ADVANCE_HINT_PERIOD_SECONDS = 1.2
 ADVANCE_HINT_FLOAT_PIXELS = 5
 BACKLOG_LINE_PIXELS = 46
+BACKLOG_ENTRY_GAP_PIXELS = 28
 SKIP_INTERVAL_SECONDS = 0.09
 
 
@@ -310,13 +311,14 @@ class AdvSceneTest:
         self.history_lines = []
         y = 0
         for beat in self.playback.backlog:
+            if self.history_lines:
+                y += BACKLOG_ENTRY_GAP_PIXELS
             if beat.speaker:
                 self.history_lines.append((y, beat.speaker, "#94C5DF"))
                 y += BACKLOG_LINE_PIXELS
             for line in self._wrap(beat.text, HISTORY_AREA.width - 10, "small"):
                 self.history_lines.append((y, line, TEXT_COLORS[beat.kind]))
                 y += BACKLOG_LINE_PIXELS
-            y += 10
         self.history_limit = max(0, y - HISTORY_AREA.height)
         self.history_offset = self.history_limit
         self._set_overlay("backlog")
