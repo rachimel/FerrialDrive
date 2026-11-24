@@ -56,6 +56,8 @@ ADVANCE_HINT_PERIOD_SECONDS = 1.2
 ADVANCE_HINT_FLOAT_PIXELS = 5
 BACKLOG_LINE_PIXELS = 46
 BACKLOG_ENTRY_GAP_PIXELS = 28
+BACKLOG_PADDING_X_PIXELS = 28
+BACKLOG_PADDING_Y_PIXELS = 14
 SKIP_INTERVAL_SECONDS = 0.09
 
 
@@ -79,7 +81,7 @@ class AdvSceneTest:
         self.gradient = None
         self.overlay = ""
         self.slots = {}
-        self.history_lines = []
+        self.history_entries = []
         self.history_offset = 0
         self.mouse = (-1, -1)
         self.ctrl_keys = set()
@@ -191,13 +193,15 @@ class AdvSceneTest:
         else:
             self._advance()
 
-    def _advance(self, *, skipping=False):
+    def _advance(self, *, skipping=False, skip_to_boundary=False):
         if self.playback.current is None:
             self._activate("language")
             return
         self._stop_beep()
         previous_count = self.playback.read_count
         self.playback.advance()
+        while skip_to_boundary and self.playback.can_skip(self.options):
+            self.playback.advance()
         if self.playback.read_count > previous_count:
             try:
                 self.storage.save_read_count(self.playback.language, self.playback.read_count)
@@ -255,6 +259,9 @@ class AdvSceneTest:
                 if not self.options.voice:
                     return
                 self.beep.stop()
+            if self.ctrl_keys:
+                self._advance(skipping=True, skip_to_boundary=True)
+                return
             interval = SKIP_INTERVAL_SECONDS
         elif self._reveal_text(delta_seconds) and self.mode == "auto":
             chars_per_second = 15 if self.playback.language == "ko" else 28
@@ -308,18 +315,18 @@ class AdvSceneTest:
         yield line
 
     def _open_backlog(self):
-        self.history_lines = []
-        y = 0
+        self.history_entries = []
+        y = HISTORY_AREA.y
+        text_width = HISTORY_AREA.width - 2 * BACKLOG_PADDING_X_PIXELS
         for beat in self.playback.backlog:
-            if self.history_lines:
+            if self.history_entries:
                 y += BACKLOG_ENTRY_GAP_PIXELS
-            if beat.speaker:
-                self.history_lines.append((y, beat.speaker, "#94C5DF"))
-                y += BACKLOG_LINE_PIXELS
-            for line in self._wrap(beat.text, HISTORY_AREA.width - 10, "small"):
-                self.history_lines.append((y, line, TEXT_COLORS[beat.kind]))
-                y += BACKLOG_LINE_PIXELS
-        self.history_limit = max(0, y - HISTORY_AREA.height)
+            lines = [(beat.speaker, "#94C5DF")] if beat.speaker else []
+            lines.extend((line, TEXT_COLORS[beat.kind]) for line in self._wrap(beat.text, text_width, "small"))
+            height = 2 * BACKLOG_PADDING_Y_PIXELS + len(lines) * BACKLOG_LINE_PIXELS
+            self.history_entries.append((Rect(HISTORY_AREA.x, y, HISTORY_AREA.width, height), lines))
+            y += height
+        self.history_limit = max(0, y - (HISTORY_AREA.y + HISTORY_AREA.height))
         self.history_offset = self.history_limit
         self._set_overlay("backlog")
 
@@ -490,10 +497,16 @@ class AdvSceneTest:
         self.renderer.text(titles[self.overlay], 200, 95, "heading", "#F1F2F4")
         if self.overlay == "backlog":
             with self.renderer.clip(HISTORY_AREA):
-                for y, text, color in self.history_lines:
-                    offset = y - self.history_offset
-                    if -BACKLOG_LINE_PIXELS < offset < HISTORY_AREA.height:
-                        self.renderer.text(text, HISTORY_AREA.x, HISTORY_AREA.y + offset, "small", color)
+                for rect, lines in self.history_entries:
+                    box = rect.translated(0, -self.history_offset)
+                    if box.y + box.height <= HISTORY_AREA.y or box.y >= HISTORY_AREA.y + HISTORY_AREA.height:
+                        continue
+                    self.renderer.rect(box, "#192630")
+                    self.renderer.rect(box, "#334552", filled=False)
+                    x, y = box.x + BACKLOG_PADDING_X_PIXELS, box.y + BACKLOG_PADDING_Y_PIXELS
+                    for text, color in lines:
+                        self.renderer.text(text, x, y, "small", color)
+                        y += BACKLOG_LINE_PIXELS
         elif self.overlay == "settings":
             help_text = self._label("스킵 설정", "Skip settings")
             beep_help = self._label("이 장면의 음성 스킵은 대사 비프에 적용한다.",
