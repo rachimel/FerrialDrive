@@ -22,6 +22,7 @@ COMBAT_ROWS = (("texture_quality", "texture_", 254), ("upscale_aa", "upscale_aa_
 LEFT = 200
 WIDTH = 820
 SECTION_HEADER_OFFSET_PIXELS = 36
+SECTION_HEADER_FONT_ROLE = "settings_section"
 ADV_SKIP_ROW_Y, ADV_TEXT_ROW_Y, ADV_AUTO_ROW_Y = 254, 572, 722
 
 
@@ -38,6 +39,11 @@ class GameSettingsMenu(GraphicsSettingsMenu):
         self.tab = "common"
         self.preview = None
         self.mouse = (-1, -1)
+
+    def enable_buttons(self, config):
+        super().enable_buttons(config)
+        config.font_paths[SECTION_HEADER_FONT_ROLE] = config.font_paths["heading"]
+        config.font_sizes[SECTION_HEADER_FONT_ROLE] = config.font_sizes["small"]
 
     def label(self, ko, en):
         return en if self.saved.language == "en" else ko
@@ -178,14 +184,17 @@ class GameSettingsMenu(GraphicsSettingsMenu):
                     f"texture_{draft.texture_quality}", f"upscale_aa_{draft.upscale_aa}",
                     f"text_{draft.adv.text_speed}", f"auto_{draft.adv.auto_speed}"}
         if self.tab == "adv":
+            heading_role = "small"
             headings = ((self.label("스킵 설정", "Skip settings"), ADV_SKIP_ROW_Y),
                         (self.label("대사 스크롤링", "Text speed"), ADV_TEXT_ROW_Y),
                         (self.label("AUTO 속도", "AUTO speed"), ADV_AUTO_ROW_Y))
         else:
+            heading_role = SECTION_HEADER_FONT_ROLE
             headings = tuple((self.label("언어", "Language") if key == "language" else labels[key], y)
                              for key, _, y in self._rows() if key)
         for label, row_y in headings:
-            r.text(label, LEFT, row_y - SECTION_HEADER_OFFSET_PIXELS, "small", c["muted"], opacity, bold=True)
+            r.text(label, LEFT, row_y - SECTION_HEADER_OFFSET_PIXELS, heading_role, c["muted"], opacity,
+                   bold=self.tab == "adv")
 
         for button in self.buttons(view.config):
             if button.action == "effects_volume":
