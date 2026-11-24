@@ -7,7 +7,7 @@ from random import Random
 
 from ferrial_drive.animation import ease_in_quad
 from ferrial_drive.ui.components import Rect
-from .splash import smooth
+from .splash import TITLE_TRANSITION_SECONDS, smooth
 from .title_grid import TitleGrid
 
 
@@ -178,13 +178,15 @@ class TitleBackground:
             self._prepare_shade(p)
         p.SDL_RenderCopy(p.renderer, self.shade, None, None)
 
-    def draw_overlay(self, view, width, height):
+    def draw_overlay(self, view, width, height, *, opening=None):
         r = view.renderer
+        if opening is None:
+            opening = ease_in_quad(self.elapsed / TITLE_TRANSITION_SECONDS)
+        if opening >= 1:
+            return
         with view.draw_batch():
-            opening = ease_in_quad(self.elapsed / .52)
-            if opening < 1:
-                edge = height * .5 * (1 - opening)
-                r.rect(Rect(0, 0, width, edge), "#000000")
-                r.rect(Rect(0, height - edge, width, edge), "#000000")
-                for y in (edge, height - edge):
-                    r.rect(Rect(0, y, width, max(1, height / 540)), "#C3EDF6", .35 * (1 - opening))
+            edge = height * .5 * (1 - opening)
+            r.rect(Rect(0, 0, width, edge), "#000000")
+            r.rect(Rect(0, height - edge, width, edge), "#000000")
+            for y in (edge, height - edge):
+                r.rect(Rect(0, y, width, max(1, height / 540)), "#C3EDF6", .35 * (1 - opening))
