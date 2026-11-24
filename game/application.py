@@ -119,7 +119,7 @@ class GameApplication(EncounterApplication):
         if self.skip_splash:
             return None
         from .splash import GameSplash
-        return GameSplash(pico, self.window_size)
+        return GameSplash(pico, self.window_size, draw_title=self._draw_splash_title)
 
     def __init__(self, *, adv_script=CAMPAIGN_PATH, adv_save_dir=None, **options):
         super().__init__(TRAINING_MOVEMENT_CONFIG,
@@ -130,6 +130,7 @@ class GameApplication(EncounterApplication):
         self.title_music = TitleMusic()
         self.exit_fade_started = False
         self.skip_splash = False
+        self.splash_title_open = False
         script_path = Path(adv_script).resolve()
         self.campaign = AdvCampaign(script_path)
         if options.get("settings_file") is None:
@@ -165,6 +166,10 @@ class GameApplication(EncounterApplication):
                 GAME_DIRECTORY.parent / "data/source/audio/sources/UI_SE",
                 volume=self.effects_volume(self.game_settings), channels=8, warn_missing_files=False)
         self.draw_scene()
+
+    def _draw_splash_title(self, opening):
+        self.splash_title_open = opening >= 1.0
+        self.draw_scene(title_opening=opening)
 
     def _fade_to_black(self, draw_frame, renderer):
         self.exit_fade_started = True
@@ -259,6 +264,7 @@ class GameApplication(EncounterApplication):
             self.hud.inputs.reset()
             self.hud.title_menu_motion.reset()
             self.title_background.elapsed = 0.0
+            self.splash_title_open = False
 
     def _update_adv(self, delta_seconds):
         if self.hud.graphics_settings.opened:
@@ -367,7 +373,7 @@ class GameApplication(EncounterApplication):
         if was_in_combat and self.hud.scene == "menu":
             self._return_to_title()
 
-    def draw_scene(self, *, preview_due=False):
+    def draw_scene(self, *, preview_due=False, title_opening=None):
         if self.hud.scene == "menu" and not self.hud.transition.active:
             w, h = self.window_size
             self.title_background.draw(self.hud.view, w, h)
@@ -381,6 +387,7 @@ class GameApplication(EncounterApplication):
                                    "title_version", "#C4CCD0", align="center")
             else:
                 self.hud.draw(self.mouse, None)
-            self.title_background.draw_overlay(self.hud.view, w, h)
+            if title_opening is not None or not self.splash_title_open:
+                self.title_background.draw_overlay(self.hud.view, w, h, opening=title_opening)
             return 0, 0, None
         return super().draw_scene(preview_due=preview_due)
