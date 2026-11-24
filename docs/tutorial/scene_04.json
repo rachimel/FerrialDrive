@@ -1,0 +1,856 @@
+{
+  "id": "scene_04",
+  "revision": 1,
+  "scripts": {
+    "ko": [
+      {
+        "kind": "cue",
+        "text": "잠시 후 / 제3훈련구역"
+      },
+      {
+        "kind": "narration",
+        "text": "주인공이 페리얼의 조종 시스템에 연결된다."
+      },
+      {
+        "kind": "narration",
+        "text": "모니터에 기체 상태가 표시된다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "시스템",
+        "text": "구동계 정상."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "시스템",
+        "text": "자세 제어 활성화."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "시스템",
+        "text": "자동 조종 보조 활성화."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "시스템",
+        "text": "운용 준비 완료."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제(통신)",
+        "text": "제3훈련구역. 조종사, 통신 상태 보고."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "통신 상태 양호!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "확인."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "지금부터 기초 기동, 무장 운용, 방어기동 순으로 진행한다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "페리얼은 조종하기 쉽게 만들어진 기체다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "쉽다는 건 움직이는 방법을 말하는 거지, 전투까지 쉽다는 소리는 아니니까."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "알아들었으면 훈련을 개시한다."
+      },
+      {
+        "kind": "cue",
+        "text": "TRAINING 01 — BASIC MOVEMENT"
+      },
+      {
+        "kind": "narration",
+        "text": "플레이어에게 이동 조작이 개방된다."
+      },
+      {
+        "kind": "cue",
+        "text": "목표: 지정된 위치로 이동"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "앞에 표시된 지점 보이지?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "거기까지 이동해."
+      },
+      {
+        "kind": "narration",
+        "text": "플레이어가 이동을 완료한다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "좋아. 다음은 대시다."
+      },
+      {
+        "kind": "narration",
+        "text": "대시 훈련이 시작된다."
+      },
+      {
+        "kind": "narration",
+        "text": "정해진 구역에서 대시를 사용하고, 이어서 부스트 기동을 수행한다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "기체 자세는 자동으로 잡아준다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "하지만 어디로 움직일지는 네가 정하는 거야."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "장애물까지 알아서 피해줄 거라고 생각하지 마."
+      },
+      {
+        "kind": "narration",
+        "text": "이동 훈련 완료."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "이 정도면 할 만하네요."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "……그래?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "예."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "자신감 하나는 좋네."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "좋아. 다음."
+      },
+      {
+        "kind": "cue",
+        "text": "TRAINING 02 — WEAPON CONTROL"
+      },
+      {
+        "kind": "narration",
+        "text": "홀로그램 표적들이 출현한다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "다음은 무장 운용이다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "우선 기관단총부터."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "표적 확인하고 사격해."
+      },
+      {
+        "kind": "narration",
+        "text": "플레이어가 사격을 시작한다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "사격 보정은 어느 정도 자동으로 이루어진다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "그렇다고 아무 데나 쏴도 된다는 소리는 아니야."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "목표 제대로 확인하고 쏴."
+      },
+      {
+        "kind": "narration",
+        "text": "사격 훈련 완료."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "다음은 근접 무장."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "무장 전환하고, 표적에 접근해서 공격해."
+      },
+      {
+        "kind": "narration",
+        "text": "주인공이 검을 사용해 표적을 공격한다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "생각보다 베는 맛이 있네요."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "……지금 뭐, 시승기 쓰냐?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "아, 아닙니다!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "군용 기체니까 그 정도 힘은 당연히 나오지."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "실전에서 그러다 반격당하지나 마."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "좋아. 다음."
+      },
+      {
+        "kind": "cue",
+        "text": "TRAINING 03 — DEFENSIVE CONTROL"
+      },
+      {
+        "kind": "narration",
+        "text": "공격형 훈련 드론이 나타난다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "지금부터는 상대도 공격한다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "가드와 회피를 이용해서 대응해."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "공격이 어디서 들어오는지 잘 보고."
+      },
+      {
+        "kind": "narration",
+        "text": "훈련 드론이 공격을 준비한다."
+      },
+      {
+        "kind": "narration",
+        "text": "페리얼이 공격에 피격된다.",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "야, 방금 공격 못 봤어?",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "봤습니다!",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "봤는데 왜 맞아?",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "막을 수 있을 줄 알았습니다!",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "그럼 막았어야지!",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "맞고 나서 방어 자세 잡으면 그게 막는 거냐?",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "생각보다 빨라서…….",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "그럼 미리 피했어야지.",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "막을지 피할지 판단부터 제대로 해.",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "다시.",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "좋아. 공격은 제대로 읽었네.",
+        "when": "defense_first_try"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "다음 공격도 같은 식으로 대응해.",
+        "when": "defense_first_try"
+      },
+      {
+        "kind": "cue",
+        "text": "방어 훈련 완료"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "좋아. 이번에는 반격이다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "공격을 막았다고 끝난 게 아니야."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "상대가 빈틈을 보이면 놓치지 마."
+      },
+      {
+        "kind": "narration",
+        "text": "카운터 훈련 진행."
+      },
+      {
+        "kind": "narration",
+        "text": "이후 Break 훈련이 시작된다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "이번에는 적의 자세를 무너뜨려 봐."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "공격을 누적하면 상대의 자세 제어가 무너지는 순간이 온다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "그때 접근해서 공격해."
+      },
+      {
+        "kind": "narration",
+        "text": "Break 발생."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "지금이야! 들어가!"
+      },
+      {
+        "kind": "narration",
+        "text": "Break Assault 성공."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "좋아. 그거야."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "이런 기회는 오래 안 가니까, 놓치지 마."
+      },
+      {
+        "kind": "narration",
+        "text": "훈련 완료."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "기초 훈련은 여기까지다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "이제 마지막으로 종합 평가를 진행한다."
+      }
+    ],
+    "en": [
+      {
+        "kind": "cue",
+        "text": "Shortly afterward / Training Sector Three"
+      },
+      {
+        "kind": "narration",
+        "text": "The protagonist connects to the Ferrial's control system."
+      },
+      {
+        "kind": "narration",
+        "text": "Machine status indicators light up on the display."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "System",
+        "text": "Drive systems: nominal."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "System",
+        "text": "Attitude control: active."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "System",
+        "text": "Automated piloting assistance: active."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "System",
+        "text": "Ready for operation."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose (Comms)",
+        "text": "Training Sector Three. Pilot, report comms status."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Comms are clear!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Copy."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "We'll run through basic movement, weapons handling, and defensive maneuvers."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "A Ferrial is designed to be easy to operate."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Easy to operate. That doesn't mean easy to fight in. Got it?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "If you understand, we begin now."
+      },
+      {
+        "kind": "cue",
+        "text": "TRAINING 01 — BASIC MOVEMENT"
+      },
+      {
+        "kind": "narration",
+        "text": "Movement controls are enabled."
+      },
+      {
+        "kind": "cue",
+        "text": "Objective: Move to the designated location."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "See the marker up ahead?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Move to it."
+      },
+      {
+        "kind": "narration",
+        "text": "The player reaches the marker."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Good. Next up: dash."
+      },
+      {
+        "kind": "narration",
+        "text": "Dash training begins."
+      },
+      {
+        "kind": "narration",
+        "text": "The player dashes through the designated area, then performs a boost maneuver."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "The machine handles balance and posture for you."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "But you decide where it goes."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Don't expect it to dodge every obstacle for you."
+      },
+      {
+        "kind": "narration",
+        "text": "Movement training complete."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "This isn't so bad."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "...Oh, really?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Yes, ma'am."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Well, you've got confidence. I'll give you that."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Fine. Next."
+      },
+      {
+        "kind": "cue",
+        "text": "TRAINING 02 — WEAPON CONTROL"
+      },
+      {
+        "kind": "narration",
+        "text": "Holographic targets appear."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Next: weapons handling."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Submachine gun first."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Identify your target and fire."
+      },
+      {
+        "kind": "narration",
+        "text": "The player begins shooting."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "The system handles some of the aiming correction."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "That doesn't mean you can fire at whatever you feel like."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Confirm your target before you shoot."
+      },
+      {
+        "kind": "narration",
+        "text": "Firearms training complete."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Next: melee weapon."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Switch weapons. Close in and strike the target."
+      },
+      {
+        "kind": "narration",
+        "text": "The protagonist attacks a target with a blade."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Huh. That felt pretty satisfying."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "...What is this, a test-drive review?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "N-No, ma'am!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "It's a military machine. Of course it's got that kind of power."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Just don't get yourself hit while admiring it in a real fight."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Good. Next."
+      },
+      {
+        "kind": "cue",
+        "text": "TRAINING 03 — DEFENSIVE CONTROL"
+      },
+      {
+        "kind": "narration",
+        "text": "An armed training drone appears."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "From here on, the enemy fights back."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Use your guard and evasive maneuvers."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "And watch where the attacks are coming from."
+      },
+      {
+        "kind": "narration",
+        "text": "The training drone prepares to attack."
+      },
+      {
+        "kind": "narration",
+        "text": "The Ferrial takes a hit.",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Hey! Did you not see that coming?",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "I saw it, ma'am!",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Then why'd you get hit?",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "I thought I could block it!",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Then you should've blocked it!",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Throwing up your guard after you get hit doesn't count!",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "It was faster than I expected...",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Then you should've dodged before it hit you.",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Decide whether to block or evade, and do it in time.",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Again.",
+        "when": "defense_failed"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Good. You read that attack properly.",
+        "when": "defense_first_try"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Keep doing that.",
+        "when": "defense_first_try"
+      },
+      {
+        "kind": "cue",
+        "text": "Defense training complete"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "All right. Now counterattack."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Blocking an attack isn't the end of the exchange."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "If they leave an opening, take it."
+      },
+      {
+        "kind": "narration",
+        "text": "Counter training begins."
+      },
+      {
+        "kind": "narration",
+        "text": "Break training follows."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Now try to break the enemy's stance."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Keep up the pressure, and eventually their stabilization system will give way."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "When that happens, close in and strike."
+      },
+      {
+        "kind": "narration",
+        "text": "Break triggered."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Now! Get in there!"
+      },
+      {
+        "kind": "narration",
+        "text": "Break Assault successful."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Good. That's it."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Openings like that don't last. Don't waste them."
+      },
+      {
+        "kind": "narration",
+        "text": "Training complete."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "That's it for the basics."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Next comes your final evaluation."
+      }
+    ]
+  }
+}

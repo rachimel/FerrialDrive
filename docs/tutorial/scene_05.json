@@ -1,0 +1,276 @@
+{
+  "id": "scene_05",
+  "revision": 1,
+  "scripts": {
+    "ko": [
+      {
+        "kind": "cue",
+        "text": "종합 모의전"
+      },
+      {
+        "kind": "narration",
+        "text": "훈련장의 조명이 낮아진다."
+      },
+      {
+        "kind": "narration",
+        "text": "전술 시뮬레이션이 가동된다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "이번에는 내가 따로 지시하지 않는다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "기동이든 사격이든 근접 공격이든, 지금까지 배운 걸 전부 활용해."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "목표는 뭡니까?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "적성 기체 전부 무력화."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "누워서 떡먹기지?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "……예."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "뭐 해? 곧 적 나온다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "빨리 준비해."
+      },
+      {
+        "kind": "cue",
+        "text": "SIMULATION START"
+      },
+      {
+        "kind": "narration",
+        "text": "소형 근접형 기체가 진입한다.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "narration",
+        "text": "첫 번째 교전이 시작된다.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "narration",
+        "text": "이후 원거리형 및 중형 기체가 순차적으로 투입된다.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "narration",
+        "text": "플레이어는 대시, 부스트, 무장 전환, 방어를 활용해 교전한다.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "야, 적 숫자만 세고 있지 마.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "지금 널 공격할 수 있는 놈부터 확인해.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "narration",
+        "text": "중형 기체가 등장한다.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "좋아. 계속해.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "narration",
+        "text": "마지막으로 인간형 적성 기체가 출현한다.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "저건…….",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "인간형 전투 기체다.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "앞에 나온 것들이랑은 좀 다를 거야.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "어디 한번 잘해 봐.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "narration",
+        "text": "마지막 교전.",
+        "when": "scripted_waves"
+      }
+    ],
+    "en": [
+      {
+        "kind": "cue",
+        "text": "Comprehensive Combat Simulation"
+      },
+      {
+        "kind": "narration",
+        "text": "The training area's lights dim."
+      },
+      {
+        "kind": "narration",
+        "text": "The tactical simulation begins."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "I won't be walking you through this one."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Movement, shooting, melee—use everything you've learned."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "What's the objective?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Neutralize every hostile unit."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Piece of cake, right?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "...Yes, ma'am."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "What are you waiting for? Hostiles are about to spawn."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Get ready."
+      },
+      {
+        "kind": "cue",
+        "text": "SIMULATION START"
+      },
+      {
+        "kind": "narration",
+        "text": "Small close-combat units enter the arena.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "narration",
+        "text": "The first engagement begins.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "narration",
+        "text": "Ranged and medium-class units are deployed in subsequent waves.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "narration",
+        "text": "The player uses dashes, boosts, weapon switching, and defensive maneuvers.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Hey! Stop counting enemies.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Watch the ones that can actually hit you.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "narration",
+        "text": "A medium-class unit appears.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Good. Keep it up.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "narration",
+        "text": "Finally, a humanoid hostile unit enters the arena.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "What's that...?",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Humanoid combat unit.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "It's different from the targets you've faced so far.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Let's see how you handle it.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "narration",
+        "text": "Final engagement.",
+        "when": "scripted_waves"
+      }
+    ]
+  }
+}

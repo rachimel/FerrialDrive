@@ -1,0 +1,775 @@
+"""Pico2D ADV 재생과 대화창을 표시한다."""
+
+from contextlib import nullcontext
+from ctypes import byref, create_string_buffer
+from dataclasses import replace
+from math import sin, tau
+from pathlib import Path
+
+from ferrial_drive.adv_scene import (
+    ADV_AUTO_LINE_SECONDS, ADV_DIALOGUE_FONTS, ADV_TEXT_SPEEDS, DEFAULT_ADV_AUTO_SPEED, DEFAULT_ADV_TEXT_SPEED,
+    AdvDialogueStyle, AdvPlayback, AdvScene, AdvSkipOptions,
+)
+from ferrial_drive.adv_storage import AdvStorage
+from ferrial_drive.animation import smooth_step
+from ferrial_drive.audio.adv_beep import PicoAdvBeep
+from ferrial_drive.ui.adv_dialogue_controls import AdvDialogueControls
+from ferrial_drive.ui.adv_fonts import DialogueFont, DialogueFonts, FontFace
+from ferrial_drive.ui.components import Button, Rect
+from ferrial_drive.ui.pico_renderer import PicoRenderer
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SCENE_PATH = ROOT / "docs" / "tutorial" / "scene_00.json"
+SAVE_DIR = ROOT / "data" / "local" / "adv" / "scene_00"
+FONT_PATH = ROOT / "data" / "fonts" / "SUITE-otf" / "SUITE-Regular.otf"
+DIALOGUE_FONTS = {
+    "suite": DialogueFont(ADV_DIALOGUE_FONTS["suite"], FontFace(FONT_PATH),
+                          FontFace(FONT_PATH.with_name("SUITE-Bold.otf"))),
+    "s_core_dream": DialogueFont(
+        ADV_DIALOGUE_FONTS["s_core_dream"], FontFace(FONT_PATH.parent.parent / "s_core_dream" / "SCDream4.otf"),
+        FontFace(FONT_PATH.parent.parent / "s_core_dream" / "SCDream6.otf"),
+    ),
+}
+LANGUAGES = {"ko": "한국어", "en": "English"}
+FONT_SIZES = {"indicator": 18, "menu": 22, "small": 28, "heading": 66}
+SKIP_SETTINGS = (
+    ("unread", "안 읽은 대사도 넘김", "Skip unread lines"),
+    ("live2d", "Live2D 연출 스킵", "Skip Live2D animation"),
+    ("voice", "음성 스킵", "Skip voice"),
+)
+TEXT_SPEED_LABELS = (("slow", "느림", "Slow"), ("normal", "보통", "Normal"),
+                     ("fast", "고속", "Fast"), ("none", "없음", "None"))
+AUTO_SPEED_LABELS = (("fast", "빠름", "Fast"), ("normal", "보통", "Normal"), ("slow", "느림", "Slow"))
+TEXT_COLORS = {"narration": "#F1F2F4", "dialogue": "#FFFFFF", "quote": "#CBE5FA", "cue": "#D5CCA9"}
+DIALOGUE_BOTTOM_PIXELS = 1009
+TEXT_AREA = Rect(200, 524, 1520, DIALOGUE_BOTTOM_PIXELS - 524)
+HISTORY_AREA = Rect(200, 210, 1520, 720)
+ADVANCE_HINT_AREA = Rect(1656, DIALOGUE_BOTTOM_PIXELS - 44, 64, 46)
+GRADIENT_TOP_PIXELS = 396
+MENU_TRIGGER_TOP_PIXELS = ADVANCE_HINT_AREA.y + ADVANCE_HINT_AREA.height
+MENU_SLIDE_SECONDS = 0.22
+FOOTER_TOP_PIXELS = 988
+FOOTER_HEIGHT_PIXELS = 56
+SCENE_MENU_TOP_PIXELS = 1026
+SCENE_MENU_BUTTON_HEIGHT_PIXELS = 38
+SCENE_MENU_BUTTON_WIDTH_PIXELS = 140
+SCENE_MENU_GAP_PIXELS = 16
+DIALOGUE_LINE_COUNT = 3
+DIALOGUE_LINE_PIXELS = 60
+ADVANCE_HINT_PERIOD_SECONDS = 1.2
+ADVANCE_HINT_FLOAT_PIXELS = 5
+ADVANCE_HINT_TOP_INSET_PIXELS = 23
+ADVANCE_HINT_HALF_WIDTH_PIXELS = 13
+AUTO_INDICATOR_GAP_PIXELS = 18
+BACKLOG_LINE_PIXELS = 46
+BACKLOG_ENTRY_GAP_PIXELS = 28
+BACKLOG_PADDING_X_PIXELS = 28
+BACKLOG_PADDING_Y_PIXELS = 14
+SKIP_INTERVAL_SECONDS = 0.09
+
+
+def _display_speaker(name):
+    return name.replace("—", "-")
+
+
+class AdvApplication:
+    window_size = (1920, 1080)
+
+    def __init__(self, language=None, *, save_dir=SAVE_DIR, mute=False, scene=None, scenes=None,
+                 preferences=None, open_settings=None, preview=False):
+        self.scene = scene if scene is not None else AdvScene.load(SCENE_PATH)
+        self.storage = AdvStorage(save_dir, self.scene, scenes=scenes)
+        self.preferences = preferences
+        self.open_settings = open_settings
+        self.campaign = scenes is not None
+        self.preview = preview
+        self.finished = False
+        self.leave_requested = False
+        self.initial_language = language
+        self.mute = mute
+        self.beep = None
+        self.running = True
+        self.playback = None
+        self.options = AdvSkipOptions()
+        self.text_speed = DEFAULT_ADV_TEXT_SPEED
+        self.auto_speed = DEFAULT_ADV_AUTO_SPEED
+        self.dialogue_style = AdvDialogueStyle()
+        self.dialogue_lines = ()
+        self.dialogue_scale = 1.0
+        self.dialogue_fonts = None
+        self.dialogue_controls = None
+        self.visible_characters = 0.0
+        self.advance_hint_seconds = 0.0
+        self.menu_progress = 0.0
+        self.renderer = None
+        self.gradient = None
+        self.overlay = ""
+        self.slots = {}
+        self.history_entries = []
+        self.history_offset = 0
+        self.mouse = (-1, -1)
+        self.ctrl_keys = set()
+        self.mode = ""
+        self.elapsed_seconds = 0.0
+        self.notice = ""
+        self.notice_seconds = 0.0
+
+    def enter(self):
+        self.renderer = PicoRenderer(dict.fromkeys(FONT_SIZES, FONT_PATH), FONT_SIZES)
+        self.dialogue_fonts = DialogueFonts(self.renderer, DIALOGUE_FONTS)
+        self.dialogue_controls = AdvDialogueControls(
+            self.dialogue_fonts.font_choices, self._save_dialogue_style,
+            lambda: self._show_notice("글꼴 크기를 18~64로 입력한다.", "Enter a font size from 18 to 64."),
+        )
+        self._create_gradient()
+        self._apply_dialogue_style(AdvDialogueStyle())
+        audio_unavailable = False
+        if not self.mute:
+            try:
+                self.beep = PicoAdvBeep(self.renderer.pico)
+            except OSError:
+                audio_unavailable = True
+        settings_unavailable = False
+        try:
+            preferences = self.preferences if self.preferences is not None else self.storage.load_preferences()
+            self.apply_preferences(preferences)
+        except (ValueError, OSError):
+            settings_unavailable = True
+        if self.initial_language is not None:
+            self._use_playback(AdvPlayback(self.scene, self.initial_language))
+        if settings_unavailable:
+            self._show_notice("ADV 설정 읽기 실패", "Could not load ADV settings")
+        if audio_unavailable:
+            self._show_notice("오디오 장치를 열 수 없다.", "Could not open the audio device.")
+
+    def exit(self):
+        if self.dialogue_controls is not None and self.renderer is not None:
+            self.dialogue_controls.cancel(self.renderer.pico)
+        if self.beep is not None:
+            self.beep.close()
+            self.beep = None
+        if self.gradient:
+            self.renderer.pico.SDL_DestroyTexture(self.gradient)
+            self.gradient = None
+        if self.renderer is not None:
+            self.renderer.close()
+            self.renderer = None
+
+    def _create_gradient(self):
+        pico = self.renderer.pico
+        height = self.window_size[1] - GRADIENT_TOP_PIXELS
+        self.gradient = pico.SDL_CreateTexture(
+            pico.renderer, pico.SDL_PIXELFORMAT_RGBA32, pico.SDL_TEXTUREACCESS_STATIC, 1, height
+        )
+        if not self.gradient:
+            raise RuntimeError("ADV 그라데이션 텍스처 생성 실패")
+        pixels = create_string_buffer(bytes(
+            value
+            for row in range(height)
+            for value in (3, 5, 8, round(255 * (row / (height - 1)) ** 1.35))
+        ))
+        if (pico.SDL_UpdateTexture(self.gradient, None, pixels, 4) != 0
+                or pico.SDL_SetTextureBlendMode(self.gradient, pico.SDL_BLENDMODE_BLEND) != 0):
+            raise RuntimeError("ADV 그라데이션 텍스처 설정 실패")
+
+    def _label(self, ko, en):
+        return en if self.playback is not None and self.playback.language == "en" else ko
+
+    def _show_notice(self, ko, en):
+        self.notice = self._label(ko, en)
+        self.notice_seconds = 3.0
+
+    @property
+    def accept_text(self):
+        return self.overlay == "settings" and self.dialogue_controls.editing_size
+
+    def _apply_dialogue_style(self, style):
+        pico = self.renderer.pico
+        self.dialogue_fonts.select(style.font, style.font_size)
+        alpha = round(255 * (100 - style.transparency_percent) / 100)
+        if pico.SDL_SetTextureAlphaMod(self.gradient, alpha) != 0:
+            self.dialogue_fonts.select(self.dialogue_style.font, self.dialogue_style.font_size)
+            raise OSError("ADV 대화창 투명도 설정 실패")
+        self.dialogue_style = style
+        self._refresh_dialogue_lines()
+
+    def apply_preferences(self, preferences):
+        try:
+            self._apply_dialogue_style(preferences.style)
+        except OSError:
+            self._apply_dialogue_style(replace(preferences.style, font="suite"))
+        self.options = preferences.options
+        self.text_speed = preferences.text_speed
+        self.auto_speed = preferences.auto_speed
+        if self.playback is not None and self.text_speed == "none":
+            self.visible_characters = len(self.playback.current.text) if self.playback.current else 0
+
+    def set_scene(self, scene, language, *, flags=()):
+        mode, ctrl_keys = self.mode, self.ctrl_keys.copy()
+        self._use_playback(AdvPlayback(scene, language, flags=flags))
+        self.mode, self.ctrl_keys = mode, ctrl_keys
+
+    def set_language(self, language):
+        current = self.playback
+        beats = AdvPlayback(current.scene, language, flags=current.flags).beats
+        position = min(current.position, max(0, len(beats) - 1))
+        self._use_playback(AdvPlayback(current.scene, language, position=position, flags=current.flags))
+
+    def _save_dialogue_style(self, style):
+        previous = self.dialogue_style
+        if style == previous:
+            return
+        try:
+            self._apply_dialogue_style(style)
+            self.storage.save_dialogue_style(style)
+        except OSError:
+            if self.dialogue_style != previous:
+                self._apply_dialogue_style(previous)
+            self._show_notice("대화창 설정 적용 실패", "Could not apply dialogue settings")
+
+    def _refresh_dialogue_lines(self):
+        beat = self.playback.current if self.playback is not None else None
+        if beat is None:
+            self.dialogue_lines = ()
+            return
+        role = self.dialogue_fonts.body_role(beat.text)
+        width = TEXT_AREA.width
+        _, height = self.renderer.text_size("Ag", role)
+        scale = 1.0
+        lines = tuple(self._wrap(beat.text, width, role))
+        if len(lines) > 1:
+            scale = min(scale, DIALOGUE_LINE_PIXELS / height)
+            lines = tuple(self._wrap(beat.text, width / scale, role))
+        while len(lines) > DIALOGUE_LINE_COUNT:
+            scale *= 0.9
+            lines = tuple(self._wrap(beat.text, width / scale, role))
+        if len(lines) == DIALOGUE_LINE_COUNT:
+            last_line_y = TEXT_AREA.y + TEXT_AREA.height - DIALOGUE_LINE_PIXELS
+            if last_line_y + height * scale > ADVANCE_HINT_AREA.y:
+                label_width, _ = self.renderer.text_size("AUTO", "indicator")
+                indicator_left = (
+                    ADVANCE_HINT_AREA.x + ADVANCE_HINT_AREA.width / 2
+                    - ADVANCE_HINT_HALF_WIDTH_PIXELS - AUTO_INDICATOR_GAP_PIXELS - label_width
+                )
+                last_width, _ = self.renderer.text_size(lines[-1], role)
+                if last_width:
+                    scale = min(scale, (indicator_left - TEXT_AREA.x - 10) / last_width)
+        widest = max(self.renderer.text_size(line, role)[0] for line in lines)
+        if widest:
+            scale = min(scale, width / widest)
+        self.dialogue_lines = tuple(self._wrap(beat.text, width / scale, role))
+        self.dialogue_body_role = role
+        self.dialogue_scale = scale
+        self.dialogue_speaker_role, self.dialogue_speaker_bold = self.dialogue_fonts.speaker_role(
+            _display_speaker(beat.speaker)
+        )
+
+    def _use_playback(self, playback):
+        if self.playback is None:
+            self.mouse = (-1, -1)
+        self.playback = playback
+        self.scene = playback.scene
+        self.storage.scene = playback.scene
+        self.finished = self.campaign and playback.current is None
+        self._set_overlay("")
+        if not self.preview:
+            try:
+                count = self.storage.read_count(playback.language, playback.flags)
+                playback.read_count = max(playback.read_count, min(count, len(playback.beats)))
+            except (ValueError, OSError):
+                self._show_notice("읽은 위치 불러오기 실패", "Could not load reading progress")
+        self._reset_text()
+
+    def _set_overlay(self, overlay):
+        if self.overlay == "settings" and overlay != "settings":
+            self.dialogue_controls.cancel(self.renderer.pico)
+        self.overlay = overlay
+        self.ctrl_keys.clear()
+        self.mode = ""
+        self.elapsed_seconds = 0.0
+        self.notice_seconds = 0.0
+        self._stop_beep()
+
+    def _stop_beep(self):
+        if self.beep is not None and self.beep.playing:
+            self.beep.stop()
+
+    def _reset_text(self, *, complete=False):
+        beat = self.playback.current
+        self._refresh_dialogue_lines()
+        self.visible_characters = len(beat.text) if beat and (complete or self.text_speed == "none") else 0.0
+        self.advance_hint_seconds = 0.0
+
+    @property
+    def _text_complete(self):
+        beat = self.playback.current if self.playback is not None else None
+        return beat is not None and self.visible_characters >= len(beat.text)
+
+    def _advance_input(self):
+        beat = self.playback.current
+        if beat is not None and self.visible_characters < len(beat.text):
+            self.visible_characters = len(beat.text)
+            self.elapsed_seconds = 0.0
+            self._stop_beep()
+        else:
+            self._advance()
+
+    def _advance(self, *, skipping=False):
+        if self.playback.current is None:
+            if not self.campaign:
+                self._activate("language")
+            return
+        self._stop_beep()
+        previous_count = self.playback.read_count
+        self.playback.advance()
+        if self.playback.read_count > previous_count:
+            try:
+                self.storage.save_read_count(self.playback.language, self.playback.read_count, self.playback.flags)
+            except (ValueError, OSError):
+                self._show_notice("읽은 위치 기록 실패", "Could not save reading progress")
+        self.elapsed_seconds = 0.0
+        keep_skipping = skipping and self.playback.can_skip(self.options)
+        self._reset_text(complete=keep_skipping)
+        if self.playback.current is None:
+            self.finished = self.campaign
+            if not self.campaign:
+                self.mode = ""
+                self.ctrl_keys.clear()
+
+    def _reveal_text(self, delta_seconds):
+        beat = self.playback.current
+        end = len(beat.text)
+        if self.visible_characters >= end:
+            return True
+        first = int(self.visible_characters)
+        speed = ADV_TEXT_SPEEDS[self.text_speed]
+        self.visible_characters = min(end, self.visible_characters + delta_seconds * speed) if speed else end
+        if (speed and self.beep is not None and self.scene.scene_id == "scene_00"
+                and beat.kind == "dialogue" and beat.speaker):
+            count = sum(not char.isspace() for char in beat.text[first:int(self.visible_characters)])
+            if count:
+                try:
+                    self.beep.play(count)
+                except OSError:
+                    self.beep.close()
+                    self.beep = None
+                    self._show_notice("비프 재생 실패", "Could not play the dialogue beep")
+        return False
+
+    def update(self, delta_seconds):
+        self.notice_seconds = max(0, self.notice_seconds - delta_seconds)
+        if self.overlay or self.playback is None:
+            return
+        menu_step = delta_seconds / MENU_SLIDE_SECONDS
+        if MENU_TRIGGER_TOP_PIXELS <= self.mouse[1] < self.window_size[1]:
+            self.menu_progress = min(1.0, self.menu_progress + menu_step)
+        else:
+            self.menu_progress = max(0.0, self.menu_progress - menu_step)
+        if self.playback.current is None:
+            return
+        text_complete = self._text_complete
+        if text_complete:
+            self.advance_hint_seconds += delta_seconds
+        skip = bool(self.ctrl_keys) or self.mode == "skip"
+        if skip:
+            if not self.playback.can_skip(self.options):
+                if self.mode == "skip":
+                    self.mode = ""
+                self.elapsed_seconds = 0.0
+                self._reveal_text(delta_seconds)
+                return
+            self.visible_characters = len(self.playback.current.text)
+            if self.beep is not None and self.beep.playing:
+                if not self.options.voice:
+                    return
+                self.beep.stop()
+            if self.ctrl_keys:
+                if text_complete:
+                    self._advance(skipping=True)
+                return
+            interval = SKIP_INTERVAL_SECONDS
+        elif self._reveal_text(delta_seconds) and self.mode == "auto":
+            interval = len(self.dialogue_lines) * ADV_AUTO_LINE_SECONDS[self.auto_speed]
+        else:
+            return
+        self.elapsed_seconds += delta_seconds
+        if self.elapsed_seconds >= interval:
+            self._advance(skipping=skip)
+
+    def _save(self, slot):
+        try:
+            self.storage.save(slot, self.playback)
+        except OSError:
+            self._show_notice("저장 실패", "Could not save")
+        else:
+            self._set_overlay("")
+            self._show_notice("저장 완료", "Saved")
+
+    def _load(self, slot):
+        try:
+            saved = self.storage.load(slot)
+        except (ValueError, OSError):
+            self._show_notice("불러오기 실패", "Could not load save")
+            return
+        if saved is None:
+            self._show_notice("빈 저장 슬롯", "Empty save slot")
+            return
+        self._use_playback(saved)
+        self._show_notice("불러오기 완료", "Save loaded")
+
+    def _open_slots(self, overlay):
+        self.slots = {}
+        for slot in self.storage.slots:
+            try:
+                self.slots[slot] = self.storage.load(slot)
+            except (ValueError, OSError):
+                self.slots[slot] = self._label("읽기 실패", "Could not read")
+        self._set_overlay(overlay)
+
+    def _wrap(self, text, max_width, font):
+        words = text.split()
+        line = words[0]
+        for word in words[1:]:
+            joined = f"{line} {word}"
+            if self.renderer.text_size(joined, font)[0] <= max_width:
+                line = joined
+            else:
+                yield line
+                line = word
+        yield line
+
+    def _open_backlog(self):
+        self.history_entries = []
+        y = HISTORY_AREA.y
+        text_width = HISTORY_AREA.width - 2 * BACKLOG_PADDING_X_PIXELS
+        for beat in self.playback.backlog:
+            if self.history_entries:
+                y += BACKLOG_ENTRY_GAP_PIXELS
+            lines = [(_display_speaker(beat.speaker), "#94C5DF")] if beat.speaker else []
+            lines.extend((line, TEXT_COLORS[beat.kind]) for line in self._wrap(beat.text, text_width, "small"))
+            height = 2 * BACKLOG_PADDING_Y_PIXELS + len(lines) * BACKLOG_LINE_PIXELS
+            self.history_entries.append((Rect(HISTORY_AREA.x, y, HISTORY_AREA.width, height), lines))
+            y += height
+        self.history_limit = max(0, y - (HISTORY_AREA.y + HISTORY_AREA.height))
+        self.history_offset = self.history_limit
+        self._set_overlay("backlog")
+
+    def _scroll_backlog(self, change):
+        self.history_offset = max(0, min(self.history_limit, self.history_offset + change))
+
+    def _activate(self, action):
+        if action in LANGUAGES:
+            self._use_playback(AdvPlayback(self.scene, action))
+        elif action == "language":
+            if self.campaign:
+                self.leave_requested = True
+                return
+            self.playback = None
+            self.menu_progress = 0.0
+            self._set_overlay("")
+        elif action in ("auto", "skip"):
+            self.mode = "" if self.mode == action else action
+            self.elapsed_seconds = 0.0
+            if self.mode == "skip" and not self.playback.can_skip(self.options):
+                self.mode = ""
+        elif action in ("save", "load"):
+            self._open_slots(action)
+        elif action == "quick_save":
+            self._save(self.storage.quick_slot)
+        elif action == "quick_load":
+            self._load(self.storage.quick_slot)
+        elif action == "backlog":
+            self._open_backlog()
+        elif action == "settings":
+            if self.open_settings is None:
+                self._set_overlay(action)
+            else:
+                self._set_overlay("")
+                self.open_settings()
+        elif action == "close":
+            self._set_overlay("")
+        elif action in self.storage.slots:
+            if self.overlay == "save":
+                self._save(action)
+            elif self.overlay == "load":
+                self._load(action)
+        elif action in ADV_TEXT_SPEEDS:
+            try:
+                self.storage.save_text_speed(action)
+            except OSError:
+                self._show_notice("대사 표시 설정 저장 실패", "Could not save the text speed setting")
+            else:
+                self.text_speed = action
+                if action == "none":
+                    self._reset_text(complete=True)
+        elif action.startswith("auto_speed_"):
+            speed = action.removeprefix("auto_speed_")
+            try:
+                self.storage.save_auto_speed(speed)
+            except OSError:
+                self._show_notice("AUTO 속도 저장 실패", "Could not save the AUTO speed")
+            else:
+                self.auto_speed = speed
+        else:
+            options = replace(self.options, **{action: not getattr(self.options, action)})
+            try:
+                self.storage.save_options(options)
+            except OSError:
+                self._show_notice("ADV 설정 저장 실패", "Could not save ADV settings")
+            else:
+                self.options = options
+
+    def handle_event(self, event):
+        pico = self.renderer.pico
+        ctrl = (pico.SDLK_LCTRL, pico.SDLK_RCTRL)
+        if event.type == pico.SDL_MOUSEMOTION:
+            self.mouse = (event.x, event.y)
+        if self.overlay == "settings" and self.dialogue_controls.handle_event(event, pico, self.dialogue_style):
+            return
+        if event.type == pico.SDL_WINDOWEVENT:
+            if event.window_event == pico.SDL_WINDOWEVENT_FOCUS_LOST:
+                self.ctrl_keys.clear()
+                self.elapsed_seconds = 0.0
+            elif event.window_event == pico.SDL_WINDOWEVENT_LEAVE:
+                self.mouse = (-1, -1)
+        elif event.type == pico.SDL_KEYUP and event.key in ctrl:
+            self.ctrl_keys.discard(event.key)
+            self.elapsed_seconds = 0.0
+        elif event.type == pico.SDL_KEYDOWN:
+            if event.key == pico.SDLK_ESCAPE:
+                if self.overlay:
+                    self._set_overlay("")
+                elif self.playback is not None:
+                    self._activate("language")
+                else:
+                    self.running = False
+            elif self.overlay == "backlog" and event.key in (pico.SDLK_UP, pico.SDLK_DOWN,
+                                                             pico.SDLK_PAGEUP, pico.SDLK_PAGEDOWN):
+                change = {pico.SDLK_UP: -60, pico.SDLK_DOWN: 60,
+                          pico.SDLK_PAGEUP: -620, pico.SDLK_PAGEDOWN: 620}[event.key]
+                self._scroll_backlog(change)
+            elif not self.overlay and self.playback is None and event.key in (pico.SDLK_1, pico.SDLK_2):
+                self._activate("ko" if event.key == pico.SDLK_1 else "en")
+            elif not self.overlay and self.playback is not None:
+                if event.key in ctrl:
+                    self.ctrl_keys.add(event.key)
+                    self.elapsed_seconds = 0.0
+                elif event.key in (pico.SDLK_RETURN, pico.SDLK_SPACE):
+                    self._advance_input()
+        elif event.type == pico.SDL_MOUSEWHEEL and self.overlay == "backlog":
+            self._scroll_backlog(-event.y * 92)
+        elif event.type == pico.SDL_MOUSEBUTTONDOWN and event.button == pico.SDL_BUTTON_LEFT:
+            for button in self._buttons():
+                if button.rect.contains(event.x, event.y):
+                    if button.enabled:
+                        self._activate(button.action)
+                    return
+            if not self.overlay and self.playback is not None and (
+                TEXT_AREA.contains(event.x, event.y)
+                or (self._text_complete and ADVANCE_HINT_AREA.contains(event.x, event.y))
+            ):
+                self._advance_input()
+
+    def _buttons(self):
+        if self.overlay:
+            label = self._label("닫기", "Close")
+            buttons = [Button("close", "close", label, Rect(1520, FOOTER_TOP_PIXELS, 200, FOOTER_HEIGHT_PIXELS))]
+            if self.overlay in ("save", "load"):
+                for index, slot in enumerate(self.storage.slots):
+                    saved = self.slots[slot]
+                    if isinstance(saved, AdvPlayback):
+                        progress = (f"{saved.position + 1:02d} / {len(saved.beats):02d}" if saved.current
+                                    else self._label("완료", "Complete"))
+                        scene = saved.scene.scene_id.removeprefix("scene_").replace("_", " ").upper()
+                        prefix = f"SCENE {scene}   ·   " if self.campaign else ""
+                        label = f"{prefix}{LANGUAGES[saved.language]}   ·   {progress}"
+                    else:
+                        label = saved or self._label("빈 슬롯", "Empty slot")
+                    enabled = self.overlay == "save" or isinstance(saved, AdvPlayback)
+                    buttons.append(Button(slot, slot, f"{slot}      {label}", Rect(200, 240 + index * 128, 1040, 96),
+                                          enabled=enabled))
+            elif self.overlay == "settings":
+                for index, (field, ko, en) in enumerate(SKIP_SETTINGS):
+                    buttons.append(Button(field, field, self._label(ko, en), Rect(200, 256 + index * 90, 720, 70)))
+                for index, (speed, ko, en) in enumerate(TEXT_SPEED_LABELS):
+                    buttons.append(Button(speed, speed, self._label(ko, en), Rect(200 + index * 190, 730, 170, 62)))
+                for index, (speed, ko, en) in enumerate(AUTO_SPEED_LABELS):
+                    seconds = ADV_AUTO_LINE_SECONDS[speed]
+                    label = self._label(f"{ko} · {seconds:g}초/줄", f"{en} · {seconds:g} s/line")
+                    action = f"auto_speed_{speed}"
+                    buttons.append(Button(action, action, label, Rect(200 + index * 254, 882, 234, 62)))
+            return buttons
+        if self.playback is None:
+            return [
+                Button(code, code, label, Rect(606 + index * 368, FOOTER_TOP_PIXELS, 340, FOOTER_HEIGHT_PIXELS))
+                for index, (code, label) in enumerate(LANGUAGES.items())
+            ]
+        if not self.menu_progress:
+            return []
+        hidden_y = self.window_size[1]
+        menu_y = hidden_y + (SCENE_MENU_TOP_PIXELS - hidden_y) * smooth_step(self.menu_progress)
+        controls = (("save", "Save"), ("load", "Load"), ("quick_save", "Q.Save"), ("quick_load", "Q.Load"),
+                    ("auto", "AUTO"), ("skip", "SKIP"), ("backlog", "Backlog"),
+                    ("settings", self._label("설정", "Settings")))
+        step = SCENE_MENU_BUTTON_WIDTH_PIXELS + SCENE_MENU_GAP_PIXELS
+        menu_x = (self.window_size[0] - (len(controls) * step - SCENE_MENU_GAP_PIXELS)) / 2
+        return [
+            Button(action, action, label,
+                   Rect(menu_x + index * step, menu_y, SCENE_MENU_BUTTON_WIDTH_PIXELS, SCENE_MENU_BUTTON_HEIGHT_PIXELS),
+                   enabled=self.playback.current is not None or action not in ("auto", "skip"))
+            for index, (action, label) in enumerate(controls)
+        ]
+
+    def _draw_controls(self):
+        menu = self.playback is not None and not self.overlay
+        role = "menu" if menu else "small"
+        label_height = self.renderer.text_size("Ag", role)[1] if menu else 32
+        selected_settings = (self.text_speed, f"auto_speed_{self.auto_speed}") if self.overlay == "settings" else ()
+        for button in self._buttons():
+            selected = button.action == self.mode or button.action in selected_settings
+            hovered = button.enabled and button.rect.contains(*self.mouse)
+            color = "#C8CFD8" if button.enabled else "#667282"
+            if selected or hovered:
+                color = "#ECF8FF"
+                self.renderer.rect(button.rect, "#263847")
+            rect = button.rect
+            label_y = rect.y + (rect.height - label_height) / 2
+            if self.overlay == "settings" and button.action in ("unread", "live2d", "voice"):
+                box = Rect(rect.x + 16, label_y, 32, 32)
+                self.renderer.rect(box, color, filled=False)
+                if getattr(self.options, button.action):
+                    self.renderer.text("✓", box.x + 16, label_y, "small", color, align="center")
+                self.renderer.text(button.label, rect.x + 68, label_y, "small", color)
+            else:
+                self.renderer.text(button.label, rect.x + rect.width / 2, label_y, role, color, align="center")
+
+    def _draw_overlay(self):
+        titles = {"save": "Save", "load": "Load", "settings": self._label("설정", "Settings"),
+                  "backlog": "Backlog"}
+        self.renderer.clear("#121C26")
+        self.renderer.text(titles[self.overlay], 200, 95, "heading", "#F1F2F4")
+        if self.overlay == "backlog":
+            with self.renderer.clip(HISTORY_AREA):
+                for rect, lines in self.history_entries:
+                    box = rect.translated(0, -self.history_offset)
+                    if box.y + box.height <= HISTORY_AREA.y or box.y >= HISTORY_AREA.y + HISTORY_AREA.height:
+                        continue
+                    self.renderer.rect(box, "#192630")
+                    self.renderer.rect(box, "#334552", filled=False)
+                    x, y = box.x + BACKLOG_PADDING_X_PIXELS, box.y + BACKLOG_PADDING_Y_PIXELS
+                    for text, color in lines:
+                        self.renderer.text(text, x, y, "small", color)
+                        y += BACKLOG_LINE_PIXELS
+        elif self.overlay == "settings":
+            help_text = self._label("스킵 설정", "Skip settings")
+            beep_help = self._label("이 장면의 음성 스킵은 대사 비프에 적용한다.",
+                                    "Skip voice applies to dialogue beeps in this scene.")
+            text_speed = self._label("대사 스크롤링", "Text speed")
+            self.renderer.text(help_text, 200, 200, "small", "#A0ADBD")
+            self.renderer.text(beep_help, 200, 529, "small", "#A0ADBD")
+            self.renderer.text(text_speed, 200, 675, "small", "#A0ADBD")
+            self.renderer.text(self._label("AUTO 속도", "AUTO speed"), 200, 827, "small", "#A0ADBD")
+
+    def update_preview(self, delta_seconds):
+        if self._reveal_text(delta_seconds):
+            self.advance_hint_seconds += delta_seconds
+            if self.advance_hint_seconds >= ADV_AUTO_LINE_SECONDS[self.auto_speed]:
+                self._reset_text()
+
+    def draw_preview(self, viewport, *, transparency_percent=None):
+        if transparency_percent is not None:
+            self.renderer.pico.SDL_SetTextureAlphaMod(self.gradient, round(255 * (1 - transparency_percent / 100)))
+        try:
+            self._draw_scene(viewport)
+        finally:
+            if transparency_percent is not None:
+                alpha = round(255 * (1 - self.dialogue_style.transparency_percent / 100))
+                self.renderer.pico.SDL_SetTextureAlphaMod(self.gradient, alpha)
+
+    def _draw_scene(self, viewport=None):
+        renderer = self.renderer
+        beat = self.playback.current if self.playback else None
+        opening = self.playback is not None and self.playback.position == 0
+        width, height = self.window_size
+        ratio = viewport.width / width if viewport else 1.0
+        offset_x = viewport.x if viewport else 0
+        offset_y = viewport.y + viewport.height - height * ratio if viewport else 0
+
+        def point(x, y):
+            return offset_x + x * ratio, offset_y + y * ratio
+
+        def text(value, x, y, role, color, *, scale=1, clip_rect=None, **options):
+            if clip_rect:
+                left, top = point(clip_rect.x, clip_rect.y)
+                clip_rect = Rect(left, top, clip_rect.width * ratio, clip_rect.height * ratio)
+            renderer.text(value, *point(x, y), role, color, clip_rect=clip_rect,
+                          scale_x=scale * ratio, scale_y=scale * ratio, **options)
+
+        if viewport:
+            renderer.rect(viewport, "#344A5D")
+        else:
+            renderer.clear("#11161D" if opening else "#344A5D")
+        with renderer.clip(viewport) if viewport else nullcontext():
+            pico = renderer.pico
+            left, top = point(0, GRADIENT_TOP_PIXELS)
+            target = pico.SDL_Rect(round(left), round(top), round(width * ratio),
+                                   round((height - GRADIENT_TOP_PIXELS) * ratio))
+            pico.SDL_RenderCopy(pico.renderer, self.gradient, None, byref(target))
+            if self.playback is not None:
+                self._draw_lines(beat, text, point)
+
+    def _draw_lines(self, beat, text, point):
+        renderer = self.renderer
+        y = TEXT_AREA.y + TEXT_AREA.height - DIALOGUE_LINE_COUNT * DIALOGUE_LINE_PIXELS
+        if beat is None:
+            completed = self._label("장면 완료", "Scene complete")
+            text(completed, TEXT_AREA.x, y, self.dialogue_fonts.body_role(completed), "#F2F4F6")
+            return
+        if beat.speaker:
+            name = _display_speaker(beat.speaker)
+            _, height = renderer.text_size(name, self.dialogue_speaker_role, bold=self.dialogue_speaker_bold)
+            scale = min(1.0, 50 / height)
+            text(name, TEXT_AREA.x, y - 54, self.dialogue_speaker_role, "#96CEE6",
+                          scale=scale, bold=self.dialogue_speaker_bold)
+        body_role = self.dialogue_body_role
+        scale = self.dialogue_scale
+        remaining = int(self.visible_characters)
+        for line in self.dialogue_lines:
+            if remaining <= 0:
+                break
+            clip_rect = None
+            if remaining < len(line):
+                width, height = renderer.text_size(line[:remaining], body_role)
+                clip_rect = Rect(TEXT_AREA.x, y, width * scale, round(height * scale))
+            text(line, TEXT_AREA.x, y, body_role, TEXT_COLORS[beat.kind], clip_rect=clip_rect,
+                          scale=scale)
+            remaining -= len(line) + 1
+            y += DIALOGUE_LINE_PIXELS
+        hint = ADVANCE_HINT_AREA
+        center_x = hint.x + hint.width / 2
+        arrow_top_y = hint.y + ADVANCE_HINT_TOP_INSET_PIXELS
+        arrow_half_width, arrow_height = ADVANCE_HINT_HALF_WIDTH_PIXELS, 13
+        if self.mode == "auto":
+            _, label_height = renderer.text_size("AUTO", "indicator")
+            label_y = arrow_top_y + (arrow_height - label_height) / 2
+            text("AUTO", center_x - arrow_half_width - AUTO_INDICATOR_GAP_PIXELS,
+                          label_y, "indicator", "#CBE5FA", align="right")
+        if self._text_complete:
+            phase = tau * self.advance_hint_seconds / ADVANCE_HINT_PERIOD_SECONDS
+            top_y = arrow_top_y + ADVANCE_HINT_FLOAT_PIXELS * sin(phase)
+            renderer.filled_triangle(point(center_x - arrow_half_width, top_y), point(center_x + arrow_half_width, top_y),
+                                     point(center_x, top_y + arrow_height), "#CBE5FA")
+
+    def draw(self):
+        if self.overlay:
+            self._draw_overlay()
+        else:
+            self._draw_scene()
+        self._draw_controls()
+        if self.overlay == "settings":
+            style = self.dialogue_style
+            font = self.dialogue_fonts.catalog[style.font].label
+            self.dialogue_controls.draw(self.renderer, style, font, self.mouse, self._label)
+        if self.notice_seconds:
+            self.renderer.text(self.notice, 1720, 115, "small", "#F3D4A7", align="right")

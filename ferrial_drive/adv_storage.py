@@ -1,14 +1,15 @@
-"""독립 ADV 슬롯, 언어별 읽은 위치 및 스킵 설정 저장."""
+"""ADV 슬롯과 읽은 위치, 독립 실행 설정을 저장한다."""
 
 import json
 import os
+import re
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .adv_scene import (
     ADV_AUTO_LINE_SECONDS, ADV_TEXT_SPEEDS, DEFAULT_ADV_AUTO_SPEED, DEFAULT_ADV_TEXT_SPEED,
-    AdvDialogueStyle, AdvPlayback, AdvScene, AdvSkipOptions,
+    AdvDialogueStyle, AdvPlayback, AdvPreferences, AdvScene, AdvSkipOptions,
 )
 
 
@@ -16,9 +17,11 @@ class AdvStorage:
     slots = ("1", "2", "3")
     quick_slot = "quick"
 
-    def __init__(self, directory: Path, scene: AdvScene):
+    def __init__(self, directory: Path, scene: AdvScene, *, scenes=None):
         self.directory = directory
         self.scene = scene
+        self.campaign = scenes is not None
+        self.scenes = {scene.scene_id: scene} if scenes is None else scenes
 
     def _read(self, name):
         try:
@@ -51,10 +54,11 @@ class AdvStorage:
 
     def save(self, slot, playback: AdvPlayback):
         self._write(self._slot_name(slot), {
-            "scene": self.scene.scene_id,
-            "revision": self.scene.revision,
+            "scene": playback.scene.scene_id,
+            "revision": playback.scene.revision,
             "language": playback.language,
             "position": playback.position,
+            "flags": sorted(playback.flags),
         })
 
     def load(self, slot):
@@ -62,21 +66,39 @@ class AdvStorage:
         if record is None:
             return None
         language = record.get("language")
-        if (record.get("scene") != self.scene.scene_id or record.get("revision") != self.scene.revision
-                or not isinstance(language, str) or language not in self.scene.scripts):
+        scene_id = record.get("scene")
+        scene = self.scenes.get(scene_id) if isinstance(scene_id, str) else None
+        flags = record.get("flags", [])
+        if (scene is None or record.get("revision") != scene.revision
+                or not isinstance(language, str) or language not in scene.scripts
+                or not isinstance(flags, list) or any(not isinstance(flag, str) or not re.fullmatch(r"[a-z0-9_]+", flag) for flag in flags)):
             raise ValueError("현재 장면과 호환되지 않는 ADV 저장 파일")
-        return AdvPlayback(self.scene, language, position=record.get("position"))
+        return AdvPlayback(scene, language, position=record.get("position"), flags=flags)
 
-    def read_count(self, language):
-        record = self._read(f"read_{language}") or {}
-        count = record.get("count", 0)
+    def read_count(self, language, flags=()):
+        name = f"read_{self.scene.scene_id}_{language}" if self.campaign else f"read_{language}"
+        record = self._read(name) or {}
+        routes = record.get("routes", {})
+        if self.campaign:
+            count = routes.get(",".join(sorted(flags)), 0) if isinstance(routes, dict) else 0
+        else:
+            count = record.get("count", 0)
         if record.get("revision") == self.scene.revision and type(count) is int and count >= 0:
             return count
         return 0
 
-    def save_read_count(self, language, count):
-        if count > self.read_count(language):
+    def save_read_count(self, language, count, flags=()):
+        if count <= self.read_count(language, flags):
+            return
+        if not self.campaign:
             self._write(f"read_{language}", {"revision": self.scene.revision, "count": count})
+            return
+        name = f"read_{self.scene.scene_id}_{language}"
+        record = self._read(name) or {}
+        routes = record.get("routes") if record.get("revision") == self.scene.revision else None
+        routes = dict(routes) if isinstance(routes, dict) else {}
+        routes[",".join(sorted(flags))] = count
+        self._write(name, {"revision": self.scene.revision, "routes": routes})
 
     def load_options(self):
         values = self._read("skip_options") or {}
@@ -113,3 +135,7 @@ class AdvStorage:
 
     def save_dialogue_style(self, style: AdvDialogueStyle):
         self._write("dialogue_style", asdict(style))
+
+    def load_preferences(self):
+        return AdvPreferences(self.load_options(), self.load_text_speed(), self.load_auto_speed(),
+                              self.load_dialogue_style())

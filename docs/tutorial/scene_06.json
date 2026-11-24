@@ -1,0 +1,338 @@
+{
+  "id": "scene_06",
+  "revision": 1,
+  "scripts": {
+    "ko": [
+      {
+        "kind": "cue",
+        "text": "훈련 종료 후 / 통로"
+      },
+      {
+        "kind": "narration",
+        "text": "주인공이 장비를 반납하고 훈련구역을 나선다."
+      },
+      {
+        "kind": "narration",
+        "text": "로제가 복도에서 다른 훈련 기록을 확인하고 있다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "교관님."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "왜?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "오늘 훈련은 이걸로 끝입니까?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "그래. 오늘은 여기까지."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "나머지 교육 일정이랑 배치 사항은 행정반 가서 확인해."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "알겠습니다."
+      },
+      {
+        "kind": "narration",
+        "text": "주인공이 잠시 머뭇거린다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "뭐야. 또 할 말 있어?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "아뇨. 그냥……."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "생각했던 것보다는 할 만했다고 해야 하나."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "……훈련이?",
+        "when": "all_training_first_try"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "……페리얼 조작이?",
+        "when": "movement_only_first_try"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "예."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "첫날이니까 그렇지."
+      },
+      {
+        "kind": "narration",
+        "text": "로제가 단말기를 정리한다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "앞으로도 그렇게 생각할 수 있으면 좋겠네."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "……?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "뭘 봐. 수고했어. 이제 가."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "예. 수고하셨습니다!"
+      },
+      {
+        "kind": "narration",
+        "text": "주인공이 복도를 따라 이동한다."
+      },
+      {
+        "kind": "narration",
+        "text": "자동 운반 장비들이 조용히 지나간다."
+      },
+      {
+        "kind": "narration",
+        "text": "멀리서 다른 훈련생을 질책하는 로제의 목소리가 들린다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제(멀리서)",
+        "text": "야! 거기로 들어가면 안 된다고 했잖아!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제(멀리서)",
+        "text": "아니, 이걸 몇 번을 설명해야……."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제(멀리서)",
+        "text": "……하아. 됐어. 다시 해!"
+      },
+      {
+        "kind": "narration",
+        "text": "주인공이 잠시 뒤돌아본다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "……."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "앞으로 쉽지는 않겠네."
+      },
+      {
+        "kind": "narration",
+        "text": "화면 암전."
+      },
+      {
+        "kind": "cue",
+        "text": "MISSION 00 — F.N.G."
+      },
+      {
+        "kind": "cue",
+        "text": "COMPLETE"
+      },
+      {
+        "kind": "narration",
+        "text": "(데모 홍보 영상)"
+      }
+    ],
+    "en": [
+      {
+        "kind": "cue",
+        "text": "After training / Corridor"
+      },
+      {
+        "kind": "narration",
+        "text": "The protagonist returns the equipment and exits the training sector."
+      },
+      {
+        "kind": "narration",
+        "text": "Rose is in the corridor reviewing another trainee's records."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Instructor."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "What?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Are we done for today?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Yeah. That's all for today."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Check with administration for the rest of your training schedule and assignment details."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Understood."
+      },
+      {
+        "kind": "narration",
+        "text": "The protagonist hesitates."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "What? Something else?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "No, it's just..."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "I guess it wasn't as bad as I expected."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "...The training?",
+        "when": "all_training_first_try"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "...Operating a Ferrial?",
+        "when": "movement_only_first_try"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Yes, ma'am."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "That's because it's your first day."
+      },
+      {
+        "kind": "narration",
+        "text": "Rose puts away her terminal."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Let's hope you can keep saying that."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "...?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "What are you looking at? Good work. Now get going."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Yes, ma'am! Thank you!"
+      },
+      {
+        "kind": "narration",
+        "text": "The protagonist walks down the corridor."
+      },
+      {
+        "kind": "narration",
+        "text": "Automated transport units pass by quietly."
+      },
+      {
+        "kind": "narration",
+        "text": "In the distance, Rose's voice rises again as she reprimands another trainee."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose (in the distance)",
+        "text": "Hey! I told you not to go in that direction!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose (in the distance)",
+        "text": "How many times do I have to explain this...?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose (in the distance)",
+        "text": "...Ugh. Fine. Again!"
+      },
+      {
+        "kind": "narration",
+        "text": "The protagonist glances back."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "..."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "This isn't going to be easy, is it?"
+      },
+      {
+        "kind": "narration",
+        "text": "Fade to black."
+      },
+      {
+        "kind": "cue",
+        "text": "MISSION 00 — F.N.G."
+      },
+      {
+        "kind": "cue",
+        "text": "COMPLETE"
+      },
+      {
+        "kind": "narration",
+        "text": "(Demo promotional video)"
+      }
+    ]
+  }
+}
