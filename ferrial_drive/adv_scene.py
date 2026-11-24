@@ -24,11 +24,12 @@ class AdvBeat:
 
 @dataclass(frozen=True)
 class AdvOpening:
-    art: str
+    art: str | None
     beats: int
 
     def __post_init__(self):
-        if (not isinstance(self.art, str) or not re.fullmatch(r"[a-z0-9_]+\.png", self.art)
+        art = self.art
+        if ((art is not None and (not isinstance(art, str) or not re.fullmatch(r"[a-z0-9_]+\.png", art)))
                 or type(self.beats) is not int or self.beats < 1):
             raise ValueError("ADV 도입부 이미지 또는 대사 범위 오류")
 

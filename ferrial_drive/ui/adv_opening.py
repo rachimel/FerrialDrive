@@ -25,7 +25,7 @@ class AdvOpeningBackground:
              rng.uniform(.65, 1.65), rng.randrange(len(EMBER_COLORS)))
             for _ in range(74)
         )
-        if not path.is_file():
+        if path is None or not path.is_file():
             return
         width, height, pixels = read_rgba_image(pico, path)
         self.size = width, height
