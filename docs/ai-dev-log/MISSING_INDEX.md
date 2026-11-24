@@ -1,5 +1,7 @@
 # 대화 기록의 누락 인덱스
 
+- [ADV 경비 로봇 도입 장면](2026-11-25-adv-security-robot-opening.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-adv-security-robot-opening:U4]]`는 기존 합성본 사용 철회의 정확한 발언 시각이다. 검색 단서는 ‘저거는 쓰지마’다.
+
 - [ADV 경비 로봇 도입 장면](2026-11-25-adv-security-robot-opening.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-adv-security-robot-opening:U1-U3]]`은 요청·정정의 정확한 발언 시각이다. 검색 단서는 ‘1초 정적 후에’, ‘그냥 4m’, ‘실제 사진 바탕으로’다.
 
 - [ADV 도입부 메뉴와 화면 진동](2026-11-25-adv-intro-menu-shake.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-adv-intro-menu-shake:U1-U2]]`는 요청·정정의 정확한 발언 시각이다. 검색 단서는 ‘메뉴는 띄워’와 ‘1초보단 2초가 낫겠다’다.
