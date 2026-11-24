@@ -36,7 +36,7 @@ SCENE_PATH = ROOT / "docs" / "tutorial" / "scene_00.json"
 SAVE_DIR = ROOT / "data" / "local" / "adv" / "scene_00"
 FONT_PATH = ROOT / "data" / "fonts" / "SUITE-otf" / "SUITE-Regular.otf"
 LANGUAGES = {"ko": "한국어", "en": "English"}
-FONT_SIZES = {"indicator": 18, "small": 28, "body": 40, "heading": 66}
+FONT_SIZES = {"indicator": 18, "menu": 22, "small": 28, "body": 40, "heading": 66}
 SKIP_SETTINGS = (
     ("unread", "안 읽은 대사도 넘김", "Skip unread lines"),
     ("live2d", "Live2D 연출 스킵", "Skip Live2D animation"),
@@ -54,6 +54,10 @@ MENU_TRIGGER_TOP_PIXELS = ADVANCE_HINT_AREA.y + ADVANCE_HINT_AREA.height
 MENU_SLIDE_SECONDS = 0.22
 FOOTER_TOP_PIXELS = 988
 FOOTER_HEIGHT_PIXELS = 56
+SCENE_MENU_TOP_PIXELS = 1026
+SCENE_MENU_BUTTON_HEIGHT_PIXELS = 38
+SCENE_MENU_BUTTON_WIDTH_PIXELS = 140
+SCENE_MENU_GAP_PIXELS = 16
 DIALOGUE_LINE_COUNT = 3
 DIALOGUE_LINE_PIXELS = 60
 ADVANCE_HINT_PERIOD_SECONDS = 1.2
@@ -482,17 +486,23 @@ class AdvSceneTest:
         if not self.menu_progress:
             return []
         hidden_y = self.window_size[1]
-        menu_y = hidden_y + (FOOTER_TOP_PIXELS - hidden_y) * smooth_step(self.menu_progress)
+        menu_y = hidden_y + (SCENE_MENU_TOP_PIXELS - hidden_y) * smooth_step(self.menu_progress)
         controls = (("save", "Save"), ("load", "Load"), ("quick_save", "Q.Save"), ("quick_load", "Q.Load"),
                     ("auto", "AUTO"), ("skip", "SKIP"), ("backlog", "Backlog"),
                     ("settings", self._label("설정", "Settings")))
+        step = SCENE_MENU_BUTTON_WIDTH_PIXELS + SCENE_MENU_GAP_PIXELS
+        menu_x = (self.window_size[0] - (len(controls) * step - SCENE_MENU_GAP_PIXELS)) / 2
         return [
-            Button(action, action, label, Rect(234 + index * 184, menu_y, 164, FOOTER_HEIGHT_PIXELS),
+            Button(action, action, label,
+                   Rect(menu_x + index * step, menu_y, SCENE_MENU_BUTTON_WIDTH_PIXELS, SCENE_MENU_BUTTON_HEIGHT_PIXELS),
                    enabled=self.playback.current is not None or action not in ("auto", "skip"))
             for index, (action, label) in enumerate(controls)
         ]
 
     def _draw_controls(self):
+        menu = self.playback is not None and not self.overlay
+        role = "menu" if menu else "small"
+        label_height = self.renderer.text_size("Ag", role)[1] if menu else 32
         for button in self._buttons():
             selected = button.action == self.mode or (
                 self.overlay == "settings" and button.action in (self.text_speed, f"auto_speed_{self.auto_speed}")
@@ -503,7 +513,7 @@ class AdvSceneTest:
                 color = "#ECF8FF"
                 self.renderer.rect(button.rect, "#263847")
             rect = button.rect
-            label_y = rect.y + (rect.height - 32) / 2
+            label_y = rect.y + (rect.height - label_height) / 2
             if self.overlay == "settings" and button.action in ("unread", "live2d", "voice"):
                 box = Rect(rect.x + 16, label_y, 32, 32)
                 self.renderer.rect(box, color, filled=False)
@@ -511,7 +521,7 @@ class AdvSceneTest:
                     self.renderer.text("✓", box.x + 16, label_y, "small", color, align="center")
                 self.renderer.text(button.label, rect.x + 68, label_y, "small", color)
             else:
-                self.renderer.text(button.label, rect.x + rect.width / 2, label_y, "small", color, align="center")
+                self.renderer.text(button.label, rect.x + rect.width / 2, label_y, role, color, align="center")
 
     def _draw_overlay(self):
         titles = {"save": "Save", "load": "Load", "settings": self._label("ADV 설정", "ADV settings"),
