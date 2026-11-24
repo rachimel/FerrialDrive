@@ -621,7 +621,7 @@ class AdvApplication:
             for index, (action, label) in enumerate(controls)
         ]
 
-    def _draw_controls(self):
+    def _draw_controls(self, *, offset=(0, 0)):
         menu = self.playback is not None and not self.overlay
         role = "menu" if menu else "small"
         label_height = self.renderer.text_size("Ag", role)[1] if menu else 32
@@ -630,10 +630,10 @@ class AdvApplication:
             selected = button.action == self.mode or button.action in selected_settings
             hovered = button.enabled and button.rect.contains(*self.mouse)
             color = "#C8CFD8" if button.enabled else "#667282"
+            rect = button.rect.translated(*offset) if offset != (0, 0) else button.rect
             if selected or hovered:
                 color = "#ECF8FF"
-                self.renderer.rect(button.rect, "#263847")
-            rect = button.rect
+                self.renderer.rect(rect, "#263847")
             label_y = rect.y + (rect.height - label_height) / 2
             if self.overlay == "settings" and button.action in ("unread", "live2d", "voice"):
                 box = Rect(rect.x + 16, label_y, 32, 32)
@@ -760,6 +760,10 @@ class AdvApplication:
             top_y = arrow_top_y + ADVANCE_HINT_FLOAT_PIXELS * sin(phase)
             renderer.filled_triangle(point(center_x - arrow_half_width, top_y), point(center_x + arrow_half_width, top_y),
                                      point(center_x, top_y + arrow_height), "#CBE5FA")
+
+    def draw_intro_menu(self, offset):
+        self.renderer.clear("#000000")
+        self._draw_controls(offset=offset)
 
     def draw(self):
         if self.overlay:

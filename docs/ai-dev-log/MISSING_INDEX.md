@@ -1,5 +1,7 @@
 # 대화 기록의 누락 인덱스
 
+- [ADV 도입부 메뉴와 화면 진동](2026-11-25-adv-intro-menu-shake.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-adv-intro-menu-shake:U1-U2]]`는 요청·정정의 정확한 발언 시각이다. 검색 단서는 ‘메뉴는 띄워’와 ‘1초보단 2초가 낫겠다’다.
+
 - [새 게임의 ADV 진입 전환](2026-11-24-new-game-fade.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-new-game-fade:U1-I1]]`은 요청·문제 보고의 정확한 발언 시각이다. 검색 단서는 ‘천천히 2초간 Fade out’과 ‘바로 ADV로 전환되는데’다.
 
 - [독립 ADV SCENE 00](2026-11-24-standalone-adv-scene-00.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-standalone-adv-scene-00:A1-A2]]`는 AI 제안의 개별 발언 시각이다. 검색 단서는 `독립 ADV 첫 검증 범위`, `난 짧은 비프 쪽이 좋아`다.
