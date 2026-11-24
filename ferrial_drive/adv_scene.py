@@ -1,6 +1,7 @@
 """언어별 ADV 재생 데이터와 장면 진행 상태."""
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +19,7 @@ class AdvBeat:
     kind: str
     text: str
     speaker: str = ""
+    when: str = ""
 
 
 @dataclass(frozen=True)
@@ -36,6 +38,8 @@ class AdvScene:
                 beat.kind not in {"cue", "narration", "quote", "dialogue"}
                 or not isinstance(beat.text, str) or not beat.text.strip()
                 or not isinstance(beat.speaker, str)
+                or not isinstance(beat.when, str)
+                or (beat.when and not re.fullmatch(r"[a-z0-9_]+", beat.when))
                 or (beat.kind == "dialogue" and not beat.speaker.strip())
                 for beat in beats
             ):
@@ -69,11 +73,41 @@ class AdvDialogueStyle:
             raise ValueError("ADV 대화창 투명도 오류")
 
 
+@dataclass(frozen=True)
+class AdvPreferences:
+    options: AdvSkipOptions = AdvSkipOptions()
+    text_speed: str = DEFAULT_ADV_TEXT_SPEED
+    auto_speed: str = DEFAULT_ADV_AUTO_SPEED
+    style: AdvDialogueStyle = AdvDialogueStyle()
+
+    def __post_init__(self):
+        if (not isinstance(self.text_speed, str) or self.text_speed not in ADV_TEXT_SPEEDS
+                or not isinstance(self.auto_speed, str) or self.auto_speed not in ADV_AUTO_LINE_SECONDS):
+            raise ValueError("ADV 진행 속도 오류")
+        if not isinstance(self.options, AdvSkipOptions) or not isinstance(self.style, AdvDialogueStyle):
+            raise ValueError("ADV 옵션 형식 오류")
+        if any(type(value) is not bool for value in (self.options.unread, self.options.live2d, self.options.voice)):
+            raise ValueError("ADV 스킵 설정 형식 오류")
+
+    @classmethod
+    def from_document(cls, document):
+        if not isinstance(document, dict):
+            raise ValueError("ADV 설정 형식 오류")
+        values = dict(document)
+        try:
+            values["options"] = AdvSkipOptions(**values.get("options", {}))
+            values["style"] = AdvDialogueStyle(**values.get("style", {}))
+            return cls(**values)
+        except TypeError as error:
+            raise ValueError("ADV 설정 형식 오류") from error
+
+
 class AdvPlayback:
-    def __init__(self, scene: AdvScene, language: str, *, position: int = 0, read_count: int = 0):
+    def __init__(self, scene: AdvScene, language: str, *, position: int = 0, read_count: int = 0, flags=()):
         self.scene = scene
         self.language = language
-        self.beats = scene.scripts[language]
+        self.flags = frozenset(flags)
+        self.beats = tuple(beat for beat in scene.scripts[language] if not beat.when or beat.when in self.flags)
         if type(position) is not int or not 0 <= position <= len(self.beats):
             raise ValueError("ADV 재생 위치가 장면 범위를 벗어났다.")
         self.position = position

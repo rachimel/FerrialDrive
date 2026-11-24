@@ -1,0 +1,231 @@
+{
+  "id": "scene_01",
+  "revision": 1,
+  "scripts": {
+    "ko": [
+      {
+        "kind": "cue",
+        "text": "몇 주 후 / 루비아 공화국 국경 인근 도시 벨란"
+      },
+      {
+        "kind": "narration",
+        "text": "크라셴을 떠난 지 몇 주가 흘렀다."
+      },
+      {
+        "kind": "narration",
+        "text": "나는 피난하는 사람들의 행렬을 따라 국경 인근의 대도시, 벨란에 도착했다."
+      },
+      {
+        "kind": "narration",
+        "text": "도시에 도착하기까지의 과정은 험난했다. 교통편은 피난민들로 가득 찼고, 도로 곳곳에서는 차량들이 길게 늘어서 있었다."
+      },
+      {
+        "kind": "narration",
+        "text": "그렇게 도착한 벨란은 내가 생각했던 것보다 훨씬 복잡한 도시였다."
+      },
+      {
+        "kind": "narration",
+        "text": "나는 인파를 헤치고 도시 외곽의 비교적 한적한 곳에 숙소를 잡았다."
+      },
+      {
+        "kind": "narration",
+        "text": "처음에는 이곳이라면 어떻게든 새로운 일자리를 구할 수 있을 거라고 생각했다."
+      },
+      {
+        "kind": "narration",
+        "text": "하지만 현실은 그리 녹록지 않았다."
+      },
+      {
+        "kind": "narration",
+        "text": "그간 닥치는 대로 일자리를 알아봤지만, 단기 아르바이트는 이미 지원자가 몰려 자리가 없었고, 기존 회사에서 쌓은 경력을 살릴 만한 일자리도 찾기 어려웠다."
+      },
+      {
+        "kind": "narration",
+        "text": "나는 단말기를 켜서 통장의 잔고를 확인했다."
+      },
+      {
+        "kind": "narration",
+        "text": "숙박비와 식비, 교통비. 그동안 지출한 내역이 화면에 나타났다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "슬슬 벌지 않으면 곤란한데."
+      },
+      {
+        "kind": "narration",
+        "text": "이대로 수입 없이 지내다가는 얼마 버티지 못할 게 뻔했다."
+      },
+      {
+        "kind": "narration",
+        "text": "나는 다시 구직 사이트를 열었다."
+      },
+      {
+        "kind": "narration",
+        "text": "이번에는 업종이나 근무 조건을 가리지 않고 검색했다."
+      },
+      {
+        "kind": "narration",
+        "text": "하지만 이미 마감된 공고가 대부분이었고, 남아 있는 일자리들은 내가 갖추지 못한 자격이나 기술을 요구했다."
+      },
+      {
+        "kind": "narration",
+        "text": "한참 동안 화면을 넘기던 나는 결국 단말기를 내려놓았다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "하아……."
+      },
+      {
+        "kind": "narration",
+        "text": "잠시 의자에 기대 천장을 바라봤다."
+      },
+      {
+        "kind": "narration",
+        "text": "집을 떠날 때만 해도 이렇게까지 될 줄은 몰랐다."
+      },
+      {
+        "kind": "narration",
+        "text": "그저 상황이 잠잠해질 때까지 다른 곳에서 지내면 될 거라고 생각했는데."
+      },
+      {
+        "kind": "narration",
+        "text": "……어쩌다 이렇게 된 걸까."
+      },
+      {
+        "kind": "narration",
+        "text": "나는 다시 단말기를 집어 들었다."
+      },
+      {
+        "kind": "narration",
+        "text": "아직 알아보지 않은 곳이 하나 남아 있었다."
+      },
+      {
+        "kind": "narration",
+        "text": "솔직히 내키는 선택은 아니었지만, 이제는 달리 방법이 없었다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "……어쩔 수 없지."
+      },
+      {
+        "kind": "narration",
+        "text": "화면 전환."
+      }
+    ],
+    "en": [
+      {
+        "kind": "cue",
+        "text": "Several weeks later / Velan, a major city near the border of the Luvia Republic"
+      },
+      {
+        "kind": "narration",
+        "text": "Several weeks had passed since I left Krashen."
+      },
+      {
+        "kind": "narration",
+        "text": "I had followed the stream of evacuees to Velan, a major city near the border."
+      },
+      {
+        "kind": "narration",
+        "text": "Getting there had been an ordeal. Every available ride was packed with evacuees, and lines of vehicles stretched along the roads."
+      },
+      {
+        "kind": "narration",
+        "text": "When I finally arrived, Velan was even more crowded and confusing than I had imagined."
+      },
+      {
+        "kind": "narration",
+        "text": "I pushed through the crowds and found a place to stay in a quieter part of the city's outskirts."
+      },
+      {
+        "kind": "narration",
+        "text": "At first, I thought I'd be able to find work here somehow."
+      },
+      {
+        "kind": "narration",
+        "text": "Reality wasn't so kind."
+      },
+      {
+        "kind": "narration",
+        "text": "I'd looked for work wherever I could. The temporary jobs had long since been snapped up, and there was nowhere I could put my experience from my old job to use."
+      },
+      {
+        "kind": "narration",
+        "text": "I opened my terminal and checked my bank balance."
+      },
+      {
+        "kind": "narration",
+        "text": "The screen showed one expense after another: rent, food, transportation."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "I really need to find a job soon."
+      },
+      {
+        "kind": "narration",
+        "text": "At this rate, I wouldn't last much longer without an income."
+      },
+      {
+        "kind": "narration",
+        "text": "I opened the job listings again."
+      },
+      {
+        "kind": "narration",
+        "text": "This time, I searched for every job I could find, regardless of the industry or working conditions."
+      },
+      {
+        "kind": "narration",
+        "text": "But most openings had already closed. The few that remained required qualifications or technical skills I didn't have."
+      },
+      {
+        "kind": "narration",
+        "text": "After scrolling for what felt like an eternity, I finally put the terminal down."
+      },
+      {
+        "kind": "narration",
+        "text": "I let out a sigh."
+      },
+      {
+        "kind": "narration",
+        "text": "I leaned back and stared at the ceiling."
+      },
+      {
+        "kind": "narration",
+        "text": "When I left home, I never thought things would get this bad."
+      },
+      {
+        "kind": "narration",
+        "text": "I'd figured I'd stay somewhere else until things settled down."
+      },
+      {
+        "kind": "narration",
+        "text": "...How did it come to this?"
+      },
+      {
+        "kind": "narration",
+        "text": "I picked up the terminal again."
+      },
+      {
+        "kind": "narration",
+        "text": "There was one place I hadn't tried yet."
+      },
+      {
+        "kind": "narration",
+        "text": "I couldn't say I was thrilled about the idea, but I was running out of options."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "...Guess I've got no choice."
+      },
+      {
+        "kind": "narration",
+        "text": "Cut to the next scene."
+      }
+    ]
+  }
+}

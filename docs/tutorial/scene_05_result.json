@@ -1,0 +1,340 @@
+{
+  "id": "scene_05_result",
+  "revision": 1,
+  "scripts": {
+    "ko": [
+      {
+        "kind": "cue",
+        "text": "적성 기체를 격파한다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "시스템",
+        "text": "ALL HOSTILES ELIMINATED."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "시스템",
+        "text": "SIMULATION COMPLETE."
+      },
+      {
+        "kind": "narration",
+        "text": "훈련장 조명이 돌아온다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "……끝입니까?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "그래. 끝났어."
+      },
+      {
+        "kind": "narration",
+        "text": "로제가 전투 기록을 살펴본다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "어떻습니까?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "잠깐. 기록 좀 보자."
+      },
+      {
+        "kind": "narration",
+        "text": "잠시 침묵."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "……흠."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "양호. 합격이다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "휴……."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "뭘 그렇게 안도해?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "이제 겨우 기초평가 통과한 거야."
+      },
+      {
+        "kind": "narration",
+        "text": "로제가 전투 기록을 다시 확인한다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "근데 움직임이 꽤 거칠더라.",
+        "when": "simulation_many_hits"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "피할 수 있었던 공격도 그냥 맞아 버리고.",
+        "when": "simulation_many_hits"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "그 정도는 버틸 수 있을 것 같아서…….",
+        "when": "simulation_many_hits"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "기체만 믿고 버티는 것도 정도가 있지.",
+        "when": "simulation_many_hits"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "기체가 멀쩡하다고 안에 탄 사람까지 멀쩡할 거라고 생각해?",
+        "when": "simulation_many_hits"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "회피기동은 나쁘지 않았어.",
+        "when": "simulation_few_hits"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "그 정도로 움직일 줄 알면 적어도 가만히 서서 얻어맞진 않겠네.",
+        "when": "simulation_few_hits"
+      },
+      {
+        "kind": "narration",
+        "text": "로제가 전투 기록을 닫는다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "잘 들어."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "이 기체에는 조종사를 보호하기 위한 장비가 잔뜩 들어가 있어."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "그렇다고 네 목숨까지 보장해 주는 건 아니야."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "기체는 부서져도 고치면 돼."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "근데 넌 죽으면 끝이야."
+      },
+      {
+        "kind": "narration",
+        "text": "잠깐 정적."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "알아들었어?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "……예."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "그럼 됐어."
+      }
+    ],
+    "en": [
+      {
+        "kind": "cue",
+        "text": "The hostile unit is defeated."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "System",
+        "text": "ALL HOSTILES ELIMINATED."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "System",
+        "text": "SIMULATION COMPLETE."
+      },
+      {
+        "kind": "narration",
+        "text": "The training area's lights return to normal."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "...Is that it?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Yeah. That's it."
+      },
+      {
+        "kind": "narration",
+        "text": "Rose reviews the combat record."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "How did I do?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Hold on. Let me see the record."
+      },
+      {
+        "kind": "narration",
+        "text": "A brief pause."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "...Hmm."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Acceptable. You pass."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Whew..."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "What's with the relief?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "You've only passed the basic evaluation."
+      },
+      {
+        "kind": "narration",
+        "text": "Rose checks the combat record again."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Your movement was pretty rough, though.",
+        "when": "simulation_many_hits"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "You took hits you could've easily avoided.",
+        "when": "simulation_many_hits"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "I figured the machine could take it...",
+        "when": "simulation_many_hits"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "There's a limit to how much you can rely on the armor.",
+        "when": "simulation_many_hits"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "You think you'll come out fine just because the machine's still in one piece?",
+        "when": "simulation_many_hits"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Your evasive maneuvers weren't bad.",
+        "when": "simulation_few_hits"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "At least you know better than to stand there and let yourself get shot.",
+        "when": "simulation_few_hits"
+      },
+      {
+        "kind": "narration",
+        "text": "Rose closes the combat record."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Listen carefully."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "This machine is loaded with systems designed to keep its pilot alive."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "That doesn't mean your life is guaranteed."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "If a machine breaks, we can fix it."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "But if you die, that's it."
+      },
+      {
+        "kind": "narration",
+        "text": "A short silence."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Understand?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "...Yes, ma'am."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Good."
+      }
+    ]
+  }
+}

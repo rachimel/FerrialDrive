@@ -1,0 +1,390 @@
+{
+  "id": "scene_03",
+  "revision": 1,
+  "scripts": {
+    "ko": [
+      {
+        "kind": "cue",
+        "text": "루비아 공화국군 페리얼 운용 훈련시설"
+      },
+      {
+        "kind": "narration",
+        "text": "몇 주간 기초 역량 훈련을 받은 주인공."
+      },
+      {
+        "kind": "narration",
+        "text": "회색 콘크리트와 금속으로 이루어진 실내 시설."
+      },
+      {
+        "kind": "narration",
+        "text": "나는 배치 명령서를 확인하며 훈련구역으로 이동했다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "제3훈련구역……."
+      },
+      {
+        "kind": "narration",
+        "text": "복도 너머에서 고성이 들려왔다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성의 목소리",
+        "text": "야! 정지!"
+      },
+      {
+        "kind": "narration",
+        "text": "기계가 충돌하는 둔탁한 소리."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성의 목소리",
+        "text": "너 지금 뭐 했어?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "훈련생",
+        "text": "죄, 죄송합니다!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성의 목소리",
+        "text": "사과하라고 했냐? 방금 왜 그렇게 움직였는지 물었잖아."
+      },
+      {
+        "kind": "narration",
+        "text": "나는 훈련구역 안을 들여다봤다."
+      },
+      {
+        "kind": "narration",
+        "text": "관측실에서 한 여성이 모의전 기록을 확인하고 있었다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "훈련생",
+        "text": "목표에 빠르게 접근하려고 했습니다!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성",
+        "text": "그래서 포탄 날아오는 데로 뛰어들었어?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성",
+        "text": "오른쪽에 공간 있잖아. 그건 장식이야?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "훈련생",
+        "text": "미처 확인하지 못했습니다!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성",
+        "text": "……하아."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성",
+        "text": "그걸 확인하라고 훈련시키는 거야."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성",
+        "text": "다시 해."
+      },
+      {
+        "kind": "narration",
+        "text": "훈련생이 재도전을 준비한다."
+      },
+      {
+        "kind": "narration",
+        "text": "나는 조용히 자리를 떠나려 했다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성",
+        "text": "야, 거기!"
+      },
+      {
+        "kind": "narration",
+        "text": "나는 걸음을 멈췄다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성",
+        "text": "그래, 문 앞에 서 있는 너."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "아, 예!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성",
+        "text": "신규 교육생이야?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "그렇습니다!"
+      },
+      {
+        "kind": "narration",
+        "text": "여성이 단말기로 배치 명령서를 확인한다."
+      },
+      {
+        "kind": "narration",
+        "text": "내 얼굴과 서류를 번갈아 살펴본다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성",
+        "text": "……오늘 배치된 신병이네."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성",
+        "text": "난 여기 담당 교관, 로제다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "여성",
+        "text": "교육 시작까지 시간 남았으니까 대기실에서 기다려."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "알겠습니다!"
+      },
+      {
+        "kind": "narration",
+        "text": "내가 돌아서려는 순간."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "그리고."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "예?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "여기 관광 시설 아니야."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "구경 끝났으면 빨리 가."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "……예!"
+      },
+      {
+        "kind": "narration",
+        "text": "나는 대기실로 이동했다."
+      }
+    ],
+    "en": [
+      {
+        "kind": "cue",
+        "text": "Luvia Republican Armed Forces — Ferrial Operator Training Facility"
+      },
+      {
+        "kind": "narration",
+        "text": "I'd spent the past few weeks completing basic training."
+      },
+      {
+        "kind": "narration",
+        "text": "The facility was built from gray concrete and steel."
+      },
+      {
+        "kind": "narration",
+        "text": "I checked my assignment orders as I made my way toward the training sector."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Training Sector Three..."
+      },
+      {
+        "kind": "narration",
+        "text": "A woman's shout echoed from farther down the corridor."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman's Voice",
+        "text": "Hey! Stop!"
+      },
+      {
+        "kind": "narration",
+        "text": "A heavy metallic crash."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman's Voice",
+        "text": "What the hell was that?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Trainee",
+        "text": "S-Sorry, ma'am!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman's Voice",
+        "text": "Did I ask you to apologize? I asked why the hell you moved like that."
+      },
+      {
+        "kind": "narration",
+        "text": "I peeked into the training area."
+      },
+      {
+        "kind": "narration",
+        "text": "A woman in the observation room was reviewing combat simulation footage."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Trainee",
+        "text": "I was trying to close in on the target as fast as possible, ma'am!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman",
+        "text": "So you charged straight into incoming fire?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman",
+        "text": "There was a clear opening on your right! What, was it just there for decoration?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Trainee",
+        "text": "I failed to notice it, ma'am!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman",
+        "text": "...Unbelievable."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman",
+        "text": "That's exactly what you're supposed to watch for in training."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman",
+        "text": "Again."
+      },
+      {
+        "kind": "narration",
+        "text": "The trainee prepared to try again."
+      },
+      {
+        "kind": "narration",
+        "text": "I quietly turned to leave."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman",
+        "text": "Hey, you!"
+      },
+      {
+        "kind": "narration",
+        "text": "I stopped."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman",
+        "text": "Yeah, you. Standing in the doorway."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Y-Yes, ma'am!"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman",
+        "text": "You the new recruit?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Yes, ma'am!"
+      },
+      {
+        "kind": "narration",
+        "text": "She brought up the assignment list on her terminal."
+      },
+      {
+        "kind": "narration",
+        "text": "Her eyes moved from my face to the file and back again."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman",
+        "text": "...Right. You're the new arrival."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman",
+        "text": "I'm Rose. Instructor in charge of this sector."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Woman",
+        "text": "Training doesn't start for a while. Go wait in the ready room."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Understood, ma'am!"
+      },
+      {
+        "kind": "narration",
+        "text": "I was about to turn away."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "And another thing."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Ma'am?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "This isn't a tourist attraction."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Done sightseeing? Then get moving."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "...Yes, ma'am!"
+      },
+      {
+        "kind": "narration",
+        "text": "I headed for the ready room."
+      }
+    ]
+  }
+}

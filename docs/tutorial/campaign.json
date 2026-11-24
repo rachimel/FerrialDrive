@@ -1,0 +1,42 @@
+{
+  "start": "scene_00",
+  "scenes": [
+    {
+      "source": "scene_00.json",
+      "next": "scene_01"
+    },
+    {
+      "source": "scene_01.json",
+      "next": "scene_02"
+    },
+    {
+      "source": "scene_02.json",
+      "next": "scene_03"
+    },
+    {
+      "source": "scene_03.json",
+      "next": "scene_04"
+    },
+    {
+      "source": "scene_04.json",
+      "next": "scene_05"
+    },
+    {
+      "source": "scene_05.json",
+      "next": "scene_05_result",
+      "encounter": "training",
+      "on_defeat": "scene_05_defeat"
+    },
+    {
+      "source": "scene_05_result.json",
+      "next": "scene_06"
+    },
+    {
+      "source": "scene_05_defeat.json",
+      "next": "scene_05"
+    },
+    {
+      "source": "scene_06.json"
+    }
+  ]
+}

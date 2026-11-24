@@ -1,0 +1,205 @@
+{
+  "id": "scene_02",
+  "revision": 1,
+  "scripts": {
+    "ko": [
+      {
+        "kind": "cue",
+        "text": "루비아 공화국군 모병센터"
+      },
+      {
+        "kind": "narration",
+        "text": "넓은 접수 대기실."
+      },
+      {
+        "kind": "narration",
+        "text": "대기석에는 지원자 몇 명만 앉아 있다."
+      },
+      {
+        "kind": "narration",
+        "text": "창구의 행정 절차 대부분은 자동화되어 있다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "모병 담당관",
+        "text": "지원 동기는?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "돈벌려고 왔습니다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "담당관",
+        "text": "……."
+      },
+      {
+        "kind": "narration",
+        "text": "담당관이 한심한 눈으로 나를 쳐다보면서 단말기를 조작한다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "담당관",
+        "text": "페리얼을 들어보신적 있으십니까?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "없습니다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "담당관",
+        "text": "차량 운전 경험은 있습니까?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "네."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "담당관",
+        "text": "알겠습니다."
+      },
+      {
+        "kind": "narration",
+        "text": "담당관이 서류를 넘긴다."
+      },
+      {
+        "kind": "narration",
+        "text": "화면 전환."
+      },
+      {
+        "kind": "cue",
+        "text": "신체검사 결과"
+      },
+      {
+        "kind": "quote",
+        "text": "군 복무 적합 판정"
+      },
+      {
+        "kind": "quote",
+        "text": "페리얼 운용 기초교육 대상자로 분류"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "……붙었네."
+      },
+      {
+        "kind": "narration",
+        "text": "잠시 결과를 바라본다."
+      },
+      {
+        "kind": "narration",
+        "text": "\"이제 적어도 다음 달 생활비는 걱정 안 해도 되겠지.\""
+      },
+      {
+        "kind": "narration",
+        "text": "화면 암전."
+      }
+    ],
+    "en": [
+      {
+        "kind": "cue",
+        "text": "Luvia Republican Armed Forces Recruitment Center"
+      },
+      {
+        "kind": "narration",
+        "text": "A spacious waiting area."
+      },
+      {
+        "kind": "narration",
+        "text": "Only a handful of applicants sat in the waiting seats."
+      },
+      {
+        "kind": "narration",
+        "text": "Most of the administrative work at the counter was automated."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Recruiting Officer",
+        "text": "Purpose of enlistment?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "To make some money."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Recruiting Officer",
+        "text": "..."
+      },
+      {
+        "kind": "narration",
+        "text": "The officer gave me a look of disbelief, then started tapping away at a terminal."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Recruiting Officer",
+        "text": "Have you ever heard of a Ferrial?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Never."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Recruiting Officer",
+        "text": "Ever driven a car?"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "Plenty."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Recruiting Officer",
+        "text": "Understood."
+      },
+      {
+        "kind": "narration",
+        "text": "The officer moved on to the next form."
+      },
+      {
+        "kind": "narration",
+        "text": "Scene transition."
+      },
+      {
+        "kind": "cue",
+        "text": "Medical Examination Results"
+      },
+      {
+        "kind": "quote",
+        "text": "FIT FOR MILITARY SERVICE"
+      },
+      {
+        "kind": "quote",
+        "text": "Assigned to Basic Operator Training"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "...I passed."
+      },
+      {
+        "kind": "narration",
+        "text": "I stared at the result for a moment."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "At least I won't have to worry about next month's living expenses."
+      },
+      {
+        "kind": "narration",
+        "text": "Fade to black."
+      }
+    ]
+  }
+}

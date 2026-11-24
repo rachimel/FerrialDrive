@@ -1,0 +1,40 @@
+{
+  "id": "scene_05_defeat",
+  "revision": 1,
+  "scripts": {
+    "ko": [
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "모의전 종료. 전투 불능 판정."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "……실전이었으면 넌 개죽음이야."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "다시 준비해."
+      }
+    ],
+    "en": [
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Simulation over. Combat incapacity confirmed."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "If this were real combat, you'd have died for nothing."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Get ready to try again."
+      }
+    ]
+  }
+}
