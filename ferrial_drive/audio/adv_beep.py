@@ -1,0 +1,62 @@
+"""ADV 대사 시작에 재생하는 짧은 합성 PCM."""
+
+from ctypes import byref, create_string_buffer
+from math import sin, tau
+from struct import pack
+from time import perf_counter
+
+
+BEEP_SAMPLE_RATE_HZ = 44_100
+BEEP_DURATION_SECONDS = 0.072
+BEEP_FREQUENCY_HZ = 740
+BEEP_PEAK = 0.19
+
+
+def dialogue_beep_pcm():
+    """미리듣기와 장치 재생에서 같은 16비트 모노 PCM을 사용한다."""
+    frame_count = round(BEEP_SAMPLE_RATE_HZ * BEEP_DURATION_SECONDS)
+    attack_frames = BEEP_SAMPLE_RATE_HZ * 0.004
+    release_frames = BEEP_SAMPLE_RATE_HZ * 0.032
+    samples = []
+    for index in range(frame_count):
+        phase = tau * BEEP_FREQUENCY_HZ * index / BEEP_SAMPLE_RATE_HZ
+        tone = (sin(phase) + 0.18 * sin(2 * phase)) / 1.18
+        envelope = min(1.0, index / attack_frames, (frame_count - index - 1) / release_frames)
+        samples.append(round(32767 * BEEP_PEAK * tone * envelope ** 2))
+    return pack(f"<{frame_count}h", *samples)
+
+
+class PicoAdvBeep:
+    """Pico2D 캔버스에서 SDL 장치 하나와 비프 버퍼 하나를 보유한다."""
+
+    def __init__(self, pico):
+        self.pico = pico
+        pcm = dialogue_beep_pcm()
+        self.buffer = create_string_buffer(pcm, len(pcm))
+        self.ends_at_seconds = 0.0
+        desired = pico.SDL_AudioSpec(BEEP_SAMPLE_RATE_HZ, pico.AUDIO_S16LSB, 1, 256)
+        self.device = pico.SDL_OpenAudioDevice(None, 0, byref(desired), None, 0)
+        if not self.device:
+            raise OSError("ADV 오디오 장치를 열 수 없다.")
+        pico.SDL_PauseAudioDevice(self.device, 0)
+
+    @property
+    def playing(self):
+        return self.device and (
+            perf_counter() < self.ends_at_seconds or self.pico.SDL_GetQueuedAudioSize(self.device) > 0
+        )
+
+    def play(self):
+        self.stop()
+        if self.pico.SDL_QueueAudio(self.device, self.buffer, len(self.buffer)) != 0:
+            raise OSError("ADV 비프를 재생할 수 없다.")
+        self.ends_at_seconds = perf_counter() + BEEP_DURATION_SECONDS
+
+    def stop(self):
+        self.pico.SDL_ClearQueuedAudio(self.device)
+        self.ends_at_seconds = 0.0
+
+    def close(self):
+        if self.device:
+            self.pico.SDL_CloseAudioDevice(self.device)
+            self.device = 0

@@ -12,14 +12,16 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from ferrial_drive.adv_scene import AdvPlayback, AdvScene, AdvSkipOptions
+from ferrial_drive.adv_scene import ADV_TEXT_SPEEDS, DEFAULT_ADV_TEXT_SPEED, AdvPlayback, AdvScene, AdvSkipOptions
 from ferrial_drive.adv_storage import AdvStorage
+from ferrial_drive.audio.adv_beep import PicoAdvBeep
 from ferrial_drive.runtime import run_application
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.ui.pico_renderer import PicoRenderer
 
 
 UNIT_TEST_ENTRYPOINT = "standalone"
+UNIT_TEST_SUPPORTS_MUTE = True
 UNIT_TEST_PRESETS = (
     {"id": "ko", "label": "한국어", "args": ["--language", "ko"]},
     {"id": "en", "label": "English", "args": ["--language", "en"]},
@@ -29,29 +31,38 @@ SCENE_PATH = ROOT / "docs" / "tutorial" / "scene_00.json"
 SAVE_DIR = ROOT / "data" / "local" / "adv" / "scene_00"
 FONT_PATH = ROOT / "data" / "fonts" / "SUITE-otf" / "SUITE-Regular.otf"
 LANGUAGES = {"ko": "한국어", "en": "English"}
-FONT_SIZES = {"small": 18, "body": 30, "heading": 44}
+FONT_SIZES = {"small": 28, "body": 52, "heading": 66}
 SKIP_SETTINGS = (
     ("unread", "안 읽은 대사도 넘김", "Skip unread lines"),
     ("live2d", "Live2D 연출 스킵", "Skip Live2D animation"),
     ("voice", "음성 스킵", "Skip voice"),
 )
+TEXT_SPEED_LABELS = (("slow", "느림", "Slow"), ("normal", "보통", "Normal"),
+                     ("fast", "고속", "Fast"), ("none", "없음", "None"))
 TEXT_COLORS = {"narration": "#F1F2F4", "dialogue": "#FFFFFF", "quote": "#CBE5FA", "cue": "#D5CCA9"}
-TEXT_AREA = Rect(108, 396, 904, 134)
-HISTORY_AREA = Rect(108, 145, 904, 412)
-BACKLOG_LINE_PIXELS = 30
+TEXT_AREA = Rect(200, 560, 1520, 365)
+HISTORY_AREA = Rect(200, 210, 1520, 720)
+FOOTER_TOP_PIXELS = 988
+FOOTER_HEIGHT_PIXELS = 56
+DIALOGUE_LINE_PIXELS = 67
+BACKLOG_LINE_PIXELS = 46
 SKIP_INTERVAL_SECONDS = 0.09
 
 
 class AdvSceneTest:
-    window_size = (1120, 660)
+    window_size = (1920, 1080)
 
-    def __init__(self, language=None, *, save_dir=SAVE_DIR):
+    def __init__(self, language=None, *, save_dir=SAVE_DIR, mute=False):
         self.scene = AdvScene.load(SCENE_PATH)
         self.storage = AdvStorage(save_dir, self.scene)
         self.initial_language = language
+        self.mute = mute
+        self.beep = None
         self.running = True
         self.playback = None
         self.options = AdvSkipOptions()
+        self.text_speed = DEFAULT_ADV_TEXT_SPEED
+        self.visible_characters = 0.0
         self.renderer = None
         self.gradient = None
         self.overlay = ""
@@ -68,14 +79,32 @@ class AdvSceneTest:
     def enter(self):
         self.renderer = PicoRenderer(dict.fromkeys(FONT_SIZES, FONT_PATH), FONT_SIZES)
         self._create_gradient()
-        if self.initial_language is not None:
-            self._use_playback(AdvPlayback(self.scene, self.initial_language))
+        audio_unavailable = False
+        if not self.mute:
+            try:
+                self.beep = PicoAdvBeep(self.renderer.pico)
+            except OSError:
+                audio_unavailable = True
+        settings_unavailable = False
         try:
             self.options = self.storage.load_options()
         except (ValueError, OSError):
+            settings_unavailable = True
+        try:
+            self.text_speed = self.storage.load_text_speed()
+        except (ValueError, OSError):
+            settings_unavailable = True
+        if self.initial_language is not None:
+            self._use_playback(AdvPlayback(self.scene, self.initial_language))
+        if settings_unavailable:
             self._show_notice("ADV 설정 읽기 실패", "Could not load ADV settings")
+        if audio_unavailable:
+            self._show_notice("오디오 장치를 열 수 없다.", "Could not open the audio device.")
 
     def exit(self):
+        if self.beep is not None:
+            self.beep.close()
+            self.beep = None
         if self.gradient:
             self.renderer.pico.SDL_DestroyTexture(self.gradient)
             self.gradient = None
@@ -85,7 +114,7 @@ class AdvSceneTest:
 
     def _create_gradient(self):
         pico = self.renderer.pico
-        height = 400
+        height = self.window_size[1] - 420
         self.gradient = pico.SDL_CreateTexture(
             pico.renderer, pico.SDL_PIXELFORMAT_RGBA32, pico.SDL_TEXTUREACCESS_STATIC, 1, height
         )
@@ -115,6 +144,8 @@ class AdvSceneTest:
             playback.read_count = max(playback.read_count, min(count, len(playback.beats)))
         except (ValueError, OSError):
             self._show_notice("읽은 위치 불러오기 실패", "Could not load reading progress")
+        self._reset_text()
+        self._play_current_beep()
 
     def _set_overlay(self, overlay):
         self.overlay = overlay
@@ -123,7 +154,34 @@ class AdvSceneTest:
         self.elapsed_seconds = 0.0
         self.notice_seconds = 0.0
 
-    def _advance(self):
+    def _play_current_beep(self):
+        if self.beep is None:
+            return
+        beat = self.playback.current if self.playback is not None else None
+        if beat is None or beat.kind != "dialogue" or not beat.speaker:
+            if self.beep.playing:
+                self.beep.stop()
+            return
+        try:
+            self.beep.play()
+        except OSError:
+            self.beep.close()
+            self.beep = None
+            self._show_notice("비프 재생 실패", "Could not play the dialogue beep")
+
+    def _reset_text(self, *, complete=False):
+        beat = self.playback.current
+        self.visible_characters = len(beat.text) if beat and (complete or self.text_speed == "none") else 0.0
+
+    def _advance_input(self):
+        beat = self.playback.current
+        if beat is not None and self.visible_characters < len(beat.text):
+            self.visible_characters = len(beat.text)
+            self.elapsed_seconds = 0.0
+        else:
+            self._advance()
+
+    def _advance(self, *, skipping=False):
         if self.playback.current is None:
             self.playback = None
             self._set_overlay("")
@@ -136,9 +194,21 @@ class AdvSceneTest:
             except (ValueError, OSError):
                 self._show_notice("읽은 위치 기록 실패", "Could not save reading progress")
         self.elapsed_seconds = 0.0
+        keep_skipping = skipping and self.playback.can_skip(self.options)
+        self._reset_text(complete=keep_skipping)
         if self.playback.current is None:
             self.mode = ""
             self.ctrl_keys.clear()
+        if not (keep_skipping and self.options.voice):
+            self._play_current_beep()
+
+    def _reveal_text(self, delta_seconds):
+        end = len(self.playback.current.text)
+        if self.visible_characters >= end:
+            return True
+        speed = ADV_TEXT_SPEEDS[self.text_speed]
+        self.visible_characters = min(end, self.visible_characters + delta_seconds * speed) if speed else end
+        return False
 
     def update(self, delta_seconds):
         self.notice_seconds = max(0, self.notice_seconds - delta_seconds)
@@ -150,16 +220,22 @@ class AdvSceneTest:
                 if self.mode == "skip":
                     self.mode = ""
                 self.elapsed_seconds = 0.0
+                self._reveal_text(delta_seconds)
                 return
+            self.visible_characters = len(self.playback.current.text)
+            if self.beep is not None and self.beep.playing:
+                if not self.options.voice:
+                    return
+                self.beep.stop()
             interval = SKIP_INTERVAL_SECONDS
-        elif self.mode == "auto":
+        elif self._reveal_text(delta_seconds) and self.mode == "auto":
             chars_per_second = 15 if self.playback.language == "ko" else 28
             interval = max(1.4, 0.65 + len(self.playback.current.text) / chars_per_second)
         else:
             return
         self.elapsed_seconds += delta_seconds
         if self.elapsed_seconds >= interval:
-            self._advance()
+            self._advance(skipping=skip)
 
     def _save(self, slot):
         try:
@@ -227,11 +303,11 @@ class AdvSceneTest:
         elif action == "language":
             self.playback = None
             self._set_overlay("")
+            self._play_current_beep()
         elif action in ("auto", "skip"):
             self.mode = "" if self.mode == action else action
             self.elapsed_seconds = 0.0
             if self.mode == "skip" and not self.playback.can_skip(self.options):
-                self._show_notice("읽지 않은 대사에서 스킵이 멈췄다.", "Skip stopped at an unread line.")
                 self.mode = ""
         elif action in ("save", "load"):
             self._open_slots(action)
@@ -250,6 +326,15 @@ class AdvSceneTest:
                 self._save(action)
             elif self.overlay == "load":
                 self._load(action)
+        elif action in ADV_TEXT_SPEEDS:
+            try:
+                self.storage.save_text_speed(action)
+            except OSError:
+                self._show_notice("대사 표시 설정 저장 실패", "Could not save the text speed setting")
+            else:
+                self.text_speed = action
+                if action == "none":
+                    self._reset_text(complete=True)
         else:
             options = replace(self.options, **{action: not getattr(self.options, action)})
             try:
@@ -278,8 +363,8 @@ class AdvSceneTest:
                     self.running = False
             elif self.overlay == "backlog" and event.key in (pico.SDLK_UP, pico.SDLK_DOWN,
                                                              pico.SDLK_PAGEUP, pico.SDLK_PAGEDOWN):
-                change = {pico.SDLK_UP: -40, pico.SDLK_DOWN: 40,
-                          pico.SDLK_PAGEUP: -360, pico.SDLK_PAGEDOWN: 360}[event.key]
+                change = {pico.SDLK_UP: -60, pico.SDLK_DOWN: 60,
+                          pico.SDLK_PAGEUP: -620, pico.SDLK_PAGEDOWN: 620}[event.key]
                 self._scroll_backlog(change)
             elif not self.overlay and self.playback is None and event.key in (pico.SDLK_1, pico.SDLK_2):
                 self._activate("ko" if event.key == pico.SDLK_1 else "en")
@@ -288,9 +373,9 @@ class AdvSceneTest:
                     self.ctrl_keys.add(event.key)
                     self.elapsed_seconds = 0.0
                 elif event.key in (pico.SDLK_RETURN, pico.SDLK_SPACE):
-                    self._advance()
+                    self._advance_input()
         elif event.type == pico.SDL_MOUSEWHEEL and self.overlay == "backlog":
-            self._scroll_backlog(-event.y * 65)
+            self._scroll_backlog(-event.y * 92)
         elif event.type == pico.SDL_MOUSEMOTION:
             self.mouse = (event.x, event.y)
         elif event.type == pico.SDL_MOUSEBUTTONDOWN and event.button == pico.SDL_BUTTON_LEFT:
@@ -300,12 +385,12 @@ class AdvSceneTest:
                         self._activate(button.action)
                     return
             if not self.overlay and self.playback is not None and TEXT_AREA.contains(event.x, event.y):
-                self._advance()
+                self._advance_input()
 
     def _buttons(self):
         if self.overlay:
-            label = self._label("닫기 · Esc", "Close · Esc")
-            buttons = [Button("close", "close", label, Rect(884, 62, 128, 38))]
+            label = self._label("닫기", "Close")
+            buttons = [Button("close", "close", label, Rect(1520, FOOTER_TOP_PIXELS, 200, FOOTER_HEIGHT_PIXELS))]
             if self.overlay in ("save", "load"):
                 for index, slot in enumerate(self.storage.slots):
                     saved = self.slots[slot]
@@ -316,44 +401,46 @@ class AdvSceneTest:
                     else:
                         label = saved or self._label("빈 슬롯", "Empty slot")
                     enabled = self.overlay == "save" or isinstance(saved, AdvPlayback)
-                    buttons.append(Button(slot, slot, f"{slot}      {label}", Rect(108, 164 + index * 78, 610, 60),
+                    buttons.append(Button(slot, slot, f"{slot}      {label}", Rect(200, 240 + index * 128, 1040, 96),
                                           enabled=enabled))
             elif self.overlay == "settings":
                 for index, (field, ko, en) in enumerate(SKIP_SETTINGS):
-                    buttons.append(Button(field, field, self._label(ko, en), Rect(108, 164 + index * 62, 460, 50)))
+                    buttons.append(Button(field, field, self._label(ko, en), Rect(200, 256 + index * 90, 720, 70)))
+                for index, (speed, ko, en) in enumerate(TEXT_SPEED_LABELS):
+                    buttons.append(Button(speed, speed, self._label(ko, en), Rect(200 + index * 190, 730, 170, 62)))
             return buttons
         if self.playback is None:
             return [
-                Button(code, code, f"{index + 1}   {label}", Rect(108 + index * 245, 356, 218, 58))
+                Button(code, code, label, Rect(606 + index * 368, FOOTER_TOP_PIXELS, 340, FOOTER_HEIGHT_PIXELS))
                 for index, (code, label) in enumerate(LANGUAGES.items())
             ]
         controls = (("save", "Save"), ("load", "Load"), ("quick_save", "Q.Save"), ("quick_load", "Q.Load"),
                     ("auto", "AUTO"), ("skip", "SKIP"), ("backlog", "Backlog"),
                     ("settings", self._label("설정", "Settings")))
-        buttons = [
-            Button(action, action, label, Rect(108 + index * 114, 566, 104, 38),
+        return [
+            Button(action, action, label, Rect(234 + index * 184, FOOTER_TOP_PIXELS, 164, FOOTER_HEIGHT_PIXELS),
                    enabled=self.playback.current is not None or action not in ("auto", "skip"))
             for index, (action, label) in enumerate(controls)
         ]
-        buttons.append(Button("language", "language", "언어 / Language", Rect(848, 42, 164, 36)))
-        return buttons
 
     def _draw_controls(self):
         for button in self._buttons():
-            selected = button.action == self.mode
+            selected = button.action == self.mode or (
+                self.overlay == "settings" and button.action == self.text_speed
+            )
             hovered = button.enabled and button.rect.contains(*self.mouse)
             color = "#C8CFD8" if button.enabled else "#667282"
             if selected or hovered:
                 color = "#ECF8FF"
                 self.renderer.rect(button.rect, "#263847")
             rect = button.rect
-            label_y = rect.y + (rect.height - 20) / 2
-            if self.overlay == "settings" and button.action != "close":
-                box = Rect(rect.x + 12, label_y, 20, 20)
+            label_y = rect.y + (rect.height - 32) / 2
+            if self.overlay == "settings" and button.action in ("unread", "live2d", "voice"):
+                box = Rect(rect.x + 16, label_y, 32, 32)
                 self.renderer.rect(box, color, filled=False)
                 if getattr(self.options, button.action):
-                    self.renderer.text("✓", box.x + 10, label_y, "small", color, align="center")
-                self.renderer.text(button.label, rect.x + 46, label_y, "small", color)
+                    self.renderer.text("✓", box.x + 16, label_y, "small", color, align="center")
+                self.renderer.text(button.label, rect.x + 68, label_y, "small", color)
             else:
                 self.renderer.text(button.label, rect.x + rect.width / 2, label_y, "small", color, align="center")
 
@@ -361,21 +448,21 @@ class AdvSceneTest:
         titles = {"save": "Save", "load": "Load", "settings": self._label("ADV 설정", "ADV settings"),
                   "backlog": "Backlog"}
         self.renderer.clear("#121C26")
-        self.renderer.text(titles[self.overlay], 108, 56, "heading", "#F1F2F4")
+        self.renderer.text(titles[self.overlay], 200, 95, "heading", "#F1F2F4")
         if self.overlay == "backlog":
             with self.renderer.clip(HISTORY_AREA):
                 for y, text, color in self.history_lines:
                     offset = y - self.history_offset
                     if -BACKLOG_LINE_PIXELS < offset < HISTORY_AREA.height:
                         self.renderer.text(text, HISTORY_AREA.x, HISTORY_AREA.y + offset, "small", color)
-            help_text = self._label("마우스 휠 · ↑ ↓ · Page Up / Down", "Mouse wheel · ↑ ↓ · Page Up / Down")
-            self.renderer.text(help_text, 108, 578, "small", "#A0ADBD")
         elif self.overlay == "settings":
-            help_text = self._label("Ctrl과 SKIP에 공통으로 적용한다.", "Applies to both Ctrl and SKIP.")
-            availability = self._label("이 장면에는 Live2D 연출과 음성이 없다.",
-                                       "This scene has no Live2D animation or voice.")
-            self.renderer.text(help_text, 108, 122, "small", "#A0ADBD")
-            self.renderer.text(availability, 108, 367, "small", "#A0ADBD")
+            help_text = self._label("스킵 설정", "Skip settings")
+            beep_help = self._label("이 장면의 음성 스킵은 대사 비프에 적용한다.",
+                                    "Skip voice applies to dialogue beeps in this scene.")
+            text_speed = self._label("대사 스크롤링", "Text speed")
+            self.renderer.text(help_text, 200, 200, "small", "#A0ADBD")
+            self.renderer.text(beep_help, 200, 529, "small", "#A0ADBD")
+            self.renderer.text(text_speed, 200, 675, "small", "#A0ADBD")
 
     def _draw_scene(self):
         renderer = self.renderer
@@ -383,29 +470,30 @@ class AdvSceneTest:
         opening = self.playback is not None and self.playback.position == 0
         renderer.clear("#11161D" if opening else "#344A5D")
         pico = renderer.pico
-        target = pico.SDL_Rect(0, 260, self.window_size[0], self.window_size[1] - 260)
+        target = pico.SDL_Rect(0, 420, self.window_size[0], self.window_size[1] - 420)
         pico.SDL_RenderCopy(pico.renderer, self.gradient, None, byref(target))
-        renderer.text("FERRIAL DRIVE   /   SCENE 00", 108, 51, "small", "#D6E2EA")
         if self.playback is None:
-            renderer.text("언어 선택 / Language", 108, 264, "heading", "#F2F4F6")
             return
+        bottom = TEXT_AREA.y + TEXT_AREA.height
         if beat is None:
             renderer.text(self._label("장면 완료", "Scene complete"),
-                          TEXT_AREA.x, TEXT_AREA.y, "body", "#F2F4F6")
-        else:
-            label = beat.speaker
-            if label:
-                renderer.text(label, TEXT_AREA.x, TEXT_AREA.y - 36, "small", "#96CEE6")
-            for index, line in enumerate(self._wrap(beat.text, TEXT_AREA.width, "body")):
-                renderer.text(line, TEXT_AREA.x, TEXT_AREA.y + 39 * index, "body", TEXT_COLORS[beat.kind])
-        progress = f"{min(self.playback.position + 1, len(self.playback.beats)):02d} / {len(self.playback.beats):02d}"
-        status = f"{LANGUAGES[self.playback.language]}   ·   {progress}"
-        renderer.text(status, 108, 620, "small", "#A0ADBD")
-        if beat:
-            help_text = self._label("Enter / Space · 다음     Ctrl · 스킵", "Enter / Space · Next     Ctrl · Skip")
-        else:
-            help_text = self._label("Enter / Space · 언어 선택", "Enter / Space · Language")
-        renderer.text(help_text, 1012, 620, "small", "#A0ADBD", align="right")
+                          TEXT_AREA.x, bottom - DIALOGUE_LINE_PIXELS, "body", "#F2F4F6")
+            return
+        lines = list(self._wrap(beat.text, TEXT_AREA.width, "body"))
+        y = bottom - len(lines) * DIALOGUE_LINE_PIXELS
+        if beat.speaker:
+            renderer.text(beat.speaker, TEXT_AREA.x, y - 54, "small", "#96CEE6")
+        remaining = int(self.visible_characters)
+        for line in lines:
+            if remaining <= 0:
+                break
+            clip_rect = None
+            if remaining < len(line):
+                width, _ = renderer.text_size(line[:remaining], "body")
+                clip_rect = Rect(TEXT_AREA.x, y, width, DIALOGUE_LINE_PIXELS)
+            renderer.text(line, TEXT_AREA.x, y, "body", TEXT_COLORS[beat.kind], clip_rect=clip_rect)
+            remaining -= len(line) + 1
+            y += DIALOGUE_LINE_PIXELS
 
     def draw(self):
         if self.overlay:
@@ -414,17 +502,19 @@ class AdvSceneTest:
             self._draw_scene()
         self._draw_controls()
         if self.notice_seconds:
-            self.renderer.text(self.notice, 1012, 110, "small", "#F3D4A7", align="right")
+            self.renderer.text(self.notice, 1720, 115, "small", "#F3D4A7", align="right")
 
 
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--language", choices=LANGUAGES, help="언어 선택 화면을 건너뛴다.")
+    parser.add_argument("--mute", action="store_true", help="대사 비프를 끈다.")
     parser.add_argument("--frames", type=int, help="지정한 프레임을 그린 후 종료한다.")
     args = parser.parse_args()
     if args.frames is not None and args.frames < 1:
         parser.error("--frames는 양수 정수여야 한다.")
-    run_application(lambda: AdvSceneTest(args.language), title="Ferrial Drive · ADV", frame_limit=args.frames)
+    run_application(lambda: AdvSceneTest(args.language, mute=args.mute), title="Ferrial Drive · ADV",
+                    frame_limit=args.frames)
 
 
 if __name__ == "__main__":

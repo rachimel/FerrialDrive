@@ -5,6 +5,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+ADV_TEXT_SPEEDS = {"slow": 18, "normal": 38, "fast": 80, "none": None}
+DEFAULT_ADV_TEXT_SPEED = "normal"
+
+
 @dataclass(frozen=True)
 class AdvBeat:
     kind: str
