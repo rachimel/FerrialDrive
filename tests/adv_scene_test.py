@@ -35,8 +35,9 @@ UNIT_TEST_PRESETS = (
 SCENE_PATH = ROOT / "docs" / "tutorial" / "scene_00.json"
 SAVE_DIR = ROOT / "data" / "local" / "adv" / "scene_00"
 FONT_PATH = ROOT / "data" / "fonts" / "SUITE-otf" / "SUITE-Regular.otf"
+SPEAKER_FONT_PATH = FONT_PATH.with_name("SUITE-Bold.otf")
 LANGUAGES = {"ko": "한국어", "en": "English"}
-FONT_SIZES = {"indicator": 18, "menu": 22, "small": 28, "body": 40, "heading": 66}
+FONT_SIZES = {"indicator": 18, "menu": 22, "small": 28, "speaker": 28, "body": 40, "heading": 66}
 SKIP_SETTINGS = (
     ("unread", "안 읽은 대사도 넘김", "Skip unread lines"),
     ("live2d", "Live2D 연출 스킵", "Skip Live2D animation"),
@@ -46,7 +47,7 @@ TEXT_SPEED_LABELS = (("slow", "느림", "Slow"), ("normal", "보통", "Normal"),
                      ("fast", "고속", "Fast"), ("none", "없음", "None"))
 AUTO_SPEED_LABELS = (("fast", "빠름", "Fast"), ("normal", "보통", "Normal"), ("slow", "느림", "Slow"))
 TEXT_COLORS = {"narration": "#F1F2F4", "dialogue": "#FFFFFF", "quote": "#CBE5FA", "cue": "#D5CCA9"}
-TEXT_AREA = Rect(200, 524, 1520, 421)
+TEXT_AREA = Rect(200, 524, 1520, 431)
 HISTORY_AREA = Rect(200, 210, 1520, 720)
 ADVANCE_HINT_AREA = Rect(1656, 925, 64, 46)
 GRADIENT_TOP_PIXELS = 396
@@ -101,7 +102,9 @@ class AdvSceneTest:
         self.notice_seconds = 0.0
 
     def enter(self):
-        self.renderer = PicoRenderer(dict.fromkeys(FONT_SIZES, FONT_PATH), FONT_SIZES)
+        font_paths = dict.fromkeys(FONT_SIZES, FONT_PATH)
+        font_paths["speaker"] = SPEAKER_FONT_PATH
+        self.renderer = PicoRenderer(font_paths, FONT_SIZES)
         self._create_gradient()
         audio_unavailable = False
         if not self.mute:
@@ -567,7 +570,7 @@ class AdvSceneTest:
                           TEXT_AREA.x, y, "body", "#F2F4F6")
             return
         if beat.speaker:
-            renderer.text(beat.speaker, TEXT_AREA.x, y - 54, "small", "#96CEE6")
+            renderer.text(beat.speaker, TEXT_AREA.x, y - 54, "speaker", "#96CEE6")
         remaining = int(self.visible_characters)
         for line in self.dialogue_lines:
             if remaining <= 0:
