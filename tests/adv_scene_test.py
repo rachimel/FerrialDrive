@@ -193,15 +193,13 @@ class AdvSceneTest:
         else:
             self._advance()
 
-    def _advance(self, *, skipping=False, skip_to_boundary=False):
+    def _advance(self, *, skipping=False):
         if self.playback.current is None:
             self._activate("language")
             return
         self._stop_beep()
         previous_count = self.playback.read_count
         self.playback.advance()
-        while skip_to_boundary and self.playback.can_skip(self.options):
-            self.playback.advance()
         if self.playback.read_count > previous_count:
             try:
                 self.storage.save_read_count(self.playback.language, self.playback.read_count)
@@ -244,7 +242,8 @@ class AdvSceneTest:
             self.menu_progress = max(0.0, self.menu_progress - menu_step)
         if self.playback.current is None:
             return
-        if self._text_complete:
+        text_complete = self._text_complete
+        if text_complete:
             self.advance_hint_seconds += delta_seconds
         skip = bool(self.ctrl_keys) or self.mode == "skip"
         if skip:
@@ -260,7 +259,8 @@ class AdvSceneTest:
                     return
                 self.beep.stop()
             if self.ctrl_keys:
-                self._advance(skipping=True, skip_to_boundary=True)
+                if text_complete:
+                    self._advance(skipping=True)
                 return
             interval = SKIP_INTERVAL_SECONDS
         elif self._reveal_text(delta_seconds) and self.mode == "auto":
