@@ -7,6 +7,8 @@ from pathlib import Path
 
 ADV_TEXT_SPEEDS = {"slow": 18, "normal": 38, "fast": 80, "none": None}
 DEFAULT_ADV_TEXT_SPEED = "normal"
+ADV_AUTO_LINE_SECONDS = {"fast": 2.0, "normal": 3.0, "slow": 4.0}
+DEFAULT_ADV_AUTO_SPEED = "normal"
 
 
 @dataclass(frozen=True)

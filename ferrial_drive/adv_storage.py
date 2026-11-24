@@ -6,7 +6,10 @@ from dataclasses import asdict
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .adv_scene import ADV_TEXT_SPEEDS, DEFAULT_ADV_TEXT_SPEED, AdvPlayback, AdvScene, AdvSkipOptions
+from .adv_scene import (
+    ADV_AUTO_LINE_SECONDS, ADV_TEXT_SPEEDS, DEFAULT_ADV_AUTO_SPEED, DEFAULT_ADV_TEXT_SPEED,
+    AdvPlayback, AdvScene, AdvSkipOptions,
+)
 
 
 class AdvStorage:
@@ -92,3 +95,12 @@ class AdvStorage:
         if speed not in ADV_TEXT_SPEEDS:
             raise ValueError("ADV 대사 표시 속도 오류")
         self._write("text_speed", {"speed": speed})
+
+    def load_auto_speed(self):
+        speed = (self._read("auto_speed") or {}).get("speed")
+        return speed if isinstance(speed, str) and speed in ADV_AUTO_LINE_SECONDS else DEFAULT_ADV_AUTO_SPEED
+
+    def save_auto_speed(self, speed):
+        if speed not in ADV_AUTO_LINE_SECONDS:
+            raise ValueError("ADV 자동 진행 속도 오류")
+        self._write("auto_speed", {"speed": speed})

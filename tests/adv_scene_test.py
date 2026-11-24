@@ -13,7 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from ferrial_drive.adv_scene import ADV_TEXT_SPEEDS, DEFAULT_ADV_TEXT_SPEED, AdvPlayback, AdvScene, AdvSkipOptions
+from ferrial_drive.adv_scene import (
+    ADV_AUTO_LINE_SECONDS, ADV_TEXT_SPEEDS, DEFAULT_ADV_AUTO_SPEED, DEFAULT_ADV_TEXT_SPEED,
+    AdvPlayback, AdvScene, AdvSkipOptions,
+)
 from ferrial_drive.adv_storage import AdvStorage
 from ferrial_drive.animation import smooth_step
 from ferrial_drive.audio.adv_beep import PicoAdvBeep
@@ -33,7 +36,7 @@ SCENE_PATH = ROOT / "docs" / "tutorial" / "scene_00.json"
 SAVE_DIR = ROOT / "data" / "local" / "adv" / "scene_00"
 FONT_PATH = ROOT / "data" / "fonts" / "SUITE-otf" / "SUITE-Regular.otf"
 LANGUAGES = {"ko": "한국어", "en": "English"}
-FONT_SIZES = {"small": 28, "body": 40, "heading": 66}
+FONT_SIZES = {"indicator": 18, "small": 28, "body": 40, "heading": 66}
 SKIP_SETTINGS = (
     ("unread", "안 읽은 대사도 넘김", "Skip unread lines"),
     ("live2d", "Live2D 연출 스킵", "Skip Live2D animation"),
@@ -41,6 +44,7 @@ SKIP_SETTINGS = (
 )
 TEXT_SPEED_LABELS = (("slow", "느림", "Slow"), ("normal", "보통", "Normal"),
                      ("fast", "고속", "Fast"), ("none", "없음", "None"))
+AUTO_SPEED_LABELS = (("fast", "빠름", "Fast"), ("normal", "보통", "Normal"), ("slow", "느림", "Slow"))
 TEXT_COLORS = {"narration": "#F1F2F4", "dialogue": "#FFFFFF", "quote": "#CBE5FA", "cue": "#D5CCA9"}
 TEXT_AREA = Rect(200, 524, 1520, 401)
 HISTORY_AREA = Rect(200, 210, 1520, 720)
@@ -74,6 +78,8 @@ class AdvSceneTest:
         self.playback = None
         self.options = AdvSkipOptions()
         self.text_speed = DEFAULT_ADV_TEXT_SPEED
+        self.auto_speed = DEFAULT_ADV_AUTO_SPEED
+        self.dialogue_lines = ()
         self.visible_characters = 0.0
         self.advance_hint_seconds = 0.0
         self.menu_progress = 0.0
@@ -106,6 +112,10 @@ class AdvSceneTest:
             settings_unavailable = True
         try:
             self.text_speed = self.storage.load_text_speed()
+        except (ValueError, OSError):
+            settings_unavailable = True
+        try:
+            self.auto_speed = self.storage.load_auto_speed()
         except (ValueError, OSError):
             settings_unavailable = True
         if self.initial_language is not None:
@@ -176,6 +186,7 @@ class AdvSceneTest:
 
     def _reset_text(self, *, complete=False):
         beat = self.playback.current
+        self.dialogue_lines = tuple(self._wrap(beat.text, TEXT_AREA.width, "body")) if beat else ()
         self.visible_characters = len(beat.text) if beat and (complete or self.text_speed == "none") else 0.0
         self.advance_hint_seconds = 0.0
 
@@ -264,8 +275,7 @@ class AdvSceneTest:
                 return
             interval = SKIP_INTERVAL_SECONDS
         elif self._reveal_text(delta_seconds) and self.mode == "auto":
-            chars_per_second = 15 if self.playback.language == "ko" else 28
-            interval = max(1.4, 0.65 + len(self.playback.current.text) / chars_per_second)
+            interval = len(self.dialogue_lines) * ADV_AUTO_LINE_SECONDS[self.auto_speed]
         else:
             return
         self.elapsed_seconds += delta_seconds
@@ -371,6 +381,14 @@ class AdvSceneTest:
                 self.text_speed = action
                 if action == "none":
                     self._reset_text(complete=True)
+        elif action.startswith("auto_speed_"):
+            speed = action.removeprefix("auto_speed_")
+            try:
+                self.storage.save_auto_speed(speed)
+            except OSError:
+                self._show_notice("AUTO 속도 저장 실패", "Could not save the AUTO speed")
+            else:
+                self.auto_speed = speed
         else:
             options = replace(self.options, **{action: not getattr(self.options, action)})
             try:
@@ -450,6 +468,11 @@ class AdvSceneTest:
                     buttons.append(Button(field, field, self._label(ko, en), Rect(200, 256 + index * 90, 720, 70)))
                 for index, (speed, ko, en) in enumerate(TEXT_SPEED_LABELS):
                     buttons.append(Button(speed, speed, self._label(ko, en), Rect(200 + index * 190, 730, 170, 62)))
+                for index, (speed, ko, en) in enumerate(AUTO_SPEED_LABELS):
+                    seconds = ADV_AUTO_LINE_SECONDS[speed]
+                    label = self._label(f"{ko} · {seconds:g}초/줄", f"{en} · {seconds:g} s/line")
+                    action = f"auto_speed_{speed}"
+                    buttons.append(Button(action, action, label, Rect(200 + index * 254, 882, 234, 62)))
             return buttons
         if self.playback is None:
             return [
@@ -472,7 +495,7 @@ class AdvSceneTest:
     def _draw_controls(self):
         for button in self._buttons():
             selected = button.action == self.mode or (
-                self.overlay == "settings" and button.action == self.text_speed
+                self.overlay == "settings" and button.action in (self.text_speed, f"auto_speed_{self.auto_speed}")
             )
             hovered = button.enabled and button.rect.contains(*self.mouse)
             color = "#C8CFD8" if button.enabled else "#667282"
@@ -515,6 +538,7 @@ class AdvSceneTest:
             self.renderer.text(help_text, 200, 200, "small", "#A0ADBD")
             self.renderer.text(beep_help, 200, 529, "small", "#A0ADBD")
             self.renderer.text(text_speed, 200, 675, "small", "#A0ADBD")
+            self.renderer.text(self._label("AUTO 속도", "AUTO speed"), 200, 827, "small", "#A0ADBD")
 
     def _draw_scene(self):
         renderer = self.renderer
@@ -535,7 +559,7 @@ class AdvSceneTest:
         if beat.speaker:
             renderer.text(beat.speaker, TEXT_AREA.x, y - 54, "small", "#96CEE6")
         remaining = int(self.visible_characters)
-        for line in self._wrap(beat.text, TEXT_AREA.width, "body"):
+        for line in self.dialogue_lines:
             if remaining <= 0:
                 break
             clip_rect = None
@@ -545,11 +569,13 @@ class AdvSceneTest:
             renderer.text(line, TEXT_AREA.x, y, "body", TEXT_COLORS[beat.kind], clip_rect=clip_rect)
             remaining -= len(line) + 1
             y += DIALOGUE_LINE_PIXELS
+        hint = ADVANCE_HINT_AREA
+        center_x = hint.x + hint.width / 2
+        if self.mode == "auto":
+            renderer.text("AUTO", center_x, hint.y - 7, "indicator", "#CBE5FA", align="center")
         if self._text_complete:
-            hint = ADVANCE_HINT_AREA
-            center_x = hint.x + hint.width / 2
             phase = tau * self.advance_hint_seconds / ADVANCE_HINT_PERIOD_SECONDS
-            top_y = hint.y + 15 + ADVANCE_HINT_FLOAT_PIXELS * sin(phase)
+            top_y = hint.y + 23 + ADVANCE_HINT_FLOAT_PIXELS * sin(phase)
             renderer.filled_triangle((center_x - 13, top_y), (center_x + 13, top_y), (center_x, top_y + 13),
                                      "#CBE5FA")
 
