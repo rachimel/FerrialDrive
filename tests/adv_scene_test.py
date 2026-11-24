@@ -576,7 +576,7 @@ class AdvSceneTest:
         if self.mode == "auto":
             _, label_height = renderer.text_size("AUTO", "indicator")
             label_y = arrow_top_y + (arrow_height - label_height) / 2
-            renderer.text("AUTO", center_x + arrow_half_width + 10, label_y, "indicator", "#CBE5FA")
+            renderer.text("AUTO", center_x - arrow_half_width - 18, label_y, "indicator", "#CBE5FA", align="right")
         if self._text_complete:
             phase = tau * self.advance_hint_seconds / ADVANCE_HINT_PERIOD_SECONDS
             top_y = arrow_top_y + ADVANCE_HINT_FLOAT_PIXELS * sin(phase)
