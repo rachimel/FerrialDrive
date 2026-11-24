@@ -8,7 +8,7 @@ from tempfile import NamedTemporaryFile
 
 from .adv_scene import (
     ADV_AUTO_LINE_SECONDS, ADV_TEXT_SPEEDS, DEFAULT_ADV_AUTO_SPEED, DEFAULT_ADV_TEXT_SPEED,
-    AdvPlayback, AdvScene, AdvSkipOptions,
+    AdvDialogueStyle, AdvPlayback, AdvScene, AdvSkipOptions,
 )
 
 
@@ -104,3 +104,12 @@ class AdvStorage:
         if speed not in ADV_AUTO_LINE_SECONDS:
             raise ValueError("ADV 자동 진행 속도 오류")
         self._write("auto_speed", {"speed": speed})
+
+    def load_dialogue_style(self):
+        values = self._read("dialogue_style") or {}
+        return AdvDialogueStyle(**{
+            field: values[field] for field in ("font", "font_size", "transparency_percent") if field in values
+        })
+
+    def save_dialogue_style(self, style: AdvDialogueStyle):
+        self._write("dialogue_style", asdict(style))
