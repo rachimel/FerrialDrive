@@ -1,16 +1,10 @@
 {
   "id": "scene_00",
-  "revision": 1,
+  "revision": 2,
+  "opening": {"art": "security_robot_rampage_v05.png", "beats": 6},
+  "removed_leading_beats": 2,
   "scripts": {
     "ko": [
-      {
-        "kind": "cue",
-        "text": "화면 암전, 콰앙하는 소리가 들린다."
-      },
-      {
-        "kind": "cue",
-        "text": "로봇이 마을을 쑥대밭으로 만드는 장면이 송출된다."
-      },
       {
         "kind": "quote",
         "text": "아데인 제국의 자율 경비 로봇이 국경 인접 지역에서 통제 불능 상태에 빠졌습니다."
@@ -120,14 +114,6 @@
       }
     ],
     "en": [
-      {
-        "kind": "cue",
-        "text": "Black screen. A deafening explosion."
-      },
-      {
-        "kind": "cue",
-        "text": "Footage shows a robot tearing through a town, leaving buildings in ruins."
-      },
       {
         "kind": "quote",
         "text": "An autonomous security robot belonging to the Ardein Empire has gone out of control in a region near the border."

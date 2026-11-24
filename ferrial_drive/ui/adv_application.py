@@ -15,6 +15,7 @@ from ferrial_drive.animation import smooth_step
 from ferrial_drive.audio.adv_beep import PicoAdvBeep
 from ferrial_drive.ui.adv_dialogue_controls import AdvDialogueControls
 from ferrial_drive.ui.adv_fonts import DialogueFont, DialogueFonts, FontFace
+from ferrial_drive.ui.adv_opening import AdvOpeningBackground, OPENING_FADE_SECONDS
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.ui.pico_renderer import PicoRenderer
 
@@ -22,6 +23,7 @@ from ferrial_drive.ui.pico_renderer import PicoRenderer
 ROOT = Path(__file__).resolve().parents[2]
 SCENE_PATH = ROOT / "docs" / "tutorial" / "scene_00.json"
 SAVE_DIR = ROOT / "data" / "local" / "adv" / "scene_00"
+OPENING_ART_DIR = ROOT / "data" / "runtime" / "adv"
 FONT_PATH = ROOT / "data" / "fonts" / "SUITE-otf" / "SUITE-Regular.otf"
 DIALOGUE_FONTS = {
     "suite": DialogueFont(ADV_DIALOGUE_FONTS["suite"], FontFace(FONT_PATH),
@@ -104,6 +106,8 @@ class AdvApplication:
         self.menu_progress = 0.0
         self.renderer = None
         self.gradient = None
+        self.opening_background = None
+        self.opening_elapsed_seconds = OPENING_FADE_SECONDS
         self.overlay = ""
         self.slots = {}
         self.history_entries = []
@@ -137,13 +141,16 @@ class AdvApplication:
         except (ValueError, OSError):
             settings_unavailable = True
         if self.initial_language is not None:
-            self._use_playback(AdvPlayback(self.scene, self.initial_language))
+            self._use_playback(AdvPlayback(self.scene, self.initial_language), start_opening=True)
         if settings_unavailable:
             self._show_notice("ADV 설정 읽기 실패", "Could not load ADV settings")
         if audio_unavailable:
             self._show_notice("오디오 장치를 열 수 없다.", "Could not open the audio device.")
 
     def exit(self):
+        if self.opening_background is not None:
+            self.opening_background.close()
+            self.opening_background = None
         if self.dialogue_controls is not None and self.renderer is not None:
             self.dialogue_controls.cancel(self.renderer.pico)
         if self.beep is not None:
@@ -207,7 +214,7 @@ class AdvApplication:
 
     def set_scene(self, scene, language, *, flags=()):
         mode, ctrl_keys = self.mode, self.ctrl_keys.copy()
-        self._use_playback(AdvPlayback(scene, language, flags=flags))
+        self._use_playback(AdvPlayback(scene, language, flags=flags), start_opening=True)
         self.mode, self.ctrl_keys = mode, ctrl_keys
 
     def set_language(self, language):
@@ -265,7 +272,19 @@ class AdvApplication:
             _display_speaker(beat.speaker)
         )
 
-    def _use_playback(self, playback):
+    @property
+    def opening_active(self):
+        return self.opening_background is not None and self.opening_elapsed_seconds < OPENING_FADE_SECONDS
+
+    def _use_playback(self, playback, *, start_opening=False):
+        if self.playback is None or self.scene is not playback.scene:
+            if self.opening_background is not None:
+                self.opening_background.close()
+                self.opening_background = None
+            opening = playback.scene.opening
+            if opening is not None and not self.preview:
+                self.opening_background = AdvOpeningBackground(self.renderer.pico, OPENING_ART_DIR / opening.art)
+        self.opening_elapsed_seconds = 0.0 if start_opening and self.opening_background else OPENING_FADE_SECONDS
         if self.playback is None:
             self.mouse = (-1, -1)
         self.playback = playback
@@ -361,6 +380,11 @@ class AdvApplication:
         self.notice_seconds = max(0, self.notice_seconds - delta_seconds)
         if self.overlay or self.playback is None:
             return
+        if self.opening_background is not None:
+            was_opening = self.opening_active
+            self.opening_elapsed_seconds += delta_seconds
+            if was_opening:
+                return
         menu_step = delta_seconds / MENU_SLIDE_SECONDS
         if MENU_TRIGGER_TOP_PIXELS <= self.mouse[1] < self.window_size[1]:
             self.menu_progress = min(1.0, self.menu_progress + menu_step)
@@ -460,7 +484,7 @@ class AdvApplication:
 
     def _activate(self, action):
         if action in LANGUAGES:
-            self._use_playback(AdvPlayback(self.scene, action))
+            self._use_playback(AdvPlayback(self.scene, action), start_opening=True)
         elif action == "language":
             if self.campaign:
                 self.leave_requested = True
@@ -521,6 +545,8 @@ class AdvApplication:
                 self.options = options
 
     def handle_event(self, event):
+        if self.opening_active:
+            return
         pico = self.renderer.pico
         ctrl = (pico.SDLK_LCTRL, pico.SDLK_RCTRL)
         if event.type == pico.SDL_MOUSEMOTION:
@@ -691,6 +717,8 @@ class AdvApplication:
         renderer = self.renderer
         beat = self.playback.current if self.playback else None
         opening = self.playback is not None and self.playback.position == 0
+        show_backdrop = (viewport is None and self.playback is not None and self.opening_background is not None
+                         and self.playback.position < self.scene.opening.beats)
         width, height = self.window_size
         ratio = viewport.width / width if viewport else 1.0
         offset_x = viewport.x if viewport else 0
@@ -709,7 +737,11 @@ class AdvApplication:
         if viewport:
             renderer.rect(viewport, "#344A5D")
         else:
-            renderer.clear("#11161D" if opening else "#344A5D")
+            renderer.clear("#000000" if show_backdrop else "#11161D" if opening else "#344A5D")
+        if show_backdrop:
+            self.opening_background.draw(renderer, self.window_size, self.opening_elapsed_seconds)
+            if self.opening_active:
+                return
         with renderer.clip(viewport) if viewport else nullcontext():
             pico = renderer.pico
             left, top = point(0, GRADIENT_TOP_PIXELS)

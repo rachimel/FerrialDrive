@@ -23,10 +23,32 @@ class AdvBeat:
 
 
 @dataclass(frozen=True)
+class AdvOpening:
+    art: str
+    beats: int
+
+    def __post_init__(self):
+        if (not isinstance(self.art, str) or not re.fullmatch(r"[a-z0-9_]+\.png", self.art)
+                or type(self.beats) is not int or self.beats < 1):
+            raise ValueError("ADV 도입부 이미지 또는 대사 범위 오류")
+
+
+@dataclass(frozen=True)
 class AdvScene:
     scene_id: str
     revision: int
     scripts: dict[str, tuple[AdvBeat, ...]]
+    opening: AdvOpening | None = None
+    removed_leading_beats: int = 0
+
+    def position_from_revision(self, revision, position):
+        if type(position) is not int or position < 0:
+            raise ValueError("ADV 저장 위치 오류")
+        if revision == self.revision:
+            return position
+        if self.removed_leading_beats and revision == self.revision - 1:
+            return max(0, position - self.removed_leading_beats)
+        raise ValueError("현재 장면과 호환되지 않는 ADV 저장 파일")
 
     @classmethod
     def load(cls, path: Path):
@@ -45,7 +67,13 @@ class AdvScene:
             ):
                 raise ValueError(f"ADV 재생 데이터 오류 ({language})")
             scripts[language] = beats
-        return cls(document["id"], document["revision"], scripts)
+        opening = AdvOpening(**document["opening"]) if "opening" in document else None
+        removed = document.get("removed_leading_beats", 0)
+        if type(removed) is not int or removed < 0:
+            raise ValueError("ADV 삭제 항목 수 오류")
+        if opening and any(opening.beats > len(beats) for beats in scripts.values()):
+            raise ValueError("ADV 도입부 범위가 대사 수를 넘는다.")
+        return cls(document["id"], document["revision"], scripts, opening, removed)
 
 
 @dataclass(frozen=True)
