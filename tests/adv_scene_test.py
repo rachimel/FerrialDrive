@@ -14,14 +14,15 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from ferrial_drive.adv_scene import (
-    ADV_AUTO_LINE_SECONDS, ADV_DIALOGUE_FONTS, ADV_DIALOGUE_FONT_SIZES, ADV_DIALOGUE_TRANSPARENCIES,
-    ADV_TEXT_SPEEDS, DEFAULT_ADV_AUTO_SPEED, DEFAULT_ADV_TEXT_SPEED,
+    ADV_AUTO_LINE_SECONDS, ADV_DIALOGUE_FONTS, ADV_TEXT_SPEEDS, DEFAULT_ADV_AUTO_SPEED, DEFAULT_ADV_TEXT_SPEED,
     AdvDialogueStyle, AdvPlayback, AdvScene, AdvSkipOptions,
 )
 from ferrial_drive.adv_storage import AdvStorage
 from ferrial_drive.animation import smooth_step
 from ferrial_drive.audio.adv_beep import PicoAdvBeep
 from ferrial_drive.runtime import run_application
+from ferrial_drive.ui.adv_dialogue_controls import AdvDialogueControls
+from ferrial_drive.ui.adv_fonts import DialogueFont, DialogueFonts, FontFace
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.ui.pico_renderer import PicoRenderer
 
@@ -36,10 +37,13 @@ UNIT_TEST_PRESETS = (
 SCENE_PATH = ROOT / "docs" / "tutorial" / "scene_00.json"
 SAVE_DIR = ROOT / "data" / "local" / "adv" / "scene_00"
 FONT_PATH = ROOT / "data" / "fonts" / "SUITE-otf" / "SUITE-Regular.otf"
-DIALOGUE_FONT_PATHS = {
-    "suite": (FONT_PATH, FONT_PATH.with_name("SUITE-Bold.otf")),
-    "s_core_dream": (FONT_PATH.parent.parent / "s_core_dream" / "SCDream4.otf",
-                     FONT_PATH.parent.parent / "s_core_dream" / "SCDream6.otf"),
+DIALOGUE_FONTS = {
+    "suite": DialogueFont(ADV_DIALOGUE_FONTS["suite"], FontFace(FONT_PATH),
+                          FontFace(FONT_PATH.with_name("SUITE-Bold.otf"))),
+    "s_core_dream": DialogueFont(
+        ADV_DIALOGUE_FONTS["s_core_dream"], FontFace(FONT_PATH.parent.parent / "s_core_dream" / "SCDream4.otf"),
+        FontFace(FONT_PATH.parent.parent / "s_core_dream" / "SCDream6.otf"),
+    ),
 }
 LANGUAGES = {"ko": "한국어", "en": "English"}
 FONT_SIZES = {"indicator": 18, "menu": 22, "small": 28, "heading": 66}
@@ -52,7 +56,7 @@ TEXT_SPEED_LABELS = (("slow", "느림", "Slow"), ("normal", "보통", "Normal"),
                      ("fast", "고속", "Fast"), ("none", "없음", "None"))
 AUTO_SPEED_LABELS = (("fast", "빠름", "Fast"), ("normal", "보통", "Normal"), ("slow", "느림", "Slow"))
 TEXT_COLORS = {"narration": "#F1F2F4", "dialogue": "#FFFFFF", "quote": "#CBE5FA", "cue": "#D5CCA9"}
-TEXT_AREA = Rect(200, 524, 1520, 431)
+TEXT_AREA = Rect(200, 524, 1520, 445)
 HISTORY_AREA = Rect(200, 210, 1520, 720)
 ADVANCE_HINT_AREA = Rect(1656, 925, 64, 46)
 GRADIENT_TOP_PIXELS = 396
@@ -68,15 +72,14 @@ DIALOGUE_LINE_COUNT = 3
 DIALOGUE_LINE_PIXELS = 60
 ADVANCE_HINT_PERIOD_SECONDS = 1.2
 ADVANCE_HINT_FLOAT_PIXELS = 5
+ADVANCE_HINT_TOP_INSET_PIXELS = 23
+ADVANCE_HINT_HALF_WIDTH_PIXELS = 13
+AUTO_INDICATOR_GAP_PIXELS = 18
 BACKLOG_LINE_PIXELS = 46
 BACKLOG_ENTRY_GAP_PIXELS = 28
 BACKLOG_PADDING_X_PIXELS = 28
 BACKLOG_PADDING_Y_PIXELS = 14
 SKIP_INTERVAL_SECONDS = 0.09
-
-
-def _dialogue_font_role(role, font, size):
-    return f"{role}:{font}:{size}"
 
 
 def _display_speaker(name):
@@ -99,6 +102,9 @@ class AdvSceneTest:
         self.auto_speed = DEFAULT_ADV_AUTO_SPEED
         self.dialogue_style = AdvDialogueStyle()
         self.dialogue_lines = ()
+        self.dialogue_scale = 1.0
+        self.dialogue_fonts = None
+        self.dialogue_controls = None
         self.visible_characters = 0.0
         self.advance_hint_seconds = 0.0
         self.menu_progress = 0.0
@@ -116,16 +122,14 @@ class AdvSceneTest:
         self.notice_seconds = 0.0
 
     def enter(self):
-        font_sizes = FONT_SIZES.copy()
-        font_paths = dict.fromkeys(font_sizes, FONT_PATH)
-        for font, (regular, bold) in DIALOGUE_FONT_PATHS.items():
-            for size in ADV_DIALOGUE_FONT_SIZES:
-                body_role = _dialogue_font_role("body", font, size)
-                speaker_role = _dialogue_font_role("speaker", font, size)
-                font_paths[body_role], font_paths[speaker_role] = regular, bold
-                font_sizes[body_role], font_sizes[speaker_role] = size, round(size * 0.7)
-        self.renderer = PicoRenderer(font_paths, font_sizes)
+        self.renderer = PicoRenderer(dict.fromkeys(FONT_SIZES, FONT_PATH), FONT_SIZES)
+        self.dialogue_fonts = DialogueFonts(self.renderer, DIALOGUE_FONTS)
+        self.dialogue_controls = AdvDialogueControls(
+            self.dialogue_fonts.font_choices, self._save_dialogue_style,
+            lambda: self._show_notice("글꼴 크기를 18~64로 입력한다.", "Enter a font size from 18 to 64."),
+        )
         self._create_gradient()
+        self._apply_dialogue_style(AdvDialogueStyle())
         audio_unavailable = False
         if not self.mute:
             try:
@@ -146,7 +150,12 @@ class AdvSceneTest:
         except (ValueError, OSError):
             settings_unavailable = True
         try:
-            self._apply_dialogue_style(self.storage.load_dialogue_style())
+            saved_style = self.storage.load_dialogue_style()
+            try:
+                self._apply_dialogue_style(saved_style)
+            except OSError:
+                self._apply_dialogue_style(replace(saved_style, font="suite"))
+                settings_unavailable = True
         except (ValueError, OSError):
             settings_unavailable = True
         if self.initial_language is not None:
@@ -157,6 +166,8 @@ class AdvSceneTest:
             self._show_notice("오디오 장치를 열 수 없다.", "Could not open the audio device.")
 
     def exit(self):
+        if self.dialogue_controls is not None:
+            self.dialogue_controls.cancel(self.renderer.pico)
         if self.beep is not None:
             self.beep.close()
             self.beep = None
@@ -191,19 +202,68 @@ class AdvSceneTest:
         self.notice = self._label(ko, en)
         self.notice_seconds = 3.0
 
+    @property
+    def accept_text(self):
+        return self.overlay == "settings" and self.dialogue_controls.editing_size
+
     def _apply_dialogue_style(self, style):
         pico = self.renderer.pico
+        self.dialogue_fonts.select(style.font, style.font_size)
         alpha = round(255 * (100 - style.transparency_percent) / 100)
         if pico.SDL_SetTextureAlphaMod(self.gradient, alpha) != 0:
+            self.dialogue_fonts.select(self.dialogue_style.font, self.dialogue_style.font_size)
             raise OSError("ADV 대화창 투명도 설정 실패")
         self.dialogue_style = style
         self._refresh_dialogue_lines()
 
+    def _save_dialogue_style(self, style):
+        previous = self.dialogue_style
+        if style == previous:
+            return
+        try:
+            self._apply_dialogue_style(style)
+            self.storage.save_dialogue_style(style)
+        except OSError:
+            if self.dialogue_style != previous:
+                self._apply_dialogue_style(previous)
+            self._show_notice("대화창 설정 적용 실패", "Could not apply dialogue settings")
+
     def _refresh_dialogue_lines(self):
         beat = self.playback.current if self.playback is not None else None
-        style = self.dialogue_style
-        role = _dialogue_font_role("body", style.font, style.font_size)
-        self.dialogue_lines = tuple(self._wrap(beat.text, TEXT_AREA.width, role)) if beat else ()
+        if beat is None:
+            self.dialogue_lines = ()
+            return
+        role = self.dialogue_fonts.body_role(beat.text)
+        width = TEXT_AREA.width
+        _, height = self.renderer.text_size("Ag", role)
+        scale = 1.0
+        lines = tuple(self._wrap(beat.text, width, role))
+        if len(lines) > 1:
+            scale = min(scale, DIALOGUE_LINE_PIXELS / height)
+            lines = tuple(self._wrap(beat.text, width / scale, role))
+        while len(lines) > DIALOGUE_LINE_COUNT:
+            scale *= 0.9
+            lines = tuple(self._wrap(beat.text, width / scale, role))
+        if len(lines) == DIALOGUE_LINE_COUNT:
+            last_line_y = TEXT_AREA.y + TEXT_AREA.height - DIALOGUE_LINE_PIXELS
+            if last_line_y + height * scale > ADVANCE_HINT_AREA.y:
+                label_width, _ = self.renderer.text_size("AUTO", "indicator")
+                indicator_left = (
+                    ADVANCE_HINT_AREA.x + ADVANCE_HINT_AREA.width / 2
+                    - ADVANCE_HINT_HALF_WIDTH_PIXELS - AUTO_INDICATOR_GAP_PIXELS - label_width
+                )
+                last_width, _ = self.renderer.text_size(lines[-1], role)
+                if last_width:
+                    scale = min(scale, (indicator_left - TEXT_AREA.x - 10) / last_width)
+        widest = max(self.renderer.text_size(line, role)[0] for line in lines)
+        if widest:
+            scale = min(scale, width / widest)
+        self.dialogue_lines = tuple(self._wrap(beat.text, width / scale, role))
+        self.dialogue_body_role = role
+        self.dialogue_scale = scale
+        self.dialogue_speaker_role, self.dialogue_speaker_bold = self.dialogue_fonts.speaker_role(
+            _display_speaker(beat.speaker)
+        )
 
     def _use_playback(self, playback):
         if self.playback is None:
@@ -218,6 +278,8 @@ class AdvSceneTest:
         self._reset_text()
 
     def _set_overlay(self, overlay):
+        if self.overlay == "settings" and overlay != "settings":
+            self.dialogue_controls.cancel(self.renderer.pico)
         self.overlay = overlay
         self.ctrl_keys.clear()
         self.mode = ""
@@ -434,17 +496,6 @@ class AdvSceneTest:
                 self._show_notice("AUTO 속도 저장 실패", "Could not save the AUTO speed")
             else:
                 self.auto_speed = speed
-        elif action.startswith("dialogue_"):
-            field, value = action.removeprefix("dialogue_").split(":", maxsplit=1)
-            previous = self.dialogue_style
-            style = replace(previous, **{field: value if field == "font" else int(value)})
-            try:
-                self._apply_dialogue_style(style)
-                self.storage.save_dialogue_style(style)
-            except OSError:
-                if self.dialogue_style != previous:
-                    self._apply_dialogue_style(previous)
-                self._show_notice("대화창 설정 저장 실패", "Could not save dialogue settings")
         else:
             options = replace(self.options, **{action: not getattr(self.options, action)})
             try:
@@ -457,6 +508,10 @@ class AdvSceneTest:
     def handle_event(self, event):
         pico = self.renderer.pico
         ctrl = (pico.SDLK_LCTRL, pico.SDLK_RCTRL)
+        if event.type == pico.SDL_MOUSEMOTION:
+            self.mouse = (event.x, event.y)
+        if self.overlay == "settings" and self.dialogue_controls.handle_event(event, pico, self.dialogue_style):
+            return
         if event.type == pico.SDL_WINDOWEVENT:
             if event.window_event == pico.SDL_WINDOWEVENT_FOCUS_LOST:
                 self.ctrl_keys.clear()
@@ -489,8 +544,6 @@ class AdvSceneTest:
                     self._advance_input()
         elif event.type == pico.SDL_MOUSEWHEEL and self.overlay == "backlog":
             self._scroll_backlog(-event.y * 92)
-        elif event.type == pico.SDL_MOUSEMOTION:
-            self.mouse = (event.x, event.y)
         elif event.type == pico.SDL_MOUSEBUTTONDOWN and event.button == pico.SDL_BUTTON_LEFT:
             for button in self._buttons():
                 if button.rect.contains(event.x, event.y):
@@ -529,15 +582,6 @@ class AdvSceneTest:
                     label = self._label(f"{ko} · {seconds:g}초/줄", f"{en} · {seconds:g} s/line")
                     action = f"auto_speed_{speed}"
                     buttons.append(Button(action, action, label, Rect(200 + index * 254, 882, 234, 62)))
-                for index, (font, label) in enumerate(ADV_DIALOGUE_FONTS.items()):
-                    action = f"dialogue_font:{font}"
-                    buttons.append(Button(action, action, label, Rect(1100 + index * 246, 256, 226, 62)))
-                for index, size in enumerate(ADV_DIALOGUE_FONT_SIZES):
-                    action = f"dialogue_font_size:{size}"
-                    buttons.append(Button(action, action, str(size), Rect(1100 + index * 130, 421, 112, 62)))
-                for index, percent in enumerate(ADV_DIALOGUE_TRANSPARENCIES):
-                    action = f"dialogue_transparency_percent:{percent}"
-                    buttons.append(Button(action, action, f"{percent}%", Rect(1100 + index * 117, 586, 101, 62)))
             return buttons
         if self.playback is None:
             return [
@@ -564,11 +608,7 @@ class AdvSceneTest:
         menu = self.playback is not None and not self.overlay
         role = "menu" if menu else "small"
         label_height = self.renderer.text_size("Ag", role)[1] if menu else 32
-        style = self.dialogue_style
-        selected_settings = (
-            self.text_speed, f"auto_speed_{self.auto_speed}", f"dialogue_font:{style.font}",
-            f"dialogue_font_size:{style.font_size}", f"dialogue_transparency_percent:{style.transparency_percent}",
-        ) if self.overlay == "settings" else ()
+        selected_settings = (self.text_speed, f"auto_speed_{self.auto_speed}") if self.overlay == "settings" else ()
         for button in self._buttons():
             selected = button.action == self.mode or button.action in selected_settings
             hovered = button.enabled and button.rect.contains(*self.mouse)
@@ -613,9 +653,6 @@ class AdvSceneTest:
             self.renderer.text(beep_help, 200, 529, "small", "#A0ADBD")
             self.renderer.text(text_speed, 200, 675, "small", "#A0ADBD")
             self.renderer.text(self._label("AUTO 속도", "AUTO speed"), 200, 827, "small", "#A0ADBD")
-            self.renderer.text(self._label("글꼴", "Font"), 1100, 200, "small", "#A0ADBD")
-            self.renderer.text(self._label("글꼴 크기", "Font size"), 1100, 365, "small", "#A0ADBD")
-            self.renderer.text(self._label("대화창 투명도", "Dialogue transparency"), 1100, 530, "small", "#A0ADBD")
 
     def _draw_scene(self):
         renderer = self.renderer
@@ -628,35 +665,40 @@ class AdvSceneTest:
         pico.SDL_RenderCopy(pico.renderer, self.gradient, None, byref(target))
         if self.playback is None:
             return
-        style = self.dialogue_style
-        body_role = _dialogue_font_role("body", style.font, style.font_size)
         y = TEXT_AREA.y + TEXT_AREA.height - DIALOGUE_LINE_COUNT * DIALOGUE_LINE_PIXELS
         if beat is None:
-            renderer.text(self._label("장면 완료", "Scene complete"),
-                          TEXT_AREA.x, y, body_role, "#F2F4F6")
+            completed = self._label("장면 완료", "Scene complete")
+            renderer.text(completed, TEXT_AREA.x, y, self.dialogue_fonts.body_role(completed), "#F2F4F6")
             return
         if beat.speaker:
-            speaker_role = _dialogue_font_role("speaker", style.font, style.font_size)
-            renderer.text(_display_speaker(beat.speaker), TEXT_AREA.x, y - 54, speaker_role, "#96CEE6")
+            name = _display_speaker(beat.speaker)
+            _, height = renderer.text_size(name, self.dialogue_speaker_role, bold=self.dialogue_speaker_bold)
+            scale = min(1.0, 50 / height)
+            renderer.text(name, TEXT_AREA.x, y - 54, self.dialogue_speaker_role, "#96CEE6",
+                          scale_x=scale, scale_y=scale, bold=self.dialogue_speaker_bold)
+        body_role = self.dialogue_body_role
+        scale = self.dialogue_scale
         remaining = int(self.visible_characters)
         for line in self.dialogue_lines:
             if remaining <= 0:
                 break
             clip_rect = None
             if remaining < len(line):
-                width, _ = renderer.text_size(line[:remaining], body_role)
-                clip_rect = Rect(TEXT_AREA.x, y, width, DIALOGUE_LINE_PIXELS)
-            renderer.text(line, TEXT_AREA.x, y, body_role, TEXT_COLORS[beat.kind], clip_rect=clip_rect)
+                width, height = renderer.text_size(line[:remaining], body_role)
+                clip_rect = Rect(TEXT_AREA.x, y, width * scale, round(height * scale))
+            renderer.text(line, TEXT_AREA.x, y, body_role, TEXT_COLORS[beat.kind], clip_rect=clip_rect,
+                          scale_x=scale, scale_y=scale)
             remaining -= len(line) + 1
             y += DIALOGUE_LINE_PIXELS
         hint = ADVANCE_HINT_AREA
         center_x = hint.x + hint.width / 2
-        arrow_top_y = hint.y + 23
-        arrow_half_width, arrow_height = 13, 13
+        arrow_top_y = hint.y + ADVANCE_HINT_TOP_INSET_PIXELS
+        arrow_half_width, arrow_height = ADVANCE_HINT_HALF_WIDTH_PIXELS, 13
         if self.mode == "auto":
             _, label_height = renderer.text_size("AUTO", "indicator")
             label_y = arrow_top_y + (arrow_height - label_height) / 2
-            renderer.text("AUTO", center_x - arrow_half_width - 18, label_y, "indicator", "#CBE5FA", align="right")
+            renderer.text("AUTO", center_x - arrow_half_width - AUTO_INDICATOR_GAP_PIXELS,
+                          label_y, "indicator", "#CBE5FA", align="right")
         if self._text_complete:
             phase = tau * self.advance_hint_seconds / ADVANCE_HINT_PERIOD_SECONDS
             top_y = arrow_top_y + ADVANCE_HINT_FLOAT_PIXELS * sin(phase)
@@ -669,6 +711,10 @@ class AdvSceneTest:
         else:
             self._draw_scene()
         self._draw_controls()
+        if self.overlay == "settings":
+            style = self.dialogue_style
+            font = self.dialogue_fonts.catalog[style.font].label
+            self.dialogue_controls.draw(self.renderer, style, font, self.mouse, self._label)
         if self.notice_seconds:
             self.renderer.text(self.notice, 1720, 115, "small", "#F3D4A7", align="right")
 

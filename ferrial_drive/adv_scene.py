@@ -10,8 +10,7 @@ DEFAULT_ADV_TEXT_SPEED = "normal"
 ADV_AUTO_LINE_SECONDS = {"fast": 2.0, "normal": 3.0, "slow": 4.0}
 DEFAULT_ADV_AUTO_SPEED = "normal"
 ADV_DIALOGUE_FONTS = {"suite": "SUITE", "s_core_dream": "S-Core Dream"}
-ADV_DIALOGUE_FONT_SIZES = (34, 40, 46)
-ADV_DIALOGUE_TRANSPARENCIES = (0, 25, 50, 75, 100)
+ADV_DIALOGUE_FONT_SIZE_RANGE = (18, 64)
 
 
 @dataclass(frozen=True)
@@ -59,11 +58,14 @@ class AdvDialogueStyle:
     transparency_percent: int = 0
 
     def __post_init__(self):
-        if not isinstance(self.font, str) or self.font not in ADV_DIALOGUE_FONTS:
+        if not isinstance(self.font, str) or not (
+            self.font in ADV_DIALOGUE_FONTS or self.font.startswith("windows:") and len(self.font) > 8
+        ):
             raise ValueError("ADV 대화 글꼴 오류")
-        if type(self.font_size) is not int or self.font_size not in ADV_DIALOGUE_FONT_SIZES:
+        minimum, maximum = ADV_DIALOGUE_FONT_SIZE_RANGE
+        if type(self.font_size) is not int or not minimum <= self.font_size <= maximum:
             raise ValueError("ADV 대화 글꼴 크기 오류")
-        if type(self.transparency_percent) is not int or self.transparency_percent not in ADV_DIALOGUE_TRANSPARENCIES:
+        if type(self.transparency_percent) is not int or not 0 <= self.transparency_percent <= 100:
             raise ValueError("ADV 대화창 투명도 오류")
 
 
