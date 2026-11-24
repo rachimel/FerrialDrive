@@ -5,6 +5,7 @@
 from argparse import ArgumentParser
 from ctypes import byref, create_string_buffer
 from dataclasses import replace
+from math import sin, tau
 from pathlib import Path
 import sys
 
@@ -14,6 +15,7 @@ if str(ROOT) not in sys.path:
 
 from ferrial_drive.adv_scene import ADV_TEXT_SPEEDS, DEFAULT_ADV_TEXT_SPEED, AdvPlayback, AdvScene, AdvSkipOptions
 from ferrial_drive.adv_storage import AdvStorage
+from ferrial_drive.animation import smooth_step
 from ferrial_drive.audio.adv_beep import PicoAdvBeep
 from ferrial_drive.runtime import run_application
 from ferrial_drive.ui.components import Button, Rect
@@ -31,7 +33,7 @@ SCENE_PATH = ROOT / "docs" / "tutorial" / "scene_00.json"
 SAVE_DIR = ROOT / "data" / "local" / "adv" / "scene_00"
 FONT_PATH = ROOT / "data" / "fonts" / "SUITE-otf" / "SUITE-Regular.otf"
 LANGUAGES = {"ko": "한국어", "en": "English"}
-FONT_SIZES = {"small": 28, "body": 52, "heading": 66}
+FONT_SIZES = {"small": 28, "body": 40, "heading": 66}
 SKIP_SETTINGS = (
     ("unread", "안 읽은 대사도 넘김", "Skip unread lines"),
     ("live2d", "Live2D 연출 스킵", "Skip Live2D animation"),
@@ -40,11 +42,18 @@ SKIP_SETTINGS = (
 TEXT_SPEED_LABELS = (("slow", "느림", "Slow"), ("normal", "보통", "Normal"),
                      ("fast", "고속", "Fast"), ("none", "없음", "None"))
 TEXT_COLORS = {"narration": "#F1F2F4", "dialogue": "#FFFFFF", "quote": "#CBE5FA", "cue": "#D5CCA9"}
-TEXT_AREA = Rect(200, 560, 1520, 365)
+TEXT_AREA = Rect(200, 524, 1520, 401)
 HISTORY_AREA = Rect(200, 210, 1520, 720)
+ADVANCE_HINT_AREA = Rect(1656, 925, 64, 46)
+GRADIENT_TOP_PIXELS = 396
+MENU_TRIGGER_TOP_PIXELS = ADVANCE_HINT_AREA.y + ADVANCE_HINT_AREA.height
+MENU_SLIDE_SECONDS = 0.22
 FOOTER_TOP_PIXELS = 988
 FOOTER_HEIGHT_PIXELS = 56
-DIALOGUE_LINE_PIXELS = 67
+DIALOGUE_LINE_COUNT = 3
+DIALOGUE_LINE_PIXELS = 60
+ADVANCE_HINT_PERIOD_SECONDS = 1.2
+ADVANCE_HINT_FLOAT_PIXELS = 5
 BACKLOG_LINE_PIXELS = 46
 SKIP_INTERVAL_SECONDS = 0.09
 
@@ -63,6 +72,8 @@ class AdvSceneTest:
         self.options = AdvSkipOptions()
         self.text_speed = DEFAULT_ADV_TEXT_SPEED
         self.visible_characters = 0.0
+        self.advance_hint_seconds = 0.0
+        self.menu_progress = 0.0
         self.renderer = None
         self.gradient = None
         self.overlay = ""
@@ -114,7 +125,7 @@ class AdvSceneTest:
 
     def _create_gradient(self):
         pico = self.renderer.pico
-        height = self.window_size[1] - 420
+        height = self.window_size[1] - GRADIENT_TOP_PIXELS
         self.gradient = pico.SDL_CreateTexture(
             pico.renderer, pico.SDL_PIXELFORMAT_RGBA32, pico.SDL_TEXTUREACCESS_STATIC, 1, height
         )
@@ -137,6 +148,8 @@ class AdvSceneTest:
         self.notice_seconds = 3.0
 
     def _use_playback(self, playback):
+        if self.playback is None:
+            self.mouse = (-1, -1)
         self.playback = playback
         self._set_overlay("")
         try:
@@ -145,7 +158,6 @@ class AdvSceneTest:
         except (ValueError, OSError):
             self._show_notice("읽은 위치 불러오기 실패", "Could not load reading progress")
         self._reset_text()
-        self._play_current_beep()
 
     def _set_overlay(self, overlay):
         self.overlay = overlay
@@ -153,39 +165,36 @@ class AdvSceneTest:
         self.mode = ""
         self.elapsed_seconds = 0.0
         self.notice_seconds = 0.0
+        self._stop_beep()
 
-    def _play_current_beep(self):
-        if self.beep is None:
-            return
-        beat = self.playback.current if self.playback is not None else None
-        if beat is None or beat.kind != "dialogue" or not beat.speaker:
-            if self.beep.playing:
-                self.beep.stop()
-            return
-        try:
-            self.beep.play()
-        except OSError:
-            self.beep.close()
-            self.beep = None
-            self._show_notice("비프 재생 실패", "Could not play the dialogue beep")
+    def _stop_beep(self):
+        if self.beep is not None and self.beep.playing:
+            self.beep.stop()
 
     def _reset_text(self, *, complete=False):
         beat = self.playback.current
         self.visible_characters = len(beat.text) if beat and (complete or self.text_speed == "none") else 0.0
+        self.advance_hint_seconds = 0.0
+
+    @property
+    def _text_complete(self):
+        beat = self.playback.current if self.playback is not None else None
+        return beat is not None and self.visible_characters >= len(beat.text)
 
     def _advance_input(self):
         beat = self.playback.current
         if beat is not None and self.visible_characters < len(beat.text):
             self.visible_characters = len(beat.text)
             self.elapsed_seconds = 0.0
+            self._stop_beep()
         else:
             self._advance()
 
     def _advance(self, *, skipping=False):
         if self.playback.current is None:
-            self.playback = None
-            self._set_overlay("")
+            self._activate("language")
             return
+        self._stop_beep()
         previous_count = self.playback.read_count
         self.playback.advance()
         if self.playback.read_count > previous_count:
@@ -199,21 +208,39 @@ class AdvSceneTest:
         if self.playback.current is None:
             self.mode = ""
             self.ctrl_keys.clear()
-        if not (keep_skipping and self.options.voice):
-            self._play_current_beep()
 
     def _reveal_text(self, delta_seconds):
-        end = len(self.playback.current.text)
+        beat = self.playback.current
+        end = len(beat.text)
         if self.visible_characters >= end:
             return True
+        first = int(self.visible_characters)
         speed = ADV_TEXT_SPEEDS[self.text_speed]
         self.visible_characters = min(end, self.visible_characters + delta_seconds * speed) if speed else end
+        if speed and self.beep is not None and beat.kind == "dialogue" and beat.speaker:
+            count = sum(not char.isspace() for char in beat.text[first:int(self.visible_characters)])
+            if count:
+                try:
+                    self.beep.play(count)
+                except OSError:
+                    self.beep.close()
+                    self.beep = None
+                    self._show_notice("비프 재생 실패", "Could not play the dialogue beep")
         return False
 
     def update(self, delta_seconds):
         self.notice_seconds = max(0, self.notice_seconds - delta_seconds)
-        if self.overlay or self.playback is None or self.playback.current is None:
+        if self.overlay or self.playback is None:
             return
+        menu_step = delta_seconds / MENU_SLIDE_SECONDS
+        if MENU_TRIGGER_TOP_PIXELS <= self.mouse[1] < self.window_size[1]:
+            self.menu_progress = min(1.0, self.menu_progress + menu_step)
+        else:
+            self.menu_progress = max(0.0, self.menu_progress - menu_step)
+        if self.playback.current is None:
+            return
+        if self._text_complete:
+            self.advance_hint_seconds += delta_seconds
         skip = bool(self.ctrl_keys) or self.mode == "skip"
         if skip:
             if not self.playback.can_skip(self.options):
@@ -302,8 +329,8 @@ class AdvSceneTest:
             self._use_playback(AdvPlayback(self.scene, action))
         elif action == "language":
             self.playback = None
+            self.menu_progress = 0.0
             self._set_overlay("")
-            self._play_current_beep()
         elif action in ("auto", "skip"):
             self.mode = "" if self.mode == action else action
             self.elapsed_seconds = 0.0
@@ -347,9 +374,12 @@ class AdvSceneTest:
     def handle_event(self, event):
         pico = self.renderer.pico
         ctrl = (pico.SDLK_LCTRL, pico.SDLK_RCTRL)
-        if event.type == pico.SDL_WINDOWEVENT and event.window_event == pico.SDL_WINDOWEVENT_FOCUS_LOST:
-            self.ctrl_keys.clear()
-            self.elapsed_seconds = 0.0
+        if event.type == pico.SDL_WINDOWEVENT:
+            if event.window_event == pico.SDL_WINDOWEVENT_FOCUS_LOST:
+                self.ctrl_keys.clear()
+                self.elapsed_seconds = 0.0
+            elif event.window_event == pico.SDL_WINDOWEVENT_LEAVE:
+                self.mouse = (-1, -1)
         elif event.type == pico.SDL_KEYUP and event.key in ctrl:
             self.ctrl_keys.discard(event.key)
             self.elapsed_seconds = 0.0
@@ -384,7 +414,10 @@ class AdvSceneTest:
                     if button.enabled:
                         self._activate(button.action)
                     return
-            if not self.overlay and self.playback is not None and TEXT_AREA.contains(event.x, event.y):
+            if not self.overlay and self.playback is not None and (
+                TEXT_AREA.contains(event.x, event.y)
+                or (self._text_complete and ADVANCE_HINT_AREA.contains(event.x, event.y))
+            ):
                 self._advance_input()
 
     def _buttons(self):
@@ -414,11 +447,15 @@ class AdvSceneTest:
                 Button(code, code, label, Rect(606 + index * 368, FOOTER_TOP_PIXELS, 340, FOOTER_HEIGHT_PIXELS))
                 for index, (code, label) in enumerate(LANGUAGES.items())
             ]
+        if not self.menu_progress:
+            return []
+        hidden_y = self.window_size[1]
+        menu_y = hidden_y + (FOOTER_TOP_PIXELS - hidden_y) * smooth_step(self.menu_progress)
         controls = (("save", "Save"), ("load", "Load"), ("quick_save", "Q.Save"), ("quick_load", "Q.Load"),
                     ("auto", "AUTO"), ("skip", "SKIP"), ("backlog", "Backlog"),
                     ("settings", self._label("설정", "Settings")))
         return [
-            Button(action, action, label, Rect(234 + index * 184, FOOTER_TOP_PIXELS, 164, FOOTER_HEIGHT_PIXELS),
+            Button(action, action, label, Rect(234 + index * 184, menu_y, 164, FOOTER_HEIGHT_PIXELS),
                    enabled=self.playback.current is not None or action not in ("auto", "skip"))
             for index, (action, label) in enumerate(controls)
         ]
@@ -470,21 +507,20 @@ class AdvSceneTest:
         opening = self.playback is not None and self.playback.position == 0
         renderer.clear("#11161D" if opening else "#344A5D")
         pico = renderer.pico
-        target = pico.SDL_Rect(0, 420, self.window_size[0], self.window_size[1] - 420)
+        target = pico.SDL_Rect(0, GRADIENT_TOP_PIXELS,
+                               self.window_size[0], self.window_size[1] - GRADIENT_TOP_PIXELS)
         pico.SDL_RenderCopy(pico.renderer, self.gradient, None, byref(target))
         if self.playback is None:
             return
-        bottom = TEXT_AREA.y + TEXT_AREA.height
+        y = TEXT_AREA.y + TEXT_AREA.height - DIALOGUE_LINE_COUNT * DIALOGUE_LINE_PIXELS
         if beat is None:
             renderer.text(self._label("장면 완료", "Scene complete"),
-                          TEXT_AREA.x, bottom - DIALOGUE_LINE_PIXELS, "body", "#F2F4F6")
+                          TEXT_AREA.x, y, "body", "#F2F4F6")
             return
-        lines = list(self._wrap(beat.text, TEXT_AREA.width, "body"))
-        y = bottom - len(lines) * DIALOGUE_LINE_PIXELS
         if beat.speaker:
             renderer.text(beat.speaker, TEXT_AREA.x, y - 54, "small", "#96CEE6")
         remaining = int(self.visible_characters)
-        for line in lines:
+        for line in self._wrap(beat.text, TEXT_AREA.width, "body"):
             if remaining <= 0:
                 break
             clip_rect = None
@@ -494,6 +530,13 @@ class AdvSceneTest:
             renderer.text(line, TEXT_AREA.x, y, "body", TEXT_COLORS[beat.kind], clip_rect=clip_rect)
             remaining -= len(line) + 1
             y += DIALOGUE_LINE_PIXELS
+        if self._text_complete:
+            hint = ADVANCE_HINT_AREA
+            center_x = hint.x + hint.width / 2
+            phase = tau * self.advance_hint_seconds / ADVANCE_HINT_PERIOD_SECONDS
+            top_y = hint.y + 15 + ADVANCE_HINT_FLOAT_PIXELS * sin(phase)
+            renderer.filled_triangle((center_x - 13, top_y), (center_x + 13, top_y), (center_x, top_y + 13),
+                                     "#CBE5FA")
 
     def draw(self):
         if self.overlay:
