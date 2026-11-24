@@ -46,7 +46,7 @@ TEXT_SPEED_LABELS = (("slow", "느림", "Slow"), ("normal", "보통", "Normal"),
                      ("fast", "고속", "Fast"), ("none", "없음", "None"))
 AUTO_SPEED_LABELS = (("fast", "빠름", "Fast"), ("normal", "보통", "Normal"), ("slow", "느림", "Slow"))
 TEXT_COLORS = {"narration": "#F1F2F4", "dialogue": "#FFFFFF", "quote": "#CBE5FA", "cue": "#D5CCA9"}
-TEXT_AREA = Rect(200, 524, 1520, 401)
+TEXT_AREA = Rect(200, 524, 1520, 421)
 HISTORY_AREA = Rect(200, 210, 1520, 720)
 ADVANCE_HINT_AREA = Rect(1656, 925, 64, 46)
 GRADIENT_TOP_PIXELS = 396
