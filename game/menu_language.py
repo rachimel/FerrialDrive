@@ -2,7 +2,7 @@
 
 MENU_LABELS = {
     "en": {
-        "pause": "PAUSED", "resume": "RESUME", "settings": "CONFIG", "show_menu": "RETURN TO TITLE",
+        "pause": "PAUSED", "resume": "RESUME", "settings": "SETTINGS", "show_menu": "RETURN TO TITLE",
         "quit": "EXIT", "continue": "CONTINUE", "toggle_start": "START", "load": "LOAD",
         "credits": "CREDIT", "new_game": "NEW GAME", "survival": "SURVIVAL",
     },

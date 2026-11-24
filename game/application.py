@@ -1,17 +1,22 @@
-"""본편 타이틀과 첫 훈련 교전을 FDrive에 연결한다."""
+"""본편 타이틀, ADV 스크립트와 훈련 교전을 실행한다."""
 
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 from time import perf_counter, sleep
 
+from ferrial_drive.adv_campaign import AdvCampaign
+from ferrial_drive.adv_storage import AdvStorage
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.continuation import ContinueSession
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.animation import smooth_step
 from ferrial_drive.runtime import poll_events
+from ferrial_drive.ui.adv_application import AdvApplication, SAVE_DIR
 from ferrial_drive.ui.loading import LoadingCancelled
 from ferrial_drive.ui_v2.movement_hud import MovementHud
 from ferrial_drive.ui_v2.title_menu import submenu_buttons
+from .settings_menu import GameSettingsMenu, GameUiView
 from .title_background import TitleBackground
 from .title_music import TitleMusic
 
@@ -19,9 +24,14 @@ from .title_music import TitleMusic
 GAME_DIRECTORY = Path(__file__).resolve().parent
 TRAINING_MOVEMENT_CONFIG = GAME_DIRECTORY.parent / "samples/sword_movement/movement_config.json"
 EXIT_FADE_SECONDS = 0.5
+CAMPAIGN_PATH = GAME_DIRECTORY.parent / "docs/tutorial/campaign.json"
+CAMPAIGN_SAVE_DIR = GAME_DIRECTORY.parent / "data/local/adv/campaign"
+ENCOUNTER_RESULT_SECONDS = 0.65
 
 
 class GameHud(MovementHud):
+    view_type = GameUiView
+
     def __init__(self, config_path, preset_path, **options):
         super().__init__(config_path, preset_path, initial_scene="menu",
                          continuation=ContinueSession(mode="game"), **options)
@@ -45,7 +55,13 @@ class GameHud(MovementHud):
         self.title_menu_motion.submenu = submenu_buttons(title)
         layout = self.config.data["graphics_settings"]
         layout["language_selection"] = True
+        layout.setdefault("upscale_aa_row_y_pixels", 385)
+        layout.setdefault("effects_volume_row_y_pixels", 516)
+        for key, label in (("upscale_aa", "기체 확대 안티앨리어싱"), ("smaa", "SMAA"), ("effects_volume", "효과음 음량")):
+            layout["labels"].setdefault(key, label)
         self.korean_settings_labels = layout["labels"].copy()
+        self.graphics_settings = GameSettingsMenu(self.graphics_settings.store)
+        self.graphics_settings.enable_buttons(self.config)
         self.apply_language(self.graphics_settings.saved.language)
 
     def apply_language(self, language):
@@ -105,7 +121,7 @@ class GameApplication(EncounterApplication):
         from .splash import GameSplash
         return GameSplash(pico, self.window_size)
 
-    def __init__(self, **options):
+    def __init__(self, *, adv_script=CAMPAIGN_PATH, adv_save_dir=None, **options):
         super().__init__(TRAINING_MOVEMENT_CONFIG,
                          encounter_path=GAME_DIRECTORY / "training_encounter.json", **options)
         self.config["hud"]["preset"] = str(GAME_DIRECTORY / "player_hud.json")
@@ -114,6 +130,29 @@ class GameApplication(EncounterApplication):
         self.title_music = TitleMusic()
         self.exit_fade_started = False
         self.skip_splash = False
+        script_path = Path(adv_script).resolve()
+        self.campaign = AdvCampaign(script_path)
+        if options.get("settings_file") is None:
+            try:
+                scene = self.campaign.routes[self.campaign.start].scene
+                self.settings_store.adv_defaults = AdvStorage(SAVE_DIR, scene).load_preferences()
+            except (OSError, ValueError):
+                pass
+            self.game_settings = self.settings_store.load()
+        if adv_save_dir is not None:
+            self.adv_save_dir = Path(adv_save_dir)
+        elif script_path == CAMPAIGN_PATH.resolve():
+            self.adv_save_dir = CAMPAIGN_SAVE_DIR
+        else:
+            script_key = sha256(str(script_path).encode("utf-8")).hexdigest()[:16]
+            self.adv_save_dir = CAMPAIGN_SAVE_DIR / "scripts" / script_key
+        self.adv = None
+        self.encounter_route = None
+        self.result_seconds = 0.0
+
+    @property
+    def accept_text(self):
+        return bool(self.hud and self.hud.graphics_settings.accept_text)
 
     def on_reload(self):
         self.skip_splash = True
@@ -161,7 +200,10 @@ class GameApplication(EncounterApplication):
                     self._fade_to_black(self.draw, self.renderer)
         finally:
             try:
+                self._close_adv()
                 self.title_music.close()
+                if self.hud:
+                    self.hud.graphics_settings.close_preview()
                 if self.hud and self.hud.menu_audio:
                     self.hud.menu_audio.close()
                 if self.title_background.shade:
@@ -184,7 +226,72 @@ class GameApplication(EncounterApplication):
             self.loading.close()
             self.loading = None
 
+    def _play_adv(self, scene_id):
+        scene = self.campaign.routes[scene_id].scene
+        if self.adv is not None:
+            self.adv.set_scene(scene, self.adv.playback.language)
+            return
+        adv = AdvApplication(self.game_settings.language, scene=scene, scenes=self.campaign.scenes,
+                             save_dir=self.adv_save_dir, mute=self.mute, preferences=self.game_settings.adv,
+                             open_settings=lambda: self.hud.graphics_settings.open("adv"))
+        try:
+            adv.enter()
+        except BaseException:
+            adv.exit()
+            raise
+        self.adv = adv
+
+    def _close_adv(self):
+        if self.adv is not None:
+            self.adv.exit()
+            self.adv = None
+
+    def _return_to_title(self):
+        self._close_adv()
+        self.encounter_route = None
+        self.paused = False
+        if self.combat_collection and self.combat_collection.pending_collection:
+            self.combat_collection.make_screen = None
+            self.reload_on_exit = True
+            self.running = False
+        else:
+            self.hud.scene = "menu"
+            self.hud.inputs.reset()
+            self.hud.title_menu_motion.reset()
+            self.title_background.elapsed = 0.0
+
+    def _update_adv(self, delta_seconds):
+        if self.hud.graphics_settings.opened:
+            self.hud.graphics_settings.update(delta_seconds)
+            return
+        self.adv.update(delta_seconds)
+        if self.adv.leave_requested:
+            self._return_to_title()
+        elif self.adv.finished:
+            route = self.campaign.routes[self.adv.playback.scene.scene_id]
+            if route.encounter:
+                self._close_adv()
+                self._start_encounter(route)
+            elif route.next_scene:
+                self._play_adv(route.next_scene)
+            else:
+                self._return_to_title()
+
+    def _start_encounter(self, route):
+        self._prepare_encounter()
+        if not self.running:
+            return
+        self.reset()
+        self.paused = False
+        self.hud.scene = "combat"
+        self.hud.entry_sound_pending = True
+        self.encounter_route = route
+        self.result_seconds = 0.0
+
     def update(self, delta_seconds):
+        if self.adv is not None:
+            self._update_adv(delta_seconds)
+            return
         if self.hud.menu_audio:
             self.hud.menu_audio.set_volume(self.effects_volume(self.game_settings))
             self.hud.menu_audio.update(delta_seconds)
@@ -202,8 +309,27 @@ class GameApplication(EncounterApplication):
             self.hud.update(self.controller, min(delta_seconds, 0.1), paused=False, interpolation=False)
             return
         super().update(delta_seconds)
+        if (self.encounter_route and self.hud.scene == "combat" and self.encounter_finished()
+                and not (self.paused or self.hud.blocking or getattr(self, "casting_ultimate", False))):
+            self.result_seconds += delta_seconds
+            if self.result_seconds >= ENCOUNTER_RESULT_SECONDS:
+                route = self.encounter_route
+                self.encounter_route = None
+                target = route.next_scene if self.encounter.result == "victory" else route.on_defeat
+                if target:
+                    if self.combat_collection:
+                        self.combat_collection.set_combat(False)
+                    self._play_adv(target)
+                else:
+                    self._return_to_title()
 
     def draw(self):
+        if self.adv is not None:
+            self.adv.draw()
+            menu = self.hud.graphics_settings
+            if menu.opened:
+                self.hud.view.graphics_settings(menu)
+            return
         if self.encounter_view is None:
             self.draw_scene()
             return
@@ -212,23 +338,34 @@ class GameApplication(EncounterApplication):
     def perform_hud_action(self, action):
         if action != "new_game":
             return super().perform_hud_action(action)
-        self._prepare_encounter()
-        if not self.running:
-            return
-        self.reset()
-        self.paused = False
-        self.hud.scene = "combat"
-        self.hud.entry_sound_pending = True
+        self.title_music.close()
+        self.encounter_route = None
+        self._play_adv(self.campaign.start)
 
     def handle_event(self, event):
+        menu = self.hud.graphics_settings
+        if event.type == self.pico.SDL_KEYDOWN and event.key == self.pico.SDLK_F10:
+            self.running = False
+            return
+        if menu.opened:
+            if menu.handle_widgets(event, self.pico):
+                return
+            if event.type == self.pico.SDL_KEYDOWN and event.key == self.pico.SDLK_ESCAPE:
+                menu.cancel()
+            elif self.hud.pointer(event, self.pico, self.paused) == "settings_saved" and self.adv:
+                self.adv.apply_preferences(menu.saved.adv)
+                if menu.saved.language != self.adv.playback.language:
+                    self.adv.set_language(menu.saved.language)
+            return
+        if self.adv is not None:
+            self.adv.handle_event(event)
+            return
         was_in_combat = self.hud.scene == "combat"
         super().handle_event(event)
         if self.hud.scene == "combat" and self.encounter_view is None and self.running:
             self._prepare_encounter()
-        if self.combat_collection and was_in_combat and self.hud.scene == "menu":
-            self.combat_collection.make_screen = None
-            self.reload_on_exit = True
-            self.running = False
+        if was_in_combat and self.hud.scene == "menu":
+            self._return_to_title()
 
     def draw_scene(self, *, preview_due=False):
         if self.hud.scene == "menu" and not self.hud.transition.active:

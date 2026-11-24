@@ -1,10 +1,12 @@
 """게임 사용자 설정과 원자적 저장. UI·창·에셋 로딩을 소유하지 않는다."""
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
 import tempfile
+
+from .adv_scene import AdvPreferences
 
 
 TEXTURE_QUALITY_SCALES = {"high": 1.0, "medium": 0.75, "low": 0.5}
@@ -25,10 +27,13 @@ class GameSettings:
     upscale_aa: str = DEFAULT_UPSCALE_AA
 
     language: str = "en"
+    adv: AdvPreferences = AdvPreferences()
 
     def __post_init__(self):
         if self.language not in ("en", "ko"):
             raise ValueError("지원 언어는 en 또는 ko다.")
+        if not isinstance(self.adv, AdvPreferences):
+            raise ValueError("ADV 설정 형식이 올바르지 않다.")
         if self.texture_quality not in TEXTURE_QUALITY_SCALES:
             raise ValueError("텍스처 품질은 high/medium/low 중 하나다.")
         if type(self.show_key_hints) is not bool:
@@ -56,6 +61,7 @@ class GameSettings:
 class GameSettingsStore:
     def __init__(self, path=None):
         self.path = Path(path) if path is not None else DEFAULT_SETTINGS_PATH
+        self.adv_defaults = AdvPreferences()
 
     def _document(self):
         if not self.path.is_file():
@@ -78,7 +84,8 @@ class GameSettingsStore:
                             data.get("interface", {}).get("show_key_hints", True), resolution,
                             data.get("audio", {}).get("effects_volume_percent", 100),
                             data["graphics"].get("upscale_aa", DEFAULT_UPSCALE_AA),
-                            language=data.get("interface", {}).get("language", "en"))
+                            language=data.get("interface", {}).get("language", "en"),
+                            adv=AdvPreferences.from_document(data["adv"]) if "adv" in data else self.adv_defaults)
 
     def save(self, settings):
         if not isinstance(settings, GameSettings):
@@ -89,6 +96,7 @@ class GameSettingsStore:
         data["graphics"]["upscale_aa"] = settings.upscale_aa
         data.setdefault("interface", {})["show_key_hints"] = settings.show_key_hints
         data["interface"]["language"] = settings.language
+        data["adv"] = asdict(settings.adv)
         data.setdefault("audio", {})["effects_volume_percent"] = settings.effects_volume_percent
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = None
