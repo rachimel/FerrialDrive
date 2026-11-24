@@ -47,6 +47,8 @@ SAMPLE_DIRECTORY = PROJECT_ROOT / "samples/ui_unit_test_v2"
 
 
 class HudPreview:
+    view_type = UiV2View
+
     def __init__(self, config_path=None, *, initial_scene=None, capture_path=None, particle_backend=None, settings_file=None, preset_path=None, theme_file=None, overdrive_settings=None, energy_settings=None, continuation=None):
         from ferrial_drive.continuation import ContinueSession
 
@@ -278,7 +280,7 @@ class HudPreview:
             apply_output_resolution(self.graphics_settings.saved.screen_resolution,
                                     (self.config.window["width"], self.config.window["height"]))
         self.renderer = PicoV2Renderer(self.config.font_paths, self.config.font_sizes)
-        self.view = UiV2View(self.config, self.renderer)
+        self.view = self.view_type(self.config, self.renderer)
         if self.particle_system is not None:
             self.renderer.prepare_compute_particles(self.particle_system)
         if not load_actor_assets:
