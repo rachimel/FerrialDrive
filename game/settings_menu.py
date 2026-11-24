@@ -7,7 +7,7 @@ from ferrial_drive.adv_scene import AdvBeat, AdvScene
 from ferrial_drive.ui.adv_application import AdvApplication, AUTO_SPEED_LABELS, SKIP_SETTINGS, TEXT_SPEED_LABELS
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.ui.settings import GraphicsSettingsMenu
-from ferrial_drive.ui_v2.view import UiV2View
+from ferrial_drive.ui.hud_view import UiV2View
 
 
 PREVIEW_TEXT = "이것은 테스트 문장입니다."
@@ -21,6 +21,8 @@ COMBAT_ROWS = (("texture_quality", "texture_", 254), ("upscale_aa", "upscale_aa_
                ("", "key_hints_toggle", 480), ("", "ultimate_damage_toggle", 568))
 LEFT = 200
 WIDTH = 820
+SECTION_HEADER_OFFSET_PIXELS = 36
+ADV_SKIP_ROW_Y, ADV_TEXT_ROW_Y, ADV_AUTO_ROW_Y = 254, 572, 722
 
 
 def _option_buttons(choices, y, width=WIDTH):
@@ -59,10 +61,12 @@ class GameSettingsMenu(GraphicsSettingsMenu):
         return COMMON_ROWS if self.tab == "common" else COMBAT_ROWS
 
     def _adv_buttons(self):
-        skips = tuple(_option_buttons(((f"skip_{key}", self.label(ko, en)),), 254 + 72 * i)[0]
+        skips = tuple(_option_buttons(((f"skip_{key}", self.label(ko, en)),), ADV_SKIP_ROW_Y + 72 * i)[0]
                       for i, (key, ko, en) in enumerate(SKIP_SETTINGS))
-        speed = _option_buttons(tuple((f"text_{key}", self.label(ko, en)) for key, ko, en in TEXT_SPEED_LABELS), 572)
-        auto = _option_buttons(tuple((f"auto_{key}", self.label(ko, en)) for key, ko, en in AUTO_SPEED_LABELS), 722)
+        speed = _option_buttons(tuple((f"text_{key}", self.label(ko, en)) for key, ko, en in TEXT_SPEED_LABELS),
+                                ADV_TEXT_ROW_Y)
+        auto = _option_buttons(tuple((f"auto_{key}", self.label(ko, en)) for key, ko, en in AUTO_SPEED_LABELS),
+                                ADV_AUTO_ROW_Y)
         return skips + speed + auto
 
     def buttons(self, config):
@@ -174,14 +178,14 @@ class GameSettingsMenu(GraphicsSettingsMenu):
                     f"texture_{draft.texture_quality}", f"upscale_aa_{draft.upscale_aa}",
                     f"text_{draft.adv.text_speed}", f"auto_{draft.adv.auto_speed}"}
         if self.tab == "adv":
-            headings = ((self.label("스킵 설정", "Skip settings"), 218),
-                        (self.label("대사 스크롤링", "Text speed"), 536),
-                        (self.label("AUTO 속도", "AUTO speed"), 686))
+            headings = ((self.label("스킵 설정", "Skip settings"), ADV_SKIP_ROW_Y),
+                        (self.label("대사 스크롤링", "Text speed"), ADV_TEXT_ROW_Y),
+                        (self.label("AUTO 속도", "AUTO speed"), ADV_AUTO_ROW_Y))
         else:
-            headings = tuple((self.label("언어", "Language") if key == "language" else labels[key], y - 36)
-                             for key, _, y in self._rows() if key and key != "effects_volume")
-        for label, y in headings:
-            r.text(label, LEFT, y, "small", c["muted"], opacity)
+            headings = tuple((self.label("언어", "Language") if key == "language" else labels[key], y)
+                             for key, _, y in self._rows() if key)
+        for label, row_y in headings:
+            r.text(label, LEFT, row_y - SECTION_HEADER_OFFSET_PIXELS, "small", c["muted"], opacity, bold=True)
 
         for button in self.buttons(view.config):
             if button.action == "effects_volume":
@@ -227,12 +231,12 @@ class GameSettingsMenu(GraphicsSettingsMenu):
         value = self.draft.effects_volume_percent
         y = box.y + box.height / 2
         x = box.x + box.width * value / 100
-        r.text(button.label, box.x, box.y - 36, "small", c["muted"], opacity)
         r.rect(Rect(box.x, y - 2, box.width, 4), c["line"], opacity)
         if value:
             r.rect(Rect(box.x, y - 2, x - box.x, 4), accent, opacity)
         r.rect(Rect(x - 5, y - 11, 10, 22), accent, opacity)
-        r.text(f"{value}%", box.x + box.width, box.y - 36, "small", c["text"], opacity, align="right")
+        r.text(f"{value}%", box.x + box.width, box.y - SECTION_HEADER_OFFSET_PIXELS, "small", c["text"],
+               opacity, align="right")
 
 
 class GameUiView(UiV2View):
