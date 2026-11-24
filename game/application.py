@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from hashlib import sha256
+from math import sin, tau
 from pathlib import Path
 from time import perf_counter, sleep
 
@@ -25,7 +26,10 @@ GAME_DIRECTORY = Path(__file__).resolve().parent
 TRAINING_MOVEMENT_CONFIG = GAME_DIRECTORY.parent / "samples/sword_movement/movement_config.json"
 EXIT_FADE_SECONDS = 0.5
 NEW_GAME_FADE_SECONDS = 2.0
-NEW_GAME_SILENCE_SECONDS = 1.0
+NEW_GAME_SILENCE_SECONDS = 2.0
+NEW_GAME_SHAKE_SETTLE_SECONDS = 0.35
+NEW_GAME_SHAKE_PIXELS = (32, 16)
+NEW_GAME_SHAKE_HZ = (11, 17)
 CAMPAIGN_PATH = GAME_DIRECTORY.parent / "docs/tutorial/campaign.json"
 CAMPAIGN_SAVE_DIR = GAME_DIRECTORY.parent / "data/local/adv/campaign"
 ENCOUNTER_RESULT_SECONDS = 0.65
@@ -299,22 +303,23 @@ class GameApplication(EncounterApplication):
         self.result_seconds = 0.0
 
     def update(self, delta_seconds):
-        if self.adv is not None:
-            self._update_adv(delta_seconds)
-            return
         if self.new_game_started_at is not None:
             now = perf_counter()
             if self.new_game_black_at is not None:
                 if now - self.new_game_black_at >= NEW_GAME_SILENCE_SECONDS:
                     self.new_game_started_at = self.new_game_black_at = None
-                    self._play_adv(self.campaign.start)
                 return
             if now - self.new_game_started_at >= NEW_GAME_FADE_SECONDS:
                 self.title_music.close()
                 if self.hud.menu_audio:
                     self.hud.menu_audio.stop()
+                self._play_adv(self.campaign.start)
+                self.adv.menu_progress = 1.0
                 self.new_game_black_at = perf_counter()
                 return
+        if self.adv is not None:
+            self._update_adv(delta_seconds)
+            return
         if self.hud.menu_audio:
             self.hud.menu_audio.set_volume(self.effects_volume(self.game_settings))
             self.hud.menu_audio.update(delta_seconds)
@@ -349,7 +354,12 @@ class GameApplication(EncounterApplication):
     def draw(self):
         if self.new_game_started_at is not None:
             if self.new_game_black_at is not None:
-                self.renderer.clear("#000000")
+                elapsed_seconds = perf_counter() - self.new_game_black_at
+                remaining_seconds = NEW_GAME_SILENCE_SECONDS - elapsed_seconds
+                strength = smooth_step(remaining_seconds / NEW_GAME_SHAKE_SETTLE_SECONDS)
+                offset = tuple(strength * pixels * sin(tau * frequency_hz * elapsed_seconds)
+                               for pixels, frequency_hz in zip(NEW_GAME_SHAKE_PIXELS, NEW_GAME_SHAKE_HZ))
+                self.adv.draw_intro_menu(offset)
             else:
                 opacity = smooth_step((perf_counter() - self.new_game_started_at) / NEW_GAME_FADE_SECONDS)
                 self.draw_scene()
