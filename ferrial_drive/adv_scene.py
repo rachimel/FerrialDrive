@@ -9,6 +9,9 @@ ADV_TEXT_SPEEDS = {"slow": 18, "normal": 38, "fast": 80, "none": None}
 DEFAULT_ADV_TEXT_SPEED = "normal"
 ADV_AUTO_LINE_SECONDS = {"fast": 2.0, "normal": 3.0, "slow": 4.0}
 DEFAULT_ADV_AUTO_SPEED = "normal"
+ADV_DIALOGUE_FONTS = {"suite": "SUITE", "s_core_dream": "S-Core Dream"}
+ADV_DIALOGUE_FONT_SIZES = (34, 40, 46)
+ADV_DIALOGUE_TRANSPARENCIES = (0, 25, 50, 75, 100)
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,21 @@ class AdvSkipOptions:
     unread: bool = False
     live2d: bool = False
     voice: bool = False
+
+
+@dataclass(frozen=True)
+class AdvDialogueStyle:
+    font: str = "suite"
+    font_size: int = 40
+    transparency_percent: int = 0
+
+    def __post_init__(self):
+        if not isinstance(self.font, str) or self.font not in ADV_DIALOGUE_FONTS:
+            raise ValueError("ADV 대화 글꼴 오류")
+        if type(self.font_size) is not int or self.font_size not in ADV_DIALOGUE_FONT_SIZES:
+            raise ValueError("ADV 대화 글꼴 크기 오류")
+        if type(self.transparency_percent) is not int or self.transparency_percent not in ADV_DIALOGUE_TRANSPARENCIES:
+            raise ValueError("ADV 대화창 투명도 오류")
 
 
 class AdvPlayback:
