@@ -24,6 +24,8 @@ from .title_music import TitleMusic
 GAME_DIRECTORY = Path(__file__).resolve().parent
 TRAINING_MOVEMENT_CONFIG = GAME_DIRECTORY.parent / "samples/sword_movement/movement_config.json"
 EXIT_FADE_SECONDS = 0.5
+NEW_GAME_FADE_SECONDS = 2.0
+NEW_GAME_SILENCE_SECONDS = 1.0
 CAMPAIGN_PATH = GAME_DIRECTORY.parent / "docs/tutorial/campaign.json"
 CAMPAIGN_SAVE_DIR = GAME_DIRECTORY.parent / "data/local/adv/campaign"
 ENCOUNTER_RESULT_SECONDS = 0.65
@@ -131,6 +133,8 @@ class GameApplication(EncounterApplication):
         self.exit_fade_started = False
         self.skip_splash = False
         self.splash_title_open = False
+        self.new_game_started_at = None
+        self.new_game_black_at = None
         script_path = Path(adv_script).resolve()
         self.campaign = AdvCampaign(script_path)
         if options.get("settings_file") is None:
@@ -298,6 +302,19 @@ class GameApplication(EncounterApplication):
         if self.adv is not None:
             self._update_adv(delta_seconds)
             return
+        if self.new_game_started_at is not None:
+            now = perf_counter()
+            if self.new_game_black_at is not None:
+                if now - self.new_game_black_at >= NEW_GAME_SILENCE_SECONDS:
+                    self.new_game_started_at = self.new_game_black_at = None
+                    self._play_adv(self.campaign.start)
+                return
+            if now - self.new_game_started_at >= NEW_GAME_FADE_SECONDS:
+                self.title_music.close()
+                if self.hud.menu_audio:
+                    self.hud.menu_audio.stop()
+                self.new_game_black_at = perf_counter()
+                return
         if self.hud.menu_audio:
             self.hud.menu_audio.set_volume(self.effects_volume(self.game_settings))
             self.hud.menu_audio.update(delta_seconds)
@@ -330,6 +347,14 @@ class GameApplication(EncounterApplication):
                     self._return_to_title()
 
     def draw(self):
+        if self.new_game_started_at is not None:
+            if self.new_game_black_at is not None:
+                self.renderer.clear("#000000")
+            else:
+                opacity = smooth_step((perf_counter() - self.new_game_started_at) / NEW_GAME_FADE_SECONDS)
+                self.draw_scene()
+                self.renderer.rect(Rect(0, 0, *self.window_size), "#000000", opacity)
+            return
         if self.adv is not None:
             self.adv.draw()
             menu = self.hud.graphics_settings
@@ -344,14 +369,17 @@ class GameApplication(EncounterApplication):
     def perform_hud_action(self, action):
         if action != "new_game":
             return super().perform_hud_action(action)
-        self.title_music.close()
-        self.encounter_route = None
-        self._play_adv(self.campaign.start)
+        if self.new_game_started_at is None:
+            self.encounter_route = None
+            self.hud.entry_sound_pending = False
+            self.new_game_started_at = perf_counter()
 
     def handle_event(self, event):
         menu = self.hud.graphics_settings
         if event.type == self.pico.SDL_KEYDOWN and event.key == self.pico.SDLK_F10:
             self.running = False
+            return
+        if self.new_game_started_at is not None:
             return
         if menu.opened:
             if menu.handle_widgets(event, self.pico):
