@@ -1,0 +1,239 @@
+{
+  "id": "scene_00",
+  "revision": 1,
+  "scripts": {
+    "ko": [
+      {
+        "kind": "cue",
+        "text": "화면 암전, 콰앙하는 소리가 들린다."
+      },
+      {
+        "kind": "cue",
+        "text": "로봇이 마을을 쑥대밭으로 만드는 장면이 송출된다."
+      },
+      {
+        "kind": "quote",
+        "text": "아데인 제국의 자율 경비 로봇이 국경 인접 지역에서 통제 불능 상태에 빠졌습니다."
+      },
+      {
+        "kind": "quote",
+        "text": "해당 로봇은 민간 시설과 보안 병력을 가리지 않고 공격한 것으로 알려졌습니다."
+      },
+      {
+        "kind": "quote",
+        "text": "제국 대변인은 긴급 담화를 통해 이번 사태에 유감을 표명했습니다."
+      },
+      {
+        "kind": "quote",
+        "text": "\"……제국은 현 사태의 수습을 위해 모든 역량을 동원하고 있으며, 이러한 사태가 다른 지역으로 확산되는 일은 결코 없을 것임을 양국 국민 여러분께 약속드립니다.\"",
+        "speaker": "제국 대변인 긴급 담화"
+      },
+      {
+        "kind": "quote",
+        "text": "현재까지 확인된 인명 피해는 경상 12명, 중상 5명, 실종 7명이며, 정확한 사망자 수는 아직 집계되지 않았습니다."
+      },
+      {
+        "kind": "quote",
+        "text": "한편 루비아 공화국 정부는 이번 사태에 대해 강한 우려를 표명하며, 제국 측에 신속한 사태 수습과 재발 방지 대책을 요구했습니다."
+      },
+      {
+        "kind": "narration",
+        "text": "나는 TV를 끄고 창밖을 내다봤다."
+      },
+      {
+        "kind": "narration",
+        "text": "평소와 다를 것 없는 조용한 거리."
+      },
+      {
+        "kind": "narration",
+        "text": "하지만 며칠 전부터 마을 분위기가 조금씩 달라지고 있었다."
+      },
+      {
+        "kind": "narration",
+        "text": "길가에는 짐을 실은 차량이 하나둘 늘어났고, 이웃들은 삼삼오오 모여 무언가를 이야기하고 있었다."
+      },
+      {
+        "kind": "narration",
+        "text": "평소라면 인사를 건넸을 사람들이 오늘은 서로 심각한 표정으로 이야기를 나누고 있었다."
+      },
+      {
+        "kind": "narration",
+        "text": "아직 이곳에는 아무 일도 일어나지 않았다."
+      },
+      {
+        "kind": "narration",
+        "text": "그런데도 사람들은 떠날 준비를 하고 있었다."
+      },
+      {
+        "kind": "narration",
+        "text": "거리에는 평소보다 차량이 많았다."
+      },
+      {
+        "kind": "narration",
+        "text": "마을을 떠나는 차량도, 아직 평소처럼 출근하는 사람도 있었다."
+      },
+      {
+        "kind": "narration",
+        "text": "나는 남아있는 쪽이었다."
+      },
+      {
+        "kind": "cue",
+        "text": "[며칠 후]"
+      },
+      {
+        "kind": "narration",
+        "text": "자주 들렀던 상점은 이미 셔터가 닫혀있었다."
+      },
+      {
+        "kind": "cue",
+        "text": "나의 단말기에 직장으로부터 메시지가 도착한다."
+      },
+      {
+        "kind": "quote",
+        "text": "최근 지역 정세와 인력 이탈로 인해 사업장 운영을 잠정 중단합니다."
+      },
+      {
+        "kind": "quote",
+        "text": "향후 정상화 일정은 미정입니다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "\"……미정?\""
+      },
+      {
+        "kind": "narration",
+        "text": "나는 단말기에 표시된 메시지를 다시 읽었다."
+      },
+      {
+        "kind": "narration",
+        "text": "창밖으로 시선을 돌렸다. 며칠 전까지만 해도 이웃들의 차량으로 가득했던 거리는 이제 한산했다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "\"하아…….\""
+      },
+      {
+        "kind": "narration",
+        "text": "나는 짐을 챙기기 시작했다."
+      }
+    ],
+    "en": [
+      {
+        "kind": "cue",
+        "text": "Black screen. A deafening explosion."
+      },
+      {
+        "kind": "cue",
+        "text": "Footage shows a robot tearing through a town, leaving buildings in ruins."
+      },
+      {
+        "kind": "quote",
+        "text": "An autonomous security robot belonging to the Ardein Empire has gone out of control in a region near the border."
+      },
+      {
+        "kind": "quote",
+        "text": "The robot reportedly attacked civilian facilities and security personnel indiscriminately."
+      },
+      {
+        "kind": "quote",
+        "text": "An imperial spokesperson expressed regret over the incident in an emergency address."
+      },
+      {
+        "kind": "quote",
+        "text": "\"The Imperial Government is committing every available resource to resolving this crisis. We assure the people of both nations that this incident will not spread beyond the affected region.\"",
+        "speaker": "Emergency Address — Imperial Spokesperson"
+      },
+      {
+        "kind": "quote",
+        "text": "The confirmed casualties so far include twelve people with minor injuries, five seriously injured, and seven missing. The number of fatalities has yet to be determined."
+      },
+      {
+        "kind": "quote",
+        "text": "Meanwhile, the Luvia Republic has expressed grave concern and called on the Empire to resolve the situation swiftly and implement measures to prevent a recurrence."
+      },
+      {
+        "kind": "narration",
+        "text": "I turned off the television and looked out the window."
+      },
+      {
+        "kind": "narration",
+        "text": "The street was as quiet as ever."
+      },
+      {
+        "kind": "narration",
+        "text": "Yet something about the town had changed over the past few days."
+      },
+      {
+        "kind": "narration",
+        "text": "More and more vehicles were parked along the road, loaded with luggage. Neighbors gathered in small groups, talking among themselves."
+      },
+      {
+        "kind": "narration",
+        "text": "People who would normally stop to say hello now spoke in hushed, serious voices."
+      },
+      {
+        "kind": "narration",
+        "text": "Nothing had happened here. Not yet."
+      },
+      {
+        "kind": "narration",
+        "text": "Even so, people were preparing to leave."
+      },
+      {
+        "kind": "narration",
+        "text": "The roads were busier than usual."
+      },
+      {
+        "kind": "narration",
+        "text": "Some vehicles were heading out of town. Others were still making their usual commute."
+      },
+      {
+        "kind": "narration",
+        "text": "I was one of those who stayed."
+      },
+      {
+        "kind": "cue",
+        "text": "[A few days later]"
+      },
+      {
+        "kind": "narration",
+        "text": "The shop I used to visit had already pulled down its shutters."
+      },
+      {
+        "kind": "cue",
+        "text": "A message from my workplace appeared on my terminal."
+      },
+      {
+        "kind": "quote",
+        "text": "Due to recent developments in the region and the departure of personnel, business operations will be suspended until further notice."
+      },
+      {
+        "kind": "quote",
+        "text": "No date has been set for reopening."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "“...Until further notice?”"
+      },
+      {
+        "kind": "narration",
+        "text": "I read the message again."
+      },
+      {
+        "kind": "narration",
+        "text": "Then I glanced outside. The street that had been crowded with my neighbors' vehicles just days ago was nearly empty."
+      },
+      {
+        "kind": "narration",
+        "text": "I let out a sigh."
+      },
+      {
+        "kind": "narration",
+        "text": "I started packing."
+      }
+    ]
+  }
+}
