@@ -572,7 +572,7 @@ class AdvSceneTest:
         hint = ADVANCE_HINT_AREA
         center_x = hint.x + hint.width / 2
         if self.mode == "auto":
-            renderer.text("AUTO", center_x, hint.y - 7, "indicator", "#CBE5FA", align="center")
+            renderer.text("AUTO", center_x, hint.y - 17, "indicator", "#CBE5FA", align="center")
         if self._text_complete:
             phase = tau * self.advance_hint_seconds / ADVANCE_HINT_PERIOD_SECONDS
             top_y = hint.y + 23 + ADVANCE_HINT_FLOAT_PIXELS * sin(phase)
