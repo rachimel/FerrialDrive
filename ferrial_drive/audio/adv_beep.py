@@ -1,4 +1,4 @@
-"""ADV 대사 시작에 재생하는 짧은 합성 PCM."""
+"""ADV 대사의 글자 표시에 재생하는 짧은 합성 PCM."""
 
 from ctypes import byref, create_string_buffer
 from math import sin, tau
@@ -7,7 +7,7 @@ from time import perf_counter
 
 
 BEEP_SAMPLE_RATE_HZ = 44_100
-BEEP_DURATION_SECONDS = 0.072
+BEEP_DURATION_SECONDS = 0.011
 BEEP_FREQUENCY_HZ = 740
 BEEP_PEAK = 0.19
 
@@ -15,8 +15,8 @@ BEEP_PEAK = 0.19
 def dialogue_beep_pcm():
     """미리듣기와 장치 재생에서 같은 16비트 모노 PCM을 사용한다."""
     frame_count = round(BEEP_SAMPLE_RATE_HZ * BEEP_DURATION_SECONDS)
-    attack_frames = BEEP_SAMPLE_RATE_HZ * 0.004
-    release_frames = BEEP_SAMPLE_RATE_HZ * 0.032
+    attack_frames = BEEP_SAMPLE_RATE_HZ * 0.0015
+    release_frames = BEEP_SAMPLE_RATE_HZ * 0.005
     samples = []
     for index in range(frame_count):
         phase = tau * BEEP_FREQUENCY_HZ * index / BEEP_SAMPLE_RATE_HZ
@@ -46,11 +46,11 @@ class PicoAdvBeep:
             perf_counter() < self.ends_at_seconds or self.pico.SDL_GetQueuedAudioSize(self.device) > 0
         )
 
-    def play(self):
-        self.stop()
-        if self.pico.SDL_QueueAudio(self.device, self.buffer, len(self.buffer)) != 0:
-            raise OSError("ADV 비프를 재생할 수 없다.")
-        self.ends_at_seconds = perf_counter() + BEEP_DURATION_SECONDS
+    def play(self, count):
+        for _ in range(count):
+            if self.pico.SDL_QueueAudio(self.device, self.buffer, len(self.buffer)) != 0:
+                raise OSError("ADV 비프를 재생할 수 없다.")
+        self.ends_at_seconds = max(perf_counter(), self.ends_at_seconds) + count * BEEP_DURATION_SECONDS
 
     def stop(self):
         self.pico.SDL_ClearQueuedAudio(self.device)
