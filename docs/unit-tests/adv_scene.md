@@ -14,7 +14,7 @@ python tests/adv_scene_test.py --mute
 - **Save / Load** — 일반 슬롯 3칸에서 선택한다. Q.Save와 Q.Load는 별도 퀵 슬롯 1칸을 사용한다. 불러오면 저장된 언어와 위치로 돌아간다.
 - **AUTO** — 문장 표시가 끝난 뒤 글의 길이에 따라 대기하고 다음 항목을 표시한다. AUTO 또는 SKIP을 다시 누르면 해당 동작을 끈다.
 - **Ctrl / SKIP** — Ctrl을 누르는 동안 또는 SKIP을 켜 둔 동안 읽은 항목을 빠르게 넘긴다. ADV 설정에서 안 읽은 대사, Live2D 연출, 음성의 스킵 여부를 각각 바꾼다.
-- **Backlog** — 현재 위치까지의 내용을 마우스 휠, 방향키 또는 Page Up / Down으로 탐색한다. Esc로 닫는다.
+- **Backlog** — 화자명과 본문을 같은 묶음에 표시하고 항목 사이에 세로 여백을 둔다. 마우스 휠, 방향키 또는 Page Up / Down으로 탐색한다. Esc로 닫는다.
 
 한·영 [재생 데이터](../tutorial/scene_00.json)는 각 원고의 `SCENE 00`에 따라 28개 항목을 기록한다. 작업용 저장, 읽은 위치, 설정은 로컬 `data/local/adv/scene_00/`에 보존한다.
 
