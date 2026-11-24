@@ -184,17 +184,14 @@ class GameSettingsMenu(GraphicsSettingsMenu):
                     f"texture_{draft.texture_quality}", f"upscale_aa_{draft.upscale_aa}",
                     f"text_{draft.adv.text_speed}", f"auto_{draft.adv.auto_speed}"}
         if self.tab == "adv":
-            heading_role = "small"
             headings = ((self.label("스킵 설정", "Skip settings"), ADV_SKIP_ROW_Y),
                         (self.label("대사 스크롤링", "Text speed"), ADV_TEXT_ROW_Y),
                         (self.label("AUTO 속도", "AUTO speed"), ADV_AUTO_ROW_Y))
         else:
-            heading_role = SECTION_HEADER_FONT_ROLE
             headings = tuple((self.label("언어", "Language") if key == "language" else labels[key], y)
                              for key, _, y in self._rows() if key)
         for label, row_y in headings:
-            r.text(label, LEFT, row_y - SECTION_HEADER_OFFSET_PIXELS, heading_role, c["muted"], opacity,
-                   bold=self.tab == "adv")
+            r.text(label, LEFT, row_y - SECTION_HEADER_OFFSET_PIXELS, SECTION_HEADER_FONT_ROLE, c["muted"], opacity)
 
         for button in self.buttons(view.config):
             if button.action == "effects_volume":
