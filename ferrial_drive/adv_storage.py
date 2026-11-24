@@ -69,11 +69,11 @@ class AdvStorage:
         scene_id = record.get("scene")
         scene = self.scenes.get(scene_id) if isinstance(scene_id, str) else None
         flags = record.get("flags", [])
-        if (scene is None or record.get("revision") != scene.revision
-                or not isinstance(language, str) or language not in scene.scripts
+        if (scene is None or not isinstance(language, str) or language not in scene.scripts
                 or not isinstance(flags, list) or any(not isinstance(flag, str) or not re.fullmatch(r"[a-z0-9_]+", flag) for flag in flags)):
             raise ValueError("현재 장면과 호환되지 않는 ADV 저장 파일")
-        return AdvPlayback(scene, language, position=record.get("position"), flags=flags)
+        position = scene.position_from_revision(record.get("revision"), record.get("position"))
+        return AdvPlayback(scene, language, position=position, flags=flags)
 
     def read_count(self, language, flags=()):
         name = f"read_{self.scene.scene_id}_{language}" if self.campaign else f"read_{language}"
@@ -83,9 +83,10 @@ class AdvStorage:
             count = routes.get(",".join(sorted(flags)), 0) if isinstance(routes, dict) else 0
         else:
             count = record.get("count", 0)
-        if record.get("revision") == self.scene.revision and type(count) is int and count >= 0:
-            return count
-        return 0
+        try:
+            return self.scene.position_from_revision(record.get("revision"), count)
+        except ValueError:
+            return 0
 
     def save_read_count(self, language, count, flags=()):
         if count <= self.read_count(language, flags):
@@ -95,8 +96,15 @@ class AdvStorage:
             return
         name = f"read_{self.scene.scene_id}_{language}"
         record = self._read(name) or {}
-        routes = record.get("routes") if record.get("revision") == self.scene.revision else None
-        routes = dict(routes) if isinstance(routes, dict) else {}
+        routes = record.get("routes", {})
+        converted = {}
+        if isinstance(routes, dict):
+            for route, saved_count in routes.items():
+                try:
+                    converted[route] = self.scene.position_from_revision(record.get("revision"), saved_count)
+                except ValueError:
+                    continue
+        routes = converted
         routes[",".join(sorted(flags))] = count
         self._write(name, {"revision": self.scene.revision, "routes": routes})
 

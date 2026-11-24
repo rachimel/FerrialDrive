@@ -26,10 +26,11 @@ GAME_DIRECTORY = Path(__file__).resolve().parent
 TRAINING_MOVEMENT_CONFIG = GAME_DIRECTORY.parent / "samples/sword_movement/movement_config.json"
 EXIT_FADE_SECONDS = 0.5
 NEW_GAME_FADE_SECONDS = 2.0
-NEW_GAME_SILENCE_SECONDS = 2.0
-NEW_GAME_SHAKE_SETTLE_SECONDS = 0.35
-NEW_GAME_SHAKE_PIXELS = (32, 16)
-NEW_GAME_SHAKE_HZ = (11, 17)
+NEW_GAME_STILL_SECONDS = 1.0
+NEW_GAME_TREMBLE_SECONDS = 1.0
+NEW_GAME_TREMBLE_SETTLE_SECONDS = 0.22
+NEW_GAME_TREMBLE_PIXELS = 16
+NEW_GAME_TREMBLE_HZ = 17
 CAMPAIGN_PATH = GAME_DIRECTORY.parent / "docs/tutorial/campaign.json"
 CAMPAIGN_SAVE_DIR = GAME_DIRECTORY.parent / "data/local/adv/campaign"
 ENCOUNTER_RESULT_SECONDS = 0.65
@@ -306,7 +307,7 @@ class GameApplication(EncounterApplication):
         if self.new_game_started_at is not None:
             now = perf_counter()
             if self.new_game_black_at is not None:
-                if now - self.new_game_black_at >= NEW_GAME_SILENCE_SECONDS:
+                if now - self.new_game_black_at >= NEW_GAME_STILL_SECONDS + NEW_GAME_TREMBLE_SECONDS:
                     self.new_game_started_at = self.new_game_black_at = None
                 return
             if now - self.new_game_started_at >= NEW_GAME_FADE_SECONDS:
@@ -354,12 +355,10 @@ class GameApplication(EncounterApplication):
     def draw(self):
         if self.new_game_started_at is not None:
             if self.new_game_black_at is not None:
-                elapsed_seconds = perf_counter() - self.new_game_black_at
-                remaining_seconds = NEW_GAME_SILENCE_SECONDS - elapsed_seconds
-                strength = smooth_step(remaining_seconds / NEW_GAME_SHAKE_SETTLE_SECONDS)
-                offset = tuple(strength * pixels * sin(tau * frequency_hz * elapsed_seconds)
-                               for pixels, frequency_hz in zip(NEW_GAME_SHAKE_PIXELS, NEW_GAME_SHAKE_HZ))
-                self.adv.draw_intro_menu(offset)
+                shake_seconds = max(0.0, perf_counter() - self.new_game_black_at - NEW_GAME_STILL_SECONDS)
+                strength = smooth_step((NEW_GAME_TREMBLE_SECONDS - shake_seconds) / NEW_GAME_TREMBLE_SETTLE_SECONDS)
+                offset_y = strength * NEW_GAME_TREMBLE_PIXELS * sin(tau * NEW_GAME_TREMBLE_HZ * shake_seconds)
+                self.adv.draw_intro_menu((0, offset_y))
             else:
                 opacity = smooth_step((perf_counter() - self.new_game_started_at) / NEW_GAME_FADE_SECONDS)
                 self.draw_scene()
