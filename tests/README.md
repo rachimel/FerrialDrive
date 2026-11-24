@@ -4,6 +4,7 @@ Pico2D가 설치된 Python으로 실행하거나 Unit Test Runner에서 파일�
 
 | 진입점 | 확인 범위 |
 | --- | --- |
+| [`adv_scene_test.py`](../docs/unit-tests/adv_scene.md) | 한·영 프롤로그, 저장·스킵·AUTO·Backlog |
 | `sword_movement_test.py` | 이동·검 4타·부스트·보간·훈련 표적·UI v2 |
 | `sword_movement_speed_test.py` | 동일 훈련장의 3배속 시험 |
 | `overdrive_rainbow_test.py` | 오버드라이브 기체 림·검 Trail·HUD의 무지개 순환 시험 |
