@@ -1,7 +1,7 @@
 {
   "id": "scene_00",
   "revision": 2,
-  "opening": {"art": null, "beats": 6},
+  "opening": {"art": "security_robot_rampage_complex_v20.png", "beats": 6},
   "removed_leading_beats": 2,
   "scripts": {
     "ko": [
