@@ -571,13 +571,17 @@ class AdvSceneTest:
             y += DIALOGUE_LINE_PIXELS
         hint = ADVANCE_HINT_AREA
         center_x = hint.x + hint.width / 2
+        arrow_top_y = hint.y + 23
+        arrow_half_width, arrow_height = 13, 13
         if self.mode == "auto":
-            renderer.text("AUTO", center_x, hint.y - 17, "indicator", "#CBE5FA", align="center")
+            _, label_height = renderer.text_size("AUTO", "indicator")
+            label_y = arrow_top_y + (arrow_height - label_height) / 2
+            renderer.text("AUTO", center_x + arrow_half_width + 10, label_y, "indicator", "#CBE5FA")
         if self._text_complete:
             phase = tau * self.advance_hint_seconds / ADVANCE_HINT_PERIOD_SECONDS
-            top_y = hint.y + 23 + ADVANCE_HINT_FLOAT_PIXELS * sin(phase)
-            renderer.filled_triangle((center_x - 13, top_y), (center_x + 13, top_y), (center_x, top_y + 13),
-                                     "#CBE5FA")
+            top_y = arrow_top_y + ADVANCE_HINT_FLOAT_PIXELS * sin(phase)
+            renderer.filled_triangle((center_x - arrow_half_width, top_y), (center_x + arrow_half_width, top_y),
+                                     (center_x, top_y + arrow_height), "#CBE5FA")
 
     def draw(self):
         if self.overlay:
