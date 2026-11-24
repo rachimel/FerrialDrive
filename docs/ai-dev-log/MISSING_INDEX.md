@@ -1,5 +1,7 @@
 # 대화 기록의 누락 인덱스
 
+- [ADV 경비 로봇 도입 장면](2026-11-25-adv-security-robot-opening.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-adv-security-robot-opening:U6]]`는 불 애니메이션과 불똥 수정 요청의 정확한 발언 시각이다. 검색 단서는 ‘파티클 이동이 불똥이 튀는거 같지 않음’이다.
+
 - [ADV 경비 로봇 도입 장면](2026-11-25-adv-security-robot-opening.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-adv-security-robot-opening:U5]]`는 새 시안의 보정과 연결을 요청한 정확한 발언 시각이다. 검색 단서는 ‘로봇에 있는 세부 묘사’다.
 
 - [ADV 경비 로봇 도입 장면](2026-11-25-adv-security-robot-opening.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-adv-security-robot-opening:U4]]`는 기존 합성본 사용 철회의 정확한 발언 시각이다. 검색 단서는 ‘저거는 쓰지마’다.
