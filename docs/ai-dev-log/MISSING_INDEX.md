@@ -1,5 +1,7 @@
 # 대화 기록의 누락 인덱스
 
+- [ADV 거리 배경 연결](2026-11-26-adv-street-background-integration.md)의 정확한 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261126-adv-street-background:scope]], 최초 요청의 직접 밝힌 이유는 [[FDLOG_MISSING_REASON:FDLOG-20261126-adv-street-background:U1]]에 남겼다. 현재 대화의 “지금 모인 배경 에셋들”, “확정된 거리만 연결”을 찾는다.
+
 - [ADV 경비 로봇 도입 장면](2026-11-25-adv-security-robot-opening.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-adv-security-robot-opening:U6]]`는 불 애니메이션과 불똥 수정 요청의 정확한 발언 시각이다. 검색 단서는 ‘파티클 이동이 불똥이 튀는거 같지 않음’이다.
 
 - [ADV 경비 로봇 도입 장면](2026-11-25-adv-security-robot-opening.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-adv-security-robot-opening:U5]]`는 새 시안의 보정과 연결을 요청한 정확한 발언 시각이다. 검색 단서는 ‘로봇에 있는 세부 묘사’다.

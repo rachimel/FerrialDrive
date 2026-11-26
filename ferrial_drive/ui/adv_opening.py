@@ -13,17 +13,20 @@ OPENING_FADE_SECONDS = 3.0
 
 
 class AdvOpeningBackground:
-    def __init__(self, pico, path, fire_regions=()):
+    def __init__(self, pico, path, fire_regions=(), *, embers=True):
         self.pico = pico
         self.texture = None
         self.sampler = None
+        self.fire = None
         if path is None or not path.is_file():
-            self.fire = AdvFire(pico)
+            if embers:
+                self.fire = AdvFire(pico)
             return
         width, height, pixels = read_rgba_image(pico, path)
         self.size = width, height
         self.source = pico.SDL_Rect(0, 0, width, height)
-        self.fire = AdvFire(pico, size=self.size, pixels=pixels, regions=fire_regions)
+        if embers:
+            self.fire = AdvFire(pico, size=self.size, pixels=pixels, regions=fire_regions)
         self.texture = pico.SDL_CreateTexture(pico.renderer, pico.SDL_PIXELFORMAT_RGBA32,
                                               pico.SDL_TEXTUREACCESS_STATIC, width, height)
         if not self.texture:
@@ -60,11 +63,12 @@ class AdvOpeningBackground:
             target_width, target_height = round(image_width * scale), round(image_height * scale)
             target = pico.SDL_Rect((width - target_width) // 2, (height - target_height) // 2,
                                    target_width, target_height)
-            if self.fire.patches:
+            if self.fire is not None and self.fire.patches:
                 self.fire.update_texture(self.texture, elapsed_seconds)
             with shadow_opacity(pico, self.texture, opacity):
                 if self.sampler:
                     self.sampler.draw(self.texture, self.size, self.source, target)
                 else:
                     pico.SDL_RenderCopy(pico.renderer, self.texture, byref(self.source), byref(target))
-        self.fire.draw_embers(renderer, target, elapsed_seconds, opacity)
+        if self.fire is not None:
+            self.fire.draw_embers(renderer, target, elapsed_seconds, opacity)
