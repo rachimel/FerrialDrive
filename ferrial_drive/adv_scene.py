@@ -45,12 +45,24 @@ class AdvOpening:
 
 
 @dataclass(frozen=True)
+class AdvBackdrop:
+    art: str
+    start_beat: int
+
+    def __post_init__(self):
+        if (not isinstance(self.art, str) or not re.fullmatch(r"[a-z0-9_]+\.(?:png|jpg)", self.art)
+                or type(self.start_beat) is not int or self.start_beat < 0):
+            raise ValueError("ADV 배경 이미지 또는 시작 위치 오류")
+
+
+@dataclass(frozen=True)
 class AdvScene:
     scene_id: str
     revision: int
     scripts: dict[str, tuple[AdvBeat, ...]]
     opening: AdvOpening | None = None
     removed_leading_beats: int = 0
+    backdrop: AdvBackdrop | None = None
 
     def position_from_revision(self, revision, position):
         if type(position) is not int or position < 0:
@@ -79,12 +91,17 @@ class AdvScene:
                 raise ValueError(f"ADV 재생 데이터 오류 ({language})")
             scripts[language] = beats
         opening = AdvOpening(**document["opening"]) if "opening" in document else None
+        backdrop = AdvBackdrop(**document["backdrop"]) if "backdrop" in document else None
         removed = document.get("removed_leading_beats", 0)
         if type(removed) is not int or removed < 0:
             raise ValueError("ADV 삭제 항목 수 오류")
         if opening and any(opening.beats > len(beats) for beats in scripts.values()):
             raise ValueError("ADV 도입부 범위가 대사 수를 넘는다.")
-        return cls(document["id"], document["revision"], scripts, opening, removed)
+        if backdrop and any(backdrop.start_beat >= len(beats) for beats in scripts.values()):
+            raise ValueError("ADV 배경 시작 위치가 대사 수를 넘는다.")
+        if opening and backdrop and backdrop.start_beat < opening.beats:
+            raise ValueError("ADV 배경 시작 위치가 도입부와 겹친다.")
+        return cls(document["id"], document["revision"], scripts, opening, removed, backdrop)
 
 
 @dataclass(frozen=True)

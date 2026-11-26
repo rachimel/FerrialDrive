@@ -107,6 +107,7 @@ class AdvApplication:
         self.renderer = None
         self.gradient = None
         self.opening_background = None
+        self.scene_backdrop = None
         self.opening_elapsed_seconds = OPENING_FADE_SECONDS
         self.overlay = ""
         self.slots = {}
@@ -151,6 +152,9 @@ class AdvApplication:
         if self.opening_background is not None:
             self.opening_background.close()
             self.opening_background = None
+        if self.scene_backdrop is not None:
+            self.scene_backdrop.close()
+            self.scene_backdrop = None
         if self.dialogue_controls is not None and self.renderer is not None:
             self.dialogue_controls.cancel(self.renderer.pico)
         if self.beep is not None:
@@ -281,10 +285,17 @@ class AdvApplication:
             if self.opening_background is not None:
                 self.opening_background.close()
                 self.opening_background = None
+            if self.scene_backdrop is not None:
+                self.scene_backdrop.close()
+                self.scene_backdrop = None
             opening = playback.scene.opening
             if opening is not None and not self.preview:
                 path = OPENING_ART_DIR / opening.art if opening.art is not None else None
                 self.opening_background = AdvOpeningBackground(self.renderer.pico, path, opening.fire_regions)
+            backdrop = playback.scene.backdrop
+            if backdrop is not None and not self.preview:
+                path = OPENING_ART_DIR / backdrop.art
+                self.scene_backdrop = AdvOpeningBackground(self.renderer.pico, path, embers=False)
         self.opening_elapsed_seconds = 0.0 if start_opening and self.opening_background else OPENING_FADE_SECONDS
         if self.playback is None:
             self.mouse = (-1, -1)
@@ -720,6 +731,9 @@ class AdvApplication:
         opening = self.playback is not None and self.playback.position == 0
         show_backdrop = (viewport is None and self.playback is not None and self.opening_background is not None
                          and self.playback.position < self.scene.opening.beats)
+        show_scene_backdrop = (viewport is None and self.playback is not None and self.scene_backdrop is not None
+                               and self.scene_backdrop.texture is not None
+                               and self.playback.position >= self.scene.backdrop.start_beat)
         width, height = self.window_size
         ratio = viewport.width / width if viewport else 1.0
         offset_x = viewport.x if viewport else 0
@@ -738,11 +752,13 @@ class AdvApplication:
         if viewport:
             renderer.rect(viewport, "#344A5D")
         else:
-            renderer.clear("#000000" if show_backdrop else "#11161D" if opening else "#344A5D")
+            renderer.clear("#000000" if show_backdrop or show_scene_backdrop else "#11161D" if opening else "#344A5D")
         if show_backdrop:
             self.opening_background.draw(renderer, self.window_size, self.opening_elapsed_seconds)
             if self.opening_active:
                 return
+        elif show_scene_backdrop:
+            self.scene_backdrop.draw(renderer, self.window_size, OPENING_FADE_SECONDS)
         with renderer.clip(viewport) if viewport else nullcontext():
             pico = renderer.pico
             left, top = point(0, GRADIENT_TOP_PIXELS)
