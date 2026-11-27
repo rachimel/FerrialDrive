@@ -291,11 +291,11 @@ class AdvApplication:
             opening = playback.scene.opening
             if opening is not None and not self.preview:
                 path = OPENING_ART_DIR / opening.art if opening.art is not None else None
-                self.opening_background = AdvOpeningBackground(self.renderer.pico, path, opening.fire_regions)
+                self.opening_background = AdvOpeningBackground(self.renderer.pico, path)
             backdrop = playback.scene.backdrop
             if backdrop is not None and not self.preview:
                 path = OPENING_ART_DIR / backdrop.art
-                self.scene_backdrop = AdvOpeningBackground(self.renderer.pico, path, embers=False)
+                self.scene_backdrop = AdvOpeningBackground(self.renderer.pico, path)
         self.opening_elapsed_seconds = 0.0 if start_opening and self.opening_background else OPENING_FADE_SECONDS
         if self.playback is None:
             self.mouse = (-1, -1)

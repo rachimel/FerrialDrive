@@ -26,22 +26,12 @@ class AdvBeat:
 class AdvOpening:
     art: str | None
     beats: int
-    fire_regions: tuple[tuple[int, int, int, int], ...] = ()
 
     def __post_init__(self):
         art = self.art
         if ((art is not None and (not isinstance(art, str) or not re.fullmatch(r"[a-z0-9_]+\.png", art)))
                 or type(self.beats) is not int or self.beats < 1):
             raise ValueError("ADV 도입부 이미지 또는 대사 범위 오류")
-        regions = self.fire_regions
-        if not isinstance(regions, (list, tuple)) or any(
-            not isinstance(region, (list, tuple)) or len(region) != 4
-            or any(type(value) is not int for value in region)
-            or min(region[:2]) < 0 or min(region[2:]) < 2
-            for region in regions
-        ):
-            raise ValueError("ADV 불꽃 영역은 원본 픽셀 단위 [x, y, 폭, 높이]다.")
-        object.__setattr__(self, "fire_regions", tuple(map(tuple, regions)))
 
 
 @dataclass(frozen=True)

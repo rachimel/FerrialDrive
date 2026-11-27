@@ -2,9 +2,8 @@
   "id": "scene_00",
   "revision": 2,
   "opening": {
-    "art": "security_robot_rampage_complex_v20.png",
-    "beats": 6,
-    "fire_regions": [[198, 726, 72, 52], [1082, 795, 81, 40], [1257, 804, 70, 32], [1450, 783, 32, 24]]
+    "art": null,
+    "beats": 6
   },
   "backdrop": {"art": "street_unicorn_preview.jpg", "start_beat": 6},
   "removed_leading_beats": 2,
