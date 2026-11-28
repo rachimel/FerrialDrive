@@ -690,7 +690,7 @@ class RenderBreakdown:
         combat_frames = self.combat_samples["frames"]
         combat = None if encounter is None else {
             "sampled_frames": combat_frames, "sampling": "측정 구간 update 직후. 준비 프레임 제외.",
-            "initial_enemies": len(encounter.enemies), "alive_min": self.combat_alive_min,
+            "initial_enemies": getattr(encounter.enemies, "total_count", len(encounter.enemies)), "alive_min": self.combat_alive_min,
             "movement_backend": "numba" if getattr(encounter, "movement_batch", None) is not None else "python",
             "mean": {key: self.combat_samples[key] / combat_frames if combat_frames else None
                      for key in ("alive_enemies", "enemy_projectiles", "player_projectiles")},

@@ -13,6 +13,7 @@ from .preview import HudPreview
 from .hud_state import DialogueInfo
 from .radar import RadarMotion
 from .target_columns import create_target_columns
+from .target_entries import TargetEntries
 
 
 class MovementHud(HudPreview):
@@ -79,7 +80,7 @@ class MovementHud(HudPreview):
         self.player_world_bounds = None
         if getattr(self, "world_camera", None) is not None:
             self.camera = self.world_camera
-        self.enemies = {}
+        self.enemies = TargetEntries()
         self.target_columns = create_target_columns()
         self._tracks_encounter_geometry = False
         self._visible_geometry = None
@@ -278,6 +279,14 @@ class MovementHud(HudPreview):
 
     def visible_candidate_ids(self):
         return self._world_contacts(False)[0]
+
+    def retire_targets(self, keys):
+        """사망 처리가 끝난 표적을 순회 대상에서 뺀다. 처치 연출의 ID 조회는 유지한다."""
+        if keys and isinstance(self.enemies, TargetEntries):
+            self.enemies.retire(keys)
+            self._visible_geometry = None
+            if self.target_columns is not None:
+                self.target_columns.invalidate()
 
     def target_activity_changed(self, target_id):
         if self.target_columns is not None:

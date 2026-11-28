@@ -163,6 +163,28 @@ class EnemyActors(MutableMapping):
     def __init__(self, registry, capacity):
         self.storage = DenseStorage(registry, EnemyRecord, capacity, ordered=True, on_remove=self._removed)
         self._ids = {}
+        # 사망 처리가 끝난 적. 순회·길이에서는 빠지고 ID 조회만 유지한다.
+        self.retired = {}
+
+    def retire(self, keys):
+        """여러 적을 활성 저장소에서 한 번에 빼고 마지막 상태를 ID 조회용으로 보관한다."""
+        views = [self.storage[self._ids[key]] for key in keys]
+        if not views:
+            return
+        self.storage.remove_many([view.eid for view in views])
+        for view in views:
+            self.retired[view._key] = view
+            self.storage.registry.release(view.eid)
+
+    @property
+    def total_count(self):
+        """퇴장한 적을 포함한 교전의 전체 적 수."""
+        return len(self._ids) + len(self.retired)
+
+    def all_items(self):
+        """활성과 퇴장 적을 함께 읽는 기록용 순회. 프레임 갱신에는 사용하지 않는다."""
+        yield from self.items()
+        yield from self.retired.items()
 
     def _removed(self, view):
         del self._ids[view._key]
@@ -180,7 +202,8 @@ class EnemyActors(MutableMapping):
         return EnemyItems(self)
 
     def __getitem__(self, key):
-        return self.storage[self._ids[key]]
+        eid = self._ids.get(key)
+        return self.retired[key] if eid is None else self.storage[eid]
 
     def __setitem__(self, key, enemy):
         registry = self.storage.registry
@@ -191,6 +214,7 @@ class EnemyActors(MutableMapping):
             registry.release(eid)
             raise
         view._key = key
+        self.retired.pop(key, None)
         previous = self._ids.get(key)
         if previous is None:
             self.storage.append(eid, view, view._record)
@@ -200,8 +224,12 @@ class EnemyActors(MutableMapping):
         self._ids[key] = eid
 
     def __delitem__(self, key):
-        self.storage.registry.release(self._ids[key])
+        if key in self.retired:
+            del self.retired[key]
+        else:
+            self.storage.registry.release(self._ids[key])
 
     def clear(self):
+        self.retired.clear()
         while self._ids:
             self.storage.registry.release(self._ids[next(reversed(self._ids))])
