@@ -64,11 +64,6 @@ class Project:
     event_bindings: dict = field(default_factory=dict)
 
     def __post_init__(self):
-        self.event_bindings.pop("run_3", None)
-        legacy_run = self.event_bindings.pop("run", "")
-        if legacy_run:
-            for event in ("run_1", "run_2"):
-                self.event_bindings.setdefault(event, legacy_run)
         for event in ("spring_jump", "fall"):
             self.event_bindings.setdefault(event, self.event_bindings.get("jump", ""))
         self.event_bindings.setdefault("spring_fall", self.event_bindings["fall"])
@@ -132,7 +127,6 @@ def validated_fps(value):
 def parse_project(document, source):
     require(isinstance(document, dict), "JSON 최상위는 객체여야 합니다.")
     require(document.get("version") == 1, "지원하지 않는 JSON 버전입니다.")
-    legacy_fps = validated_fps(document.get("fps", DEFAULT_FPS))
     require(document.get("coordinates") == "bottom-left", "좌표 기준이 일치하지 않습니다.")
     image = document.get("image")
     require(isinstance(image, dict), "이미지 정보가 없습니다.")
@@ -158,18 +152,15 @@ def parse_project(document, source):
             require(isinstance(pivot, list) and len(pivot) == 2 and
                     all(type(n) in (int, float) and math.isfinite(n) for n in pivot), "피봇 좌표가 올바르지 않습니다.")
             frames.append(Frame(tuple(rect) if rect else None, tuple(pivot)))
-        animations.append(Animation(name, frames, validated_fps(row.get("fps", legacy_fps))))
+        animations.append(Animation(name, frames, validated_fps(row.get("fps"))))
     image_path = Path(reference)
     if not image_path.is_absolute():
         image_path = Path(source).resolve().parent / image_path
-    role_entries = document.get("event_bindings", document.get("game_roles", {}))
+    role_entries = document.get("event_bindings", {})
     require(isinstance(role_entries, dict), "플레이 동작 설정이 올바르지 않습니다.")
     roles = {}
     for role, name in role_entries.items():
-        if "event_bindings" not in document:
-            require(type(name) is int and 0 <= name < len(animations), "이전 플레이 동작 연결이 올바르지 않습니다.")
-            name = animations[name].name
-        require((role in ROLE_LABELS or role in ("run", "run_3")) and isinstance(name, str), "이벤트 연결은 이벤트 이름과 애니메이션 이름 문자열이어야 합니다.")
+        require(role in ROLE_LABELS and isinstance(name, str), "이벤트 연결은 이벤트 이름과 애니메이션 이름 문자열이어야 합니다.")
         roles[role] = name
     return Project(image_path.resolve(), animations, roles), tuple(size)
 
@@ -1662,13 +1653,7 @@ class App:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", type=int, default=0, metavar="FRAMES")
-    parser.add_argument("--pack-prerender", type=Path, metavar="RENDERED_FRAMES_JSON",
-                        help="Blender 프레임을 8방향 시트·SSheetCutil 호환 JSON으로 패킹")
     args = parser.parse_args()
-    if args.pack_prerender:
-        from blender_pipeline.pack_sprites import pack_rendered_frames
-        print(pack_rendered_frames(args.pack_prerender))
-        return
     if args.smoke < 0:
         parser.error("--smoke 값은 0 이상이어야 합니다.")
     p.open_canvas(WIDTH, HEIGHT)
