@@ -27,7 +27,8 @@ from ferrial_drive.combat.projectile_storage import projectile_storage
 from ferrial_drive.combat.gun_contact import GunContactEffects
 from ferrial_drive.combat.hit_shockwaves import ENERGY_PARTICLE_LIFETIME_SECONDS, HitShockwaves
 from ferrial_drive.combat.weapon_animation import HELD_GUN_MOTIONS, WeaponAnimation, WeaponMotion
-from ferrial_drive.combat.swap_actions import MISSILE_BLAST_HIT_COUNT, MISSILE_BLAST_SHAKE_PIXELS, MissileBlastHits, SwapActions
+from ferrial_drive.combat.swap_actions import MISSILE_BLAST_HIT_COUNT, MISSILE_BLAST_SHAKE_PIXELS, SwapActions
+from ferrial_drive.combat.missile_flight import MissileFlight
 from ferrial_drive.combat.muzzle_tracks import MuzzleTracks
 from ferrial_drive.combat.settings_session import SettingsSession
 from ferrial_drive.combat import training_resources
@@ -170,6 +171,8 @@ class MovementApplication:
         self.part_step_directions = False
         self.part_angle_remainder_seconds, self.part_angles, self.previous_part_angles = 0, None, None
         self.projection = GroundProjection(self.style["pixels_per_meter"], self.style["projection_y_scale"])
+        self.missile_flight = (MissileFlight(self.swap_actions, self.projection, self.action_effects)
+                               if self.swap_actions else None)
         self.guns = [RangedCombat(gun_settings, seed=index, range_m=weapon_settings.get("range_m", 75),
                                  projection=self.projection, penetration_count=weapon_settings.get("penetration_count", 1),
                                  projectiles=self.projectile_storage, owner_eid=self.controller.eid)
@@ -1029,42 +1032,21 @@ class MovementApplication:
                 if target.position_m is not None and self.hud.enemies[target.target_id]["health"].current > 0}
 
     def update_back_weapon(self, seconds):
-        swap = self.swap_actions
-        if not swap or not self.hud or not (swap.pending_missile or swap.followup_targets or swap.missiles or swap.blast_hits):
+        flight = self.missile_flight
+        if flight is None or not self.hud or not flight.busy():
             return
-        targets = self.missile_targets()
-        impacts, smoke = swap.steer(seconds, targets)
-        player = Vec2(*self.controller.position_m)
-        facing = Vec2(*self.controller.facing).normalized(Vec2(1, 0))
         locked = self.hud.selected_target_id if self.hud.targets_enabled else None
-        launched = swap.launch(player, facing, targets.items(), seconds=seconds, energy_level=self.energy_level,
-                               overdrive=self.hud.state.overdrive, locked_target_id=locked)
-        for missile in launched:
-            origin, axis = self.missile_nozzle(missile.position, missile.height_pixels, missile.direction)
-            self.action_effects.emit("missile_launch", origin)
-            self.action_effects.emit_missile_smoke(missile.trail_id, origin, axis, flight_seconds=0)
-        for sample in smoke:
-            origin, axis = self.missile_nozzle(sample.position, sample.height_pixels, sample.direction)
-            self.action_effects.emit_missile_smoke(sample.trail_id, origin, axis, sample.age_seconds,
-                                                   flight_seconds=sample.flight_seconds)
-        radius = swap.blast_radius_m
-        blasts = []
-        for impact in impacts:
-            center = self.missile_render_point(impact.position, 0)
-            self.action_effects.emit_missile_blast(center, radius * self.projection.pixels_per_meter, impact.age_seconds)
-            hit_targets = tuple(target_id for target_id, point in targets.items()
-                                if (point - impact.position).length <= radius)
-            blasts.append(MissileBlastHits(impact, hit_targets, impact.age_seconds))
-        shake = None
-        for _, position, hit_targets, damage, index in swap.take_blast_hits(seconds, blasts):
-            for target_id in hit_targets:
-                enemy = self.hud.enemies.get(target_id)
-                if enemy is not None and enemy["health"].current > 0:
-                    self.apply_action_hit(target_id, damage)
-                    self.apply_break_impact(target_id, "missile_impact", scale=1 / MISSILE_BLAST_HIT_COUNT)
-            axis = (position - player).normalized(facing) * (-1 if index == 1 else 1)
-            shake = self.projection.project((axis.x, axis.y))
-        return shake
+        return flight.update(seconds, self.missile_targets(), Vec2(*self.controller.position_m),
+                             Vec2(*self.controller.facing).normalized(Vec2(1, 0)), locked_target_id=locked,
+                             energy_level=self.energy_level, overdrive=self.hud.state.overdrive,
+                             hit=self.apply_missile_hit)
+
+    def apply_missile_hit(self, target_id, damage):
+        """폭발 한 번의 피해를 생존 적에게만 적용한다. 폭발 피해는 여러 틱으로 나눠 Break에 반영한다."""
+        enemy = self.hud.enemies.get(target_id)
+        if enemy is not None and enemy["health"].current > 0:
+            self.apply_action_hit(target_id, damage)
+            self.apply_break_impact(target_id, "missile_impact", scale=1 / MISSILE_BLAST_HIT_COUNT)
 
     def mesh_angles(self, angles):
         if self.interpolation_enabled and not self.part_step_directions:
@@ -1102,53 +1084,12 @@ class MovementApplication:
         self.action_effects.draw_tonfa_ribbon(self.renderer, hand_at, phase, self.camera.zoom,
                                             self.current_energy_color())
 
-    def missile_render_point(self, point, height):
-        return Vec2(*self.projection.project((point.x, point.y))) + Vec2(0, -height)
-
-    def missile_nozzle(self, point, height, direction):
-        axis = Vec2(*self.projection.project((direction.x, direction.y))).normalized(Vec2(1, 0))
-        scale = self.swap_actions.settings.get("missile_visual_scale", 1)
-        return self.missile_render_point(point, height) - axis * (12 * scale), axis
-
-    def missile_flames(self):
-        for missile in self.swap_actions.missiles:
-            origin, axis = self.missile_nozzle(missile.position, missile.height_pixels, missile.direction)
-            yield from self.action_effects.missile_flame(origin, axis, missile.age_seconds)
-
-    def draw_missile_smoke(self):
-        if not self.missile_effect_renderer or not self.action_effects.missile_trails:
-            return
-        heads = {}
-        for missile in self.swap_actions.missiles:
-            origin, axis = self.missile_nozzle(missile.position, missile.height_pixels, missile.direction)
-            heads[missile.trail_id] = self.action_effects.missile_smoke_tail(origin, axis, missile.age_seconds)
-        self.missile_effect_renderer.draw_smoke(self.action_effects.missile_trails, heads, self.camera)
-
     def draw_missiles(self):
-        if not self.swap_actions:
+        if self.missile_flight is None:
             return
-        if self.ground_effect_renderer is None:
-            self.draw_missile_smoke()
-            for flame in self.missile_flames():
-                center = Vec2(*self.camera.world_to_screen(flame.position))
-                axis = Vec2(cos(flame.angle), sin(flame.angle))
-                half_length = axis * (flame.size[0] * self.camera.zoom / 2)
-                self.action_effects.band(self.renderer, center - half_length, center + half_length,
-                                         flame.size[1] * self.camera.zoom / 6, flame.color, .9)
-        scale = self.camera.zoom * self.swap_actions.settings.get("missile_visual_scale", 1)
-        for missile in self.swap_actions.missiles:
-            yaw = degrees(atan2(missile.direction.y, missile.direction.x))
-            point = self.missile_render_point(missile.position, missile.height_pixels)
-            x, y = self.camera.world_to_screen((point.x, point.y))
-            if self.player_mesh is not None:
-                self.player_mesh.paint(self.player_mesh.missile(yaw), x, y, self.style["sprite_scale"] * scale)
-                continue
-            axis = Vec2(*self.projection.project((missile.direction.x, missile.direction.y))).normalized(Vec2(1, 0))
-            center = Vec2(x, y)
-            self.action_effects.band(self.renderer, center - axis * 6, center + axis * 7,
-                                     2 * scale, "#D4DAD8", 1)
-        if self.missile_effect_renderer:
-            self.missile_effect_renderer.draw_blasts(self.action_effects.missile_blasts, self.camera)
+        self.missile_flight.draw(self.renderer, self.camera, smoke_renderer=self.missile_effect_renderer,
+                                 player_mesh=self.player_mesh, sprite_scale=self.style["sprite_scale"],
+                                 ground_particles=self.ground_effect_renderer is not None)
 
     def action_fade_opacity(self):
         if self.casting_ultimate:
@@ -2147,10 +2088,10 @@ class MovementApplication:
     def draw_movement_effects(self, direction, *, foreground=False):
         if self.ground_effect_renderer:
             airborne = ()
-            if foreground and self.swap_actions:
-                self.draw_missile_smoke()
+            if foreground and self.missile_flight is not None:
+                self.missile_flight.draw_smoke(self.missile_effect_renderer, self.camera)
                 if self.swap_actions.missiles:
-                    airborne = self.missile_flames()
+                    airborne = self.missile_flight.flames()
             self.ground_effect_renderer.draw(self.ground_effects, self.camera, foreground=foreground,
                                              trail_in_front=trail_in_front(direction), airborne_particles=airborne)
 
