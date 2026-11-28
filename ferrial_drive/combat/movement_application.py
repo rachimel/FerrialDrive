@@ -12,7 +12,6 @@ from time import perf_counter
 
 from ferrial_drive.animation import smooth_step
 from ferrial_drive.assets.directional import SCREEN_DIRECTIONS
-from ferrial_drive.assets.sprites import SpriteClip, SpriteFrame
 from ferrial_drive.combat.camera import LookAheadCamera
 from ferrial_drive.combat.camera_impact import CameraImpact
 from ferrial_drive.combat.alternate_loadout import TONFA_HIT_PHASE, TonfaCombo, step_progress
@@ -31,12 +30,12 @@ from ferrial_drive.combat.weapon_animation import HELD_GUN_MOTIONS, WeaponAnimat
 from ferrial_drive.combat.swap_actions import MISSILE_BLAST_HIT_COUNT, MISSILE_BLAST_SHAKE_PIXELS, MissileBlastHits, SwapActions
 from ferrial_drive.combat.muzzle_tracks import MuzzleTracks
 from ferrial_drive.combat.settings_session import SettingsSession
+from ferrial_drive.combat import training_resources
 from ferrial_drive.combat.training_ground import GroundProjection, TrainingGroundView
 from ferrial_drive.combat.ground_effects import ground_effect_mode, trail_in_front
-from ferrial_drive.combat.sword_effects import BladeTrajectory, SwordEffects, SwordTarget
+from ferrial_drive.combat.sword_effects import BladeTrajectory
 from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.combat.ultimate import UltimateCombat, UltimateLoadout
-from ferrial_drive.rendering.pico_sword_effects import PicoSwordEffects
 from ferrial_drive.rendering.combat_action_effects import CombatActionEffects
 from ferrial_drive.rendering.pico_gun_effects import PicoGunEffects
 from ferrial_drive.rendering.rim_light import standby_rim
@@ -343,12 +342,8 @@ class MovementApplication:
         if self.renderer is None:
             self._enter_ui_resources()
         if self.swap_actions:
-            from ferrial_drive.rendering.pico_missile_effects import PicoMissileEffects
-            paths = {}
-            for kind in ("smoke", "dust", "fire"):
-                value = self.swap_actions.settings.get(f"missile_{kind}_texture")
-                paths[kind] = self.relative_path(value) if value else None
-            self.missile_effect_renderer = PicoMissileEffects(self.renderer, paths)
+            self.missile_effect_renderer = training_resources.missile_effects(
+                self.renderer, self.swap_actions.settings, self.relative_path)
         if self.ultimate:
             from ferrial_drive.rendering.pico_ultimate_effects import PicoUltimateEffects
             with self.timings.scope("loading.ultimate_effects.prepare"):
@@ -363,17 +358,7 @@ class MovementApplication:
             with self.timings.scope('loading.gun_effects.prepare'):
                 self.gun_renderer = PicoGunEffects(self.renderer, self.config.get("weapons", {}).get("effects", {}))
         if self.demo:
-            frames = tuple(SpriteFrame((0, 0, 1, 1), (0, 0)) for _ in range(8))
-            clips = {f"{state}_loop/{direction}": SpriteClip(12, frames)
-                     for state in ("idle", "dash", "boost")
-                     for direction in ("s", "sw", "w", "nw", "n", "ne", "e", "se")}
-            attack_clips = {f"combo_{index:02}/{direction}": SpriteClip(12, frames[:count])
-                            for index, count in enumerate((6, 6, 6, 8), 1)
-                            for direction in ("s", "sw", "w", "nw", "n", "ne", "e", "se")}
-            if self.weapons_enabled:
-                for motion, count in self.config["weapons"]["motion_frames"].items():
-                    for direction in ("s", "sw", "w", "nw", "n", "ne", "e", "se"):
-                        clips[f"{motion}/{direction}"] = SpriteClip(12, tuple(frames[0] for _ in range(count)))
+            clips, attack_clips = training_resources.demo_clips(self.config.get("weapons", {}), self.weapons_enabled)
             self.combat = MovementCombat(self.controller, attack_clips,
                                           speed=self.config.get("combat", {}).get("playback_speed", 1.25),
                                           acceleration=self.config.get("combat", {}).get("acceleration", "smoothstep"))
@@ -385,36 +370,15 @@ class MovementApplication:
             self.combat = MovementCombat(self.controller, self.mesh_data.attacks.clips,
                 speed=settings["playback_speed"], acceleration=settings.get("acceleration", "smoothstep"))
         if not self.demo:
-            from ferrial_drive.rendering.canvas import renderer_name
-            effects = self.config.get("ground_effects")
             self.loading_progress(0.87, "효과 준비")
-            if renderer_name(pico) == "opengl" and effects and effects.get("enabled", True):
-                from ferrial_drive.combat.ground_effects import GroundEffects
-                from ferrial_drive.rendering.pico_ground_effects import PicoGroundEffects
-                anchors = self.mesh_data.path("ground.json")
-                self.ground_effects = GroundEffects(anchors,
-                    appearance=effects["appearance"], capacity=effects.get("capacity", 128),
-                    emission_seconds=effects.get("emission_seconds", 0.04), near_front_pixels=effects["near_emitter_front_pixels"])
-                self.ground_effect_renderer = PicoGroundEffects(pico, self.relative_path(effects["atlas"]))
+            self.ground_effects, self.ground_effect_renderer = training_resources.ground_effects(
+                pico, self.config.get("ground_effects"), self.mesh_data, self.relative_path)
         sword_settings = self.config.get("sword_effects")
         if sword_settings and sword_settings.get("enabled", True):
-            source = (self.relative_path(sword_settings["demo_trajectory"]) if self.demo else self.mesh_data.path("blade.json"))
-            trajectory = BladeTrajectory.load(source)
-            self.sword_effects = SwordEffects(trajectory, sword_settings, scale=self.style["sprite_scale"],
-                project=self.projection.project, easing=self.config["combat"].get("easing", "accelerate"),
-                y_pixels_per_meter=self.projection.pixels_per_meter * self.projection.y_scale,
-                hitbox_type=sword_settings.get("hitbox_type","capsule"))
-            flow_field = 'demo_flow_texture_directory' if self.demo else 'flow_texture_directory'
-            flow_directory = (self.relative_path(sword_settings[flow_field]) if flow_field in sword_settings else None)
-            self.sword_renderer = PicoSwordEffects(self.renderer, trail_backend=sword_settings.get("trail_renderer", "compute"),
-                                                  flow_directory=flow_directory, generate_missing_flow=self.demo)
-            self.loading_progress(0.90,"Trail 준비")
-            with self.timings.scope('loading.sword_trail.prepare'):
-                self.sword_renderer.prepare(sword_settings)
-            self.sword_targets = [SwordTarget(row["id"],
-                Vec2(*self.projection.project(row["position_m"])) + Vec2(0, -row["height_pixels"]),
-                row["radius_pixels"], row.get("material", "generic"), tuple(row["position_m"]))
-                for row in sword_settings.get("targets", [])]
+            self.sword_effects, self.sword_renderer, self.sword_targets = training_resources.sword_effects(
+                sword_settings, demo=self.demo, mesh_data=self.mesh_data, relative_path=self.relative_path,
+                style=self.style, projection=self.projection, easing=self.config["combat"].get("easing", "accelerate"),
+                renderer=self.renderer, timings=self.timings, progress=self.loading_progress)
             self.target_hits = {target.target_id: 0 for target in self.sword_targets}
         self.bind_hud_world()
         self.playback = LocomotionPlayback(clips, transition_seconds=self.style["transition_seconds"])
@@ -444,20 +408,12 @@ class MovementApplication:
             self.player_mesh = self.load_player_mesh(self.game_settings)
         audio = self.config.get("audio", {})
         if audio.get("enabled", False) and not self.mute:
-            from ferrial_drive.audio.effects import SoundEffects
-            from ferrial_drive.combat.movement_audio import MovementSoundCues
             self.loading_progress(0.98, "효과음 준비")
-            self.sound_player = SoundEffects(self.relative_path(audio["bank"]),
-                self.relative_path(audio["demo_directory" if self.demo else "directory"]),
-                volume=self.effects_volume(self.game_settings), channels=audio.get("channels", 24),
-                user_bank=self.relative_path(audio["user_bank"]) if audio.get("user_bank") else None,
-                warn_missing_files=not self.demo,
-                event_gains=audio.get("event_gains"), sample_gains=audio.get("sample_gains"),
-                tail_mix_budgets=audio.get("tail_mix_budgets"))
-            windows = self.config.get("sword_effects", {}).get("active_phase_windows", [[0, 1]] * 4)
-            self.sound_cues = MovementSoundCues(self.sound_player, windows,
-                easing=self.config.get("combat", {}).get("easing", "accelerate"),
-                motion=json.loads(self.relative_path(audio["bank"]).read_text(encoding="utf-8"))["motion"])
+            self.sound_player, self.sound_cues = training_resources.movement_audio(
+                audio, demo=self.demo, relative_path=self.relative_path,
+                volume=self.effects_volume(self.game_settings),
+                phase_windows=self.config.get("sword_effects", {}).get("active_phase_windows", [[0, 1]] * 4),
+                easing=self.config.get("combat", {}).get("easing", "accelerate"))
         self.update = self.timings.wrap(self.update, name="movement.update")
         self.draw = self.timings.wrap(self.draw, name="movement.draw")
 
