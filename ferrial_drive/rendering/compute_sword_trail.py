@@ -266,14 +266,16 @@ class ComputeSwordTrail(SdlOpenGLPass):
         sx,sy = ct.c_float(),ct.c_float()
         self.pico.SDL_RenderGetScale(self.pico.renderer,ct.byref(sx),ct.byref(sy))
         self.glUniform4f(self.uniforms["transform"],*self.viewport[:2],sx.value,sy.value)
-        enabled = self.glIsEnabled(0x0DE1)
+        legacy = getattr(self.pico, "fdrive_native_gl", None) is None
+        enabled = self.glIsEnabled(0x0DE1) if legacy else False
         try:
             if self.pico.SDL_GL_BindTexture(texture,None,None):
                 raise RuntimeError("Trail 텍스처 연결 실패")
             self.glDrawArraysInstanced(0x0004,0,6,self.last_job_count)
         finally:
             self.pico.SDL_GL_UnbindTexture(texture)
-            (self.glEnable if enabled else self.glDisable)(0x0DE1)
+            if legacy:
+                (self.glEnable if enabled else self.glDisable)(0x0DE1)
 
     def prepare(self,settings,texture):
         """로딩 중 버퍼 상한과 실제 Compute·그리기를 준비한다. 화면·게임 상태는 보존한다."""

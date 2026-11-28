@@ -32,7 +32,8 @@ def load_alpha_texture(pico, path, sampler, *, expected_size=None, scale=None):
         if pico.SDL_SetTextureScaleMode(texture,pico.SDL_ScaleModeLinear):
             raise RuntimeError("그림자 Bilinear 필터 설정 실패")
         with sampler.batch():
-            was_enabled = sampler.glIsEnabled(0x0DE1)
+            legacy = getattr(pico, "fdrive_native_gl", None) is None
+            was_enabled = sampler.glIsEnabled(0x0DE1) if legacy else False
             texw, texh = ct.c_float(), ct.c_float()
             if pico.SDL_GL_BindTexture(texture, ct.byref(texw), ct.byref(texh)):
                 raise RuntimeError("그림자 알파 OpenGL 연결 실패")
@@ -54,7 +55,8 @@ def load_alpha_texture(pico, path, sampler, *, expected_size=None, scale=None):
             if actual.value != 0x8229:
                 raise RuntimeError("그림자 텍스처가 실제 R8로 생성되지 않았다.")
             pico.SDL_GL_UnbindTexture(texture)
-            (sampler.glEnable if was_enabled else sampler.glDisable)(0x0DE1)
+            if legacy:
+                (sampler.glEnable if was_enabled else sampler.glDisable)(0x0DE1)
         return texture
     except BaseException:
         pico.SDL_DestroyTexture(texture)

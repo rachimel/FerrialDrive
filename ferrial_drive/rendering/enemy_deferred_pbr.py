@@ -21,30 +21,31 @@ SURFACE_BYTES_PER_PIXEL = 28
 MAX_PROFILES = 3
 DEPTH_RANK_SCALE = 65536
 NO_SCREEN_PLACEMENT = (0, 0, 0, 0)
-LIGHT_FRAGMENT = b"""#version 120
+LIGHT_FRAGMENT = b"""#version 330 core
+out vec4 outColor;
 #define COAT
 uniform sampler2D albedo, normalEnergy, materialCoat, positionCoat;
 uniform vec2 atlasSize;
 uniform vec4 viewDirections[3], emissionColors[3];
-varying vec2 texel;
+in vec2 texel;
 """ + PBR_FUNCTIONS + b"""
 void main() {
     vec2 uv=texel/atlasSize;
-    vec4 base=texture2D(albedo,uv);
+    vec4 base=texture(albedo,uv);
     if(base.a<=0.000001) {
-        gl_FragColor=vec4(0.0);
+        outColor=vec4(0.0);
         return;
     }
-    vec4 point=texture2D(positionCoat,uv);
+    vec4 point=texture(positionCoat,uv);
     vec3 rgb=base.rgb;
     if(point.w>=2.0) {
         int profile=int(floor(point.w/2.0))-1;
-        vec4 field=texture2D(normalEnergy,uv), material=texture2D(materialCoat,uv);
+        vec4 field=texture(normalEnergy,uv), material=texture(materialCoat,uv);
         rgb=shadePbr(srgbToLinear(base.rgb),normalize(field.rgb),point.xyz,material.rgb,
                      vec2(material.a,mod(point.w,2.0)),1.0,viewDirections[profile].xyz);
         rgb=mix(rgb,emissionColors[profile].xyz,field.a);
     }
-    gl_FragColor=vec4(rgb*base.a,base.a);
+    outColor=vec4(rgb*base.a,base.a);
 }
 """
 

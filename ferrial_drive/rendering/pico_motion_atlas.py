@@ -12,7 +12,8 @@ from .gl_pass import TexturedQuadPass
 from .motion_vectors import EASING_CODES
 from .texture_page_work import DEFAULT_DECODE_WORKERS, decoded_pages
 
-ATLAS_SHADER = b'''#version 120
+ATLAS_SHADER = b'''#version 330 core
+out vec4 outColor;
 uniform sampler2D artwork;
 uniform sampler2D colorSecond;
 uniform sampler2D vectorFirst;
@@ -32,9 +33,9 @@ uniform vec4 colorMix;
 uniform vec4 rimLight;
 uniform float brightness;
 uniform int easing;
-varying vec2 texel;
+in vec2 texel;
 vec4 sampleRect(sampler2D image, vec2 p, vec4 rect, vec2 size) {
-    return texture2D(image,(rect.xy+clamp(p,vec2(0.5),rect.zw-0.5))/size);
+    return texture(image,(rect.xy+clamp(p,vec2(0.5),rect.zw-0.5))/size);
 }
 vec4 colorAt(vec2 p, vec4 rect, float page) {
     if (p.x<0.0 || p.y<0.0 || p.x>frameSize.x || p.y>frameSize.y) return vec4(0.0);
@@ -95,7 +96,7 @@ void main() {
         float directional=0.3+0.7*max(0.0,dot(normalize(gradient+vec2(0.00001)),normalize(vec2(0.6,-0.8))));
         rgb=mix(rgb,rimLight.rgb,edge*directional*rimLight.a);
     }
-    gl_FragColor=vec4(rgb*modulation.rgb*brightness,c.a*modulation.a*effectOpacity);
+    outColor=vec4(rgb*modulation.rgb*brightness,c.a*modulation.a*effectOpacity);
 }
 '''
 

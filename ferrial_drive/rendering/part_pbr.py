@@ -24,7 +24,7 @@ vec3 sampleEnvironment(vec3 vector, float band) {
     // 가로 양끝과 각 밴드의 위아래에 한 픽셀 여백을 둔다.
     vec2 uv=(vec2(1.0)+vec2(longitude,latitude)*size+vec2(0.0,band*(size.y+2.0)))
             /vec2(size.x+2.0,pbrEnvironmentSize.z);
-    vec3 encoded=texture2D(pbrEnvironment,uv).rgb;
+    vec3 encoded=texture(pbrEnvironment,uv).rgb;
     return encoded*encoded*pbrEnvironmentSize.w;
 }
 float ggxReflection(float alpha,float nl,float nv,float nh) {

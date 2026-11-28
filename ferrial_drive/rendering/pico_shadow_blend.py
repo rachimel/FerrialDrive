@@ -7,7 +7,8 @@ from .gl_pass import TexturedQuadPass
 from ferrial_drive.assets.pico_opacity import shadow_opacity
 
 
-SHADOW_BLEND_SHADER = b'''#version 120
+SHADOW_BLEND_SHADER = b'''#version 330 core
+out vec4 outColor;
 uniform sampler2D artwork;
 uniform sampler2D nextArtwork;
 uniform vec2 atlasSize;
@@ -23,7 +24,7 @@ uniform float phase;
 uniform float softnessPixels;
 uniform float contactRadius;
 uniform vec2 contactPoint;
-varying vec2 texel;
+in vec2 texel;
 float alphaAt(sampler2D image, vec2 point, vec4 target, vec4 bounds, vec2 size, vec2 margin) {
     vec2 u=(point-target.xy)/target.zw;
     if (u.x<0.0 || u.y<0.0 || u.x>1.0 || u.y>1.0) return 0.0;
@@ -31,7 +32,7 @@ float alphaAt(sampler2D image, vec2 point, vec4 target, vec4 bounds, vec2 size, 
     vec2 low=min((ceil(bounds.xy/unit-0.0001)+0.5)*unit,middle);
     vec2 high=max((floor(bounds.zw/unit+0.0001)-0.5)*unit,middle);
     vec2 p=clamp(bounds.xy+u*(bounds.zw-bounds.xy),low,high);
-    return texture2D(image,p/size).a;
+    return texture(image,p/size).a;
 }
 float weight(int i) {
     if (i==0 || i==4) return 1.0;
@@ -53,7 +54,7 @@ void main() {
     float a=softAlpha(artwork,currentTarget,currentBounds,atlasSize,radius,currentTexelMargin);
     float b=a;
     if (phase>0.0) b=softAlpha(nextArtwork,nextTarget,nextBounds,nextAtlasSize,radius,nextTexelMargin);
-    gl_FragColor=vec4(vec3(0.0)*modulation.rgb,mix(a,b,phase)*modulation.a);
+    outColor=vec4(vec3(0.0)*modulation.rgb,mix(a,b,phase)*modulation.a);
 }
 '''
 

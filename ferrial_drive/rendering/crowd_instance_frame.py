@@ -9,7 +9,7 @@ from ferrial_drive.diagnostics.gpu_profile import bind_gl
 from .gl_program import FRAGMENT_STAGE, VERTEX_STAGE, ShaderProgram
 
 
-VERTEX = b"""#version 430 compatibility
+VERTEX = b"""#version 430 core
 layout(std430, binding=6) readonly buffer Tiles { vec4 tiles[]; };
 layout(std430, binding=7) readonly buffer Instances { vec4 rows[]; };
 uniform int firstRow;
@@ -26,7 +26,7 @@ void main() {
     uv = mix(area.xy, area.zw, corner);
 }
 """
-FRAGMENT = b"""#version 430 compatibility
+FRAGMENT = b"""#version 430 core
 uniform sampler2D artwork;
 uniform float opacity;
 in vec2 uv;

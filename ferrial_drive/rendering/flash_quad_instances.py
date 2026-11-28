@@ -7,7 +7,7 @@ from .gl_pass import SdlOpenGLPass
 from .instanced_quads import QUAD_LIMIT
 
 
-VERTEX = b"""#version 330
+VERTEX = b"""#version 330 core
 uniform vec2 outputSize;
 uniform float targetFlip;
 uniform vec4 screenTransform, cameraPose, tile, curve;
@@ -31,7 +31,7 @@ void main() {
 }
 """.replace(b"LIMIT", str(QUAD_LIMIT).encode())
 
-FRAGMENT = b"""#version 330
+FRAGMENT = b"""#version 330 core
 uniform sampler2D artwork;
 in vec2 uv;
 flat in vec4 ink;

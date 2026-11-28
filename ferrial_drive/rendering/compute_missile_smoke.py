@@ -293,7 +293,8 @@ class ComputeMissileSmoke(SdlOpenGLPass):
         self.glUniform1i(self.uniforms["artwork"], 0)
         self.glUniform1i(self.uniforms["textured"], bool(texture))
         tex_width, tex_height = ct.c_float(1.0), ct.c_float(1.0)
-        texture_enabled = self.glIsEnabled(0x0DE1)
+        legacy = getattr(self.pico, "fdrive_native_gl", None) is None
+        texture_enabled = self.glIsEnabled(0x0DE1) if legacy else False
         bound = False
         try:
             if texture:
@@ -307,7 +308,7 @@ class ComputeMissileSmoke(SdlOpenGLPass):
         finally:
             if bound:
                 p.SDL_GL_UnbindTexture(texture)
-            if texture:
+            if texture and legacy:
                 (self.glEnable if texture_enabled else self.glDisable)(0x0DE1)
 
     def close(self):

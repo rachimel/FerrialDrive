@@ -22,7 +22,7 @@ MAX_FRAME_PALETTE_BATCHES = 32
 COLOR_GUTTER = 2
 
 # 인간형 배치는 hiddenGroups=0이다. 색상·재질·법선 출력 없이 같은 스킨/클립 위치만 쓴다.
-DEPTH_VERTEX = b"""#version 430 compatibility
+DEPTH_VERTEX = b"""#version 430 core
 layout(location=0) in vec3 position;
 layout(location=4) in vec4 joints;
 layout(location=5) in vec4 weights;
@@ -51,9 +51,10 @@ void main() {
     gl_Position=tilePosition(surfaceLightClip(p*100.0));
 }
 """
-DEPTH_FRAGMENT = b"#version 430 compatibility\nvoid main() {}"
+DEPTH_FRAGMENT = b"#version 430 core\nvoid main() {}"
 
-GROUND = b"""#version 140
+GROUND = b"""#version 330 core
+out vec4 outColor;
 in vec2 texel;
 flat in vec4 sourceBounds;
 uniform vec2 atlasSize, groundSize;
@@ -61,22 +62,23 @@ uniform vec2 atlasSize, groundSize;
 float readShadow(vec2 uv) {
     vec2 size=sourceBounds.zw-sourceBounds.xy;
     vec2 pixel=sourceBounds.xy+clamp(uv*size, vec2(0.5), size-vec2(0.5));
-    return texture2D(lightDepth,pixel/atlasSize).r;
+    return texture(lightDepth,pixel/atlasSize).r;
 }
 void main() {
     vec2 local=(texel-sourceBounds.xy)*groundSize/(sourceBounds.zw-sourceBounds.xy);
-    gl_FragColor=groundShadow(local);
+    outColor=groundShadow(local);
 }
 """
 
-COMPOSITE = b"""#version 140
+COMPOSITE = b"""#version 330 core
+out vec4 outColor;
 in vec2 texel;
 flat in vec4 sourceBounds;
 uniform sampler2D artwork;
 uniform vec2 atlasSize;
 void main() {
     vec2 pixel=clamp(texel,sourceBounds.xy+0.5,sourceBounds.zw-0.5);
-    gl_FragColor=texture2D(artwork,pixel/atlasSize);
+    outColor=texture(artwork,pixel/atlasSize);
 }
 """
 
@@ -175,7 +177,7 @@ class RuntimeMeshInstances:
         with self.ground.batch(), _mesh_bindings(mesh.get_integer, mesh.get_indexed):
             self.shadow = gl.glGenTextures(1)
             gl.glBindTexture(gl.GL_TEXTURE_2D, self.shadow)
-            gl.glTexStorage2D(gl.GL_TEXTURE_2D, 1, gl.GL_DEPTH_COMPONENT24, *self.shadow_size)
+            mesh.storage_2d(gl.GL_TEXTURE_2D, 1, gl.GL_DEPTH_COMPONENT24, *self.shadow_size)
             gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MIN_FILTER, gl.GL_NEAREST)
             gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MAG_FILTER, gl.GL_NEAREST)
             self.shadow_fbo = gl.glGenFramebuffers(1)
@@ -261,7 +263,6 @@ class RuntimeMeshInstances:
             start, count, _ = mesh.geometry.ranges["enemy"]
             if stage:
                 stage.mark("vertex_material_uniform_state")
-            gl.glPushAttrib(gl.GL_ENABLE_BIT)
             try:
                 for index in range(4):
                     gl.glEnable(gl.GL_CLIP_DISTANCE0 + index)
@@ -272,7 +273,9 @@ class RuntimeMeshInstances:
                 if stage:
                     stage.mark("mesh_draw")
             finally:
-                gl.glPopAttrib()
+                # 클립 거리는 이 제출에서만 켠다.
+                for index in range(4):
+                    gl.glDisable(gl.GL_CLIP_DISTANCE0 + index)
                 gl.glUniform1i(uniforms["instanceBones"], 0)
                 if stage:
                     stage.mark("clip_instance_restore")

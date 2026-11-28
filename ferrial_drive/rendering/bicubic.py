@@ -6,13 +6,14 @@ from .canvas import renderer_name
 from .gl_pass import TexturedQuadPass
 
 
-FRAGMENT_SHADER = b'''#version 120
+FRAGMENT_SHADER = b'''#version 330 core
+out vec4 outColor;
 uniform sampler2D artwork;
 uniform vec2 atlasSize;
 uniform vec4 frameBounds;
 uniform vec4 modulation;
 uniform float premultipliedSource;
-varying vec2 texel;
+in vec2 texel;
 vec4 weights(float t) {
     float t2=t*t, t3=t2*t;
     return vec4(-0.5*t+t2-0.5*t3, 1.0-2.5*t2+1.5*t3,
@@ -25,7 +26,7 @@ void main() {
     for (int j=0;j<4;++j) for (int i=0;i<4;++i) {
         vec2 pixel=clamp(base+vec2(float(i-1),float(j-1))+0.5,
                          frameBounds.xy+0.5, frameBounds.zw-0.5);
-        vec4 s=texture2D(artwork,pixel/atlasSize);
+        vec4 s=texture(artwork,pixel/atlasSize);
         if (premultipliedSource<0.5) s.rgb*=s.a;
         if (premultipliedSource>0.5 && i>=1 && i<=2 && j>=1 && j<=2) { lo=min(lo,s); hi=max(hi,s); }
         total += s*wx[i]*wy[j];
@@ -33,7 +34,7 @@ void main() {
     if (premultipliedSource>0.5) total=clamp(total,lo,hi);
     float alpha=clamp(total.a,0.0,1.0);
     vec3 rgb=alpha>0.00001 ? clamp(total.rgb,0.0,alpha)/alpha : vec3(0.0);
-    gl_FragColor=vec4(rgb*modulation.rgb,alpha*modulation.a);
+    outColor=vec4(rgb*modulation.rgb,alpha*modulation.a);
 }
 '''
 

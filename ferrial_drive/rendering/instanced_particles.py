@@ -8,7 +8,7 @@ from .gl_pass import SdlOpenGLPass
 from ferrial_drive.ui.particle_texture import ATLAS_SIZE, build_particle_atlas
 
 
-VERTEX_SHADER = b'''#version 330
+VERTEX_SHADER = b'''#version 330 core
 uniform vec2 outputSize;
 uniform float targetFlip;
 uniform sampler2D paths;
@@ -69,7 +69,7 @@ void main() {
 }
 '''
 
-FRAGMENT_SHADER = b'''#version 330
+FRAGMENT_SHADER = b'''#version 330 core
 uniform sampler2D artwork;
 in vec2 uv;
 in vec4 ink;

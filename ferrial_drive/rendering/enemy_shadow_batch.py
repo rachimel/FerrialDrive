@@ -26,7 +26,7 @@ vec4 lookupDepth(vec2 uv) {
 
 
 def create_shadow_batch_sampler(pico):
-    fragment = GROUND_FRAGMENT.replace(b"texture2D(lightDepth,", b"lookupDepth(")
+    fragment = GROUND_FRAGMENT.replace(b"texture(lightDepth,", b"lookupDepth(")
     fragment = fragment.replace(b"float visibilityAtCoordinates(", SHADOW_TILE_LOOKUP + b"float visibilityAtCoordinates(")
     return InstancedQuads(pico, fragment_shader=fragment, tile_placements=True,
         extra_uniforms=(*SHADOW_UNIFORMS, "opacity", "perspectiveGround", "groundShadowRadius", "tileSize", "tilesPerSide"))
