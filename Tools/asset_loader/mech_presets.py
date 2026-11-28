@@ -5,7 +5,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from .mech_plan import DIRECTIONS, LAYERS, default_plan, validate_plan, with_energy_defaults
+from .mech_plan import DIRECTIONS, LAYERS, default_plan, validate_plan
 from .part_model import part_defaults, replace_parts
 from .plan_fields import WORKSPACE
 
@@ -90,25 +90,18 @@ def apply_mapping(plan, preset):
         data = {"version": 2, "layers": rows}
     else:
         data = json.loads(Path(preset).read_text(encoding="utf-8"))
-    if data["version"] not in (1, 2):
+    if data["version"] != 2:
         raise ValueError("지원하지 않는 매핑 프리셋")
     candidate = deepcopy(plan)
-    if data["version"] == 1:
-        for key, row in data["layers"].items():
-            if key in candidate["layers"]:
-                for field in ("objects", "anchor", "empty_hand", "energy_mask"):
-                    candidate["layers"][key][field] = deepcopy(row[field])
-    else:
-        rows = deepcopy(data["layers"])
-        for key, row in rows.items():
-            old = plan["layers"].get(key, {})
+    rows = deepcopy(data["layers"])
+    for key, row in rows.items():
+        old = plan["layers"].get(key, {})
+        for field in ("sheet", "energy_sheet"):
+            row[field] = old.get(field, "")
+        for state, value in row.get("states", {}).items():
+            previous = old.get("states", {}).get(state, {})
             for field in ("sheet", "energy_sheet"):
-                row[field] = old.get(field, "")
-            for state, value in row.get("states", {}).items():
-                previous = old.get("states", {}).get(state, {})
-                for field in ("sheet", "energy_sheet"):
-                    value[field] = previous.get(field, "")
-        replace_parts(candidate, rows)
-    candidate = with_energy_defaults(candidate)
+                value[field] = previous.get(field, "")
+    replace_parts(candidate, rows)
     validate_plan(candidate, asset_id=plan["asset_id"], source=plan["source"])
     plan.update(candidate)

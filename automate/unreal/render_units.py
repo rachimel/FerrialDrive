@@ -23,6 +23,14 @@ def partition_parts(plan, groups):
     return result
 
 
+def same_bind_transform(left, right):
+    for a, b in ((left.translation, right.translation), (left.scale3d, right.scale3d)):
+        if any(abs(getattr(a, axis) - getattr(b, axis)) > .0001 for axis in ("x", "y", "z")):
+            return False
+    a, b = left.rotation, right.rotation
+    return abs(sum(getattr(a, axis) * getattr(b, axis) for axis in ("x", "y", "z", "w"))) >= .9999999
+
+
 def prepare(request):
     import unreal
     from rig_workspace import assemble_rigid_mesh
@@ -55,15 +63,24 @@ def prepare(request):
             path = (request["reuse_meshes"][key] if key in request.get("reuse_meshes", {})
                     else request["reuse_mesh_root"] + "/SK_" + key)
             mesh = unreal.load_asset(path)
-            if not isinstance(mesh, unreal.SkeletalMesh) or mesh.skeleton != source.skeleton:
-                raise ValueError("재사용할 출력 메시의 골격 불일치: " + key)
+            if not isinstance(mesh, unreal.SkeletalMesh):
+                raise ValueError("재사용할 출력 메시가 없다: " + key)
             bindings = [{"asset": p["asset"], "bone": p["bone"], "bone_index": names.index(p["bone"])} for p in parts]
         else:
             mesh, bindings = assemble_rigid_mesh(parts, source.skeleton, names, prefix + "/SK_" + key)
         check = unreal.SkeletonModifier()
         check.set_skeletal_mesh(mesh)
-        if [str(n) for n in check.get_all_bone_names()] != names:
-            raise RuntimeError("분리 후 골격 불일치: " + key)
+        available_bones = {str(n) for n in check.get_all_bone_names()}
+        relevant = {part["bone"] for part in parts}
+        for bone in tuple(relevant):
+            while (bone := str(modifier.get_parent_name(bone))) not in ("None", ""):
+                relevant.add(bone)
+        if not relevant <= available_bones or any(
+            str(check.get_parent_name(bone)) != str(modifier.get_parent_name(bone))
+            or not same_bind_transform(check.get_bone_transform(bone), modifier.get_bone_transform(bone))
+            for bone in relevant
+        ):
+            raise RuntimeError("분리 파츠가 사용하는 골격·바인드 자세 불일치: " + key)
         meshes[key] = mesh
         rows[key] = {"mesh": mesh.get_path_name(), "parts": [p["id"] for p in parts], "bindings": bindings}
     world = unreal.EditorLoadingAndSavingUtils.new_blank_map(False)
@@ -167,13 +184,16 @@ def prepare(request):
         for actor in actors.get_all_level_actors():
             if not isinstance(actor,unreal.SkeletalMeshActor):
                 continue
+            if actor.get_actor_label() == "PoseMaster" and not request.get("reference_energy", True):
+                continue
             component=actor.skeletal_mesh_component
             for index in range(component.get_num_materials()):
                 material=component.get_material(index)
                 path=material.get_path_name()
-                if path not in request["energy_materials"]:
+                mask = request["energy_materials"].get(path, request.get("non_emissive_materials", {}).get(path))
+                if mask is None:
                     raise ValueError("에너지 재질 대응 누락: "+path)
-                component.set_material(index,unreal.load_asset(request["energy_materials"][path]))
+                component.set_material(index,unreal.load_asset(mask))
         world=unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
         unreal.EditorLoadingAndSavingUtils.save_map(world,prefix+"/MAP_Energy")
         unreal.EditorLoadingAndSavingUtils.load_map(prefix+"/MAP_Energy")

@@ -16,6 +16,7 @@ def main():
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--request", type=Path, required=True)
     parser.add_argument("--timeout", type=float, default=900)
+    parser.add_argument("--capture-mode", choices=("motion", "parts"), default="motion")
     parser.add_argument("--engine-arg", action="append", default=[])
     args = parser.parse_args()
     for path in (args.unreal, args.project, args.request):
@@ -31,18 +32,31 @@ def main():
         shaders = ROOT / "automate/workspace/unreal_shaders"
         shaders.mkdir(parents=True, exist_ok=True)
         engine_args.append("-ShaderWorkingDir=" + str(shaders))
+    script = "part_render_capture.py" if args.capture_mode == "parts" else "motion_vector_capture.py"
     command = [str(args.unreal.resolve()), str(args.project.resolve()),
-               "-ExecutePythonScript=" + str(ROOT / "automate/unreal/motion_vector_capture.py"),
+               "-ExecutePythonScript=" + str(ROOT / "automate/unreal" / script),
                "-EnablePlugins=MovieRenderPipeline",
                "-ini:Engine:[/Script/Engine.RendererSettings]:r.PostProcessing.PropagateAlpha=1",
                "-unattended", "-nosplash", "-nosound", *engine_args]
-    process = subprocess.Popen(command, cwd=ROOT, env=environment,
+    startup = None
+    if os.name == "nt":
+        startup = subprocess.STARTUPINFO()
+        startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow = subprocess.SW_HIDE
+    if args.capture_mode == "parts":
+        workspace = (ROOT / request["workspace"]).resolve()
+        if not workspace.is_relative_to(ROOT / "automate/workspace"):
+            raise ValueError("자동화 작업본 경로가 필요하다.")
+        workspace.mkdir(parents=True, exist_ok=True)
+    process = subprocess.Popen(command, cwd=ROOT, env=environment, startupinfo=startup,
                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     try:
+        if args.capture_mode == "parts":
+            (workspace / "process.json").write_text(json.dumps({"pid": process.pid, "command": command}, indent=2), encoding="utf-8")
         process.wait(timeout=args.timeout)
         status_path = output / "status.json"
         if not status_path.is_file():
-            raise RuntimeError("완료 기록이 없다. 전용 Unreal 프로세스 로그를 확인한다.")
+            raise RuntimeError(f"완료 기록이 없다. Unreal 종료 코드 {process.returncode:#x}의 로그를 확인한다.")
         status = json.loads(status_path.read_text(encoding="utf-8"))
         if not status["success"] or process.returncode:
             raise RuntimeError(status.get("error", "Unreal 벡터 출력 실패"))

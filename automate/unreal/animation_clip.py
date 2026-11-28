@@ -8,7 +8,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def sample_controls(poses, frame):
+def sample_controls(poses, frame, *, easing="smoothstep"):
     """작은 로컬 Euler 변화에만 쓰는 구간별 완만한 보간."""
     left, right = poses[0], poses[-1]
     for a, b in zip(poses, poses[1:]):
@@ -17,7 +17,10 @@ def sample_controls(poses, frame):
             break
     t = (frame - left["frame"]) / max(1e-9, right["frame"] - left["frame"])
     t = max(0, min(1, t))
-    t = t*t*(3 - 2*t)
+    if easing == "ease_in_out_quint":
+        t = 16 * t**5 if t < .5 else 1 - (-2 * t + 2)**5 / 2
+    else:
+        t = t*t*(3 - 2*t)
     controls = {}
     for name in left["controls"].keys() | right["controls"].keys():
         controls[name] = {}
@@ -31,6 +34,27 @@ def sample_controls(poses, frame):
 def pack(t):
     return {"translation": [t.translation.x, t.translation.y, t.translation.z],
             "rotation": [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w]}
+
+
+def sampling_info(animation):
+    """저장된 원시 키와 재생용 샘플링 설정을 변경 없이 읽는다."""
+    result = {}
+    for name in ("target_frame_rate", "platform_target_frame_rate", "number_of_sampled_frames",
+                 "number_of_sampled_keys", "rate_scale", "interpolation", "allow_frame_stripping"):
+        try:
+            value = animation.get_editor_property(name)
+            result[name] = value if isinstance(value, (bool, int, float)) else str(value)
+        except Exception as error:
+            result[name] = {"unavailable": str(error)}
+    model = animation.get_editor_property("data_model_interface")
+    result["source_data_model"] = str(model)
+    try:
+        rate = model.get_frame_rate() if model else None
+        result["source_frame_rate"] = {"numerator": rate.numerator, "denominator": rate.denominator} if rate else None
+    except Exception as error:
+        result["source_frame_rate"] = {"unavailable": str(error)}
+    result["bone_compression_settings"] = str(animation.get_editor_property("bone_compression_settings"))
+    return result
 
 
 def create(request):
@@ -51,6 +75,12 @@ def create(request):
     substeps = request.get("bake_substeps", 1)
     if type(substeps) is not int or not 1 <= substeps <= 10:
         raise ValueError("제작 프레임의 중간 계산 횟수는 1~10 정수여야 한다.")
+    easing = request.get("control_easing", "smoothstep")
+    if easing not in ("smoothstep", "ease_in_out_quint"):
+        raise ValueError("지원하는 제어 키 보간이 필요하다.")
+    evaluation_rate = request.get("evaluation_fps")
+    if evaluation_rate is not None and (type(evaluation_rate) is not int or evaluation_rate not in (12, 24, 48)):
+        raise ValueError("저장 자세 평가 FPS는 12·24·48 중 하나여야 한다.")
     if [p["frame"] for p in poses] != sorted(set(p["frame"] for p in poses)) or poses[0]["frame"] != 0 or poses[-1]["frame"] != count:
         raise ValueError("정렬된 시작/끝 키가 필요하다.")
     if request.get("loop") and poses[0]["controls"] != poses[-1]["controls"]:
@@ -78,7 +108,7 @@ def create(request):
     # 저장된 동작 검사에는 부착 오프셋을 정하는 첫 자세만 필요하다.
     for sample in range(1 if inspect_only else count * substeps + 1):
         frame = sample / substeps
-        controls = sample_controls(poses, frame)
+        controls = sample_controls(poses, frame, easing=easing)
         locals_, globals_ = {}, {}
         for name in names:
             t = base[name]
@@ -109,7 +139,12 @@ def create(request):
                     else:
                         grip.rotation = driver.rotation
                     attachment_local[name] = unreal.MathLibrary.make_relative_transform(grip, driver)
-                world = unreal.MathLibrary.compose_transforms(attachment_local[name], driver)
+                relative = attachment_local[name]
+                if item.get("animate_local_rotation"):
+                    turn = unreal.Transform()
+                    turn.rotation = unreal.Rotator(pitch=delta[0], yaw=delta[1], roll=delta[2]).quaternion()
+                    relative = unreal.MathLibrary.compose_transforms(turn, relative)
+                world = unreal.MathLibrary.compose_transforms(relative, driver)
                 local = unreal.MathLibrary.make_relative_transform(world, parent)
             locals_[name], globals_[name] = local, world
         if contact:
@@ -138,8 +173,12 @@ def create(request):
     if not isinstance(animation, unreal.AnimSequence) or animation.get_editor_property("skeleton") != source.skeleton:
         raise ValueError("검사할 동작과 Skeleton이 일치하지 않는다.")
     evaluated = []
-    evaluation_step = 2 if request.get("pose_table") is True else 1
-    evaluation_frames = list(range(0, count + 1, evaluation_step))
+    if evaluation_rate is not None:
+        intervals = count * evaluation_rate // fps
+        evaluation_frames = [index * fps / evaluation_rate for index in range(intervals + 1)]
+    else:
+        evaluation_step = 2 if request.get("pose_table") is True else 1
+        evaluation_frames = list(range(0, count + 1, evaluation_step))
     for frame in evaluation_frames:
         world = {}
         for bone in names:
@@ -166,6 +205,9 @@ def create(request):
               "bake_sample_hz": fps * substeps, "baked_sample_count": count * substeps + 1,
               "evaluation": "seconds_at_source_fps", "inspect_only": inspect_only,
               "loop": request.get("loop", False), "evaluated": rows, "quality_approval": False}
+    result["sampling"] = sampling_info(animation)
+    if evaluation_rate is not None:
+        result["evaluation_fps"] = evaluation_rate
     result["phase"] = "animation_written"
     if contact:
         result["contact_response"] = contact.report()

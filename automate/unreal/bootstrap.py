@@ -26,15 +26,12 @@ def start_server(project):
     try:
         import dcc_mcp_unreal
         import unreal
-        server = dcc_mcp_unreal.start_server(server_name="FerrialDrive Animation Lab",
-            extra_skill_paths=[str(ROOT / "Tools/unreal_pipeline/skills")])
+        server = dcc_mcp_unreal.start_server(server_name="FerrialDrive Animation Lab")
         result = {"pid": os.getpid(), "mcp_url": server.mcp_url(),
                   "engine": unreal.SystemLibrary.get_engine_version(),
                   "adapter": dcc_mcp_unreal.__version__}
         payload = json.dumps(result, indent=2)
         (STATE / "mcp_ready.json").write_text(payload, encoding="utf-8")
-        # 기존 사용자 작업본 조회와 호환되는 생성 메타데이터다.
-        (project.parent / "mcp_ready.json").write_text(payload, encoding="utf-8")
         unreal.log("메카 자동화 MCP 준비: " + result["mcp_url"])
         return server
     except Exception:

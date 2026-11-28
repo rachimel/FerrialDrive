@@ -25,6 +25,9 @@ def deform_point(point, settings):
         a, b = points[index:index+2]
         target = a[1] + (value-a[0])*(b[1]-a[1])/(b[0]-a[0])
         result[axis] += (target-value)*amount
+    if "rotation_deg" in settings:
+        from automate.unreal.pose_math import from_euler, rotate
+        result = rotate(from_euler([value * amount for value in settings["rotation_deg"]]), result)
     return [value+offset*amount for value, offset in zip(result, shift)]
 
 

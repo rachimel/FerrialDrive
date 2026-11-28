@@ -46,6 +46,7 @@ def prepare(profile, workspace):
             raise ValueError("동작 이름·프레임·반복·애니메이션 경로가 유효하지 않다.")
     write(snapshot, profile)
     template = profile["scene_template"]
+    layers = profile.get("layers", {"body": {"anchor": "root"}})
     jobs, scene_batches, render_batches, combined_scenes = [], [], [], []
     for direction, camera in profile["cameras"].items():
         scenes = []
@@ -58,7 +59,7 @@ def prepare(profile, workspace):
             jobs.append({"asset_id": profile["asset_id"], "map": prefix + "/MAP_Render",
                          "sequence": prefix + "/LS_Render", "size": template["size"],
                          "pivot": [0, 0], "frame_count": clip["frames"], "clip": f"{name}/{direction}",
-                         "layers": {"body": {"anchor": "root"}}, "order": ["body"],
+                         "layers": layers, "order": list(layers),
                          "output": f"{profile['render_output']}/{name}_{direction}",
                          "disable_tone_curve": True, "quit_when_finished": True,
                          "scene_report": report, "loop": clip["loop"]})

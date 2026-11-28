@@ -239,9 +239,9 @@ def axis_bone_weights(point, settings):
 
 
 def import_static_geometry(request):
-    """리그 없는 FBX와 명시한 단색 재질을 새 후보 경로에 가져온다."""
+    """리그 없는 FBX와 명시한 재질을 새 후보 경로에 가져온다."""
     import unreal
-    from surface_assets import import_file, save_skeletal_material
+    from surface_assets import import_file, make_material, save_skeletal_material
     if unreal.EditorAssetLibrary.list_assets(request["asset_root"], recursive=True):
         raise FileExistsError(request["asset_root"])
     options = unreal.FbxImportUI()
@@ -251,6 +251,7 @@ def import_static_geometry(request):
     options.set_editor_property("import_materials", False)
     options.set_editor_property("import_textures", False)
     options.static_mesh_import_data.set_editor_property("combine_meshes", False)
+    options.static_mesh_import_data.set_editor_property("auto_generate_collision", False)
     if request.get("geometry_root"):
         root = request["geometry_root"]
         if not root.startswith("/Game/MechLab/FreshRig") or ".." in root:
@@ -259,7 +260,13 @@ def import_static_geometry(request):
         if len(assets) != request["expected_geometry_count"] or any(not isinstance(asset, unreal.StaticMesh) for asset in assets):
             raise ValueError("재사용할 형상 개수·유형이 다르다.")
     else:
-        assets = import_file(request["fbx"], request["asset_root"] + "/Geometry", options)
+        flag = "Interchange.FeatureFlags.Import.FBX"
+        previous = unreal.SystemLibrary.get_console_variable_int_value(flag)
+        unreal.SystemLibrary.execute_console_command(None, flag + " 0")
+        try:
+            assets = import_file(request["fbx"], request["asset_root"] + "/Geometry", options)
+        finally:
+            unreal.SystemLibrary.execute_console_command(None, flag + " " + str(previous))
     materials = []
     lib = unreal.MaterialEditingLibrary
     for row in request.get("materials", []):
@@ -273,8 +280,37 @@ def import_static_geometry(request):
             lib.connect_material_property(node, "", prop)
         save_skeletal_material(material)
         materials.append(material.get_path_name())
-    return {"assets": [{"path": asset.get_path_name(), "class": asset.get_class().get_name()} for asset in assets], "materials": materials,
-            "source_rig_reused": False, "material_source": "explicit_base_color_roughness_metallic"}
+    if request.get("surface_materials"):
+        rows = request["surface_materials"]
+        folder = request.get("reuse_material_root")
+        if folder and (not folder.startswith("/Game/MechLab/FreshRig") or ".." in folder):
+            raise ValueError("확인한 새 리그의 재질 경로만 재사용한다.")
+        source = None if folder else Path(request["fbx"]).parent
+        mapped = {name: (unreal.load_asset(folder + "/" + name) if folder else
+                         make_material(name, row, request["asset_root"] + "/Materials", source))
+                  for name, row in rows.items()}
+        if any(not isinstance(material, unreal.MaterialInterface) for material in mapped.values()):
+            raise ValueError("정적 형상에 대응하는 표면 재질이 없다.")
+        materials.extend(asset.get_path_name() for asset in mapped.values())
+        for asset in assets:
+            for index, slot in enumerate(asset.get_editor_property("static_materials")):
+                name = str(slot.get_editor_property("imported_material_slot_name"))
+                if name not in mapped:
+                    raise ValueError("정적 형상의 재질 슬롯이 매핑되지 않았다: " + name)
+                asset.set_material(index, mapped[name])
+            unreal.EditorAssetLibrary.save_loaded_asset(asset)
+    imported = []
+    for asset in assets:
+        if not isinstance(asset, unreal.StaticMesh):
+            raise TypeError("형상 인계에서 정적 메시가 아닌 에셋을 받았다.")
+        bounds = asset.get_bounds()
+        imported.append({"path": asset.get_path_name(), "class": asset.get_class().get_name(),
+                         "center_cm": [bounds.origin.x, bounds.origin.y, bounds.origin.z],
+                         "extent_cm": [bounds.box_extent.x, bounds.box_extent.y, bounds.box_extent.z]})
+    material_source = ("mapped_surface_materials" if request.get("surface_materials") else
+                       "explicit_base_color_roughness_metallic")
+    return {"assets": imported, "materials": materials, "source_rig_reused": False,
+            "material_source": material_source}
 
 
 def create_control_scene(request):
@@ -319,6 +355,39 @@ def create_control_scene(request):
     unreal.EditorLoadingAndSavingUtils.save_map(world, map_path)
     return {"sequence": sequence_path, "map": map_path, "mesh": mesh.get_path_name(),
             "status": "controls_initializing", "fps": 12}
+
+
+def create_energy_masks(request):
+    import unreal
+    from surface_assets import make_energy_material
+
+    folder = request["asset_root"] + "/Masks"
+    if unreal.EditorAssetLibrary.list_assets(folder, recursive=True):
+        raise FileExistsError(folder)
+    masks = {}
+    for name, row in request["surface_materials"].items():
+        source = request["asset_root"] + "/Materials/" + name
+        material = unreal.load_asset(source)
+        if not isinstance(material, unreal.MaterialInterface):
+            raise ValueError("에너지 출력의 원본 재질이 없다: " + source)
+        mask = make_energy_material("EM_" + name, row, folder, request["asset_root"] + "/Materials")
+        masks[material.get_path_name()] = mask.get_path_name()
+    return {"energy_materials": masks}
+
+
+def rebind_geometry(request):
+    """새로 만든 Unreal 골격을 유지하며 교정된 정적 부품으로 바꾼다."""
+    import unreal
+
+    source = unreal.load_asset(request["mesh"])
+    modifier = unreal.SkeletonModifier()
+    if not isinstance(source, unreal.SkeletalMesh) or not modifier.set_skeletal_mesh(source):
+        raise ValueError("정적 형상을 다시 연결할 Unreal 골격이 없다.")
+    names = [str(name) for name in modifier.get_all_bone_names()]
+    mesh, bindings = assemble_rigid_mesh(request["parts"], source.skeleton, names,
+                                        request["asset_root"] + "/SK_FreshRig")
+    return {"mesh": mesh.get_path_name(), "skeleton": source.skeleton.get_path_name(),
+            "bones": names, "bindings": bindings}
 
 
 def inspect_controls(request):
@@ -432,6 +501,10 @@ def run(request):
         return inspect_assets(request)
     if request["workspace_operation"] == "build_rigid_rig":
         return build_rigid_rig(request)
+    if request["workspace_operation"] == "create_energy_masks":
+        return create_energy_masks(request)
+    if request["workspace_operation"] == "rebind_geometry":
+        return rebind_geometry(request)
     if request["workspace_operation"] == "create_control_scene":
         return create_control_scene(request)
     if request["workspace_operation"] == "inspect_controls":
@@ -450,7 +523,23 @@ if __name__ == "__main__":
     report = ROOT / data["report"]
     report.parent.mkdir(parents=True, exist_ok=True)
     try:
-        report.write_text(json.dumps(run(data), ensure_ascii=False, indent=2), encoding="utf-8")
+        if "jobs" in data:
+            jobs = data["jobs"]
+            targets = [(ROOT / job["report"]).resolve() for job in jobs]
+            if (not 1 <= len(jobs) <= 32 or len(set(targets)) != len(targets)
+                    or report.resolve() in targets or any(not path.is_relative_to(WORKSPACE)
+                    or path.exists() for path in targets)):
+                raise ValueError("일괄 리그 작업에는 서로 다른 새 작업본 보고 경로가 필요하다.")
+            results = []
+            for job, target in zip(jobs, targets, strict=True):
+                result = run(job)
+                results.append(result)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+            result = {"jobs": results}
+        else:
+            result = run(data)
+        report.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception:
         import traceback
         report.with_suffix(".error.txt").write_text(traceback.format_exc(), encoding="utf-8")

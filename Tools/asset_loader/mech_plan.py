@@ -7,7 +7,7 @@ from math import isfinite
 from pathlib import Path
 
 from .plan_fields import WORKSPACE, frame_numbers
-from .part_model import part_defaults, state_defaults, valid_id
+from .part_model import part_defaults, valid_id
 
 
 LAYERS = (
@@ -55,36 +55,6 @@ STATUSES = ("미확인", "확인", "해당 없음")
 OCCLUSION = ("미정", "순서만 사용", "추가 분할 필요", "가림 처리 필요")
 
 
-def default_energy_mask():
-    return {"mode": "unassigned", "source": ""}
-
-
-def with_energy_defaults(data):
-    """v1을 동적 파츠 v2로 보완한다. 원본 파일은 변경하지 않는다."""
-    data = deepcopy(data)
-    if data["version"] == 1:
-        for key, _, anchor in LAYERS:
-            if key in ("side_slot_l", "side_slot_r") and key not in data["layers"]:
-                data["layers"][key] = part_defaults(key, anchor)
-                for motion in data["motions"].values():
-                    for order in [*motion["orders"].values(), *(row["order"] for row in motion["overrides"])]:
-                        order.insert(order.index("body"), key)
-        data["version"] = 2
-    labels = {key: name for key, name, _ in LAYERS}
-    for key, row in data["layers"].items():
-        defaults = part_defaults(labels.get(key, key))
-        for field, value in defaults.items():
-            row.setdefault(field, value)
-        for state_key, state in row["states"].items():
-            for field, value in state_defaults(state_key).items():
-                state.setdefault(field, value)
-    for motion in data["motions"].values():
-        motion.setdefault("part_states", {})
-    for key, _ in ENERGY_CHECKS:
-        data["checks"].setdefault(key, "미확인")
-    return data
-
-
 def default_plan(asset_id, source):
     orders = {}
     for direction in DIRECTIONS:
@@ -113,7 +83,7 @@ def plan_path(asset_id, source):
 
 
 def validate_plan(data, *, asset_id, source):
-    if (data["version"] not in (1, 2) or data["asset_id"] != asset_id
+    if (data["version"] != 2 or data["asset_id"] != asset_id
             or Path(data["source"]).resolve() != Path(source).resolve()):
         raise ValueError("다른 에셋 또는 지원하지 않는 메카 작업본이다.")
     render = data["render"]
@@ -137,38 +107,30 @@ def validate_plan(data, *, asset_id, source):
         raise ValueError("본체 파츠와 유효한 파츠 ID가 필요하다.")
     for key in keys:
         row = data["layers"][key]
-        if data["version"] == 2:
-            if (not isinstance(row["name"], str) or not row["name"].strip() or type(row["enabled"]) is not bool
-                    or row["default_state"] != "base" and row["default_state"] not in row["states"]):
-                raise ValueError("파츠 이름·표시 여부·기본 상태 오류")
-            for state_key, state in row["states"].items():
-                if not valid_id(state_key) or state_key.casefold() == "base":
-                    raise ValueError("파츠 상태 ID 오류")
-                if not isinstance(state["name"], str) or not state["name"].strip() or type(state["enabled"]) is not bool:
-                    raise ValueError("파츠 상태 이름·표시 여부 오류")
-            if len({state.casefold() for state in row["states"]}) != len(row["states"]):
-                raise ValueError("대소문자만 다른 상태 ID는 사용할 수 없다.")
-            for value in [row, *row["states"].values()]:
-                for field in ("objects", "clip", "sheet", "energy_sheet"):
-                    if not isinstance(value[field], str):
-                        raise ValueError("파츠 상태의 입력·시트 경로 오류")
-                mask = value["energy_mask"]
-                if not isinstance(mask, dict) or mask.get("mode") not in dict(ENERGY_MODES) or not isinstance(mask.get("source"), str):
-                    raise ValueError("에너지 마스크의 분리 방식·입력 이름 오류")
+        if (not isinstance(row["name"], str) or not row["name"].strip() or type(row["enabled"]) is not bool
+                or row["default_state"] != "base" and row["default_state"] not in row["states"]):
+            raise ValueError("파츠 이름·표시 여부·기본 상태 오류")
+        for state_key, state in row["states"].items():
+            if not valid_id(state_key) or state_key.casefold() == "base":
+                raise ValueError("파츠 상태 ID 오류")
+            if not isinstance(state["name"], str) or not state["name"].strip() or type(state["enabled"]) is not bool:
+                raise ValueError("파츠 상태 이름·표시 여부 오류")
+        if len({state.casefold() for state in row["states"]}) != len(row["states"]):
+            raise ValueError("대소문자만 다른 상태 ID는 사용할 수 없다.")
+        for value in [row, *row["states"].values()]:
+            for field in ("objects", "clip", "sheet", "energy_sheet"):
+                if not isinstance(value[field], str):
+                    raise ValueError("파츠 상태의 입력·시트 경로 오류")
+            mask = value["energy_mask"]
+            if not isinstance(mask, dict) or mask.get("mode") not in dict(ENERGY_MODES) or not isinstance(mask.get("source"), str):
+                raise ValueError("에너지 마스크의 분리 방식·입력 이름 오류")
         for field in ("objects", "anchor", "empty_hand"):
             if not isinstance(data["layers"][key][field], str):
                 raise ValueError("레이어 오브젝트·부착점은 문자열이어야 한다.")
-        for field in ("sheet", "energy_sheet"):
-            if not isinstance(data["layers"][key].get(field, ""), str):
-                raise ValueError("분리 시트 경로는 문자열이어야 한다.")
-        mask = data["layers"][key].get("energy_mask", default_energy_mask())
-        if (not isinstance(mask, dict) or mask.get("mode") not in dict(ENERGY_MODES)
-                or not isinstance(mask.get("source"), str)):
-            raise ValueError("에너지 마스크의 분리 방식·입력 이름 오류")
     for key, _ in MOTIONS:
         motion = data["motions"][key]
-        for owner, state in motion.get("part_states", {}).items():
-            if owner not in keys or state != "base" and state not in data["layers"][owner].get("states", {}):
+        for owner, state in motion["part_states"].items():
+            if owner not in keys or state != "base" and state not in data["layers"][owner]["states"]:
                 raise ValueError("동작의 파츠 상태 참조 오류")
         frames = frame_numbers(motion["frames"] or render["frames"])
         for field in ("clip", "reuse", "notes"):
@@ -198,14 +160,14 @@ def validate_plan(data, *, asset_id, source):
     if data["sword_reset_frame"] and int(data["sword_reset_frame"]) not in frame_numbers(data["motions"]["stow"]["frames"] or render["frames"]):
         raise ValueError("검 길이 복귀 시작은 수납 동작 프레임에서 지정한다.")
     for key, _ in CHECKS:
-        status = data["checks"].get(key, "미확인") if key in dict(ENERGY_CHECKS) else data["checks"][key]
+        status = data["checks"][key]
         if status not in STATUSES:
             raise ValueError("확인 상태 오류")
 
 
 def load_plan(path, *, asset_id, source):
     try:
-        data = with_energy_defaults(json.loads(Path(path).read_text(encoding="utf-8")))
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
         validate_plan(data, asset_id=asset_id, source=source)
     except (KeyError, TypeError, AttributeError, OverflowError) as error:
         raise ValueError("메카 작업본의 필수 항목·자료형 오류") from error
@@ -213,7 +175,6 @@ def load_plan(path, *, asset_id, source):
 
 
 def save_plan(path, data):
-    data = with_energy_defaults(data)
     validate_plan(data, asset_id=data["asset_id"], source=data["source"])
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

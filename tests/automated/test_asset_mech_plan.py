@@ -87,26 +87,6 @@ class MechPlanTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.validate(self.data)
 
-    def test_legacy_plan_load_adds_unassigned_masks_without_rewriting_original(self):
-        from Tools.asset_loader.mech_plan import ENERGY_CHECKS
-        legacy = deepcopy(self.data)
-        for layer in legacy["layers"].values():
-            layer.pop("energy_mask")
-        for key, _ in ENERGY_CHECKS:
-            legacy["checks"].pop(key)
-        legacy["layers"]["left_hand"]["empty_hand"] = "LeftHand"
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "legacy.json"
-            path.write_text(json.dumps(legacy), encoding="utf-8")
-            original = path.read_bytes()
-            loaded = load_plan(path, asset_id="sample_mech", source=self.source)
-            self.assertEqual(path.read_bytes(), original)
-            self.assertEqual(loaded["motions"], legacy["motions"])
-            self.assertEqual(loaded["layers"]["left_hand"]["empty_hand"], "LeftHand")
-            self.assertEqual(loaded["layers"]["body"]["energy_mask"], {"mode": "unassigned", "source": ""})
-            save_plan(path, loaded)
-            self.assertEqual(load_plan(path, asset_id="sample_mech", source=self.source), loaded)
-
     def test_masks_are_owner_scoped_and_invalid_mode_preserves_saved_file(self):
         self.data["layers"]["body"]["energy_mask"].update(mode="material", source="Core_EnergyMask")
         self.data["layers"]["sheath"]["energy_mask"].update(mode="objects", source="Sheath_Energy")

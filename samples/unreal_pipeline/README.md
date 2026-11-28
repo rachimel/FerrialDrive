@@ -52,29 +52,3 @@ blender --background --python automate/unreal/model_source.py -- --request sampl
 ```
 
 기존 결과를 덮어쓰지 않는다. 같은 요청을 다시 실행하려면 새 출력 경로를 사용한다. 새 골격·웨이트·FK 장면은 `automate/unreal/rig_workspace.py`의 작업 요청으로 Unreal 안에서 생성한다. 샘플 형상 생성·새 Skeleton/Skeletal Mesh 생성·제어점 API 선택을 확인했으며, 화면 직접 조작과 전체 출력 경로 검증은 구분한다.
-
-## 기존 골격 교환 샘플
-
-게임 에셋 없이 세 본과 상자 세 개를 만들고 공통 FBX 출력 경로를 실행한다. `Chest`의 하위 본 `Arm.L`로 점이 포함된 이름의 가중치 변환과 부모 회전 전달을 확인한다.
-직접 작성한 도형·수치만 사용하며 외부 이미지·모델이 필요하지 않다.
-
-- 환경: Blender 5.2 계열. Unreal 단계는 Unreal 5.8과 로컬 MCP 연결이 필요하다.
-- 프로젝트 루트에서 실행한다. `blender` 대신 설치된 Blender 실행 파일의 절대 경로를 사용할 수 있다.
-
-```powershell
-blender --background --factory-startup --python-exit-code 1 --python Tools/unreal_pipeline/blender_transfer.py -- --request samples/unreal_pipeline/sample_request.json
-```
-
-- 결과: `output/unreal_pipeline_sample/sample.blend`, `transfer/mech.fbx`, `transfer/transfer_map.json`.
-- 확인: 메시 3개, 원래 본 3개와 이동 기준 본 1개가 출력된다. 샘플 요청 원본은 변경하지 않는다.
-- 이미 결과 폴더가 있으면 다른 output 경로를 지정한 요청 사본을 사용한다.
-- 현재 독립 시연 확인 범위는 기본 도형 생성과 FBX 출력이다. 샘플을 별도 Unreal 프로젝트에 가져와 수동 편집하고 반환하는 시연은 미검증이다. 실제 메카 실험의 확인 결과와 구분한다.
-
-
-## 독립 객체 제어 샘플
-
-같은 명령에서 요청을 `object_control_request.json`으로 바꾸면 팔에 붙은 기본 상자 소품을 추가한다. 게임 에셋·개인 경로를 요구하지 않는다.
-
-- 출력: `output/unreal_object_control_sample/`. 원본 요청은 유지하며 재실행할 때 새 출력 경로의 요청 사본을 사용한다.
-- 확인할 결과: 메시 4개, 원래 본 3개 + 교환 루트 1개 + `FD_Prop` 1개. `transfer_map.json`의 `object_controls`가 `SampleProp`과 `FD_Prop`을 연결한다.
-- 확인 상태: 실제 Blender 5.2.3에서 기본 도형·교환 blend·FBX 출력을 확인했다. 이 샘플의 독립 Unreal 수동 편집·반환 시연은 미검증이다.

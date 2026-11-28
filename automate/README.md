@@ -1,5 +1,15 @@
 # 자동화 실행 경로
 
+- C++ 군집 렌더 배치 후보는 `python automate/run.py render-batch`로 빌드한다. 현재 Python 개발 헤더·라이브러리, CMake 3.20 이상과 C++17 컴파일러가 필요하다. 소스는 `automate/render_batch/`, 빌드 출력은 `output/build/render_batch/`, 설치 바이너리는 Git 제외된 `automate/runtime/render_batch/`다. Python 버전·아키텍처 변경 시 다시 빌드한다. [에셋 없는 수치 시연](../samples/native_crowd_batch/README.md)
+
+- 플레이어와 인간형 적의 런타임 메시는 `unreal-units`의 `operation=runtime_mesh_export`로 출력한다. 요청의 `assets`에 게임 동작 또는 메시 이름과 Unreal 에셋 경로를 매핑한다. 새 `output/` 경로에 glTF, 버퍼와 재질 텍스처를 저장하고 `report`에 삼각형·동작 채널을 기록한다. Unreal glTF Exporter가 필요하다. 명령줄 전용 모드로 재질을 굽는 경우 렌더링을 허용한다. [런타임 카탈로그 연결](../docs/rendering.md#인간형-런타임-메시)
+- 게임용 메시 후보는 `npm.cmd install --prefix automate/workspace/runtime_mesh_tool --no-save --ignore-scripts meshoptimizer@1.1.1` 후 `python automate/run.py player-mesh-optimize 원본/ 새후보/ --ratio 0.12 --error-m 0.018 --texture-size 256`으로 만든다. `--texture-size 512`도 지원한다. 재질·분리 형상을 구분하고 관절 경계를 보호하며, 남은 정점의 위치·UV·노멀·웨이트를 보존한다. 회귀는 별도로 확인한다. [meshoptimizer 공식 문서](https://github.com/zeux/meshoptimizer/blob/master/js/README.md)
+- `player-mesh-metadata 이전설정.json 이전PBR/catalog.json 새게임플레이경로 --asset-base samples/sword_movement`는 전환 때 기존 동작 시간·화면 범위·추적과 환경 조명만 추출한다. 이미지 출력 경로는 생성한 전투 런타임에 포함하지 않는다.
+
+- 독립 파츠 GPU 시험: `part-atlas --catalog 파츠/part_catalog.json --motion combo_02 --output 새후보 --legacy-catalog 기존/catalog.json`으로 패킹하고 `part-gpu-check --catalog 새후보/catalog.json --output 새검사`로 실제 GPU/CPU를 비교한다. `--mode baseline/parts --legacy-atlas 기존/atlas.json --frames 960`은 한 기체를 각각 계측한다. [시험 실행·범위·한계](../docs/unit-tests/independent_part_composition.md)를 따른다.
+
+- 독립 파츠 모션: `unreal-part-render`로 색상·에너지·양방향 벡터·깊이를 출력하고, `unreal-part-convert`로 MotionPair/깊이를 변환한다. `unreal-part-catalog`는 혼합 FPS 후보를 연결하며 `unreal-part-review`는 동일 시각의 전신 참조와 비교한다. [입력·제약](../docs/ai-asset-pipeline/unreal_pipeline.md#독립-파츠-모션-출력)과 [게임 없는 수치 시연](../samples/unreal_pipeline/independent_parts/README.md)을 따른다. 게임 아틀라스 교체는 별도다.
+
 - 아틀라스 채널 단축: `python automate/run.py atlas-compact prepare --catalog 원본/catalog.json --output 새폴더`, 별도 검증은 `atlas-compact verify --catalog 새폴더/catalog.json`이다. 기본 BC7 아틀라스는 `--manifest 원본/atlas.json`을 사용한다. [형식·제약](../docs/tool-usage/atlas_memory_options.md)과 [독립 시연](../samples/atlas_compact/README.md)을 따른다.
 
 - CPU 방향·추적 패킹: `python automate/run.py part-metadata-cache --catalog 품질/catalog.json --track 추적.json --output 새캐시.zip`을 사용한다. 입력 옵션을 반복해 여러 품질과 추적을 한 파일로 준비한다. [런타임 연결](../docs/tool-usage/atlas_memory_options.md#cpu-방향자세-메타데이터-패킹)과 [독립 시연](../samples/part_metadata_cache/README.md)을 따른다.
@@ -15,6 +25,7 @@
 
 - 정지 HUD 아이콘: `python automate/run.py model-icon --request 제작JSON`. 원본 해시와 선택 루트·카메라·출력 크기를 고정하고 평가된 메시 복사본에서 투명 원본 렌더와 단색 아이콘을 출력한다. 원본 모델을 저장하지 않는다. 정지 UI 이미지용이며 Unreal 모션 프리렌더와 구분한다.
 
+- 전투 오디오 엔진은 `python automate/run.py audio-engine`으로 빌드한다. CMake 3.20 이상과 C 컴파일러가 필요하다. 최초 구성 시 miniaudio 0.11.24와 함께 배포된 stb_vorbis 원본의 SHA-256을 확인한다. 라이브러리와 라이선스는 `automate/runtime/audio/`에 설치한다.
 - 효과음: `sound-sources --download`로 CC0 원본·출처를 보존하고 `sound-effects`로 공통 음원을 가공한다. `sound-import`는 사용자 선택 파일을 원본 보존 후 가져오며 `sound-preview`는 실제 혼합 청취 파일을 기록한다. 모두 `python automate/run.py` 뒤에 경로를 붙인다. [실행·출처 안내](../samples/sound_effects/README.md)를 따른다.
 
 - Trail 결 준비는 `python automate/run.py trail-texture`를 사용한다. `--demo`로 공개 도형 시연용 파일을 미리 만들 수 있다. 데모에서 파일이 없으면 로딩 중에 메모리에서 준비한다. [준비·로딩 안내](../docs/tool-usage/trail_texture_preparation.md)
@@ -47,29 +58,21 @@ DCC CLI는 기존 설치본의 시작 과정에서 예약된 업데이트 적용
 python automate/run.py asset
 python automate/run.py model -- --help
 python automate/run.py mcp -- --help
-python automate/verify_dependencies.py
 ```
 
 `asset`과 `model`의 공통 기능은 기존 `Tools/` 모듈을 그대로 사용한다. `model`은 Blender 백그라운드 호스트를 통해 실행한다. Blender 경로는 `--blender` 인자 → `config.local.json`의 `blender_executable` → PATH 순서로 찾는다. 로컬 설정은 `config.example.json`을 복사해 작성하며 Git에서 제외한다. 형상 교환은 `blender --background --python automate/unreal/model_source.py -- --request 요청.json`을 사용한다. 모델/형상 요청의 상대 경로는 프로젝트 루트를 기준으로 하며 Asset Tool 요청 내부 경로는 기존 JSON 규약을 따른다.
 
-`mcp`는 `runtime/client/python`의 공식 MCP SDK로 로컬 서버에 직접 연결한다. `--url`을 생략하면 `workspace/unreal/mcp_ready.json`에서 서버 주소를 읽는다. 이전 실행의 포트를 고정하지 않는다. `--output`은 기존 파일 덮어쓰기를 거부한다. 기존 사용자 작업본의 `mcp_ready.json`은 호환용 생성 메타데이터다.
+`mcp`는 `runtime/client/python`의 공식 MCP SDK로 로컬 서버에 직접 연결한다. `--url`을 생략하면 `workspace/unreal/mcp_ready.json`에서 서버 주소를 읽는다. 이전 실행의 포트를 고정하지 않는다. `--output`은 기존 파일 덮어쓰기를 거부한다.
 
 클라이언트 런타임 재설치는 `python -m pip install --target automate/runtime/client/python -r automate/requirements-client.txt`를 사용한다. 실제 설치 패키지·URL·해시는 로컬 `workspace/client_runtime_install.json`에 남긴다. Unreal 호스트용 런타임과 섞어 설치하지 않는다. Unreal 어댑터 원본 wheel은 `packages/`에 보존한다.
 
-## 이동 기록과 범위
+## 적·2D 에셋과 비교용 Unreal 프리렌더
 
-- `workspace/output_dependency_migration.json`: 실행 파일·패키지·보존 입력 7개, Unreal 런타임 441개, 갱신한 요청 5개와 SHA-256.
-- `workspace/request_backups/`: 경로 수정 전 요청 원문.
-- `migrate_output_dependencies.py`: 완료한 일회성 이동의 재현용 기록. 기존 기록이 있으면 재실행을 거부한다.
-- `verify_dependencies.py`: 이동한 파일의 해시, 이전 경로 부재, 수정한 요청의 실제 입력 존재를 확인하는 읽기 전용 검사.
+이 절의 프리렌더 도구는 적·2D 에셋과 이전 파츠 후보 재현에 사용한다. [플레이어 glTF 연결](../docs/ai-asset-pipeline/unreal_pipeline.md#플레이어-gltf-출력과-연결)
 
-Unreal 편집 프로젝트는 사용자 작업본이므로 `Tools/unreal_pipeline/workspace/`에 유지한다. 자동화 런타임과 새 요청·결과는 `automate/`에서 관리한다. 과거 개발 로그의 `output/` 경로는 당시 결과의 출처이며 현행 실행 의존성으로 사용하지 않는다. `output/` 전체의 삭제 가능성을 보장하는 검사는 아니다.
+`unreal-directional --profile 제작JSON --unreal 실행파일 --project 프로젝트`는 기존 AnimSequence와 8방향 카메라를 재사용해 장면 준비·MRQ 출력·`unreal.import` 패킹을 연결한다. `--stage plan/render/pack`으로 분리하며 제작 입력이 바뀌면 새 작업 폴더를 사용한다. `--stage shadows`는 완료한 장면에 같은 포즈·광원의 무그림자 기준과 그림자 패스를 추가하고 `body`·`shadow`를 함께 패킹한다. `scene_template.reuse_meshes`는 출력 ID별 기존 메시 경로를 지정한다. [2D 출력과 부착점 투영](../docs/tool-usage/unreal_runtime_catalog.md)
 
-## Unreal 프리렌더
-
-`unreal-directional --profile 제작JSON --unreal 실행파일 --project 프로젝트`는 기존 AnimSequence와 8방향 카메라를 재사용해 장면 준비·MRQ 출력·`unreal.import` 패킹을 연결한다. `--stage plan/render/pack`으로 분리하며 제작 입력이 바뀌면 새 작업 폴더를 사용한다. `--stage shadows`는 완료한 장면에 같은 포즈·광원의 무그림자 기준과 그림자 패스를 추가하고 `body`·`shadow`를 함께 패킹한다. `scene_template.reuse_meshes`는 출력 ID별 기존 메시 경로를 지정한다. [검 이동 테스트 인계](../docs/unit-tests/sword_movement.md)를 참고한다.
-
-`unreal-motion-vectors`는 기존 애니메이션의 정방향·역방향 MRQ 벡터와 고빈도 정답 렌더를 전용 프로세스에서 출력한다. `motion_vector_convert.py`는 Blender의 이미지 디코더로 이를 독립 Pico2D 보간 입력으로 변환한다. 현재 검 콤보 시연·강도/방향/노출·입력 규약은 [프레임 보간 Unit Test](../docs/unit-tests/frame_interpolation.md)를 따른다. 원본 애니메이션 키는 수정하지 않는다.
+`unreal-motion-vectors`는 기존 애니메이션의 정방향·역방향 MRQ 벡터와 고빈도 정답 렌더를 전용 프로세스에서 출력한다. `motion_vector_convert.py`는 Blender의 이미지 디코더로 이를 Pico2D 보간 입력으로 변환한다. 입력 형식은 [프레임 보간 규약](../docs/unit-tests/frame_interpolation.md)을 따른다. 원본 애니메이션 키는 수정하지 않는다.
 
 `python automate/run.py unreal-render --unreal 실행파일 --project 프로젝트 --request 요청.json`이 별도 Unreal 프로세스에서 MRQ 렌더 완료를 기다린다. `--demo`는 게임 에셋 없는 최소 도형 시연이다. 출력은 PNG+JSON이며 `asset`의 `unreal.import`로 기존 파츠 묶음으로 패킹한다. [인계 규약](../docs/ai-asset-pipeline/unreal_pipeline.md)과 [시연](../samples/unreal_pipeline/README.md)을 따른다. 이미지 패킹 의존성은 `requirements-image.txt`와 `runtime/image/python/`에서 관리한다.
 

@@ -23,7 +23,7 @@ def main():
             raise FileNotFoundError(path)
     data = json.loads(args.request.read_text(encoding="utf-8-sig"))
     operation = data.get("operation", "render_units")
-    scripts = {"render_units": "render_units.py", "animation_clip": "animation_clip.py", "surface_import": "surface_assets.py", "surface_usage":"surface_assets.py", "rig_workspace": "rig_workspace.py", "contact_test": "contact_response.py", "contact_geometry": "contact_response.py", "contact_probe": "contact_response.py"}
+    scripts = {"render_units": "render_units.py", "animation_clip": "animation_clip.py", "surface_import": "surface_assets.py", "surface_usage":"surface_assets.py", "rig_workspace": "rig_workspace.py", "contact_test": "contact_response.py", "contact_geometry": "contact_response.py", "contact_probe": "contact_response.py", "runtime_mesh_export": "runtime_mesh_export.py"}
     if operation not in scripts:
         raise ValueError("지원하지 않는 Unreal 작업")
     report = (ROOT / data["report"]).resolve()

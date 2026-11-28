@@ -39,30 +39,50 @@ def create_sequence(request, master, camera, name, fps, reverse=False):
     return sequence, count
 
 
+MATERIAL_BUFFER_PASSES = ("Metallic", "Roughness", "Specular")
+
+
 def configure(queue, request, name, sequence, fps, count, vectors):
     import unreal
     from prerender import configure_job
     output = ROOT / request["output"] / name
     job = configure_job(queue, {**request, "sequence": sequence.get_path_name(),
-                                "frame_count": 1, "frame_start": 0, "disable_tone_curve": True}, output, ["unsplit_reference"])
+                                "frame_count": 1, "frame_start": 0, "disable_tone_curve": True},
+                        output, request.get("actor_layers", ["unsplit_reference"]))
     config = job.get_configuration()
     settings = config.find_or_add_setting_by_class(unreal.MoviePipelineOutputSetting)
     settings.output_frame_rate = unreal.FrameRate(fps, 1)
     settings.custom_start_frame = 0
     settings.custom_end_frame = count
     deferred = config.find_or_add_setting_by_class(unreal.MoviePipelineDeferredPassBase)
-    deferred.set_editor_property("additional_post_process_materials", [])
+    passes = {}
     if vectors:
-        material = unreal.load_asset("/MovieRenderPipeline/Materials/MovieRenderQueue_MotionVectors")
+        passes["MotionVectors"] = "/MovieRenderPipeline/Materials/MovieRenderQueue_MotionVectors"
+    if request.get("depth_pass"):
+        passes["WorldDepth"] = "/MovieRenderPipeline/Materials/MovieRenderQueue_WorldDepth"
+    if request.get("surface_passes"):
+        passes["BaseColor"] = "/Engine/BufferVisualization/BaseColor"
+        passes["WorldNormal"] = "/MovieRenderPipeline/Materials/MovieRenderQueue_WorldNormal"
+    if request.get("material_passes"):
+        passes.update({field: "/Engine/BufferVisualization/" + field for field in MATERIAL_BUFFER_PASSES})
+    if request.get("world_position_pass"):
+        passes["WorldPosition"] = "/MovieRenderPipeline/Materials/MovieRenderQueue_WorldPos"
+    if request.get("coat_pass"):
+        passes["ClearCoat"] = request["coat_pass"]
+    fields = []
+    for label, path in passes.items():
+        material = unreal.load_asset(path)
         if not material:
-            raise RuntimeError("Unreal 기본 모션 벡터 패스가 없다.")
+            raise RuntimeError("Unreal 후처리 패스가 없다: " + path)
         field = unreal.MoviePipelinePostProcessPass()
         field.set_editor_property("enabled", True)
-        field.set_editor_property("name", "MotionVectors")
+        field.set_editor_property("name", label)
         field.set_editor_property("material", material)
         field.set_editor_property("high_precision_output", True)
         field.set_editor_property("use_lossless_compression", True)
-        deferred.set_editor_property("additional_post_process_materials", [field])
+        fields.append(field)
+    deferred.set_editor_property("additional_post_process_materials", fields)
+    if fields:
         exr = config.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_EXR)
         exr.set_editor_property("multilayer", False)
     aa = config.find_or_add_setting_by_class(unreal.MoviePipelineAntiAliasingSetting)
@@ -70,7 +90,9 @@ def configure(queue, request, name, sequence, fps, count, vectors):
     aa.render_warm_up_count = 8
     aa.render_warm_up_frames = True
     return {"name": name, "sequence": sequence.get_path_name(), "fps": fps, "frames": count,
-            "vectors": vectors}
+            "vectors": vectors, "surface_passes": bool(request.get("surface_passes")),
+            "material_passes": bool(request.get("material_passes")),
+            "world_position_pass": bool(request.get("world_position_pass")), "coat_pass": bool(request.get("coat_pass"))}
 
 
 def prepare_capture(request, queue):

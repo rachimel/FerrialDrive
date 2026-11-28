@@ -8,11 +8,12 @@ import struct
 import sys
 import zlib
 
-import bpy
 import numpy as np
 
 
 def read_pixels(path):
+    import bpy
+
     image = bpy.data.images.load(str(path.resolve()), check_existing=False)
     try:
         image.colorspace_settings.name = "Non-Color"
@@ -22,6 +23,20 @@ def read_pixels(path):
         return values.reshape(height, width, 4)[::-1].copy()
     finally:
         bpy.data.images.remove(image)
+
+
+def read_native_pixels(path):
+    if path.suffix.lower() == ".exr":
+        from audit_surface_capture import read_exr
+
+        pixels = read_exr(path)
+        if pixels.ndim != 3 or pixels.shape[2] != 4:
+            raise ValueError(f"RGBA Unreal EXR이 필요하다: {path}")
+        return pixels.astype(np.float32, copy=False)
+    from PIL import Image
+
+    with Image.open(path) as image:
+        return np.asarray(image.convert("RGBA"), dtype=np.float32) / 255
 
 
 def write_png(path, pixels):
@@ -102,20 +117,22 @@ def calibrate(raw, colors, only=None):
 def pad_vectors(flow, mask, radius):
     result, known = flow.copy(), mask.copy()
     result[~known] = 0
+    all_pixels = slice(None)
+    before, after = slice(None, -1), slice(1, None)
+    neighbors = (
+        ((before, all_pixels), (after, all_pixels)),
+        ((after, all_pixels), (before, all_pixels)),
+        ((all_pixels, before), (all_pixels, after)),
+        ((all_pixels, after), (all_pixels, before)),
+    )
     for _ in range(radius):
         previous = known.copy()
         if previous.all():
             break
-        for axis, shift in ((0, -1), (0, 1), (1, -1), (1, 1)):
-            neighbor = np.roll(previous, shift, axis=axis)
-            if axis == 0:
-                neighbor[0 if shift == 1 else -1, :] = False
-            else:
-                neighbor[:, 0 if shift == 1 else -1] = False
-            take = ~known & neighbor
-            result[take] = np.roll(flow, shift, axis=axis)[take]
-            known[take] = True
-        flow = result.copy()
+        for destination, source in neighbors:
+            take = ~known[destination] & previous[source]
+            result[destination][take] = result[source][take]
+            known[destination][take] = True
     return result
 
 

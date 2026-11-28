@@ -55,7 +55,9 @@ def turn_pose(plan, bones, upper_bones, upper, lower):
     return controls
 
 
-def upper_bone_names(plan, attachments):
+def upper_bone_names(plan, attachments, *, motion=None):
+    from ferrial_drive.combat.weapon_animation import HELD_GUN_MOTIONS
+
     parents = {row["name"]: row["parent"] for row in plan["bones"]}
     upper = set()
     for name in parents:
@@ -65,6 +67,9 @@ def upper_bone_names(plan, attachments):
                 upper.add(name)
                 break
             current = parents[current]
+    if motion in HELD_GUN_MOTIONS:
+        # 고정 키로 저장한 사격 모션에는 파지 Constraint가 남아 있지 않다.
+        upper.add("weapon_gun")
     while True:
         additional = {item["bone"] for item in attachments if item["driver"] in upper}
         if additional <= upper:

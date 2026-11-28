@@ -1,6 +1,6 @@
 # Asset Tool AI·자동화 진입점
 
-> 현행 입력은 Unreal에서 프리렌더한 RGBA 파츠와 JSON이다. `unreal.import`로 기존 메카 묶음으로 패킹한 뒤 GUI·plan.create/update/export로 2D 조립한다. 3D 파지·부착·가림은 Unreal에서 유지한다. 기존 Blender 렌더는 호환 기능이다. [인계 규약](../ai-asset-pipeline/unreal_pipeline.md)을 따른다.
+> 현행 입력은 Unreal에서 프리렌더한 RGBA 파츠와 JSON이다. `unreal.import`로 기존 메카 묶음으로 패킹한 뒤 GUI·plan.create/update/export로 2D 조립한다. 3D 파지·부착·가림은 Unreal에서 유지한다. [인계 규약](../ai-asset-pipeline/unreal_pipeline.md)을 따른다.
 
 공통 실행 진입점은 `python automate/run.py asset`이다. 인자는 기존 모듈에 그대로 전달한다. 필수 실행 파일·런타임·보존 입력의 위치는 [자동화 경로](../../automate/README.md)를 따른다.
 
@@ -95,6 +95,5 @@ python Tools/asset_loader/asset_pipeline.py --request samples/asset_loader/reque
 `sprite.assemble.edits`의 각 항목은 `source_clip`, 출력 동작 `name`, 0부터 시작하는 프레임 인덱스 `order`, 출력 프레임별 `durations_ms`를 포함한다. 기존 `fps` 요청도 읽는다. `pivot`은 `[x,y]` 또는 `null`/생략으로 원본 유지, `all_directions`의 기본값은 `true`다. 번들은 본체/그림자를 함께 편집한다. 예: `{"source_clip":"idle/s","name":"reverse","order":[3,2,1,0],"durations_ms":[100,40,60,180]}`.
 
 맵 형식·GUI 조작·경로 해석은 [맵 번들·프레임 시간](asset_maps_timing.md)을 따른다.
-
 
 조립·메카 내보내기는 기존 폴더를 덮어쓰지 않는다. `plan.update`는 지정한 입력 작업본만 갱신하거나 존재하지 않는 새 `output`에 저장한다. 원본 모델과 시트 픽셀을 수정하지 않는다. 3D 제작은 이 API의 범위에 포함하지 않는다.
