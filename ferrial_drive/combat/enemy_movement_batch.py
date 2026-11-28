@@ -413,6 +413,12 @@ class EnemyMovementBatch:
         """저장소 행 순서의 적 레코드 배열. 복사하지 않는다."""
         return self._bodies(storage)
 
+    def finished_rows(self, storage):
+        """사망했고 사망 연출·넉백·처치 보류가 모두 끝난 행."""
+        bodies = self._bodies(storage)
+        return np.flatnonzero((bodies["health"] <= 0) & ~bodies["defeat_deferred"].astype(bool)
+                              & (bodies["death_remaining"] <= 0) & (bodies["push_remaining"] <= 0))
+
     def living_positions(self, storage, pixels_per_meter, y_scale):
         bodies = self._bodies(storage)
         rows = np.flatnonzero((bodies["health"] > 0) | bodies["defeat_deferred"])

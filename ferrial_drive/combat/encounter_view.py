@@ -474,7 +474,8 @@ class EncounterView:
         alive = batch.living_count(enemies.storage) if batch is not None else sum(enemy.alive for enemy in enemies.values())
         r = self.primitives
         r.rect(Rect(width / 2 - 270, 164, 540, 32), "#101D2B", .85)
-        remaining = f"남은 적 {alive}/{len(enemies)}"
+        total = getattr(enemies, "total_count", len(enemies))
+        remaining = f"남은 적 {alive}/{total}"
         status = (f"{remaining} · F11 제압 · C Break Assault" if break_assault_hint
                   else f"COMBAT TEST v1.5 · {remaining}")
         r.text(f"{status} · F5 재시작", width / 2, 170, "small", "#D5E3EF", align="center")

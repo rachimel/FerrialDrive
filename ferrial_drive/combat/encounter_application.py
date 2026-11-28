@@ -440,6 +440,18 @@ class EncounterApplication(MovementApplication):
             self.encounter.changed_health_ids.clear()
             self.encounter.update_result(self.controller.health.current)
 
+    def retire_defeated_enemies(self):
+        """HUD에서도 비활성인 사망 적만 활성 버퍼에서 퇴장시킨다. 프레임당 한 번 모아서 처리한다."""
+        hud = self.hud
+
+        def hud_finished(key):
+            entry = hud.enemies.get(key) if hud else None
+            return entry is None or not hud.target_is_active(entry)
+
+        keys = self.encounter.retire_defeated(hud_finished)
+        if keys and hud:
+            hud.retire_targets(keys)
+
     def advance_encounter(self, seconds, previous_position_m):
         self.sync_encounter_health()
         self.encounter.advance(seconds, previous_position_m, self.controller.position_m)
@@ -607,6 +619,7 @@ class EncounterApplication(MovementApplication):
             self.encounter.advance_reactions(seconds)
             self.gun_contact.update(seconds)
         self.sync_encounter_health()
+        self.retire_defeated_enemies()
         if self.encounter_finished() and not self.casting_ultimate:
             self.keys.clear()
             self.release_attack()
@@ -626,7 +639,7 @@ class EncounterApplication(MovementApplication):
                     "break_ratio": self.encounter.break_ratio(key),
                     "break_remaining_seconds": enemy.remaining_seconds if enemy.phase == "break" and enemy.alive else 0,
                     "death_remaining_seconds": enemy.death_remaining_seconds}
-                    for key, enemy in self.encounter.enemies.items()}})
+                    for key, enemy in self.encounter.enemies.all_items()}})
 
     def handle_event(self, event):
         if self.encounter_finished() and not (self.hud and self.hud.blocking) and not self.paused:

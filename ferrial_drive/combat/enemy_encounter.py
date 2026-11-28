@@ -233,6 +233,20 @@ class EnemyEncounter:
         if duration is not None or enemy.knockback_remaining_seconds > 0:
             enemy.death_remaining_seconds = self.death_seconds if duration is None else duration
 
+    def retire_defeated(self, can_retire=None):
+        """사망 처리가 끝난 적을 활성 저장소에서 퇴장시키고 ID 목록을 반환한다."""
+        if self.movement_batch is not None:
+            views = self.enemies.storage.views
+            finished = [views[row] for row in self.movement_batch.finished_rows(self.enemies.storage).tolist()]
+        else:
+            finished = [enemy for enemy in self.enemies.values() if not enemy.alive
+                        and enemy.death_remaining_seconds <= 0 and enemy.knockback_remaining_seconds <= 0]
+        # 체력 변경을 아직 화면에 전달하지 않은 적은 다음 프레임까지 남긴다.
+        keys = [enemy._key for enemy in finished if enemy.enemy_id not in self.changed_health_ids
+                and (can_retire is None or can_retire(enemy._key))]
+        self.enemies.retire(keys)
+        return keys
+
     def damage_enemy(self, enemy_id, amount, *, defer_defeat=False):
         """교전에서 피해를 확정하고 피격 직전·직후 HP를 반환한다."""
         if type(amount) is not int or amount < 0:

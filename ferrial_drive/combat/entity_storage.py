@@ -135,6 +135,37 @@ class DenseStorage:
         self.views.pop()
         self.eids.pop()
 
+    def remove_many(self, eids):
+        """순서 유지 저장소에서 여러 행을 한 번의 압축으로 뺀다. 하나씩 지울 때의 반복 이동을 피한다."""
+        if not self.ordered:
+            for eid in eids:
+                self._remove(eid)
+            return
+        rows = sorted({self.index(eid) for eid in eids})
+        if not rows:
+            return
+        self.revision += 1
+        for row in rows:
+            view = self.views[row]
+            view._record = self.record_type.from_buffer_copy(self.records[row])
+            if self.on_remove is not None:
+                self.on_remove(view)
+            self._sparse[self.eids[row] & SLOT_MASK] = -1
+        count, size = len(self.views), sizeof(self.record_type)
+        write = rows[0]
+        # 제거 행 사이의 구간을 앞으로 당긴다.
+        for removed, following in zip(rows, [*rows[1:], count]):
+            length = following - removed - 1
+            if length:
+                memmove(addressof(self.records) + write * size,
+                        addressof(self.records) + (removed + 1) * size, length * size)
+                self.views[write:write + length] = self.views[removed + 1:following]
+                self.eids[write:write + length] = self.eids[removed + 1:following]
+                write += length
+        del self.views[write:], self.eids[write:]
+        for row in range(rows[0], write):
+            self._bind_moved_row(row)
+
     def _bind_moved_row(self, row):
         self._sparse[self.eids[row] & SLOT_MASK] = row
         self.views[row]._record = self.records[row]
