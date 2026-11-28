@@ -29,6 +29,7 @@ from ferrial_drive.combat.hit_shockwaves import ENERGY_PARTICLE_LIFETIME_SECONDS
 from ferrial_drive.combat.weapon_animation import HELD_GUN_MOTIONS, WeaponAnimation, WeaponMotion
 from ferrial_drive.combat.swap_actions import MISSILE_BLAST_HIT_COUNT, MISSILE_BLAST_SHAKE_PIXELS, SwapActions
 from ferrial_drive.combat.missile_flight import MissileFlight
+from ferrial_drive.combat.tonfa_strikes import resolve_tonfa_strikes, tonfa_hand_path
 from ferrial_drive.combat.muzzle_tracks import MuzzleTracks
 from ferrial_drive.combat.settings_session import SettingsSession
 from ferrial_drive.combat import training_resources
@@ -969,18 +970,13 @@ class MovementApplication:
 
     def apply_tonfa_strikes(self, strikes):
         followups = []
-        for strike in strikes:
-            origin = strike.origin_m or Vec2(*self.controller.position_m)
-            center = Vec2(*self.projection.project((origin.x, origin.y)))
-            edge = tuple(Vec2(*self.projection.project((point.x, point.y)))
-                         for point in self.tonfa.sector_edge(origin, strike.direction))
-            self.action_effects.emit_tonfa(center, edge, self.current_energy_color())
-            for target in self.sword_targets:
-                if target.position_m is None or not self.tonfa.touches(origin, strike.direction, Vec2(*target.position_m)):
-                    continue
-                self.apply_action_hit(target.target_id, self.tonfa.damage)
-            if strike.shotgun_hand:
-                followups.append(strike)
+        for result in resolve_tonfa_strikes(self.tonfa, strikes, self.controller.position_m,
+                                            self.sword_targets, self.projection.project):
+            self.action_effects.emit_tonfa(result.center, result.edge, self.current_energy_color())
+            for target_id in result.hit_target_ids:
+                self.apply_action_hit(target_id, self.tonfa.damage)
+            if result.followup is not None:
+                followups.append(result.followup)
         return followups
 
     def update_swap_trail(self, seconds, overdrive):
@@ -1068,19 +1064,7 @@ class MovementApplication:
             return
         direction = self.tonfa.direction
         facing = Vec2(*self.projection.project((direction.x, direction.y))).normalized(Vec2(1, 0))
-        sign = -1 if self.tonfa.attack_hand == "l" else 1
-        side = Vec2(-facing.y, facing.x) * sign
-        center = Vec2(x, y)
-        clip = f"tonfa_fist_{self.tonfa.attack_hand}/{self.tonfa.combo.direction}"
-        tracks = self.akimbo_muzzle_tracks
-
-        def hand_at(phase):
-            if tracks and clip in tracks.tracks:
-                duration = tracks.tracks[clip][-1][0]
-                return center + tracks.sample(clip, duration * phase) * scale * 2
-            angle = (1 - step_progress((phase - .16) / .44) * 2) * 1.1
-            return center + (Vec2(0, -110) + (facing * cos(angle) + side * sin(angle)) * 70) * scale
-
+        hand_at = tonfa_hand_path(self.tonfa, Vec2(x, y), scale, facing, self.akimbo_muzzle_tracks)
         self.action_effects.draw_tonfa_ribbon(self.renderer, hand_at, phase, self.camera.zoom,
                                             self.current_energy_color())
 
