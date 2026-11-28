@@ -59,7 +59,7 @@ class FakeTimer:
     def __init__(self, pico):
         self.samples_ms = []
 
-    def begin(self):
+    def begin(self, sink=None):
         pass
 
     def end(self):

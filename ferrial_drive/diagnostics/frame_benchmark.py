@@ -88,8 +88,13 @@ def combat_state_sample(program):
     batch = getattr(encounter, "movement_batch", None)
     alive = (batch.living_count(encounter.enemies.storage) if batch is not None
              else sum(enemy.alive for enemy in encounter.enemies.values()))
-    return {"alive_enemies": alive, "enemy_projectiles": len(encounter.projectiles),
-            "combat_result": encounter.result}
+    sample = {"alive_enemies": alive, "enemy_projectiles": len(encounter.projectiles),
+              "combat_result": encounter.result}
+    view = getattr(program, "encounter_view", None)
+    drawn = view.primitives.stats.get("placed_enemies") if view is not None else None
+    if drawn is not None:
+        sample["drawn_enemies"] = drawn  # 화면과 여유 폭 안의 그리기 대상
+    return sample
 
 
 def benchmark_program(program, canvas, *, target_fps=165, frames=600, warmup=120, paced=True,
@@ -112,6 +117,7 @@ def benchmark_program(program, canvas, *, target_fps=165, frames=600, warmup=120
     phase_memory = ScopeMemory(process_memory) if measure_phase_memory else None
     total_measured = 0
     total_capture_seconds = 0
+    gpu_rows = []
     peak_private = 0
     measured_start = None
     budget_ms = 1000 / target_fps
@@ -166,8 +172,9 @@ def benchmark_program(program, canvas, *, target_fps=165, frames=600, warmup=120
             cycles_ended = thread_cycles() if cycles_started is not None else None
             if memory:
                 memory.switch("draw_submit")
+            gpu_sink = {}
             if measured and timer:
-                timer.begin()
+                timer.begin(gpu_sink)
             with phase("draw_submit"):
                 with draw_api_probe.frame(number) if measured and draw_api_probe else nullcontext():
                     program.draw()
@@ -219,6 +226,10 @@ def benchmark_program(program, canvas, *, target_fps=165, frames=600, warmup=120
                         row["update_thread_cpu_cycles"] = cycles_ended - cycles_started
                     frame_trace.finish(row, budget_ms)
                 rows.append(row)
+                if timer:
+                    gpu_rows.append((row, gpu_sink))
+                    if interactive:
+                        del gpu_rows[:-sample_capacity]
             if index % 30 == 0:
                 peak_private = max(peak_private, process_memory().get("private_bytes", 0))
                 if on_sample is not None:
@@ -239,6 +250,9 @@ def benchmark_program(program, canvas, *, target_fps=165, frames=600, warmup=120
         finish()
         if timer:
             timer.collect()
+        # 결과가 도착하지 않은 프레임에는 GPU 값을 만들지 않는다.
+        for row, sink in gpu_rows:
+            row.update(sink)
         sample_elapsed = sum(row["interval_ms"] for row in rows) / 1000
         expected = min(frames, sample_capacity) if interactive and frames is not None else frames
         result = summarize_frames(rows, target_fps=target_fps, expected_frames=expected,
