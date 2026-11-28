@@ -5,12 +5,10 @@ from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import asdict, replace
 from functools import lru_cache
 import json
-from math import atan2, cos, degrees, floor, hypot, isfinite, radians, sin, tau
+from math import atan2, cos, degrees, floor, isfinite, radians, sin, tau
 from pathlib import Path
-from random import Random
 from time import perf_counter
 
-from ferrial_drive.animation import smooth_step
 from ferrial_drive.assets.directional import SCREEN_DIRECTIONS
 from ferrial_drive.combat.camera import LookAheadCamera
 from ferrial_drive.combat.camera_impact import CameraImpact
@@ -25,11 +23,12 @@ from ferrial_drive.combat.ranged_combat import RangedCombat, explosion_targets
 from ferrial_drive.combat.entity_storage import EntityRegistry
 from ferrial_drive.combat.projectile_storage import projectile_storage
 from ferrial_drive.combat.gun_contact import GunContactEffects
-from ferrial_drive.combat.hit_shockwaves import ENERGY_PARTICLE_LIFETIME_SECONDS, HitShockwaves
+from ferrial_drive.combat.hit_shockwaves import HitShockwaves
 from ferrial_drive.combat.weapon_animation import HELD_GUN_MOTIONS, WeaponAnimation, WeaponMotion
 from ferrial_drive.combat.swap_actions import MISSILE_BLAST_HIT_COUNT, MISSILE_BLAST_SHAKE_PIXELS, SwapActions
 from ferrial_drive.combat.missile_flight import MissileFlight
 from ferrial_drive.combat.gun_loadout import GunSettings, ShotgunSettings
+from ferrial_drive.combat.ultimate_visuals import UltimateVisuals
 from ferrial_drive.combat.tonfa_strikes import resolve_tonfa_strikes, tonfa_hand_path
 from ferrial_drive.combat.muzzle_tracks import MuzzleTracks
 from ferrial_drive.combat.settings_session import SettingsSession
@@ -85,11 +84,6 @@ class MovementApplication:
         self.action_effects = CombatActionEffects()
         self.missile_effect_renderer = None
         self.ultimate_effects = None
-        self.ultimate_colors = tuple(level["color"] for level in self.config.get("sword_effects", {}).get("levels", ()))
-        self.ultimate_colors = self.ultimate_colors or ("#9DDFEA",)
-        self.ultimate_effect_color = self.ultimate_colors[0]
-        self.ultimate_accent_color = self.ultimate_effect_color
-        self.ultimate_impact_frame = None
         self.break_assault = None
         self.break_assault_settings = None
         self.swap_actions = SwapActions(self.config["swap_actions"]) if "swap_actions" in self.config else None
@@ -161,6 +155,9 @@ class MovementApplication:
         self.projection = GroundProjection(self.style["pixels_per_meter"], self.style["projection_y_scale"])
         self.missile_flight = (MissileFlight(self.swap_actions, self.projection, self.action_effects)
                                if self.swap_actions else None)
+        self.ultimate_visuals = UltimateVisuals(
+            (level["color"] for level in self.config.get("sword_effects", {}).get("levels", ())),
+            self.projection, self.action_effects, self.hit_shockwaves, self.config)
         self.guns = [RangedCombat(gun_settings, seed=index, range_m=weapon_settings.get("range_m", 75),
                                  projection=self.projection, penetration_count=weapon_settings.get("penetration_count", 1),
                                  projectiles=self.projectile_storage, owner_eid=self.controller.eid)
@@ -678,6 +675,26 @@ class MovementApplication:
     def casting_ultimate(self):
         return bool(self.ultimate and self.ultimate.cast)
 
+    @property
+    def ultimate_colors(self):
+        return self.ultimate_visuals.colors
+
+    @property
+    def ultimate_effect_color(self):
+        return self.ultimate_visuals.effect_color
+
+    @property
+    def ultimate_accent_color(self):
+        return self.ultimate_visuals.accent_color
+
+    @property
+    def ultimate_impact_frame(self):
+        return self.ultimate_visuals.impact_frame
+
+    @ultimate_impact_frame.setter
+    def ultimate_impact_frame(self, frame):
+        self.ultimate_visuals.impact_frame = frame
+
     def start_ultimate(self):
         if (self.paused or self.hud.blocking or self.hud.state.ultimate_cooldown_seconds > 0
                 or self.break_assault or self.encounter_finished()
@@ -697,15 +714,10 @@ class MovementApplication:
         if not self.ultimate.start(index, self.hud.energy_amount, origin, direction, targets=targets,
                                    overdrive=self.hud.state.overdrive):
             return False
-        level = min(self.ultimate.level(index), len(self.ultimate_colors))
-        self.ultimate_effect_color = self.ultimate_colors[level - 1]
-        self.ultimate_impact_frame = None
         sword_cast = bool(self.ultimate.cast.attack.travel_m)
-        self.ultimate_accent_color = self.ultimate_effect_color
+        red = self.hud.config.data["v2"]["style"]["overdrive_red"] if self.hud.state.overdrive else None
+        self.ultimate_visuals.begin(self.ultimate.level(index), sword_cast=sword_cast, overdrive_red=red)
         if sword_cast:
-            if self.hud.state.overdrive:
-                red = self.hud.config.data["v2"]["style"]["overdrive_red"]
-                self.ultimate_accent_color = energy_color(self.ultimate_effect_color, red, 1)
             self.camera_impact.reset()
             self.gun_recoil.reset()
             self.dash_camera_kick.reset()
@@ -754,23 +766,16 @@ class MovementApplication:
             if cast.attack.travel_m:
                 self.ultimate_impact_frame = self.frame_ultimate_impact(target for target, _ in targets)
             else:
-                start, end = self.projected_ultimate_line(cast)
-                if self.akimbo_muzzle_tracks:
-                    direction = direction_name((cast.direction.x, cast.direction.y))
-                    duration = self.weapon_durations.get("ultimate_rail", 8 / 12)
-                    offset = self.akimbo_muzzle_tracks.sample(f"ultimate_rail/{direction}", duration * .5)
-                    beam = end - start
-                    start = Vec2(*self.projection.project((cast.origin.x, cast.origin.y))) + offset * self.style["sprite_scale"] * 2
-                    end = start + beam
+                start, end = self.ultimate_visuals.rail_beam(cast, self.akimbo_muzzle_tracks,
+                                                             self.weapon_durations.get("ultimate_rail", 8 / 12),
+                                                             self.style["sprite_scale"])
                 self.action_effects.emit("rail_ultimate", start, end)
         due_hits = cast.take_target_hits()
         effects = self.ultimate_effects if due_hits and cast.attack.travel_m else None
         audible_hits = set() if due_hits and cast.attack.travel_m and self.sound_cues else None
         shake = False
         if effects:
-            dx, dy = self.projection.project((cast.direction.x, cast.direction.y))
-            cut_angle = atan2(dy, dx)
-            color = PicoRenderer.rgba(self.ultimate_effect_color)[:3]
+            cut_angle, (dx, dy) = self.ultimate_visuals.cut_angle(cast)
             repeated_intensity = min(1., (5 / cast.attack.hit_count) ** .5)
         damage_hits = []
         damage_by_index = {}
@@ -790,10 +795,7 @@ class MovementApplication:
                 intensity = 1.0 if hit_index == 0 else repeated_intensity
                 position = Vec2(*entry["position"])
                 angle = cut_angle + .37 * (index % 3 - 1) + .29 * hit_index
-                lifetime = effects.emit_hit(position, angle, color, intensity)
-                if self.hit_shockwaves.emit((position.x, position.y), source="sword_ultimate",
-                                            color=self.ultimate_accent_color):
-                    lifetime = max(lifetime, self.hit_shockwaves.profiles["sword_ultimate"]["lifetime_seconds"])
+                lifetime = self.ultimate_visuals.emit_hit(effects, position, angle, intensity)
                 if hit_index == 0:
                     lifetime = max(lifetime, self.emit_ultimate_hit_accents(position, angle, target_id))
                 cast.hit_effect_end_seconds = max(cast.hit_effect_end_seconds, cast.elapsed_seconds + lifetime)
@@ -813,7 +815,7 @@ class MovementApplication:
             sign = -1 if cast.shake_count % 2 else 1
             cast.shake_count += 1
             self.camera_impact.trigger(("ultimate", self.frame), (-dy * sign, dx * sign),
-                                       amplitude_pixels=self.config.get("ultimate_impact_shake_pixels", 72))
+                                       amplitude_pixels=self.ultimate_visuals.impact_shake_pixels)
         if cast.finished:
             duration = self.ultimate.slot.cooldown_seconds
             self.resolve_ultimate_defeats(cast.target_ids or ())
@@ -826,22 +828,8 @@ class MovementApplication:
 
     def emit_ultimate_hit_accents(self, position, angle, target_id):
         contact = self.sword_effects.contact_effects if self.sword_effects else None
-        origin = position.x, position.y
-        ring_radius = self.hit_shockwaves.profiles["sword_ultimate"]["radius_pixels"]
-        self.hit_shockwaves.emit_energy_particles(
-            origin, self.ultimate_accent_color, sword=True,
-            reach_pixels=ring_radius * self.config.get("ultimate_orb_reach_multiplier", 1.5),
-            radius_multiplier=self.config.get("ultimate_orb_radius_multiplier", 2.0))
-        lifetime = ENERGY_PARTICLE_LIFETIME_SECONDS[1]
-        if contact:
-            index = self.hud.state.hud.active_loadout_index
-            level = min(self.ultimate.level(index), len(contact.level_size_scales))
-            axis = Vec2(cos(angle), sin(angle))
-            random = Random(sum(map(ord, target_id)))
-            spark_lifetime = contact.emit_metal_sparks(position, axis, random,
-                                                       level_scale=contact.level_size_scales[level - 1])
-            lifetime = max(lifetime, spark_lifetime)
-        return lifetime
+        level = self.ultimate.level(self.hud.state.hud.active_loadout_index)
+        return self.ultimate_visuals.emit_accents(position, angle, target_id, contact, level)
 
     def resolve_ultimate_defeats(self, target_ids):
         self.hud.resolve_ultimate_defeats(target_ids)
@@ -852,11 +840,7 @@ class MovementApplication:
             radius = target.radius_pixels
             fallback = (target.center.x - radius, target.center.y - radius, radius * 2, radius * 2)
             bounds.append(self.hud.enemies[target.target_id].get("world_bounds", fallback))
-        left, top = (min(rect[axis] for rect in bounds) for axis in (0, 1))
-        right, bottom = (max(rect[axis] + rect[axis + 2] for rect in bounds) for axis in (0, 1))
-        width, height = self.window_size
-        zoom = min(1.05, .84 * width / max(1, right - left), .69 * height / max(1, bottom - top))
-        return ((left + right) / 2, (top + bottom) / 2), zoom
+        return self.ultimate_visuals.frame_impact(bounds, self.window_size)
 
     def ultimate_targets(self):
         for target in self.sword_targets:
@@ -868,36 +852,15 @@ class MovementApplication:
                 position = self.projection.unproject((target.center.x, target.center.y))
             yield target, Vec2(*position), target.radius_pixels / self.projection.pixels_per_meter
 
-    def projected_ultimate_line(self, cast):
-        return tuple(Vec2(*self.projection.project((point.x, point.y))) + Vec2(0, -54)
-                     for point in (cast.area.start, cast.area.end))
-
     def draw_ultimate_effects(self, yaw, sprite_scale):
         renderer = self.ultimate_effects
         if renderer is None:
             return
-        cut = spark = None
-        if self.casting_ultimate and self.ultimate.cast.attack.travel_m:
-            cast = self.ultimate.cast
-            timing = cast.timing
-            elapsed = cast.elapsed_seconds - timing.action_end_seconds
-            delay = max(0, timing.impact_start_seconds - timing.action_end_seconds)
-            if elapsed >= 0:
-                if cast.hits_emitted:
-                    elapsed = max(elapsed, delay)
-                window = cast.impact_end_seconds - timing.impact_start_seconds
-                color = PicoRenderer.rgba(self.ultimate_accent_color)[:3]
-                cut = (*self.projected_ultimate_line(cast), elapsed, delay, window, color)
-            if cast.spark_visible:
-                root = Vec2(*self.projection.project(self.controller.position_m))
-                offset = self.player_mesh.anchor("weapon_sword") if self.player_mesh is not None else None
-                if offset is None:
-                    offset = (21, -66)
-                position = root + Vec2(*offset) * (sprite_scale / self.camera.zoom)
-                phase = (cast.elapsed_seconds - timing.intro_seconds) / timing.spark_seconds
-                color = PicoRenderer.rgba(self.ultimate_effect_color)[:3]
-                spark = (position, radians(yaw) - .6, 1 - .75 * phase, color)
-        renderer.draw(self.camera, cut=cut, spark=spark)
+        cast = self.ultimate.cast if self.casting_ultimate else None
+        anchor = self.player_mesh.anchor("weapon_sword") if self.player_mesh is not None else None
+        self.ultimate_visuals.draw(renderer, self.camera, cast,
+                                   player_root=Vec2(*self.projection.project(self.controller.position_m)),
+                                   sword_anchor=anchor, sprite_scale=sprite_scale, yaw=yaw)
 
     def apply_action_hit(self, target_id, amount, *, overkill=False, popup_group=None):
         target = self.hud.enemies.get(target_id)
@@ -1062,11 +1025,7 @@ class MovementApplication:
         return 0
 
     def ultimate_screen_flash_opacity(self):
-        cast = self.ultimate.cast if self.casting_ultimate else None
-        if not cast or not cast.attack.travel_m or not cast.hits_emitted:
-            return 0
-        elapsed = cast.elapsed_seconds - cast.timing.impact_start_seconds
-        return 1 - smooth_step((elapsed - .02) / .10)
+        return self.ultimate_visuals.screen_flash_opacity(self.ultimate.cast if self.casting_ultimate else None)
 
     def update_loadout_fade(self, seconds):
         if self.loadout_fade_seconds <= 0:
@@ -2051,24 +2010,11 @@ class MovementApplication:
 
     def ultimate_player_filter(self):
         cast = self.ultimate.cast if self.casting_ultimate else None
-        settings = self.config.get("ultimate_player_blur")
-        blur = getattr(self.renderer, "directional_blur", None)
-        if (not cast or not cast.attack.travel_m or not 0 < cast.action_progress < 1
-                or not settings or not settings["strength"] or blur is None):
+        if not cast or not cast.attack.travel_m or not 0 < cast.action_progress < 1:
             return None
-        dx, dy = self.projection.project((cast.direction.x, cast.direction.y))
-        axis_length = hypot(dx, dy)
-        zoom = self.camera.zoom
-        limit = settings["max_length_pixels"]
-        length = min(limit, self.controller.speed_mps * axis_length * zoom * settings["shutter_seconds"])
-        if length <= 1:
-            return None
-        left, top, width, height = self.player_world_bounds()
-        x, y = self.camera.world_to_screen((left, top))
-        bounds = Rect(x, y, width * zoom, height * zoom)
-        displacement = (-dx * length / axis_length, -dy * length / axis_length)
-        return blur(bounds, displacement, settings["strength"], settings["samples"],
-                    forward_bias=1, warp_amount=min(1, length / (limit * .7)))
+        return self.ultimate_visuals.player_filter(cast, getattr(self.renderer, "directional_blur", None),
+                                                   self.camera, self.player_world_bounds(),
+                                                   self.controller.speed_mps)
 
     def mesh_motion_pose(self, weapon_motion):
         if self.break_assault:
