@@ -509,9 +509,9 @@ class RenderBreakdown:
             if native is not None:
                 self.method(native, "_draw", "NativeGlRenderer._draw")
                 stream = native.vertex_stream
-                if stream is not None:
-                    self.method(stream, "submit", "NativeVertexStream.submit")
-                    self.method(stream, "BufferSubData", "NativeVertexStream.upload")
+                self.method(stream, "submit", "NativeVertexStream.submit")
+                self.method(stream, "_draw_direct", "NativeVertexStream.draw_direct")
+                self.method(stream, "BufferSubData", "NativeVertexStream.upload")
         self._install_blur(app.hud.renderer)
         return self
 
