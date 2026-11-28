@@ -1,41 +1,22 @@
-"""동일 깊이와 픽셀별 순서 교차를 실제 GLSL 및 CPU 업로드에서 검사한다."""
+"""동일 깊이와 픽셀별 순서 교차를 실제 GLSL에서 검사한다."""
 
 import ctypes as ct
 from unittest import TestCase
 
-import numpy as np
-
 from ferrial_drive.rendering.gl_pass import TexturedQuadPass
-from ferrial_drive.rendering.part_depth_order import (
-    CPU_ORDER_DECLARATION, INSERTION_SORT_LIMIT, CpuDepthOrderQuadPass, depth_order_shader, packed_depth_order,
-)
+from ferrial_drive.rendering.part_depth_order import INSERTION_SORT_LIMIT, depth_order_shader
 from test_native_gl_canvas import canvas
 
 
 class PartDepthOrderTests(TestCase):
-    def test_cpu_order_matches_stable_reference(self):
-        rng = np.random.default_rng(61)
-        for parts in (1, 13, INSERTION_SORT_LIMIT + 1):
-            with self.subTest(parts=parts):
-                depths = rng.integers(-3, 7, size=(256, parts)).astype(np.float32)
-                depths[0, 0] = -0.0
-                packed = packed_depth_order(depths)
-                indices = np.arange(parts)
-                decoded = (packed[:, indices // 4] >> ((indices % 4) * 8)) & 255
-                np.testing.assert_array_equal(decoded, np.argsort(depths, axis=-1, kind="stable"))
-
-    def test_gpu_and_cpu_paths_keep_order_across_pixels(self):
+    def test_insertion_and_quick_sort_keep_order_across_pixels(self):
         with canvas("native_gl") as opened:
             for parts in (13, INSERTION_SORT_LIMIT + 1):
-                for cpu in (False, True):
-                    with self.subTest(parts=parts, cpu=cpu):
-                        self.check_shader(opened.pico, parts, cpu)
+                with self.subTest(parts=parts):
+                    self.check_shader(opened.pico, parts)
 
-    def check_shader(self, pico, parts, cpu):
-        version = b"#version 430 compatibility\n" if cpu else b"#version 120\n"
-        program = version + f"#define PARTS {parts}\n".encode()
-        if cpu:
-            program += CPU_ORDER_DECLARATION
+    def check_shader(self, pico, parts):
+        program = b"#version 120\n" + f"#define PARTS {parts}\n".encode()
         program += b"""
 void main() {
     int order[PARTS];
@@ -44,13 +25,12 @@ void main() {
         order[i]=i;
         depths[i]=mod(float(PARTS-1-i)+floor(gl_FragCoord.x)+floor(gl_FragCoord.y),7.0);
     }
-""" + depth_order_shader(parts, cpu=cpu) + b"""
+""" + depth_order_shader(parts) + b"""
     int rank=int(floor(gl_FragCoord.x));
     gl_FragColor=vec4(float(order[rank])/255.0,0.0,0.0,1.0);
 }
 """
-        sampler = (CpuDepthOrderQuadPass(pico, part_count=parts, fragment_shader=program, extra_uniforms=())
-                   if cpu else TexturedQuadPass(pico, fragment_shader=program))
+        sampler = TexturedQuadPass(pico, fragment_shader=program)
         try:
             rect = pico.SDL_Rect(0, 0, parts, 3)
             sampler.draw(None, (parts, 3), rect, rect)
