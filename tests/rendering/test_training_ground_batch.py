@@ -1,10 +1,8 @@
 """격자선과 눈금 글자를 함께 제출할 때 순서와 픽셀을 확인한다."""
 
 import ctypes as ct
-import os
 from pathlib import Path
 from unittest import TestCase
-from unittest.mock import patch
 
 from ferrial_drive.combat.camera import LookAheadCamera
 from ferrial_drive.combat.training_ground import GroundProjection, TrainingGroundView
@@ -26,8 +24,11 @@ class TrainingGroundBatchTests(TestCase):
                     camera.reset(position)
                     frames = []
                     for mode in ("legacy", "batch"):
-                        with patch.dict(os.environ, {"FDRIVE_GROUND_GRID_SUBMISSION": mode}):
-                            ground = TrainingGroundView(renderer, projection, settings)
+                        ground = TrainingGroundView(renderer, projection, settings)
+                        if mode == "legacy":
+                            # 직접 OpenGL에서도 SDL 렌더러와 같은 개별 제출 경로를 기준 화면으로 쓴다.
+                            ground.grid_atlas.close()
+                            ground.grid_atlas = None
                         try:
                             ground.draw(camera, (64, 48), 32)
                             if mode == "batch":

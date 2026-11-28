@@ -3,13 +3,12 @@
 from collections import OrderedDict
 from contextlib import nullcontext
 import ctypes as ct
-import os
 
 from ferrial_drive.diagnostics.texture_metrics import bind_gl
 
 from .atlas_texture_cache import bind_atlas_textures
 from .gl_pass import COLOR_AND_SCISSOR_STATE, QUAD_VERTEX_SHADER, TexturedQuadPass
-from .part_depth_order import CPU_ORDER_DECLARATION, CpuDepthOrderQuadPass, depth_order_shader
+from .part_depth_order import depth_order_shader
 from .part_motion_atlas import MAX_PARTS
 from .part_pbr import PBR_FUNCTIONS, PBR_UNIFORMS
 
@@ -25,7 +24,6 @@ POSE_UNIFORM_CACHE_SIZE = 64
 
 PART_SHADER = '''#version 120
 #define PARTS PART_LIMIT
-PART_DEPTH_ORDER_DECLARATION
 #ifdef ANGULAR
 #define VIEWS (PARTS*2)
 uniform vec4 angleMatrices[12], angleRects[PARTS], angleOrigin, angleWeights;
@@ -553,8 +551,6 @@ class PartPainter:
         self.frame_crop = frame_crop
         self.hermite_flow = hermite_flow
         self.array_pages = array_pages
-        self.cpu_depth_order = (os.environ.get("FDRIVE_PART_DEPTH_ORDER") == "cpu"
-                                and not (instanced or depth_coverage or screen_depth))
         self.arrays = self.ARRAYS + (("energyPlacementA", "energyPlacementB") if paged else ())
         if hermite_flow:
             self.arrays += ("flowCurves",)
@@ -627,8 +623,7 @@ class PartPainter:
                     defines += "\n#define KEYPOSE_SAMPLES_OFFSETS"
         shader = PART_SHADER.replace(b"#version 120", defines.encode(), 1)
         shader = shader.replace(b"PART_LIMIT", str(part_count).encode())
-        shader = shader.replace(b"PART_DEPTH_ORDER_DECLARATION", CPU_ORDER_DECLARATION if self.cpu_depth_order else b"")
-        shader = shader.replace(b"PART_DEPTH_ORDER", depth_order_shader(part_count, cpu=self.cpu_depth_order))
+        shader = shader.replace(b"PART_DEPTH_ORDER", depth_order_shader(part_count))
         shader = shader.replace(b"PAGE_SAMPLERS", "\n".join(declarations).encode())
         shadow_uniforms = ()
         if surface and not depth_coverage:
@@ -665,11 +660,6 @@ class PartPainter:
             sampler_options["cache_keypose_samples"] = True
         if echo_instances:
             sampler_options.update(per_instance_source=True, echo_instances=True)
-        if self.cpu_depth_order:
-            version = b"#version 130" if array_pages else b"#version 120"
-            shader = shader.replace(version, b"#version 430 compatibility", 1)
-            sampler_type = CpuDepthOrderQuadPass
-            sampler_options = {"part_count": part_count}
         self.sampler = sampler_type(pico, fragment_shader=shader, **sampler_options,
             extra_uniforms=tuple(name + "[0]" for name in self.arrays) +
             tuple(uniforms) + ("bankData[0]", "energyTint", "rimLight", "localPhase", "partCount", "effectOpacity",
@@ -855,8 +845,6 @@ class PartPainter:
                     sampler.glUniform4f(sampler.uniforms["modulation"], 1, 1, 1, 1)
                     sampler.draw_instance_range(state["bounds"], *instance_range, depth_origin, screen_depth is not None)
                 elif instances is None:
-                    if self.cpu_depth_order:
-                        sampler.use_cpu_order = not depth_output
                     sampler.draw(entries[0].get("texture"), entries[0]["size"], self.pico.SDL_Rect(*state["bounds"]), destination)
                 else:
                     sampler.glUniform4f(sampler.uniforms["modulation"], 1, 1, 1, 1)

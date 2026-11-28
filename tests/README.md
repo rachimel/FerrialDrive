@@ -36,11 +36,7 @@ C++ 군집 후보는 빌드 후 `FDRIVE_CPP_TESTS=1`로 `test_native_crowd_batch
 
 `test_target_sync.py`는 배치 표적 동기화의 생존 순서·처치 보류·좌표 투영·리셋·이전 스냅샷 보존과 HUD 본체 좌표의 생성/제거를 검사한다. `test_new_combat_actions.py`와 `test_movement_hud_integration.py`의 표적·HUD 동작 검사도 함께 실행한다.
 
-기본 적 Grid는 실제 셀 크기를 유지하면서 해시 버킷을 예약 몸체 수의 16배 이상으로 확보한다. `test_enemy_grid_candidates.py`는 기존 2배 버킷과 새 기본 경로의 이동·밀어내기 결과를 대조한다. 해시 충돌 감소를 전체 프레임 개선이나 실제 접촉 수 감소로 해석하지 않는다.
-
-적 공간 탐색은 기본 `grid_incremental`이다. 같은 하드웨어 벤치마크 명령 앞에서 PowerShell의 `$env:FDRIVE_ENEMY_BROADPHASE='grid'`로 원래 Grid, `grid_cached`로 주변 전체 재수집과 비교하거나 `bvh`·`quadtree`를 선택한다. 종료 후 `Remove-Item Env:\FDRIVE_ENEMY_BROADPHASE`로 해제한다. 1,000기에서는 트리 후보의 성능 이득을 확인하지 못했으며 기본으로 자동 전환하지 않는다. 동작 대조는 `python -m unittest discover -s tests/automated -p 'test_enemy*.py' -q`로 실행한다. 선택형 GPU 검사 건너뜀은 충돌 검사 통과 수와 구분한다.
-
-`grid_sparse`는 전체 비트셋 초기화·빈 워드 선형 탐색을 제거한 비교 후보다. 1,000기에서 기본 경로보다 빠름을 확인하지 못해 선택 실행으로 유지한다. `test_enemy_sparse_candidates.py`는 64·4,096·262,144 경계와 반복 재사용, 4,097기에서의 실제 이동·충돌을 검사한다.
+적 공간 탐색은 `grid_incremental` 하나만 사용한다. 전수 밀어내기 대조는 `python -m unittest discover -s tests/automated -p 'test_enemy*.py' -q`로 실행한다. 기본 적 Grid는 실제 셀 크기를 유지하면서 해시 버킷을 예약 몸체 수의 16배 이상으로 확보한다. `test_enemy_grid_candidates.py`는 기존 2배 버킷과 새 기본 경로의 이동·밀어내기 결과를 대조한다. 해시 충돌 감소를 전체 프레임 개선이나 실제 접촉 수 감소로 해석하지 않는다.
 
 Pico2D가 설치된 프로젝트 Python에서 `python -m unittest discover -s tests/automated -q`로 기본 검사를 실행한다. `FDRIVE_GPU_TESTS=1`을 설정하면 `automated/` 안의 선택형 실제 OpenGL 검사가 추가된다. Windows PowerShell에서는 `$env:FDRIVE_GPU_TESTS='1'`로 설정한 프로세스에서 실행한다. `rendering/`의 실제 GPU 픽셀 검사는 별도 진입점이며 기본 자동 검사 개수에 포함되지 않는다. 건너뛴 검사는 통과로 세지 않는다.
 

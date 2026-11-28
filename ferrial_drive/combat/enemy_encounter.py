@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass, field
 from math import ceil, hypot, isfinite, isqrt
-from os import environ
 
 from .geometry import Vec2, _segment_circle_fraction, moving_circle_touches_polygon
 from .enemy_spacing import EnemySpacing
@@ -30,7 +29,7 @@ def _movement_batch(count):
     if config.DISABLE_JIT:
         return None
     from .enemy_movement_batch import EnemyMovementBatch
-    return EnemyMovementBatch(count, broadphase=environ.get("FDRIVE_ENEMY_BROADPHASE", "grid_incremental"))
+    return EnemyMovementBatch(count)
 
 
 def crowd_spawns(source, count, spacing_m, center_m, map_size_m):

@@ -4,7 +4,6 @@ from contextlib import nullcontext
 from ctypes import byref
 from functools import lru_cache
 from math import ceil, floor
-import os
 
 from ferrial_drive.rendering.hud_text_atlas import HudTextAtlas
 from ferrial_drive.ui.components import Rect
@@ -60,8 +59,7 @@ class TrainingGroundView:
         self.pico = renderer.pico
         self.native = getattr(self.pico, "fdrive_native_gl", None)
         self.grid_atlas = None
-        if (self.native is not None and getattr(renderer, "batch_queue", None) is not None
-                and os.environ.get("FDRIVE_GROUND_GRID_SUBMISSION") != "legacy"):
+        if self.native is not None and getattr(renderer, "batch_queue", None) is not None:
             self.grid_atlas = HudTextAtlas(self.pico, renderer.flush_batch, size=512, solid_texel=True)
         self.texture = None
         self.colors = None
