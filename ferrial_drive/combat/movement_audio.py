@@ -24,8 +24,14 @@ class MovementSoundCues:
         self.pebble_remaining_seconds = 0
         self.player.reset()
 
+    def play_sword_impact(self, energy_level, *, metal_hit):
+        if not (metal_hit and self.metal_replaces_hit):
+            self.player.play("hit", energy_level=energy_level)
+        if metal_hit:
+            self.player.play("hit_metal", energy_level=energy_level)
+
     def update(self, delta_seconds, controller, steps, hits, *, prepare_before_seconds=0,
-               energy_level=1, run_phase=None, scraping=False, dashing=False, hit_materials=None):
+               energy_level=1, run_phase=None, scraping=False, dashing=False, dash_output=1, hit_materials=None):
         self.player.update(delta_seconds)
         boost_active = controller.boost_remaining_seconds > 0
         # 한 프레임에 준비와 분사가 모두 끝나도 시작음을 놓치지 않는다.
@@ -47,14 +53,11 @@ class MovementSoundCues:
                 self.last_strike_id = step.strike_id
         if hits:
             metal_hit = any((hit_materials or {}).get(target_id) == "metal" for _, target_id in hits)
-            if not (metal_hit and self.metal_replaces_hit):
-                self.player.play("hit", energy_level=energy_level)
-            if metal_hit:
-                self.player.play("hit_metal", energy_level=energy_level)
+            self.play_sword_impact(energy_level, metal_hit=metal_hit)
         dash_active = dashing and not boost_active and prepare_before_seconds <= 0
         if dash_active and not self.dash_active:
             self.player.play("dash_ignite")
-        self.player.set_loop("dash_jet", dash_active)
+        self.player.set_loop("dash_jet", dash_active, gain=dash_output)
         self.dash_active = dash_active
         self.player.set_loop("scrape", scraping,
                              gain=self.motion.get("dash_scrape_gain", 1) if dash_active else 1)
