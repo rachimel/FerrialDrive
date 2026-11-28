@@ -25,6 +25,13 @@ Ferrial Drive의 렌더링, 셰이더, GPU 자원, 아틀라스, 화면 합성 �
 - 성능은 느린 실제 경로에 효과를 유지한 채 추적한다. 전후 입력·해상도·품질·제한 조건을 맞추고, 기본 성능 반복 실행과 상세 계측을 구분한다. 함수별 CPU 시간·호출 수, GPU 패스 시간, 프레임 P99·FPS와 해당하는 경우 메모리·업로드를 기록한다. 병목은 기능·함수·발생 조건·시간을 명시하고, 가설은 실측과 구분한다. [성능 계측 사용법](tool-usage/performance_timing.md)
 - 전수 조사에서는 게임·프레임워크·도구·테스트·셰이더의 범위를 기록한다. 수정 대상으로 판정한 파일마다 호출 위치, 실제 실행 조건, 위반 근거, 수정안과 확인 방법을 남긴다. 공통 구조로 고칠 항목과 성능 계측이 필요한 후보를 전체 파일을 기준으로 논의한다.
 
-## Core 전환 중의 VAO 규칙
+## Core 프로필 규칙
 
-`native_gl`의 기본 2D 그리기는 전용 셰이더·VAO를 쓴다. 고정 행렬은 설정하지 않으므로 캔버스 좌표로 그리는 셰이더는 `gl_ModelViewProjectionMatrix` 대신 `NativeGlRenderer._projection`을 uniform으로 받는다. `GL_QUADS`를 쓰지 않는다. 기본 그리기 중 프로그램이나 VAO를 바꾼 코드는 `_end_draw`로 상태를 다시 준비하게 한다. GLSL 바이트 문자열에는 ASCII만 쓴다. `native_gl`은 컨텍스트 생성 때 기본 VAO를 바인딩한다. 전용 VAO가 없는 그리기는 이 VAO를 쓴다. VAO를 바꾼 코드는 `0`으로 되돌리지 않고 `NativeGlRenderer.default_vao` 또는 조회해 둔 이전 값으로 복원한다. Core 프로필은 VAO 0으로 그릴 수 없다. 현재 컨텍스트는 Compatibility이며 [전환 범위](ai-dev-log/2026-11-28-core-migration-scope.md)는 남아 있다.
+`native_gl`은 OpenGL 4.3 Core 프로필 컨텍스트를 만든다. ADV와 `--render-driver opengl`은 SDL의 호환 프로필 렌더러를 쓰며, 공통 렌더 코드는 두 컨텍스트에서 동작해야 한다.
+
+- 즉시 모드, 고정 행렬·고정 배열, `GL_QUADS`, 속성 스택을 `native_gl` 경로에 추가하지 않는다. `glPushAttrib`와 `GL_TEXTURE_2D` 활성화 전환은 `fdrive_native_gl`이 없는 SDL 경로에서만 쓴다. `native_gl`은 바꿀 상태를 조회해 복원한다.
+- `native_gl`은 컨텍스트 생성 때 기본 VAO를 바인딩한다. VAO를 바꾼 코드는 `0`이 아니라 `NativeGlRenderer.default_vao` 또는 조회해 둔 이전 값으로 복원한다. 기본 그리기 중 프로그램이나 VAO를 바꾼 코드는 `_end_draw`로 상태를 다시 준비하게 한다.
+- 캔버스 좌표로 그리는 셰이더는 `NativeGlRenderer._projection`을 uniform으로 받는다.
+- GLSL은 `#version 330 core` 또는 `430 core`로 쓰고 바이트 문자열에는 ASCII만 쓴다. 이 PC의 Intel 드라이버는 `330 core`의 `gl_FragColor`도 컴파일하므로 컴파일 성공을 규격 준수의 근거로 삼지 않는다.
+- 확장 지원을 확장 문자열 한 번으로 조회하지 않는다. PyOpenGL이 확장 함수로 분류하는 호출(`glTexStorage2D`·`glTexStorage3D` 등)은 처음 해석할 때 Core에서 금지된 조회를 하므로 `bind_gl`로 바인딩한다.
+- 컨텍스트 변경 검증은 디버그 출력 콜백의 오류 수로 확인한다. 실행이 끝난 것만으로 통과로 보지 않는다.
