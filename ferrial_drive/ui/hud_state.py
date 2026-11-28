@@ -29,6 +29,7 @@ class HudV2State:
     ultimate_cooldown_duration_seconds: float = 5
     radar_scale: float = 1
     radar_solid_ratio: float = 0
+    minimap_range: float = 1
     overdrive_standby_seconds: float = 0
     overdrive_remaining_seconds: float = 0
     overdrive_cooldown_seconds: float = 0
@@ -69,6 +70,8 @@ class HudV2State:
             raise ValueError("레이더 배율은 유한한 양수여야 한다.")
         if not isfinite(self.radar_solid_ratio) or not 0 <= self.radar_solid_ratio <= 1:
             raise ValueError("레이더 불투명 전환 비율은 0~1이어야 한다.")
+        if not isfinite(self.minimap_range) or self.minimap_range < 1:
+            raise ValueError("미니맵 표시 거리 배율은 1 이상의 유한값이어야 한다.")
         if not isfinite(self.energy_ratio) or not 0 <= self.energy_ratio <= 1:
             raise ValueError("에너지 표시 비율은 0~1이어야 한다.")
         if type(self.energy_level) is not int or not 1 <= self.energy_level <= 3:
