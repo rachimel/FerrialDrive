@@ -29,7 +29,7 @@
 
 - 당시 원기록의 반영 보고: 로제 프롬프트, 외부 Anima-Style-Lab 앱과 현행 JANIMA 워크플로우, Blender·Live2D 도구는 유지한다.
 
-- 당시 원기록의 반영 보고: [현행 파이프라인](../ai-asset-pipeline/image_pipeline.md)과 [이전 자료 안내](../../legacy/README.md)를 추가하고 작업 지침·문서 목록·PRE-PRD에서 연결한다.
+- 당시 원기록의 반영 보고: [현행 파이프라인](../ai-asset-pipeline/image_pipeline.md)과 이전 자료 안내(`legacy/README.md`, 현재 저장소에 없음)를 추가하고 작업 지침·문서 목록·PRE-PRD에서 연결한다.
 
 - 제안 수용/착수 응답 시각 — 모름 `[[FDLOG_MISSING_TIME:FDLOG-2026-11-03-image-pipeline-legacy:adoption]]`. 보완 검색: 연결된 사용자 요청 이후 AI 응답 또는 해당 변경 보고
 
@@ -84,7 +84,7 @@
 | `docs/report-archive/anima-style-lab-audit-2026-10-27.md` | `legacy/lora/local-only/anima-style-lab-audit-2026-10-27.md` |
 
 - 두 기록의 내용은 그대로 보존한다. 점검 보고서는 이동 후에도 Git에서 제외한다.
-- [현행 파이프라인](../ai-asset-pipeline/image_pipeline.md)과 [이전 자료 안내](../../legacy/README.md)를 추가하고 작업 지침·문서 목록·PRE-PRD에서 연결한다.
+- [현행 파이프라인](../ai-asset-pipeline/image_pipeline.md)과 이전 자료 안내(`legacy/README.md`, 현재 저장소에 없음)를 추가하고 작업 지침·문서 목록·PRE-PRD에서 연결한다.
 - 체크리스트가 참조하는 과거 평가 문서는 현재 저장소에서 찾지 못했다. 임의로 복원하지 않았다.
 
 ## 검증 범위

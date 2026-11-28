@@ -587,7 +587,7 @@
 
 Ferrial Drive 프로젝트 대화에서 나온 결정과 작업 흐름을 요약한다.
 
-현재 기획·작업 우선순위는 [PRE-PRD](../Ferrial_Drive_PRE_PRD_v0.1.md)를 확인한다. UI의 상세 상태는 [UI 작업 정리](../unit-tests/ui_checkpoint.md)와 [UI 명세](../unit-tests/ui_unit_test.md)를 참고한다. 아래 기록은 변경 이력이며 이전 폰트·수치·표시 동작을 현재 기준으로 적용하지 않는다.
+현재 기획·작업 우선순위는 [PRE-PRD](../Ferrial_Drive_PRE_PRD_v0.1.md)를 확인한다. UI의 상세 상태는 [UI 명세](../unit-tests/ui_unit_test.md)를 참고한다. 아래 기록은 변경 이력이며 이전 폰트·수치·표시 동작을 현재 기준으로 적용하지 않는다.
 
 앞으로의 요약은 [7개 항목 작성 규칙](FORMAT.md)과 [기록 양식](_template.md)을 따른다. 기존 날짜별 기록 88개도 새 형식으로 보완했다. 그중 80개는 사용자 원문 시각을 연결했고 8개는 원문 미확인 상태다. 제안 주체·수용 근거·이유·시각 등의 빈칸은 [누락 인덱스](MISSING_INDEX.md)와 `FDLOG_MISSING_` 검색으로 확인한다. 원기록은 각 파일 뒤에 남겼다.
 

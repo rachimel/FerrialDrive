@@ -11,7 +11,7 @@ Blender에서 만든 형상은 Unreal에서 새로 리깅하고 애니메이션�
 - [검 이동 Unit Test](unit-tests/sword_movement.md): 실제 검 장착 기체·1km 흙바닥·눈금·달리기/대시/부스트·그림자
 
 - [사전 PRD v0.1](Ferrial_Drive_PRE_PRD_v0.1.md): 현재 게임 설계·훈련 데모 범위·검토안·미정 사항
-- [메카·군사 기술 세계관](FerrialDrive_Mech_Worldbuilding.md): AI/파일럿·범용 훈련 플랫폼·주동력 리액터/폐열 회수·무장 운용과 후보 설정
+- 메카·군사 기술 세계관: 로컬 전용 `docs/private/`에서 관리한다. 공개 저장소에는 포함하지 않는다.
 - 후속 서사 기획: 로컬 전용으로 관리하며 Git 추적·공개 대상에서 제외한다.
 - [UI Unit Test 명세](unit-tests/ui_unit_test.md): 이동·UI 훈련장의 검증 범위와 미정 사항
 - [상세 기획서 PPT](presentation/기획서.pptx): 기존 29쪽 초안. 이후 결정은 PRE-PRD와 개별 명세를 따른다.
