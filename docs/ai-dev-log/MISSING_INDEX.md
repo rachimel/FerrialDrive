@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [VBO 기본화·HUD·미니맵 후속](2026-11-28-framework-followup-vbo-hud-minimap.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-framework-followup:scope]]. 검색 단서: “기본 GL은 항상 VBO”, “미니맵에서도 같이 표시 범위”.
 - [프레임워크 병목·확장성 후보와 기능별 커밋](2026-11-28-framework-risk-review-commit.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-framework-risk-review-commit:scope]]. 검색 단서: “확장성 꼬일 후보”, “기능별로 커밋 ㄱㄱ”, “정확히는 커밋 규칙”.
 - [로제 메시 비교](2026-11-28-rose-expression-sample.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-rose-expression:U6]]. 검색 단서: “원본 메시를 쓰되 해상도 촘촘히”.
 
