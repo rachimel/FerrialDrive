@@ -6,7 +6,7 @@ from dataclasses import replace
 from ferrial_drive.adv_scene import AdvBeat, AdvScene
 from ferrial_drive.ui.adv_application import AdvApplication, AUTO_SPEED_LABELS, SKIP_SETTINGS, TEXT_SPEED_LABELS
 from ferrial_drive.ui.components import Button, Rect
-from ferrial_drive.ui.settings import GraphicsSettingsMenu
+from ferrial_drive.ui.settings import GraphicsSettingsMenu, frame_pacing_choices, frame_pacing_selection
 from ferrial_drive.ui.hud_view import UiV2View
 
 
@@ -16,7 +16,8 @@ PREVIEW_SCENE = AdvScene("preview", 1, {"ko": PREVIEW_BEATS, "en": PREVIEW_BEATS
 PREVIEW_RECT = Rect(1100, 704, 620, 213)
 TABS = (("common", "공통", "Common"), ("combat", "전투", "Combat"), ("adv", "ADV", "ADV"))
 COMMON_ROWS = (("language", "language_", 254), ("screen_resolution", "resolution_", 385),
-               ("effects_volume", "effects_volume", 516))
+               ("effects_volume", "effects_volume", 516), ("fps_limit", "fps_", 647),
+               ("vsync", "vsync_", 778))
 COMBAT_ROWS = (("texture_quality", "texture_", 254), ("upscale_aa", "upscale_aa_", 385),
                ("", "key_hints_toggle", 480), ("", "ultimate_damage_toggle", 568))
 LEFT = 200
@@ -83,9 +84,11 @@ class GameSettingsMenu(GraphicsSettingsMenu):
         if self.tab == "adv":
             return tabs + self._adv_buttons() + footer
         rows = []
+        pacing = frame_pacing_choices(config.data["graphics_settings"]["labels"])
         for _, prefix, y in self._rows():
-            choices = tuple((button.action, button.label.strip("[]")) for button in layout_buttons[:-2]
-                            if button.action.startswith(prefix))
+            choices = (pacing[prefix] if prefix in pacing
+                       else tuple((button.action, button.label.strip("[]")) for button in layout_buttons[:-2]
+                                  if button.action.startswith(prefix)))
             if choices:
                 rows.extend(_option_buttons(choices, y))
         return tabs + tuple(rows) + footer
@@ -182,7 +185,7 @@ class GameSettingsMenu(GraphicsSettingsMenu):
         width, height = draft.screen_resolution or (view.config.window["width"], view.config.window["height"])
         selected = {f"tab_{self.tab}", f"language_{draft.language}", f"resolution_{width}x{height}",
                     f"texture_{draft.texture_quality}", f"upscale_aa_{draft.upscale_aa}",
-                    f"text_{draft.adv.text_speed}", f"auto_{draft.adv.auto_speed}"}
+                    f"text_{draft.adv.text_speed}", f"auto_{draft.adv.auto_speed}", *frame_pacing_selection(draft)}
         if self.tab == "adv":
             headings = ((self.label("스킵 설정", "Skip settings"), ADV_SKIP_ROW_Y),
                         (self.label("대사 스크롤링", "Text speed"), ADV_TEXT_ROW_Y),
