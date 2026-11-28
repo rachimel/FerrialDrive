@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 from contextlib import contextmanager, nullcontext
-import importlib.util
 from pathlib import Path
 import sys
 import unittest
@@ -10,23 +9,21 @@ from unittest.mock import MagicMock, Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-spec = importlib.util.spec_from_file_location('ready_vfx_sample', ROOT / 'ferrial_drive/ui_v2/preview.py')
-SAMPLE = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(SAMPLE)
 
+from ferrial_drive.ui.preview import HudPreview
 from ferrial_drive.ui.energy import EnergyCharge
-from ferrial_drive.ui_v2.effects import (BoundaryParticleEmitter, HealthHitMotion, OverdriveMotion, OverdriveVisual,
+from ferrial_drive.ui.effects import (BoundaryParticleEmitter, HealthHitMotion, OverdriveMotion, OverdriveVisual,
                                        UltimateReadyVisual, damped_oscillation)
-from ferrial_drive.ui_v2.geometry import hatched_stroke_mesh, resource_geometry
+from ferrial_drive.ui.geometry import hatched_stroke_mesh, resource_geometry
 from ferrial_drive.ui.counter import CounterVisual
 from ferrial_drive.ui.components import Rect
-from ferrial_drive.ui_v2.lock_on import accent_position, outline_segment
-from ferrial_drive.ui_v2.view import UiV2View
+from ferrial_drive.ui.lock_on import accent_position, outline_segment
+from ferrial_drive.ui.hud_view import UiV2View
 
 
 class ReadyVfxTests(unittest.TestCase):
     def setUp(self):
-        self.program = SAMPLE.HudPreview(initial_scene='combat')
+        self.program = HudPreview(initial_scene='combat')
 
     def test_matching_bevel_vectors_and_longer_vertical_side(self):
         geometry = resource_geometry(self.program.config.data['v2']['layout'], 12)
@@ -237,6 +234,21 @@ class ReadyVfxTests(unittest.TestCase):
         for invalid in (-1, float('nan'), float('inf')):
             with self.assertRaises(ValueError):
                 replace(self.program.state, ultimate_cooldown_seconds=invalid)
+
+    def test_overdrive_standby_label_is_independent_of_key_hints(self):
+        renderer = Mock()
+        renderer.text_size.side_effect = lambda text, role: (len(text) * 10, 18)
+        renderer.clip.side_effect = lambda rect: nullcontext()
+        view = UiV2View(self.program.config, renderer)
+        state = replace(self.program.state, overdrive=False, overdrive_standby_seconds=1)
+        for show_key_hints in (False, True):
+            with self.subTest(show_key_hints=show_key_hints):
+                view.show_key_hints = show_key_hints
+                renderer.text.reset_mock()
+                view.resources(state, 1, 0, 1)
+                labels = [call.args[0] for call in renderer.text.call_args_list
+                          if call.args[3] == 'v2_overdrive']
+                self.assertEqual(labels, ['STANDBY'])
 
     def test_ultimate_emphasis_uses_lock_on_patrol_only_when_ready(self):
         renderer = Mock()

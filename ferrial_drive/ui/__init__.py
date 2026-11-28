@@ -1,1 +1,1 @@
-"""게임 엔티티나 Pico2D 창 생성에 의존하지 않는 UI 상태."""
+"""Ferrial Drive 공통 UI와 전투 HUD."""

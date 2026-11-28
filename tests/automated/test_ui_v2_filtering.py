@@ -9,11 +9,11 @@ from unittest.mock import patch
 
 from ferrial_drive.rendering import PicoCanvas
 from ferrial_drive.ui.components import Rect
-from ferrial_drive.ui_v2.pico_renderer import PicoV2Renderer
-from ferrial_drive.ui_v2.panel_probe import PanelProbeRenderer
+from ferrial_drive.ui.hud_renderer import PicoV2Renderer
+from ferrial_drive.ui.panel_probe import PanelProbeRenderer
 from ferrial_drive.ui.config import UiConfig
-from ferrial_drive.ui_v2.view import UiV2View
-from ferrial_drive.ui_v2.lock_on import LockOnVisual
+from ferrial_drive.ui.hud_view import UiV2View
+from ferrial_drive.ui.lock_on import LockOnVisual
 
 
 class UiV2FilteringTests(unittest.TestCase):
@@ -220,6 +220,22 @@ class UiV2FilteringTests(unittest.TestCase):
         self.assertGreater(value(70, 40), 230)
         self.assertTrue(0 < value(70, 32) < value(70, 36) < value(70, 40))
         self.assertTrue(all(value(70, y) > 190 for y in range(37, 44)))
+
+    def test_scanline_batch_submits_disjoint_panels_once_and_band_skips_gap(self):
+        p = self.pico
+        self.renderer.clear("#000000")
+        with patch.object(p, "SDL_RenderGeometry", wraps=p.SDL_RenderGeometry) as submit:
+            with self.renderer.scanline_batch():
+                for top in (10, 60):
+                    shape = ((10, top), (80, top), (80, top + 20), (10, top + 20))
+                    self.renderer.scanline_layer(shape, "#FFFFFF", 0, 4, 1, 0, bright_band=(0, 20),
+                        highlight_color="#FFFFFF", highlight_opacity=1, travel_ranges=(((10, 30), (60, 80)), 30))
+            self.assertEqual(submit.call_count, 1)
+        pixels = (c_ubyte * (96 * 96 * 4))()
+        self.assertEqual(p.SDL_RenderReadPixels(p.renderer, None, p.SDL_PIXELFORMAT_RGBA32, pixels, 96 * 4), 0)
+        self.assertGreater(pixels[(27 * 96 + 40) * 4], 160)
+        self.assertGreater(pixels[(63 * 96 + 40) * 4], 160)
+        self.assertEqual(max(pixels[(y * 96 + 40) * 4] for y in range(30, 60)), 0)
 
     def test_film_grain_is_subtle_masked_and_reuses_animation_frames(self):
         images = []

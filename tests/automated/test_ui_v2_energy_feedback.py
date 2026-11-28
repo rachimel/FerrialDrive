@@ -2,7 +2,6 @@
 
 from contextlib import contextmanager
 from dataclasses import replace
-import importlib.util
 from pathlib import Path
 import sys
 import unittest
@@ -10,18 +9,16 @@ from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-spec = importlib.util.spec_from_file_location('energy_ui_sample', ROOT / 'ferrial_drive/ui_v2/preview.py')
-SAMPLE = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(SAMPLE)
 
-from ferrial_drive.ui_v2.effects import HealthHitVisual
-from ferrial_drive.ui_v2.view import UiV2View
+from ferrial_drive.ui.preview import HudPreview
+from ferrial_drive.ui.effects import HealthHitVisual
+from ferrial_drive.ui.hud_view import UiV2View
 from ferrial_drive.ui.energy import EnergyCharge, energy_color
 
 
 class EnergyFeedbackTests(unittest.TestCase):
     def setUp(self):
-        self.program = SAMPLE.HudPreview(initial_scene='combat')
+        self.program = HudPreview(initial_scene='combat')
 
     def test_six_particles_route_below_bar_without_ultimate_icon(self):
         for target_id, side in (('enemy_a', -1), ('enemy_b', 1)):

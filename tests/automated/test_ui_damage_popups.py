@@ -3,6 +3,7 @@
 from dataclasses import replace
 from math import atan2, cos, hypot, pi, sin, sqrt
 from pathlib import Path
+from random import Random
 import runpy
 from types import SimpleNamespace
 import unittest
@@ -12,6 +13,22 @@ from ferrial_drive.ui.view import UiView
 
 
 class DamagePopupTests(unittest.TestCase):
+    def test_approximate_layout_reserves_dense_mixed_sizes_and_large_sweeps(self):
+        rng = Random(318)
+        numbers = self.make_numbers()
+        for i in range(150):
+            x, y = rng.randrange(-250, 251), rng.randrange(-250, 251)
+            offset = (-1200, 400) if i % 35 == 0 else (0, 12)
+            direction = (1, -1) if i % 3 else None
+            numbers.add(str(i), rng.randrange(1, 10000), x, y,
+                        direction=direction, offset_x_range=offset)
+            new = numbers.popups[-1].bounds
+            gap = numbers.gap_pixels
+            for popup in numbers.popups[:-1]:
+                old = popup.bounds
+                self.assertTrue(new.x + new.width + gap <= old.x or old.x + old.width + gap <= new.x
+                                or new.y + new.height + gap <= old.y or old.y + old.height + gap <= new.y)
+
     def test_targets_keep_independent_deadlines_and_first_hit_position(self):
         numbers = self.make_numbers(accumulation_seconds=.1)
         numbers.add('A', 25, 640, 360)
@@ -51,6 +68,19 @@ class DamagePopupTests(unittest.TestCase):
         numbers.update(.1)
         self.assertEqual([v.amount for v in numbers.visuals], [18, 5])
         self.assertEqual(first.amount, 18)
+
+    def test_ultimate_numbers_show_immediately_and_update_per_target(self):
+        numbers = self.make_numbers(accumulation_seconds=.1)
+        cast = object()
+        numbers.add("near", 92, 400, 300, immediate_group=cast)
+        self.assertEqual([(v.owner, v.amount, v.height_progress) for v in numbers.visuals], [("near", 92, 1)])
+        numbers.add("far", 92, 680, 360, immediate_group=cast)
+        numbers.add("near", 92, 400, 300, immediate_group=cast)
+        self.assertEqual({v.owner: v.amount for v in numbers.visuals}, {"near": 184, "far": 92})
+        numbers.add("near", 92, 400, 300, immediate_group=cast)
+        self.assertEqual({v.owner: v.amount for v in numbers.visuals}, {"near": 276, "far": 92})
+        self.assertFalse(numbers.pending)
+        self.assertEqual(len(numbers.popups), 2)
 
     def test_accumulation_frame_rates_remainder_and_long_frame_expiry(self):
         for fps in (30, 60, 144):

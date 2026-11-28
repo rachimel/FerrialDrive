@@ -7,7 +7,7 @@ import unittest
 
 from ferrial_drive.continuation import ContinueSession
 from ferrial_drive.ui.components import ButtonInput
-from ferrial_drive.ui_v2.preview import HudPreview
+from ferrial_drive.ui.preview import HudPreview
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -15,6 +15,16 @@ ROOT = Path(__file__).resolve().parents[2]
 class TitleMenuTests(unittest.TestCase):
     def setUp(self):
         self.preview = HudPreview(initial_scene="menu", settings_file=ROOT / "output/ui_review/title_settings.json")
+
+    def test_pause_rows_share_title_positions_and_dispatch_their_own_actions(self):
+        title = self.preview.config.buttons["menu"]
+        pause = self.preview.config.buttons["pause"]
+        self.assertEqual([button.rect for button in pause], [button.rect for button in title[:len(pause)]])
+        inputs = ButtonInput()
+        for button in pause:
+            center = (button.rect.x + button.rect.width / 2, button.rect.y + button.rect.height / 2)
+            inputs.handle("down", *center, pause)
+            self.assertEqual(inputs.handle("up", *center, pause).action, button.action)
 
     def test_start_pushes_remaining_rows_and_closing_restores_positions(self):
         before = self.preview.config.buttons["menu"]
@@ -101,7 +111,7 @@ class TitleMenuTests(unittest.TestCase):
     def test_training_title_pointer_opens_start_and_reflowed_config(self):
         import pico2d.pico2d as pico
         from ferrial_drive.combat.movement_application import MovementApplication
-        from ferrial_drive.ui_v2.movement_hud import MovementHud
+        from ferrial_drive.ui.movement_hud import MovementHud
 
         app = MovementApplication(ROOT / "samples/sword_movement/movement_config.json", mute=True)
         app.pico = pico

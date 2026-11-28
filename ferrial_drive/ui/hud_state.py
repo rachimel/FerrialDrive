@@ -11,6 +11,7 @@ from ferrial_drive.ui.components import Rect
 class DialogueInfo:
     speaker: str
     lines: tuple[str, ...]
+    dynamic_prefix_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,11 @@ class HudV2State:
     overdrive_cooldown_seconds: float = 0
     skill_cooldown_seconds: float = 0
     back_weapon_cooldown_seconds: float = 0
+    back_weapon_cooldown_duration_seconds: float = 5
+    counter_cooldown_seconds: float = 0
+    counter_cooldown_duration_seconds: float = 3
+    ultimate_available: bool = True
+    ultimate_level: int = 3
 
     @property
     def overdrive_ready(self):
@@ -40,15 +46,23 @@ class HudV2State:
 
     @property
     def ultimate_ready(self):
-        return self.energy_level == 3 and self.ultimate_cooldown_seconds == 0
+        return self.ultimate_available and self.energy_level == 3 and self.ultimate_cooldown_seconds == 0
 
     @property
     def ultimate_recovery_ratio(self):
         return max(0, 1 - self.ultimate_cooldown_seconds / self.ultimate_cooldown_duration_seconds)
 
+    @property
+    def back_weapon_recovery_ratio(self):
+        return max(0, 1 - self.back_weapon_cooldown_seconds / self.back_weapon_cooldown_duration_seconds)
+
+    @property
+    def counter_recovery_ratio(self):
+        return max(0, 1 - self.counter_cooldown_seconds / self.counter_cooldown_duration_seconds)
+
     def __post_init__(self):
         for name in ("overdrive_standby_seconds", "overdrive_remaining_seconds", "overdrive_cooldown_seconds",
-                     "skill_cooldown_seconds", "back_weapon_cooldown_seconds"):
+                     "skill_cooldown_seconds", "back_weapon_cooldown_seconds", "counter_cooldown_seconds"):
             if not isfinite(getattr(self, name)) or getattr(self, name) < 0:
                 raise ValueError("Overdrive·쿨다운 시간은 0 이상의 유한값이어야 한다.")
         if not isfinite(self.radar_scale) or self.radar_scale <= 0:
@@ -65,6 +79,10 @@ class HudV2State:
             raise ValueError('필살기 쿨다운은 0 이상의 초 단위 값이어야 한다.')
         if not isfinite(self.ultimate_cooldown_duration_seconds) or self.ultimate_cooldown_duration_seconds <= 0:
             raise ValueError('필살기 전체 쿨다운은 양수의 초 단위 값이어야 한다.')
+        if not isfinite(self.back_weapon_cooldown_duration_seconds) or self.back_weapon_cooldown_duration_seconds <= 0:
+            raise ValueError("백웨폰 전체 쿨다운은 양수의 초 단위 값이어야 한다.")
+        if not isfinite(self.counter_cooldown_duration_seconds) or self.counter_cooldown_duration_seconds <= 0:
+            raise ValueError("카운터 전체 쿨다운은 양수의 초 단위 값이어야 한다.")
         body = self.target_body
         if body is not None and (not all(isfinite(value) for value in (body.x, body.y, body.width, body.height))
                                  or body.width <= 0 or body.height <= 0):

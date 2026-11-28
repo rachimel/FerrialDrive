@@ -2,7 +2,7 @@
 
 import unittest
 
-from ferrial_drive.ui_v2.geometry import segmented_stroke_mesh
+from ferrial_drive.ui.geometry import segmented_stroke_mesh
 
 
 class SegmentedAccentTests(unittest.TestCase):

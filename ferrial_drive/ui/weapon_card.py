@@ -30,16 +30,15 @@ def draw_auxiliary_slot(view, weapon, left, top, diameter, opacity):
                         top + radius + sin(i * pi / 32) * radius) for i in range(64))
         view.renderer.filtered_polygons((circle,), view.config.colors["panel_surface"],
                                         opacity * view.style["surface_opacity"], 2)
-        if kind != "counter":
-            border = view.style["weapon_card"]["auxiliary_border_pixels"]
-            quads = []
-            for a, b in zip(circle, circle[1:] + circle[:1]):
-                length = hypot(b[0] - a[0], b[1] - a[1])
-                nx, ny = -(b[1] - a[1]) / length * border / 2, (b[0] - a[0]) / length * border / 2
-                quads.append(((a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny),
-                              (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)))
-            view.renderer.filtered_polygons(tuple(quads), view.ui_accent,
-                opacity * view.style["weapon_card"]["auxiliary_border_opacity"], 2)
+        border = view.style["weapon_card"]["auxiliary_border_pixels"]
+        quads = []
+        for a, b in zip(circle, circle[1:] + circle[:1]):
+            length = hypot(b[0] - a[0], b[1] - a[1])
+            nx, ny = -(b[1] - a[1]) / length * border / 2, (b[0] - a[0]) / length * border / 2
+            quads.append(((a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny),
+                          (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)))
+        view.renderer.filtered_polygons(tuple(quads), view.ui_accent,
+            opacity * view.style["weapon_card"]["auxiliary_border_opacity"], 2)
         inset = settings["glyph_inset_pixels"]
         view.renderer.image(path, Rect(left + inset, top + inset, diameter - inset * 2, diameter - inset * 2), opacity,
                             tint=view.config.colors["text"] if view.hud_theme is not None else "#FFFFFF")
@@ -79,8 +78,11 @@ def draw_weapon_card(view, weapon, kind, left, top, right, height, opacity):
     # 단차가 있는 띠는 볼록한 두 면으로 나눠 삼각형이 오목한 모서리를 침범하지 않게 한다.
     main_band = band[:3] + ((label_left, top + height), band[-1])
     kind_band = (band[2], band[3], band[4], (label_left, top + height))
-    for surface in (main_band, kind_band):
-        view.panel_layer(surface, c["panel_surface"], opacity, grain=True)
+    with view.batch_panel_scanlines():
+        for surface in (main_band, kind_band):
+            view.panel_layer(surface, c["panel_surface"], opacity, grain=True)
+    if view._panel_layout_only:
+        return
     if weapon.base_attribute:
         text_left = spine_band_x + horizontal_width + 5
         clip = Rect(text_left, band_top, max(0, label_left - text_left - 9), band_height)

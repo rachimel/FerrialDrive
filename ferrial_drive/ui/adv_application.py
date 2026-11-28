@@ -77,6 +77,7 @@ def _display_speaker(name):
 
 class AdvApplication:
     window_size = (1920, 1080)
+    render_driver = "opengl"
 
     def __init__(self, language=None, *, save_dir=SAVE_DIR, mute=False, scene=None, scenes=None,
                  preferences=None, open_settings=None, preview=False):

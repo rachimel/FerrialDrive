@@ -9,8 +9,8 @@ from ferrial_drive.combat.movement_application import MovementApplication
 from ferrial_drive.ui.config import UiConfig
 from ferrial_drive.ui.state import RadarContact
 from ferrial_drive.ui.view import UiView
-from ferrial_drive.ui_v2.movement_hud import MovementHud
-from ferrial_drive.ui_v2.radar import RadarMotion
+from ferrial_drive.ui.movement_hud import MovementHud
+from ferrial_drive.ui.radar import RadarMotion
 
 
 ROOT = Path(__file__).resolve().parents[2]

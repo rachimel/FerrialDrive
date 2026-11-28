@@ -199,6 +199,17 @@ def quad_fill(points, ratio):
     return a, mix(a, b), mix(d, c), d
 
 
+def quad_band(points, low, high):
+    """유효 범위로 자른 두 비율 사이의 사각형을 구한다."""
+    (ax, ay), (bx, by), (cx, cy), (dx, dy) = points
+    top_x, top_y = bx - ax, by - ay
+    bottom_x, bottom_y = cx - dx, cy - dy
+    return ((ax + top_x * low, ay + top_y * low),
+            (ax + top_x * high, ay + top_y * high),
+            (dx + bottom_x * high, dy + bottom_y * high),
+            (dx + bottom_x * low, dy + bottom_y * low))
+
+
 @dataclass(frozen=True)
 class ResourceGeometry:
     icon_center: tuple
@@ -281,3 +292,29 @@ class PerspectivePlane:
         local_x = x / denominator
         return (self.x + local_x - self.lean * local_y,
                 self.y + local_y + self.height / 2 + self.slope * local_x)
+
+
+@dataclass(frozen=True)
+class CounterProjection:
+    """숫자 투영 조건을 값으로 식별한다. GPU 자원은 보관하지 않는다."""
+    plane: PerspectivePlane
+    offset_x: float
+    shadow: bool = False
+
+    def __call__(self, x, y):
+        px, py = self.plane.point(self.offset_x + x, y)
+        return (px + 2, py + 3) if self.shadow else (px, py)
+
+    @lru_cache(maxsize=1024)
+    def text_geometry(self, x, y, width, height, clip):
+        """클립과 글자 크기까지 같은 투영의 정점·UV만 제한된 캐시에 보관한다."""
+        left, top, right, bottom = x, y, x + width, y + height
+        if clip is not None:
+            cx, cy, cw, ch = clip
+            left, top = max(left, cx), max(top, cy)
+            right, bottom = min(right, cx + cw), min(bottom, cy + ch)
+        if right <= left or bottom <= top:
+            return None
+        coordinates = ((left, top), (right, top), (right, bottom), (left, bottom))
+        return (tuple(self(px, py) for px, py in coordinates),
+                tuple(((px - x) / width, (py - y) / height) for px, py in coordinates))

@@ -13,8 +13,9 @@ if str(ROOT) not in sys.path:
 
 from ferrial_drive.ui.config import UiConfig
 from ferrial_drive.ui.state import WeaponInfo
-from ferrial_drive.ui_v2.view import UiV2View
-from ferrial_drive.ui_v2.weapon_card import draw_auxiliary_slot, draw_weapon_card
+from ferrial_drive.ui.geometry import resource_geometry
+from ferrial_drive.ui.hud_view import UiV2View
+from ferrial_drive.ui.weapon_card import draw_auxiliary_slot, draw_weapon_card
 
 
 class WeaponCardTests(unittest.TestCase):
@@ -57,7 +58,7 @@ class WeaponCardTests(unittest.TestCase):
     def test_optional_attribute_icons_and_auxiliary_images_follow_card_opacity(self):
         weapon = WeaponInfo("도검", base_attribute="SLASH", additional_attributes=("FIRE",),
                             auxiliary_kind="counter", auxiliary_image_path="fixture.png")
-        with patch("ferrial_drive.ui_v2.weapon_card.draw_attribute_icon") as icons, \
+        with patch("ferrial_drive.ui.weapon_card.draw_attribute_icon") as icons, \
                 patch.object(self.view, "weapon_image"), patch.object(self.view, "panel_layer"):
             draw_weapon_card(self.view, weapon, "melee", 20, 30, 390, 132, 0.25)
             self.assertEqual(icons.call_count, 1)
@@ -94,16 +95,17 @@ class WeaponCardTests(unittest.TestCase):
         self.assertGreater(right_band[1][0], right_band[2][0])
         strokes.assert_not_called()
 
-    def test_shared_slot_previews_next_swap_at_center_between_panels(self):
-        from ferrial_drive.ui_v2.preview import HudPreview
+    def test_shared_slot_previews_next_swap_between_panels(self):
+        from ferrial_drive.ui.preview import HudPreview
         state = HudPreview().state.hud
         box = self.view.swap_slot_rect()
         raw_left = self.view.layout["weapons"][0] - self.view.style["weapon_depth_offset_pixels"] - self.view.style["weapon_card_cut_pixels"]
         self.assertLess(box.x + box.width, raw_left)
-        from ferrial_drive.ui_v2.geometry import resource_geometry
         resource_right = max(point[0] for point in resource_geometry(self.view.layout, self.view.style["level_bevel_pixels"]).level_shape)
-        self.assertAlmostEqual(box.x + box.width / 2, (resource_right + raw_left) / 2)
-        with patch("ferrial_drive.ui_v2.weapon_card.draw_auxiliary_slot") as slot:
+        settings = self.view.style["shared_swap_slot"]
+        self.assertAlmostEqual(box.x + box.width / 2, (resource_right + raw_left) / 2 + settings["offset_x_pixels"])
+        self.assertEqual(self.config.window["height"] - box.y - box.height, 14)
+        with patch("ferrial_drive.ui.weapon_card.draw_auxiliary_slot") as slot:
             self.view.shared_swap_slot(replace(state, active_weapon_kind="melee"), 0.6)
             self.assertEqual(slot.call_count, 1)
             self.assertEqual(slot.call_args.args[1], state.loadouts[state.active_loadout_index].ranged)
@@ -111,10 +113,10 @@ class WeaponCardTests(unittest.TestCase):
             self.assertEqual(slot.call_args.args[1], state.loadouts[state.active_loadout_index].melee)
 
     def test_hiding_key_hints_preserves_swap_and_dash_icons(self):
-        from ferrial_drive.ui_v2.preview import HudPreview
+        from ferrial_drive.ui.preview import HudPreview
         state = HudPreview().state
         self.view.show_key_hints = False
-        with patch("ferrial_drive.ui_v2.weapon_card.draw_auxiliary_slot") as slot:
+        with patch("ferrial_drive.ui.weapon_card.draw_auxiliary_slot") as slot:
             self.view.shared_swap_slot(state.hud, 1)
             slot.assert_called_once()
             self.renderer.text.assert_not_called()
@@ -124,6 +126,51 @@ class WeaponCardTests(unittest.TestCase):
             self.assertEqual(self.renderer.filtered_polygons.call_count - before, 2)
             label.assert_not_called()
 
+    def test_missile_and_counter_share_icon_and_key_positions_with_cooldown_on_left(self):
+        from ferrial_drive.ui.preview import HudPreview
+        state = HudPreview().state
+        self.renderer.clip.side_effect = lambda *args: nullcontext()
+        box = self.view.swap_slot_rect()
+        self.assertEqual((box.width, box.height), (120, 120))
+        hud = replace(state.hud, active_weapon_kind="melee")
+        with patch("ferrial_drive.ui.weapon_card.draw_auxiliary_slot") as slot:
+            self.view.shared_swap_slot(hud, 1., recovery_ratio=.25)
+            self.assertEqual([call.args[-1] for call in slot.call_args_list], [.22, 1.])
+            clip = self.renderer.clip.call_args.args[0]
+            self.assertEqual(clip.y, box.y + box.height * .75)
+            main_position = slot.call_args_list[0].args[2:5]
+            self.assertEqual(main_position, (box.x, box.y, box.width))
+            key_position = self.renderer.text.call_args.args[1:3]
+            self.assertEqual(key_position, (box.x + box.width / 2, box.y - 24))
+            slot.reset_mock()
+            self.view.shared_swap_slot(replace(hud, active_weapon_kind="ranged"), 1., recovery_ratio=.25)
+            self.assertEqual([call.args[1].auxiliary_kind for call in slot.call_args_list],
+                             ["counter", "back_weapon", "back_weapon"])
+            self.assertEqual(slot.call_args_list[0].args[2:5], main_position)
+            self.assertEqual(self.renderer.text.call_args.args[1:3], key_position)
+            _, _, cooldown_x, cooldown_y, cooldown_size, _ = slot.call_args.args
+            self.assertEqual(cooldown_size, box.width / 2)
+            self.assertEqual(box.x - cooldown_x - cooldown_size, 8)
+            self.assertEqual(cooldown_y + cooldown_size / 2, box.y + box.height / 2)
+            geometry = resource_geometry(self.view.layout, self.view.style["level_bevel_pixels"])
+            self.assertGreater(cooldown_x, max(x for x, _ in geometry.level_shape))
+
+    def test_counter_and_back_weapon_cooldowns_render_independently(self):
+        from ferrial_drive.ui.preview import HudPreview
+
+        state = HudPreview().state
+        self.renderer.clip.side_effect = lambda *args: nullcontext()
+        with patch("ferrial_drive.ui.weapon_card.draw_auxiliary_slot") as slot:
+            self.view.shared_swap_slot(replace(state.hud, active_weapon_kind="ranged"), 1.,
+                                       recovery_ratio=.25, counter_recovery_ratio=.5)
+        self.assertEqual([(call.args[1].auxiliary_kind, call.args[-1]) for call in slot.call_args_list],
+                         [("counter", .22), ("counter", 1.), ("back_weapon", .22), ("back_weapon", 1.)])
+        box = self.view.swap_slot_rect()
+        self.assertEqual(self.renderer.clip.call_args_list[0].args[0].y, box.y + box.height * .5)
+        self.assertEqual(self.renderer.clip.call_args_list[1].args[0].y,
+                         box.y + box.height / 4 + box.height / 2 * .75)
+        self.assertEqual(box.x + box.width, 1406)
+
     def test_missile_and_counter_use_one_cached_image_without_runtime_strokes(self):
         for kind in ("back_weapon", "counter"):
             self.renderer.reset_mock()
@@ -132,18 +179,19 @@ class WeaponCardTests(unittest.TestCase):
             self.renderer.image.assert_called_once()
             self.assertTrue(self.renderer.image.call_args.args[0].is_file())
             self.assertEqual(self.renderer.image.call_args.args[2], .6)
-            self.assertEqual(self.renderer.filtered_polygons.call_count, 2 if kind == "back_weapon" else 1)
+            self.assertEqual(self.renderer.filtered_polygons.call_count, 2)
             stroke.assert_not_called()
             panel.assert_not_called()
 
-    def test_transparent_slot_glyph_uses_shared_panel_and_keeps_counter_without_ring(self):
-        self.view.style["shared_swap_slot"]["glyph_kinds"] = ["back_weapon", "counter"]
+    def test_transparent_slot_glyphs_share_panel_and_ring(self):
+        surfaces = []
         for kind in ("back_weapon", "counter"):
             self.renderer.reset_mock()
             draw_auxiliary_slot(self.view, WeaponInfo("test", auxiliary_kind=kind), 20, 30, 120, .6)
             self.renderer.image.assert_called_once()
-            self.assertEqual(self.renderer.filtered_polygons.call_count, 2 if kind == "back_weapon" else 1)
+            surfaces.append(self.renderer.filtered_polygons.call_args_list)
             self.assertEqual(self.renderer.image.call_args.args[2], .6)
+        self.assertEqual(*surfaces)
 
 
 

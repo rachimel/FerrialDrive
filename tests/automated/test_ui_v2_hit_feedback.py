@@ -2,7 +2,6 @@
 
 from contextlib import nullcontext
 from dataclasses import replace
-import importlib.util
 from pathlib import Path
 import sys
 import unittest
@@ -10,13 +9,11 @@ from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-SPEC = importlib.util.spec_from_file_location("feedback_ui_sample", ROOT / "ferrial_drive/ui_v2/preview.py")
-SAMPLE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(SAMPLE)
 
-from ferrial_drive.ui_v2.effects import HealthHitMotion, HealthHitVisual
-from ferrial_drive.ui_v2.geometry import resource_geometry
-from ferrial_drive.ui_v2.view import UiV2View
+from ferrial_drive.ui.preview import HudPreview
+from ferrial_drive.ui.effects import HealthHitMotion, HealthHitVisual
+from ferrial_drive.ui.geometry import resource_geometry
+from ferrial_drive.ui.hud_view import UiV2View
 
 
 class HealthHitTests(unittest.TestCase):
@@ -49,7 +46,7 @@ class HealthHitTests(unittest.TestCase):
         self.assertAlmostEqual(other.visual.offset_pixels[1], before.offset_pixels[1])
 
     def test_damage_pause_target_switch_zero_damage_and_reset(self):
-        program = SAMPLE.HudPreview(initial_scene="combat")
+        program = HudPreview(initial_scene="combat")
         program.perform("damage_target")
         self.assertEqual(program.particle_system.commands[0].count, 6)
         self.assertEqual(program.target_hit.elapsed_seconds, 0)
@@ -72,7 +69,7 @@ class HealthHitTests(unittest.TestCase):
         self.assertEqual(program.player_hit.visual, HealthHitVisual())
 
     def test_player_health_offset_uses_screen_pixels_without_an_individual_blur(self):
-        program = SAMPLE.HudPreview(initial_scene="combat")
+        program = HudPreview(initial_scene="combat")
         renderer = Mock()
         renderer.text_size.return_value = (20, 18)
         renderer.directional_blur.side_effect = lambda *args: nullcontext()

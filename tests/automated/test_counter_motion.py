@@ -2,7 +2,7 @@
 
 import unittest
 
-from ferrial_drive.ui_v2.counter_motion import CounterMotion
+from ferrial_drive.ui.counter_motion import CounterMotion
 
 
 class CounterMotionTests(unittest.TestCase):
