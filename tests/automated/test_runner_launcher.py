@@ -11,19 +11,13 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-FIXTURE_SOURCE = '''from pathlib import Path
-from unit_test_runner import Stop, TestProgram
+FIXTURE_SOURCE = '''UNIT_TEST_ENTRYPOINT = "standalone"
+from pathlib import Path
+import sys
 
-class ImmediateExit(TestProgram):
-    def update(self, delta_seconds):
-        return Stop()
-
-    def draw(self):
-        pass
-
-def create_test():
-    Path(__file__).with_suffix(".loaded").write_text(Path(__file__).name, encoding="utf-8")
-    return ImmediateExit()
+path = Path(__file__)
+path.with_suffix(".loaded").write_text(path.name, encoding="utf-8")
+path.with_suffix(".args").write_text(" ".join(sys.argv[1:]), encoding="utf-8")
 '''
 
 
@@ -91,12 +85,12 @@ class LauncherTests(unittest.TestCase):
         self.assertFalse(first.with_suffix(".loaded").exists())
         self.assertFalse(second.with_suffix(".loaded").exists())
 
-    def test_invalid_factory_reports_contract_error(self):
+    def test_missing_entrypoint_reports_contract_error(self):
         path = self.directory / "invalid_factory.py"
         path.write_text("def create_test():\n    return object()\n", encoding="utf-8")
         result = self.invoke(path)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("create_test()는 TestProgram", result.stderr)
+        self.assertIn("진입점 없음", result.stderr)
         self.assertIn("종료: Enter", result.stdout)
 
     def test_existing_cli_options_are_forwarded(self):
@@ -104,6 +98,7 @@ class LauncherTests(unittest.TestCase):
         result = self.invoke(path, "--frames", "1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(path.with_suffix(".loaded").exists())
+        self.assertEqual(path.with_suffix(".args").read_text(encoding="utf-8"), "--frames 1")
 
     def test_help_exits_without_waiting(self):
         result = self.invoke("--help")

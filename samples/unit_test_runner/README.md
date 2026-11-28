@@ -1,11 +1,11 @@
 # 공통 실행기 두 화면 샘플
 
-게임 없이 공통 실행 규약과 화면 교체를 확인하는 최소 테스트다. `basic_flow.py` 한 파일 안에 두 화면·도형·문구·입력·경과 시간·전환 요청을 구현했다.
+Pico2D 창에서 입력에 따른 화면 전환을 확인한다. `basic_flow.py` 한 파일 안에 두 화면·도형·문구·입력·경과 시간·전환 요청을 구현했다.
 
 ## 필요한 파일과 환경
 
 - `basic_flow.py`: 직접 작성한 도형·수치·문구이며 게임 에셋이나 AI 생성물을 사용하지 않는다.
-- `../../Tools/unit_test_runner/`: 공통 실행 도구.
+- `ferrial_drive/runtime.py`: 창·프레임 실행부.
 - Python 3.11 이상·Pico2D 1.5.1. 폰트는 설치된 Pico2D의 `data/ConsolaMalgun.ttf`를 사용한다. 개인 폰트 경로나 게임 폰트가 필요 없다.
 
 ## 실행과 기대 결과
@@ -16,7 +16,7 @@
 python Tools/unit_test_runner/run.py
 ```
 
-열린 Python GUI 창에 `basic_flow.py`를 드롭한다. 프로젝트 루트의 `Unit Test Runner.lnk`를 더블클릭해 같은 GUI를 열 수 있다. 시작 폴더는 `tests/`다. 이 샘플은 `samples/unit_test_runner/`에서 선택한다. [실행기 안내](../../Tools/unit_test_runner/README.md)를 따른다. 기존 인자 직접 실행은 `python Tools/unit_test_runner/run.py samples/unit_test_runner/basic_flow.py`로 유지한다.
+열린 Python GUI 창에 `basic_flow.py`를 드롭한다. 프로젝트 루트의 `Unit Test Runner.lnk`를 더블클릭해 같은 GUI를 열 수 있다. 시작 폴더는 `tests/`다. 이 샘플은 `samples/unit_test_runner/`에서 선택한다. [실행기 안내](../../Tools/unit_test_runner/README.md)를 따른다. 파일 인자로 바로 실행하려면 `python Tools/unit_test_runner/run.py samples/unit_test_runner/basic_flow.py`를 사용한다.
 
 1. 1280×720 창에 녹색 강조의 **시작 화면**과 경과 시간이 나온다.
 2. **다음 화면**을 좌클릭하면 주황색 강조의 **두 번째 화면**으로 교체된다. 화면별 경과 시간은 새로 시작한다.

@@ -4,7 +4,7 @@ Runner는 **폴더·.py 탐색·파일 선택·별도 테스트 실행·종료·
 
 ## 실행
 
-Python 3.11 이상과 `requirements.txt`의 Pico2D 1.5.1 환경에서 실행한다.
+Runner 자체는 Python 3.11 이상과 `requirements.txt`의 Pico2D 1.5.1을 사용한다. 프로젝트의 이동·전투·메시 테스트와 벤치마크는 같은 Python 환경에 루트 `requirements-ui.txt`를 설치한 뒤 실행한다.
 
 색상·글꼴의 실제 값은 형제 폴더 [theme_reference/theme.json](../theme_reference/theme.json)에서 읽고 `theme.py`가 Runner 역할에 연결한다. [공통 테마 기준](../../docs/theme_reference.md)을 따른다. 실행기를 별도로 복사할 때는 `unit_test_runner/`와 `theme_reference/`를 같은 부모 폴더에 함께 둔다.
 
@@ -26,18 +26,17 @@ python Tools/unit_test_runner/run.py
 
 ## 시나리오 선택 실행
 
-`tests/hardware_profile_benchmark.py`를 더블클릭·Enter·드롭으로 열면 **Combat / Movement** 선택창을 표시한다. 클릭 또는 위/아래·Enter로 선택한다. Esc로 취소하면 실행 중인 테스트를 유지한다. 선택창이 열린 동안에는 파일 목록을 조작하지 않는다. 실행 선택 뒤 소스를 다시 검사하고 문제가 없을 때 기존 테스트를 종료·교체한다.
+`tests/combat_test_v1_5.py`를 더블클릭·Enter·드롭으로 열면 아래 세 항목을 표시한다. 클릭 또는 위/아래·Enter로 선택한다. `하드웨어 벤치마크` 체크박스를 켜면 같은 교전을 성능 보고서 경로로 실행한다. B로 체크박스를 바꾸고 Space로 무음을 바꾼다. Esc로 취소하면 실행 중인 테스트를 유지한다. 선택창이 열린 동안에는 파일 목록을 조작하지 않는다. 실행 선택 뒤 소스를 다시 검사하고 문제가 없을 때 기존 테스트를 종료·교체한다.
 
-| 선택 | 실행 장면 | 입력·저장 |
+| 선택 | 일반 실행 | 벤치마크 체크 시 |
 | --- | --- | --- |
-| Combat · 2 GiB 제한 | `EncounterApplication`의 현재 다수 적 교전 | 직접 조작, 상세 계측, 창 종료 시 보고서 저장 |
-| Movement | 이동·검 훈련장(`--scenario sword`) | 직접 조작, 상세 계측, 창 종료 시 보고서 저장 |
-| Combat · 실기 제한 없음 | 현재 다수 적 30기 교전 | 직접 조작, 상세 계측, CPU·커밋 제한 없이 실행 |
-| Combat · 1,000기 · HP 10만 | 적 1,000기, 24m 간격 | 직접 조작, CPU·커밋 제한 없이 실행 |
+| 기본 교전 · 30기 | 기본 전투 | 2 GiB 상한, 상세 계측 |
+| 180기 · HP 10만 | 적 180기 | Medium·SMAA 끔, 2 GiB 상한, 상세 계측 |
+| 1,000기 · 24m · HP 10만 | 넓은 배치 | 자원 제한 없음, 상세 계측 |
 
-모든 시나리오는 직접 조작으로 실행한다. 창 제목에 RAM과 GPU 메모리가 표시된다. 정상 종료하면 `output/performance/hardware_profile/<실행시각>/`에 JSON·Markdown 보고서를 저장한다. [측정·보고서 안내](../../docs/tool-usage/hardware_profile_benchmark.md)를 따른다. Runner 코드 변경은 실행기를 닫고 다시 열어 반영한다.
+모든 시나리오는 직접 조작으로 실행한다. 벤치마크를 켜면 창 제목에 RAM과 GPU 메모리가 표시되고 정상 종료 시 `report/interactive/<실행시각>/`에 JSON·Markdown 보고서를 저장한다. 상세 함수 시간·메모리 경로·전체 호출 프로필은 벤치마크에서 기본으로 기록한다. [측정·보고서 안내](../../docs/tool-usage/hardware_profile_benchmark.md)를 따른다. Runner 코드 변경은 실행기를 닫고 다시 열어 반영한다.
 
-최상위에 `UNIT_TEST_PRESETS`를 선언하면 같은 선택창을 사용한다. 1~8개 선택지에 중복되지 않는 `id`, 표시용 `label`, 문자열 인자 목록 `args`를 지정한다. `--mute`를 받는 테스트는 `UNIT_TEST_SUPPORTS_MUTE = True`로 무음 체크박스를 표시한다. 한 번의 실행에 적용되며 클릭이나 Space로 바꾼다. 인자는 셸을 거치지 않고 자식 프로그램에 전달하며 Runner는 테스트 파일을 import하지 않는다. 잘못된 메타데이터는 목록에서 실행 불가로 표시한다. 두 선언이 없는 테스트는 즉시 실행한다.
+최상위에 `UNIT_TEST_PRESETS`를 선언하면 같은 선택창을 사용한다. 1~8개 선택지에 중복되지 않는 `id`, 표시용 `label`, 문자열 인자 목록 `args`를 지정한다. `--mute`를 받는 테스트는 `UNIT_TEST_SUPPORTS_MUTE = True`로 무음 체크박스를 표시한다. Combat Test는 `UNIT_TEST_SUPPORTS_HARDWARE_BENCHMARK = True`로 벤치마크 체크박스를 표시한다. 한 번의 실행에 적용되며 인자는 셸을 거치지 않고 자식 프로그램에 전달한다. Runner는 테스트 파일을 import하지 않는다. 잘못된 메타데이터는 목록에서 실행 불가로 표시한다. 선택 선언이 없는 테스트는 즉시 실행한다.
 
 ```python
 UNIT_TEST_PRESETS = (
@@ -46,14 +45,18 @@ UNIT_TEST_PRESETS = (
 )
 ```
 
-파일 인자 실행은 선택 ID를 지정할 수 있다. `--preset`을 생략한 CLI는 테스트 자체 기본값을 유지하며 선택창을 열지 않는다.
+선택 항목에 `"cli_only": True`를 지정하면 명령줄의 `--preset`으로 실행한다. `--preset`을 생략한 CLI는 테스트 자체 기본값을 사용한다. Combat Test 벤치마크와 원본 메시 대조는 아래 명령으로 실행한다. 벤치마크 엔진 파일은 `UNIT_TEST_RUNNER_HIDDEN = True`로 탐색 목록에서 숨기고 직접 CLI 진입점은 유지한다.
 
 ```text
+python Tools/unit_test_runner/run.py tests/combat_test_v1_5.py --preset combat_180 --hardware-benchmark
+python Tools/unit_test_runner/run.py tests/combat_test_v1_5.py --preset crowd_1000 --hardware-benchmark
+python Tools/unit_test_runner/run.py tests/hardware_profile_benchmark.py --preset mesh_full_180
 python Tools/unit_test_runner/run.py tests/hardware_profile_benchmark.py --preset combat
 python Tools/unit_test_runner/run.py tests/hardware_profile_benchmark.py --preset movement
+python Tools/unit_test_runner/run.py tests/hardware_profile_benchmark.py --preset combat_native
 ```
 
-문법 검사 후 최상위 `UNIT_TEST_ENTRYPOINT = "standalone"` 선언 또는 필수 인자 없는 일반 `create_test()` 정의를 확인한다. 실행할 수 없는 파일도 선택할 수 있지만 흐리게 표시하고 실행을 차단한다. 동적 생성·외부 import로만 제공하는 진입점은 자동 판별하지 않는다. **실행 가능 표시는 진입 규약 확인 결과**이며, 라이브러리 누락·리소스 오류·반환값 등 실제 실행 오류는 별도 테스트 프로세스의 오류로 표시한다.
+문법 검사 후 최상위 `UNIT_TEST_ENTRYPOINT = "standalone"` 선언을 확인한다. 실행할 수 없는 파일도 선택할 수 있지만 흐리게 표시하고 실행을 차단한다. 동적 생성·외부 import로만 제공하는 진입점은 자동 판별하지 않는다. **실행 가능 표시는 진입 규약 확인 결과**이며, 라이브러리 누락·리소스 오류 등 실제 실행 오류는 별도 테스트 프로세스의 오류로 표시한다.
 
 기존처럼 열린 **Runner GUI 창**에 테스트 `.py` 하나를 드롭해 바로 실행할 수도 있다. 테스트 창은 파일을 받는 실행기 창과 구분한다. 같은 파일을 다시 실행·드롭하면 이전 테스트를 종료하고 새 프로세스에서 다시 실행한다. UI 모듈·설정 변경은 재실행으로 반영한다. 실행 직전에도 소스를 다시 판별하므로 목록 표시 이후 생긴 오류는 기존 테스트를 종료하기 전에 거절한다.
 
@@ -93,22 +96,6 @@ Runner는 소스 구문·메타데이터를 AST로 확인한 뒤 현재 Python �
 
 `tests/sword_movement_test.py`가 이 방식이다. `python tests/sword_movement_test.py`는 `Tools/unit_test_runner` 없이 동작하는 코드 경로이며, 공통 Pico2D 실행 루프는 `ferrial_drive/runtime.py`에 있다. 프로젝트 UI 모듈·설정·폰트·Pico2D는 여전히 필요하다. UI 모듈 import만으로 창·루프를 시작하지 않는다.
 
-## 기존 create_test 호환
-
-메타데이터가 없거나 `legacy`인 기존 파일은 부모에서 `create_test()` 정의를 확인한 뒤 새 자식 프로세스의 `worker.py`에서만 실행한다. 기존 `TestProgram`·`WindowSpec`·`Stop`·`SwitchTo`·`create_test()` 규약은 이 경로에서 유지한다. 새 UI 테스트는 이 규약을 사용하지 않는다.
-
-| 기존 요소 | 역할 |
-| --- | --- |
-| `create_test()` | TestProgram 인스턴스 반환 |
-| `WINDOW` | 선택적인 WindowSpec |
-| `enter()` | 자식 창 생성 뒤 리소스 준비 |
-| `handle_event(event)` | 자식 창의 입력 해석 |
-| `update(delta_seconds)` | 초 단위 상태·시간 갱신 |
-| `draw()` | 배경부터 테스트 화면 전체 그리기 |
-| `exit()` | 정상 종료·장면 교체 시 정리 |
-
-기존 샘플의 SwitchTo는 **자식 테스트 창 안에서** 장면을 바꾼다. Stop과 자식 창 X는 테스트만 종료하며 Runner GUI는 유지한다. 호환 코드는 `interface.py`·`loader.py`·`runner.py`에 두고, GUI는 TestHost나 테스트 렌더러를 사용하지 않는다.
-
 ## 다시 실행과 정리
 
 매 실행은 새 프로세스·새 모듈 상태를 사용한다. 바이트코드 캐시도 실행별 탐색 경로로 분리하고 쓰기를 막으므로 예전 보조 모듈 pyc를 재사용하지 않는다. 기존 프로세스 안에서 importlib.reload로 섞어 갱신하지 않는다.
@@ -119,16 +106,17 @@ Runner는 소스 구문·메타데이터를 AST로 확인한 뒤 현재 Python �
 
 ## 바로가기와 샘플
 
-기존 바로가기 경로·대상 스크립트는 유지한다. Python 환경이 바뀌거나 바로가기를 새로 만들 때 다음 명령을 사용한다.
+프로젝트 루트에서 Runner에 사용할 Python으로 아래 명령을 실행한다. 이미 열려 있는 Runner는 바로가기를 다시 열어 새 환경을 적용한다.
 
 ```text
+python -m pip install -r requirements-ui.txt
 python Tools/unit_test_runner/create_launcher.py
 ```
 
 프로젝트 루트의 `Unit Test Runner.lnk`를 더블클릭하면 GUI가 열린다. 바로가기 생성 기본 위치도 프로젝트 루트다. 탐색 시작 폴더는 링크 위치·현재 작업 폴더와 관계없이 프로젝트 `tests/`다. 테스트 파일은 **열린 Runner GUI에** 드롭할 수도 있다. 생성한 바로가기에는 로컬 Python 경로가 들어가므로 Git에서 제외한다.
 
 - [메뉴·전투 HUD](../../samples/ui_unit_test/README.md): Runner에 의존하지 않는 새 독립 진입점.
-- [기존 두 화면 샘플](../../samples/unit_test_runner/README.md): create_test 호환 경로.
+- [두 화면 샘플](../../samples/unit_test_runner/README.md): 버튼과 키보드로 화면 전환과 종료를 확인한다.
 - [자동 검사 준비 파일](../../tests/automated/README.md): 실행 경계·교체·캐시·오류 정리 검사.
 
 ## 확인 상태

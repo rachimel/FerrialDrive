@@ -9,7 +9,8 @@ import tempfile
 from uuid import uuid4
 
 from .entrypoints import (
-    RunPreset, entrypoint_from_tree, read_test_source, run_presets_from_tree, supports_mute_from_tree,
+    RunPreset, entrypoint_from_tree, read_test_source, run_presets_from_tree,
+    supports_hardware_benchmark_from_tree, supports_mute_from_tree,
 )
 
 
@@ -19,37 +20,40 @@ class LaunchPlan:
     command: tuple[str, ...]
     presets: tuple[RunPreset, ...] = ()
     supports_mute: bool = False
+    supports_hardware_benchmark: bool = False
 
 
-def prepare_test(path: Path, frame_limit=None, *, preset=None, mute=False) -> LaunchPlan:
+def prepare_test(path: Path, frame_limit=None, *, preset=None, mute=False, hardware_benchmark=False) -> LaunchPlan:
     path = Path(path).resolve()
     if not path.is_file() or path.suffix.lower() != ".py":
         raise ValueError("실행할 테스트 .py 파일이 필요하다.")
     if frame_limit is not None and (not isinstance(frame_limit, int) or frame_limit <= 0):
         raise ValueError("프레임 제한은 양수 정수여야 한다.")
     tree = read_test_source(path)
-    mode = entrypoint_from_tree(tree)
+    entrypoint_from_tree(tree)
     presets = run_presets_from_tree(tree)
     supports_mute = supports_mute_from_tree(tree)
+    supports_hardware_benchmark = supports_hardware_benchmark_from_tree(tree)
     if mute and not supports_mute:
         raise ValueError("선택한 테스트는 무음 옵션을 지원하지 않는다.")
+    if hardware_benchmark and not supports_hardware_benchmark:
+        raise ValueError("선택한 테스트는 하드웨어 벤치마크 옵션을 지원하지 않는다.")
     selected = next((item for item in presets if item.preset_id == preset), None)
     if preset is not None and selected is None:
         raise ValueError("선택한 실행 옵션이 없다. 파일을 다시 확인한다.")
     # 프로세스마다 다른 캐시 경로를 쓰고 -B로 쓰기를 막아 기존 pyc도 읽지 않는다.
     cache_prefix = Path(tempfile.gettempdir()) / f"unit-test-cache-{uuid4().hex}"
-    command = [sys.executable, "-B", "-X", f"pycache_prefix={cache_prefix}"]
-    if mode == "standalone":
-        command.append(str(path))
-    else:
-        command.extend((str(Path(__file__).with_name("worker.py")), str(path)))
+    command = [sys.executable, "-B", "-X", f"pycache_prefix={cache_prefix}", str(path)]
     if selected is not None:
         command.extend(selected.arguments)
     if mute and (selected is None or "--mute" not in selected.arguments):
         command.append("--mute")
+    if hardware_benchmark:
+        command.append("--hardware-benchmark")
     if frame_limit is not None:
         command.extend(("--frames", str(frame_limit)))
-    return LaunchPlan(path, tuple(command), presets, supports_mute)
+    return LaunchPlan(path, tuple(command), tuple(item for item in presets if not item.cli_only),
+                      supports_mute, supports_hardware_benchmark)
 
 
 def child_environment():
@@ -104,8 +108,8 @@ class RunningTest:
         self.closed = True
 
 
-def run_file(path: Path, frame_limit=None, *, preset=None) -> int:
-    plan = prepare_test(path, frame_limit, preset=preset)
+def run_file(path: Path, frame_limit=None, *, preset=None, hardware_benchmark=False) -> int:
+    plan = prepare_test(path, frame_limit, preset=preset, hardware_benchmark=hardware_benchmark)
     # CLI도 별도 프로세스를 사용하며 예외·중단 시 소유한 자식만 정리한다.
     with subprocess.Popen(list(plan.command), cwd=plan.path.parent,
                           env=child_environment(), shell=False) as process:

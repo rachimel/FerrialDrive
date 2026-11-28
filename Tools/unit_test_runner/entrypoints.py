@@ -11,6 +11,7 @@ class RunPreset:
     preset_id: str
     label: str
     arguments: tuple[str, ...]
+    cli_only: bool = False
 
 
 def _declaration_from_tree(tree: ast.Module, name: str) -> ast.expr | None:
@@ -34,6 +35,24 @@ def supports_mute_from_tree(tree: ast.Module) -> bool:
     return value.value
 
 
+def supports_hardware_benchmark_from_tree(tree: ast.Module) -> bool:
+    value = _declaration_from_tree(tree, "UNIT_TEST_SUPPORTS_HARDWARE_BENCHMARK")
+    if value is None:
+        return False
+    if not isinstance(value, ast.Constant) or type(value.value) is not bool:
+        raise ValueError("UNIT_TEST_SUPPORTS_HARDWARE_BENCHMARK는 불리언 리터럴이어야 한다.")
+    return value.value
+
+
+def runner_hidden_from_tree(tree: ast.Module) -> bool:
+    value = _declaration_from_tree(tree, "UNIT_TEST_RUNNER_HIDDEN")
+    if value is None:
+        return False
+    if not isinstance(value, ast.Constant) or type(value.value) is not bool:
+        raise ValueError("UNIT_TEST_RUNNER_HIDDEN은 불리언 리터럴이어야 한다.")
+    return value.value
+
+
 def run_presets_from_tree(tree: ast.Module) -> tuple[RunPreset, ...]:
     """선택 실행 인자는 리터럴만 읽는다. 테스트 소스는 실행하지 않는다."""
     value = _declaration_from_tree(tree, "UNIT_TEST_PRESETS")
@@ -46,16 +65,21 @@ def run_presets_from_tree(tree: ast.Module) -> tuple[RunPreset, ...]:
     if not isinstance(rows, (tuple, list)) or not 1 <= len(rows) <= 8:
         raise ValueError("실행 선택지는 1~8개여야 한다.")
     presets, identifiers = [], set()
+    required = {"id", "label", "args"}
+    allowed = required | {"cli_only"}
     for row in rows:
-        if not isinstance(row, dict) or set(row) != {"id", "label", "args"}:
-            raise ValueError("실행 선택지는 id·label·args 필드를 사용한다.")
+        if not isinstance(row, dict) or not required <= row.keys() <= allowed:
+            raise ValueError("실행 선택지는 id·label·args와 선택적 cli_only 필드를 사용한다.")
         identifier, label, arguments = row["id"], row["label"], row["args"]
+        cli_only = row.get("cli_only", False)
+        if type(cli_only) is not bool:
+            raise ValueError("cli_only는 불리언 리터럴이어야 한다.")
         if (not isinstance(identifier, str) or not identifier.strip() or identifier in identifiers
                 or not isinstance(label, str) or not label.strip() or "\n" in label
                 or not isinstance(arguments, (list, tuple))
                 or any(not isinstance(argument, str) or "\0" in argument for argument in arguments)):
             raise ValueError("실행 선택지 ID·표시명·문자열 인자 목록이 올바르지 않다.")
-        presets.append(RunPreset(identifier, label, tuple(arguments)))
+        presets.append(RunPreset(identifier, label, tuple(arguments), cli_only))
         identifiers.add(identifier)
     return tuple(presets)
 
@@ -83,32 +107,18 @@ def inspect_entrypoint(path: Path) -> str:
 
 
 def entrypoint_from_tree(tree: ast.Module) -> str:
-    mode = "legacy"
-    factory = None
+    entrypoint = None
     for statement in tree.body:
-        value = None
         if isinstance(statement, ast.Assign) and any(
                 isinstance(target, ast.Name) and target.id == "UNIT_TEST_ENTRYPOINT"
                 for target in statement.targets):
-            value = statement.value
+            entrypoint = statement.value
         elif (isinstance(statement, ast.AnnAssign)
               and isinstance(statement.target, ast.Name)
               and statement.target.id == "UNIT_TEST_ENTRYPOINT"):
-            value = statement.value
-        if value is not None:
-            try:
-                mode = ast.literal_eval(value)
-            except (ValueError, TypeError):
-                raise ValueError("UNIT_TEST_ENTRYPOINT는 문자열 리터럴이어야 한다.") from None
-        if isinstance(statement, ast.FunctionDef) and statement.name == "create_test":
-            factory = statement
-    if mode not in ("standalone", "legacy"):
-        raise ValueError("UNIT_TEST_ENTRYPOINT는 standalone 또는 legacy여야 한다.")
-    if mode == "legacy":
-        if factory is None:
-            raise ValueError("진입점 없음: standalone 선언 또는 create_test()가 필요하다.")
-        arguments = factory.args
-        if (len(arguments.posonlyargs) + len(arguments.args) > len(arguments.defaults)
-                or any(default is None for default in arguments.kw_defaults)):
-            raise ValueError("create_test()는 필수 인자 없이 호출할 수 있어야 한다.")
-    return mode
+            entrypoint = statement.value
+    if entrypoint is None:
+        raise ValueError("진입점 없음: UNIT_TEST_ENTRYPOINT 선언이 필요하다.")
+    if not isinstance(entrypoint, ast.Constant) or entrypoint.value != "standalone":
+        raise ValueError("UNIT_TEST_ENTRYPOINT는 standalone 문자열 리터럴이어야 한다.")
+    return entrypoint.value
