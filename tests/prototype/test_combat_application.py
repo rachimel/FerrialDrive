@@ -195,9 +195,11 @@ class CombatApplicationTests(unittest.TestCase):
 
     def test_overlay_draws_after_victory_and_defeat(self):
         self.start()
-        for result in ("victory", "defeat"):
+        for result, title in (("victory", "훈련 성공"), ("defeat", "기체 파괴")):
             self.program.world.result = result
-            self.program.draw()
+            with patch.object(self.program.view, "overlay", wraps=self.program.view.overlay) as overlay:
+                self.program.draw()
+            overlay.assert_called_once_with(title, "R 재시작  ·  F10 종료")
 
 
 class CombatRuntimeTests(unittest.TestCase):
