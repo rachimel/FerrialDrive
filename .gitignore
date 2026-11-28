@@ -77,6 +77,7 @@ Desktop.ini
 !/data/fonts/ferrial_hud_square_wide/manifest.json
 !/data/fonts/ferrial_hud_square_wide/README.md
 /output/
+/report/
 /samples/sword_movement/generated/
 /samples/sound_effects/generated/
 # 자동화의 로컬 실행 파일·의존성·보존 입력
