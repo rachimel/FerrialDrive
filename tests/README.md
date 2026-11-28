@@ -10,6 +10,7 @@ Pico2D가 설치된 Python으로 실행하거나 Unit Test Runner에서 파일�
 | `combat_test_v1_5.py` | 30·180·1,000기 교전과 하드웨어 벤치마크 체크박스 |
 | `hardware_profile_benchmark.py` | 벤치마크 실행 엔진·직접 CLI 진입점 |
 | `asset_loader_test.py` | 2D 에셋 툴 |
+| [`rose_physics_preview_test.py`](../docs/tool-usage/portrait_editor.md#로제-머리-물리-미리보기) | 로제 Live2D 머리 물리 끔·켬 비교, 로컬 샘플·live2d-py 환경 필요 |
 | `texture_compression_test.py` | 텍스처 압축·화질·저장량 비교 |
 | `massive_energy_particle_stress.py` | GPU 입자 부하·단계별 시간 비교 |
 
