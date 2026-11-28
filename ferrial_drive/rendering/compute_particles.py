@@ -6,7 +6,7 @@ import ctypes as ct
 from ferrial_drive.diagnostics.gpu_profile import bind_gl
 
 from ferrial_drive.particles import SpawnParticles, StepParticles
-from ferrial_drive.ui_v2.particle_texture import ATLAS_SIZE, build_particle_atlas
+from ferrial_drive.ui.particle_texture import ATLAS_SIZE, build_particle_atlas
 from .gl_pass import COLOR_BUFFER_STATE, SdlOpenGLPass
 from .gl_program import COMPUTE_STAGE, ShaderProgram
 from .instanced_particles import InstancedParticles, FRAGMENT_SHADER

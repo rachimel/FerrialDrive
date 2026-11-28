@@ -45,6 +45,18 @@ class TrailInputTests(unittest.TestCase):
         self.assertGreater(len(jobs),0)
         self.assertLess(len(controls)*4+len(jobs)*4,(len(jobs)//8)*128)
 
+    def test_display_subdivision_keeps_control_points_and_thrust(self):
+        effect = fixture()
+        original_controls, original_jobs = trail_inputs(effect, "#FFFFFF")
+        effect.settings["trail_render_subdivisions"] = 2
+        controls, jobs = trail_inputs(effect, "#FFFFFF")
+        self.assertEqual(controls[0:10], original_controls[0:10])
+        self.assertEqual(len(controls), len(original_controls))
+        self.assertEqual(len(original_jobs) - len(jobs), 5 * 8)
+        def thrust_rows(values):
+            return [values[i:i+8] for i in range(0, len(values), 8) if values[i+3] >= 4]
+        self.assertEqual(thrust_rows(jobs), thrust_rows(original_jobs))
+
 
 @unittest.skipUnless(os.environ.get("FDRIVE_GPU_TESTS")=="1","실제 GPU 검사는 선택 실행한다.")
 class ComputeTrailGpuTests(unittest.TestCase):
@@ -122,13 +134,15 @@ class ComputeTrailGpuTests(unittest.TestCase):
             self.assertEqual(p.SDL_RenderReadPixels(p.renderer,None,p.SDL_PIXELFORMAT_RGBA32,pixels,224*4),0)
             return pixels.raw
         original = self.gpu.integer(SSBO_BINDING)
-        for zoom in (1,.9,.85):
-            self.camera = SimpleNamespace(zoom=zoom,world_to_screen=lambda point:(point[0]*zoom+90,point[1]*zoom+90))
-            cpu,gpu = render(False),render(True)
-            self.assertEqual(self.gpu.integer(SSBO_BINDING),original)
-            difference = sum(abs(a-b) for a,b in zip(cpu,gpu))/len(cpu)
-            self.assertLess(difference,.15)
-            self.assertGreater(sum(cpu[i]!=24 for i in range(0,len(cpu),4)),100)
+        for subdivisions in (2, 3):
+            effect.settings["trail_render_subdivisions"] = subdivisions
+            for zoom in (1,.9,.85):
+                self.camera = SimpleNamespace(zoom=zoom,world_to_screen=lambda point:(point[0]*zoom+90,point[1]*zoom+90))
+                cpu,gpu = render(False),render(True)
+                self.assertEqual(self.gpu.integer(SSBO_BINDING),original)
+                difference = sum(abs(a-b) for a,b in zip(cpu,gpu))/len(cpu)
+                self.assertLess(difference,.15)
+                self.assertGreater(sum(cpu[i]!=24 for i in range(0,len(cpu),4)),100)
 
     def test_loading_preparation_executes_and_reserves_without_touching_target_state(self):
         effect = fixture()

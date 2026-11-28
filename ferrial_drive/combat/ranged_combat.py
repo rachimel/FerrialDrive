@@ -21,33 +21,58 @@ class GunImpact:
     explosion_damage: int = 0
 
 
+@dataclass(frozen=True)
+class ShotPattern:
+    pellet_count: int
+    spread_degrees: float
+    range_m: float
+
+    def __post_init__(self):
+        if type(self.pellet_count) is not int or self.pellet_count < 1:
+            raise ValueError("산탄 개수는 양수 정수다.")
+        if not isfinite(self.spread_degrees) or not 0 <= self.spread_degrees < 90:
+            raise ValueError("산탄 퍼짐 반각은 0 이상 90도 미만이다.")
+        if not isfinite(self.range_m) or self.range_m <= 0:
+            raise ValueError("산탄 사거리는 양수 유한 미터 값이어야 한다.")
+
+
 def explosion_targets(impact, primary_target, targets, projection):
     """명중점과 적 중심의 지면 거리를 비교한다. 표시 높이는 거리에서 제외한다."""
-    offset = Vec2(*projection.unproject((impact.position.x - primary_target.center.x,
-                                         impact.position.y - primary_target.center.y)))
+    impact_x, impact_y = impact.position.x, impact.position.y
+    center = primary_target.center
+    offset_x, offset_y = projection.unproject((impact_x - center.x, impact_y - center.y))
     primary_position = primary_target.position_m
+    radius = impact.explosion_radius_m
     for target in targets:
-        if primary_position is not None and target.position_m is not None:
-            delta = Vec2(*target.position_m) - Vec2(*primary_position) - offset
+        position = target.position_m
+        if primary_position is not None and position is not None:
+            # 경계의 반올림과 후보 순서를 보존하고 임시 벡터만 생략한다.
+            dx = (position[0] - primary_position[0]) - offset_x
+            dy = (position[1] - primary_position[1]) - offset_y
         else:
-            delta = Vec2(*projection.unproject((target.center.x - impact.position.x,
-                                               target.center.y - impact.position.y)))
-        if delta.length <= impact.explosion_radius_m:
+            center = target.center
+            dx, dy = projection.unproject((center.x - impact_x, center.y - impact_y))
+        if hypot(dx, dy) <= radius:
             yield target
 
 
 class RangedCombat:
-    def __init__(self, settings=None, *, seed=0, range_m=None, projection=None, penetration_count=0, projectiles=None, owner_eid=None):
+    def __init__(self, settings=None, *, seed=0, range_m=None, projection=None, penetration_count=0,
+                 projectiles=None, owner_eid=None, recovery_interval_seconds=None):
         if (range_m is None) != (projection is None):
             raise ValueError("미터 사거리와 월드 투영은 함께 지정해야 한다.")
         if range_m is not None and (isinstance(range_m, bool) or not isfinite(range_m) or range_m <= 0):
             raise ValueError("탄환 사거리는 양수 유한 미터 값이어야 한다.")
         if type(penetration_count) is not int or penetration_count < 0:
             raise ValueError("탄환 관통 횟수는 0 이상 정수다.")
+        if recovery_interval_seconds is not None and (not isfinite(recovery_interval_seconds)
+                                                       or recovery_interval_seconds <= 0):
+            raise ValueError("고정 탄약 회복 간격은 양수 유한 초 단위다.")
         self.penetration_count = penetration_count
         self.settings = settings or CombatConfig()
         self.seed = seed
         self.range_m, self.projection = range_m, projection
+        self.recovery_interval_seconds = recovery_interval_seconds
         self._contacts = ProjectileContacts()
         storage = projectile_storage(EntityRegistry()) if projectiles is None else projectiles
         self.projectiles = ProjectileGroup(storage, GunProjectileView)
@@ -74,6 +99,8 @@ class RangedCombat:
         self.hit_details = {}
         self.impact_events = []
         self.trigger_events = []
+        self.shot_events = []
+        self.reloaded_rounds = 0
         self.shots_fired = 0
         self.muzzle = Vec2()
         self.shot_direction = Vec2(1, 0)
@@ -88,10 +115,15 @@ class RangedCombat:
         return self.settings.shot_interval_seconds / self.rate
 
     def _recover_until(self, time_seconds):
-        amount = recovered_rounds(self.settings, self.elapsed_seconds, time_seconds, self.last_shot_seconds)
+        if self.recovery_interval_seconds is None:
+            amount = recovered_rounds(self.settings, self.elapsed_seconds, time_seconds, self.last_shot_seconds)
+        else:
+            recovery_start = self.last_shot_seconds + self.settings.ammo_recovery_delay_seconds
+            amount = max(0, time_seconds - max(self.elapsed_seconds, recovery_start)) / self.recovery_interval_seconds
         progress = self.recovery_fraction + amount
         whole = min(self.settings.magazine_rounds - self.ammo, floor(progress + 1e-9))
         self.ammo += whole
+        self.reloaded_rounds += whole
         self.recovery_fraction = max(0, progress - whole) if self.ammo < self.settings.magazine_rounds else 0
         self.elapsed_seconds = time_seconds
 
@@ -131,7 +163,8 @@ class RangedCombat:
         return projectile.remaining_pixels > 1e-9
 
     def update(self, delta_seconds, origin, target, targets=(), *, firing=False, aiming=False, rate=1, max_shots=None,
-               damage=None, consume_ammo=True, explosion_radius_m=0, explosion_damage=0):
+               damage=None, consume_ammo=True, explosion_radius_m=0, explosion_damage=0, pattern=None,
+               penetration_count=None):
         if not isfinite(delta_seconds) or delta_seconds < 0 or not isfinite(rate) or rate <= 0:
             raise ValueError("갱신 시간은 0 이상 초, 연사 배율은 양수다.")
         if max_shots is not None and (type(max_shots) is not int or max_shots <= 0):
@@ -143,11 +176,18 @@ class RangedCombat:
                 or type(explosion_damage) is not int or explosion_damage < 0
                 or bool(explosion_radius_m) != bool(explosion_damage)):
             raise ValueError("폭발 반경·피해는 함께 양수 또는 함께 0이어야 한다.")
+        if pattern is not None and self.projection is None:
+            raise ValueError("산탄의 미터 사거리에는 월드 투영이 필요하다.")
+        penetrations = self.penetration_count if penetration_count is None else penetration_count
+        if type(penetrations) is not int or penetrations < 0:
+            raise ValueError("탄환 관통 횟수는 0 이상 정수다.")
         start, end = self.elapsed_seconds, self.elapsed_seconds + delta_seconds
         self.hits = []
         self.hit_details = {}
         self.impact_events = []
         self.trigger_events = []
+        self.shot_events = []
+        self.reloaded_rounds = 0
         if rate != self.rate:
             self.next_shot_seconds = start + max(0, self.next_shot_seconds - start) * self.rate / rate
             self.rate = rate
@@ -165,29 +205,27 @@ class RangedCombat:
                 if self.ammo or not consume_ammo:
                     muzzle = origin(time - start) if callable(origin) else origin
                     spread = self.settings.aim_spread_degrees if aiming else self.settings.hip_spread_degrees
-                    angle = radians(self.random.uniform(-spread, spread))
-                    direction = (target - muzzle).normalized(Vec2(1, 0))
-                    direction = Vec2(direction.x * cos(angle) - direction.y * sin(angle),
-                                     direction.x * sin(angle) + direction.y * cos(angle))
+                    aim_direction = (target - muzzle).normalized(Vec2(1, 0))
+                    pellet_count = pattern.pellet_count if pattern else 1
+                    if pattern:
+                        spread = pattern.spread_degrees
                     if consume_ammo:
                         self.ammo -= 1
                         self.recovery_fraction = 0
                     self.last_shot_seconds = time
                     self.shots_fired += 1
                     self.trigger_events.append("shot")
-                    self.muzzle, self.shot_direction = muzzle, direction
-                    range_pixels = self.settings.bullet_range_units
-                    if self.range_m is not None:
-                        # 실제 발사 방향을 역투영해 1 투영 픽셀에 해당하는 미터를 구한다.
-                        meters_per_pixel = hypot(*self.projection.unproject((direction.x, direction.y)))
-                        range_pixels = self.range_m / meters_per_pixel
-                    projectile = self.projectiles.spawn(self.owner_eid, shot_id=self.shots_fired,
-                        position=muzzle, direction=direction, remaining_pixels=range_pixels, previous=muzzle,
-                        traveled_pixels=0., damage=damage, penetrations_remaining=self.penetration_count,
-                        hit_target_ids=set(), explosion_radius_m=explosion_radius_m, explosion_damage=explosion_damage)
-                    projectile._record.speed = self.settings.bullet_speed_units_per_second
-                    if not self._advance_projectile(projectile, end - time, targets):
-                        self.projectiles.discard(projectile)
+                    self.muzzle = muzzle
+                    range_m = pattern.range_m if pattern else self.range_m
+                    for _ in range(pellet_count):
+                        angle = radians(self.random.uniform(-spread, spread))
+                        direction = Vec2(aim_direction.x * cos(angle) - aim_direction.y * sin(angle),
+                                         aim_direction.x * sin(angle) + aim_direction.y * cos(angle))
+                        self._spawn_projectile(muzzle, direction, range_m, damage, end - time, targets,
+                                               explosion_radius_m, explosion_damage, penetrations)
+                    self.shot_direction = aim_direction if pattern else direction
+                    if pattern:
+                        self.shot_events.append((muzzle, aim_direction))
                 else:
                     self.trigger_events.append("empty")
                 self.next_shot_seconds = time + self.interval_seconds
@@ -195,3 +233,26 @@ class RangedCombat:
         else:
             self.next_shot_seconds = max(start, self.next_shot_seconds)
         self._recover_until(end)
+
+    def fire_followup(self, muzzle, direction, targets, *, range_m, damage, seconds):
+        self._contacts.prepare(targets, self.settings.bullet_radius_units)
+        self.shots_fired += 1
+        self.muzzle, self.shot_direction = muzzle, direction
+        self.trigger_events.append("shot")
+        self.shot_events.append((muzzle, direction))
+        self._spawn_projectile(muzzle, direction, range_m, damage, seconds, targets, 0, 0, 0)
+
+    def _spawn_projectile(self, muzzle, direction, range_m, damage, seconds, targets,
+                          explosion_radius_m, explosion_damage, penetrations):
+        range_pixels = self.settings.bullet_range_units
+        if range_m is not None:
+            # 실제 발사 방향을 역투영해 1 투영 픽셀에 해당하는 미터를 구한다.
+            meters_per_pixel = hypot(*self.projection.unproject((direction.x, direction.y)))
+            range_pixels = range_m / meters_per_pixel
+        projectile = self.projectiles.spawn(self.owner_eid, shot_id=self.shots_fired,
+            position=muzzle, direction=direction, remaining_pixels=range_pixels, previous=muzzle,
+            traveled_pixels=0., damage=damage, penetrations_remaining=penetrations,
+            hit_target_ids=set(), explosion_radius_m=explosion_radius_m, explosion_damage=explosion_damage)
+        projectile._record.speed = self.settings.bullet_speed_units_per_second
+        if not self._advance_projectile(projectile, seconds, targets):
+            self.projectiles.discard(projectile)

@@ -51,7 +51,7 @@ def sweep_runs(sections, minimum_sweep_ratio=0.12):
     return result
 
 
-def curved_trail_sections(sections, sample_seconds=1 / 240):
+def curved_trail_sections(sections, sample_seconds=1 / 240, subdivisions=3):
     groups = {}
     for section in sections:
         groups.setdefault(section.strike_id, []).append(section)
@@ -79,8 +79,8 @@ def curved_trail_sections(sections, sample_seconds=1 / 240):
 
         for index, row in enumerate(rows):
             previous_time = rows[index - 1].created_seconds if index else row.created_seconds - sample_seconds
-            for part in range(3):
-                low, high = part / 3, (part + 1) / 3
+            for part in range(subdivisions):
+                low, high = part / subdivisions, (part + 1) / subdivisions
                 result.append(replace(row, root_a=curve(roots, index, low), root_b=curve(roots, index, high),
                                       tip_a=curve(tips, index, low), tip_b=curve(tips, index, high),
                                       created_seconds=previous_time + (row.created_seconds - previous_time) * high))

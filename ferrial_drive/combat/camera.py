@@ -1,7 +1,7 @@
 """플레이어 중심 시선 오프셋과 월드/화면 변환. 입력 장치·렌더러와 독립이다."""
 
 from math import exp, hypot, isfinite
-from ferrial_drive.animation import ScalarAnimation
+from ferrial_drive.animation import ScalarAnimation, exponential_out, smooth_step
 
 
 class LookAheadCamera:
@@ -48,7 +48,7 @@ class LookAheadCamera:
         return tuple((value - center - shift) / zoom + camera
                      for value, camera, center, shift in zip(point, self.position, self.screen_center, offset))
 
-    def update(self, player_world, mouse_screen, delta_seconds, *, target_zoom=1, focus_world=None):
+    def update(self, player_world, mouse_screen, delta_seconds, *, target_zoom=1, focus_world=None, quick_frame=False):
         if (not isfinite(delta_seconds) or delta_seconds < 0
                 or not all(map(isfinite, player_world))
                 or not isfinite(target_zoom) or target_zoom <= 0
@@ -56,7 +56,9 @@ class LookAheadCamera:
                 or (focus_world is not None and (len(focus_world) != 2 or not all(map(isfinite, focus_world))))):
             raise ValueError("카메라 좌표와 갱신 시간은 유한해야 한다.")
         if target_zoom != self.zoom_animation.end_value:
-            self.zoom_animation = ScalarAnimation(self.zoom, target_zoom, self.zoom_transition_seconds)
+            duration = .085 if quick_frame else self.zoom_transition_seconds
+            easing = exponential_out if quick_frame else smooth_step
+            self.zoom_animation = ScalarAnimation(self.zoom, target_zoom, duration, easing=easing)
         self.zoom_animation.update(delta_seconds)
         dx, dy = (0, 0) if mouse_screen is None else tuple(a - b for a, b in zip(mouse_screen, self.screen_center))
         distance = hypot(dx, dy)
@@ -64,7 +66,7 @@ class LookAheadCamera:
         amount = min(self.max_offset_units, max(0, distance - self.dead_zone_pixels)
                      / self.zoom * self.offset_ratio / (1 - self.offset_ratio))
         offset = (dx * amount / distance, dy * amount / distance) if distance else (0, 0)
-        weight = 1 - exp(-delta_seconds / self.response_seconds)
+        weight = 1 - exp(-delta_seconds / (.038 if quick_frame else self.response_seconds))
         desired = tuple(a + b for a, b in zip(player_world, offset))
         if focus_world is not None:
             desired = tuple((a + b) / 2 for a, b in zip(player_world, focus_world))

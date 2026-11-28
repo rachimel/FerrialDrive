@@ -1,6 +1,7 @@
 """이동·UI 훈련장
 1km 훈련장에서 검 콤보·총 사격/조준·무기 전환과 레벨/Overdrive 발광을 확인한다.
-WASD 이동, Shift 대시, Space 부스트, 좌클릭 공격, 우클릭 조준, E/F 무기/로드아웃, Esc 일시정지.
+WASD 약출력 대시, Shift 강출력, Space 부스트, 좌클릭 공격, 우클릭 조준, E/F 무기/로드아웃, V 필살기.
+F11 제압 연습, C Break Assault.
 """
 
 from pathlib import Path
@@ -9,6 +10,13 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 UNIT_TEST_ENTRYPOINT = "standalone"
 UNIT_TEST_SUPPORTS_MUTE = True
+UNIT_TEST_PRESETS = (
+    {"id": "standard", "label": "기본 훈련장", "args": []},
+    {"id": "break_assault_shotgun", "label": "Break Assault · 샷건 시작", "args": ["--break-assault-shotgun"]},
+    {"id": "mesh_lod_256", "label": "저폴리 플레이어 · 256²",
+     "args": ["--mesh-catalog", "data/runtime/player_mesh/lod_r02_256/catalog.json", "--mesh-texture-size", "256"]},
+    {"id": "balance", "label": "밸런스 CSV", "args": ["--balance-csv"]},
+)
 
 
 def main():

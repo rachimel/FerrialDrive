@@ -76,6 +76,7 @@ class WeaponAnimation:
                 self.aiming = False
                 self.elapsed_seconds = 0
         self.aim_elapsed_seconds += seconds * self.aim_speed
+        aiming = aiming and self.kind == "ranged" and not self.switching
         if aiming != self.aiming:
             self.aiming = aiming
             self.aim_transition = "gun_aim_enter" if aiming else "gun_aim_exit"

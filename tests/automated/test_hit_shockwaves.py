@@ -1,0 +1,331 @@
+"""피격 충격파의 실제 피해 연결·상한·합산·수명과 GPU/SDL 표시를 확인한다."""
+
+from ctypes import c_ubyte
+import os
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+from ferrial_drive.combat.camera import LookAheadCamera
+from ferrial_drive.combat.geometry import Vec2
+from ferrial_drive.combat.hit_shockwaves import EnergyParticle, HitShockwaves
+from ferrial_drive.combat.movement_application import MovementApplication
+from ferrial_drive.combat.ranged_combat import GunImpact
+from ferrial_drive.diagnostics.gpu_profile import Uhd630Profile
+from ferrial_drive.rendering.canvas import PicoCanvas
+from ferrial_drive.rendering.pico_hit_shockwaves import BLADE_COPIES, PicoHitShockwaves
+from ferrial_drive.ui.pico_renderer import PicoRenderer
+from ferrial_drive.ui.movement_hud import MovementHud
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def assert_offscreen_geometry(test, canvas, renderer, draw, width, height):
+    p = canvas.pico
+    camera = LookAheadCamera(width, height)
+    camera.reset((width / 2, height / 2))
+    effects = HitShockwaves()
+    effects.emit((-160, height / 2), source="sword_ultimate")
+    effects.particles.append(EnergyParticle((-9, height / 2), (5, 0), 18, 0, .5, "#50B8F2", (.31, .72, .95)))
+    effects.update(.10)
+    pixels = (c_ubyte * (width * height * 4))()
+
+    def capture():
+        renderer.clear("#101820")
+        draw.draw(camera, effects)
+        test.assertEqual(p.SDL_RenderReadPixels(p.renderer, None, p.SDL_PIXELFORMAT_RGBA32, pixels, width * 4), 0)
+        return bytes(pixels)
+
+    expected = capture()
+    test.assertGreater(max(expected[::4]), 16)
+    effects.emit((width + 800, height / 2), source="sword_ultimate")
+    effects.particles.extend([EnergyParticle((width + 800, height / 2), (5, 0), 18, 0, .5,
+                                            "#50B8F2", (.31, .72, .95))] * 64)
+    orbs = draw.energy_particles
+    if orbs.native:
+        with patch.object(orbs.native, "render", wraps=orbs.native.render) as submit:
+            test.assertEqual(capture(), expected)
+        test.assertEqual(submit.call_args.args[1], 1)
+    else:
+        test.assertEqual(capture(), expected)
+        test.assertEqual(orbs.capacity, 32)
+    test.assertEqual(draw.stats["effects"], 1)
+    test.assertEqual(len(effects.waves), 2)
+    test.assertEqual(len(effects.particles), 65)
+
+
+def assert_gun_ring_animation(test, canvas, renderer, draw, width, height, *, overdrive=False):
+    effects = HitShockwaves()
+    cx, cy = width // 2, height // 2
+    camera = LookAheadCamera(width, height)
+    camera.reset((cx, cy))
+    effects.emit((cx, cy), source="gun", color="#FFFFFF", direction=(1, 1), overdrive=overdrive)
+    radius = 96 if overdrive else 64
+    test.assertEqual(effects.waves[0].radius_pixels, radius)
+    p = canvas.pico
+    pixels = (c_ubyte * (width * height * 4))()
+    samples = []
+    for delta in (.015, .068):
+        effects.update(delta)
+        renderer.clear("#101820")
+        draw.draw(camera, effects)
+        test.assertEqual(draw.stats["submits"], 1)
+        test.assertEqual(p.SDL_RenderReadPixels(p.renderer, None, p.SDL_PIXELFORMAT_RGBA32,
+                                               pixels, width * 4), 0)
+        test.assertEqual(pixels[4 * (cy * width + cx)], 16)
+        horizontal = [pixels[4 * (cy * width + cx + d)] for d in range(radius + 2)]
+        vertical = [pixels[4 * ((cy + d) * width + cx)] for d in range(radius + 2)]
+        test.assertEqual(horizontal[-1], 16)
+        test.assertEqual(vertical[-1], 16)
+        xs = [d for d, r in enumerate(horizontal) if r > 19]
+        ys = [d for d, r in enumerate(vertical) if r > 19]
+        test.assertTrue(xs and ys)
+        # 파면의 작은 요철과 래스터화 오차를 함께 허용한다.
+        test.assertLessEqual(abs(max(xs) - max(ys)), 2)
+        peak = max(horizontal)
+        half_peak = 16 + (peak - 16) / 2
+        samples.append((max(xs), sum(red > half_peak for red in horizontal), peak))
+    test.assertGreater(samples[1][0], samples[0][0])
+    test.assertGreater(samples[1][0], radius * .85)
+    test.assertLess(samples[1][1], samples[0][1])
+    test.assertLess(samples[1][2], samples[0][2])
+    test.assertEqual(draw.stats["buffer_allocations"], 0)
+    effects.update(.06)
+    draw.draw(camera, effects)
+    test.assertEqual(draw.stats["submits"], 0)
+
+
+class HitShockwaveTests(unittest.TestCase):
+    def test_sword_size_at_hit_and_overdrive_override(self):
+        effects = HitShockwaves()
+        for level, overdrive, scale in ((1, False, 1.), (2, False, 1.18),
+                                        (3, False, 1.38), (1, True, 1.65)):
+            effects.emit((0, 0), source="sword", energy_level=level, overdrive=overdrive)
+            wave = effects.waves[-1]
+            self.assertAlmostEqual(wave.radius_pixels, 144 * scale / 1.65)
+            self.assertAlmostEqual(wave.forward_travel_pixels, 19.2 * scale / 1.65)
+            self.assertAlmostEqual(wave.thickness_pixels, 18 * (scale / 1.65) ** .5)
+        self.assertEqual(max(wave.radius_pixels for wave in effects.waves), 144)
+        effects.emit((0, 0), source="gun")
+        self.assertEqual(effects.waves[-1].forward_travel_pixels, 0)
+
+    def test_gun_radii_and_repeated_overdrive_hits(self):
+        effects = HitShockwaves()
+        for level, overdrive, radius in ((1, False, 64), (2, False, 64), (3, False, 96), (1, True, 96)):
+            effects.emit((0, 0), source="gun", energy_level=level, overdrive=overdrive)
+            self.assertEqual(effects.waves[-1].radius_pixels, radius)
+        key = ("enemy", "A")
+        self.assertTrue(effects.emit((0, 0), source="gun", overdrive=True, key=key))
+        effects.update(1 / 30)
+        self.assertTrue(effects.emit((0, 0), source="gun", overdrive=True, key=key))
+        self.assertFalse(effects.emit((0, 0), source="enemy", key=key))
+
+    def test_sword_ultimate_uses_separate_ring_settings(self):
+        effects = HitShockwaves({"sword_ultimate": {"radius_pixels": 512, "lifetime_seconds": .30}})
+        effects.emit((10, 20), source="sword_ultimate", color="#50B8F2")
+        effects.emit((10, 20), source="gun", energy_level=3)
+        ultimate, gun = effects.waves
+        self.assertEqual((ultimate.radius_pixels, ultimate.color, ultimate.lifetime_seconds), (512, "#50B8F2", .30))
+        self.assertEqual((gun.radius_pixels, gun.lifetime_seconds), (96, .12))
+        effects.update(.29)
+        self.assertEqual(effects.waves, [ultimate])
+        effects.update(.02)
+        self.assertFalse(effects.waves)
+
+    def test_collected_orbs_pay_the_hit_budget_once_on_arrival(self):
+        hud = MovementHud(ROOT / "samples/ui_unit_test_v2/ui_config.json",
+                          ROOT / "samples/ui_unit_test_v2/hud_sample.json")
+        fx = HitShockwaves()
+        fx.particle_random.seed(17)
+        for sword, count, total in ((False, 2, 24), (True, 4, 48)):
+            fx.reset()
+            selected = fx.emit_energy_particles((100, 180), "#50B8F2", sword=sword, collect=True)
+            self.assertEqual((len(selected), len(fx.particles)), (count, total-count))
+            hud.absorb(carriers=selected)
+            flights = list(hud.collecting_orbs)
+            budget = hud.config.data["v2"]["energy_absorption"]["gain_ratio"]
+            self.assertAlmostEqual(sum(f.gain for f in flights), budget)
+            for f in flights:
+                self.assertAlmostEqual(f.gain/budget, f.particle.radius/sum(p.radius for p in selected))
+                self.assertFalse(f.advance(f.delay, hud.camera))
+                self.assertEqual(f.pose(hud.camera)[:2], f.scatter(hud.camera, f.delay))
+            fx.reset()
+            for f in flights:
+                self.assertTrue(f.advance(f.duration + .001, hud.camera))
+                self.assertFalse(f.advance(.1, hud.camera))
+            hud.collecting_orbs.clear()
+
+    def test_merge_priority_expiry_reset_and_disabled(self):
+        effects = HitShockwaves({"max_count": 3})
+        self.assertTrue(effects.emit((10, 20), source="player", key="player"))
+        self.assertFalse(effects.emit((10, 20), source="player", key="player"))
+        for i in range(6):
+            effects.emit((i, 20), key=("enemy", i))
+        self.assertEqual(len(effects.waves), 3)
+        self.assertEqual(effects.waves[0].source, "player")
+        effects.update(.04)
+        self.assertFalse(effects.last_emission)
+        self.assertTrue(effects.emit((10, 20), source="player", key="player"))
+        effects.update(1)
+        self.assertFalse(effects.waves)
+        effects.reset()
+        self.assertEqual(effects.time_seconds, 0)
+        self.assertFalse(effects.last_emission)
+        self.assertFalse(HitShockwaves({"enabled": False}).emit((1, 2)))
+
+    def test_actual_player_damage_and_enemy_contact_keep_gameplay_and_pause(self):
+        app = MovementApplication(ROOT / "samples/sword_movement/movement_config.json", demo=True)
+        app.hud = MovementHud(ROOT / "samples/ui_unit_test_v2/ui_config.json",
+                              ROOT / "samples/ui_unit_test_v2/hud_sample.json")
+        app.bind_hud_world()
+        before = app.hud.state.hud.player_health.current
+        app.apply_player_damage(0)
+        self.assertFalse(app.hit_shockwaves.waves)
+        app.apply_player_damage(25)
+        self.assertEqual(app.hud.state.hud.player_health.current, before - 25)
+        self.assertEqual([wave.source for wave in app.hit_shockwaves.waves], ["player"])
+        app.hit_shockwaves.reset()
+        # 정지 표적의 좌표만 지정하고 그리기 자원은 불러오지 않는다.
+        app.hud.enemies["test"] = {"health": app.hud.state.hud.player_health}
+        impact = GunImpact(Vec2(91, 73), Vec2(0, -4), 25)
+        app.on_gun_hit("test", impact)
+        self.assertEqual(app.hit_shockwaves.waves[0].origin, (91, 73))
+        self.assertEqual(app.hit_shockwaves.waves[0].source, "gun")
+        self.assertEqual(app.hit_shockwaves.waves[0].direction, (0, -1))
+        self.assertEqual(app.hit_shockwaves.waves[0].radius_pixels, 64)
+        app.hit_shockwaves.reset()
+        app.set_energy_level(3)
+        app.on_gun_hit("test", impact)
+        self.assertEqual(app.hit_shockwaves.waves[0].radius_pixels, 96)
+        app.paused = True
+        age = app.hit_shockwaves.time_seconds
+        app.update(.05)
+        self.assertEqual(app.hit_shockwaves.time_seconds, age)
+        app.hit_shockwaves.reset()
+        self.assertFalse(app.hit_shockwaves.waves)
+
+    def test_software_visibility_buffer_reuse_and_expiry(self):
+        with patch.dict(os.environ, SDL_VIDEODRIVER="dummy"), PicoCanvas(192, 192, "충격파 표시") as canvas:
+            renderer = PicoRenderer({}, {})
+            draw = PicoHitShockwaves(renderer)
+            try:
+                effects = HitShockwaves()
+                effects.emit((96, 96), source="player")
+                effects.update(.06)
+                camera = LookAheadCamera(192, 192)
+                camera.reset((96, 96))
+                renderer.clear("#101820")
+                draw.draw(camera, effects)
+                self.assertEqual(draw.stats["submits"], 1)
+                data, vertices, indices = draw.data, draw.vertices, draw.indices
+                effects.update(.02)
+                draw.draw(camera, effects)
+                self.assertIs(draw.data, data)
+                self.assertIs(draw.vertices, vertices)
+                self.assertIs(draw.indices, indices)
+                self.assertEqual(draw.stats["buffer_allocations"], 0)
+                pixels = (c_ubyte * (192 * 192 * 4))()
+                p = canvas.pico
+                self.assertEqual(p.SDL_RenderReadPixels(p.renderer, None, p.SDL_PIXELFORMAT_RGBA32,
+                                                        pixels, 192 * 4), 0)
+                self.assertGreater(sum(pixels[i] > 60 for i in range(0, len(pixels), 4)), 100)
+                for direction in ((1, 0), (0, 1)):
+                    effects.reset()
+                    effects.emit((96, 96), source="player", direction=direction)
+                    effects.update(.06)
+                    renderer.clear("#101820")
+                    draw.draw(camera, effects)
+                    self.assertEqual(p.SDL_RenderReadPixels(p.renderer, None, p.SDL_PIXELFORMAT_RGBA32,
+                                                           pixels, 192 * 4), 0)
+                    visible = [i for i in range(192 * 192) if pixels[4 * i] > 40]
+                    xs, ys = [i % 192 for i in visible], [i // 192 for i in visible]
+                    width, height = max(xs) - min(xs), max(ys) - min(ys)
+                    if direction[0]:
+                        self.assertGreater(height, width * 2)
+                    else:
+                        self.assertGreater(width, height * 2)
+                effects.reset()
+                effects.emit((96, 96), source="sword", direction=(0, -1))
+                effects.update(.045)
+                renderer.clear("#101820")
+                draw.draw(camera, effects)
+                self.assertEqual(p.SDL_RenderReadPixels(p.renderer, None, p.SDL_PIXELFORMAT_RGBA32,
+                                                       pixels, 192 * 4), 0)
+                white = [i for i in range(192 * 192) if min(pixels[4*i:4*i+3]) > 195]
+                self.assertGreater(len(white), 300)
+                xs, ys = [i % 192 for i in white], [i // 192 for i in white]
+                self.assertGreater(max(xs) - min(xs), 3 * (max(ys) - min(ys)))
+                # 위로 전진하는 흰 띠의 중심은 원래 접점보다 위에 있어야 한다.
+                self.assertLess(sum(ys) / len(ys), 96 - 8)
+                effects.update(1)
+                draw.draw(camera, effects)
+                self.assertEqual(draw.stats["submits"], 0)
+                assert_gun_ring_animation(self, canvas, renderer, draw, 192, 192)
+                assert_offscreen_geometry(self, canvas, renderer, draw, 192, 192)
+            finally:
+                draw.close()
+                renderer.close()
+
+
+@unittest.skipUnless(os.environ.get("FDRIVE_GPU_TESTS") == "1", "실제 OpenGL 선택 실행")
+class ShockwaveGlTests(unittest.TestCase):
+    def test_gpu_draw_uses_one_submit_reuses_data_and_passes_feature_guard(self):
+        environment = dict(os.environ)
+        environment.pop("SDL_VIDEODRIVER", None)
+        with patch.dict(os.environ, environment, clear=True), PicoCanvas(800, 240, "충격파 GPU") as canvas:
+            with Uhd630Profile(canvas.pico) as guard:
+                renderer = PicoRenderer({}, {})
+                draw = PicoHitShockwaves(renderer)
+                try:
+                    self.assertIsNotNone(draw.native)
+                    effects = HitShockwaves()
+                    effects.emit((200, 120), source="player")
+                    effects.emit((230, 120), color="#50B8F2")
+                    camera = LookAheadCamera(800, 240)
+                    camera.reset((400, 120))
+                    for age in (.04, .08, .04):
+                        effects.update(age)
+                        renderer.clear("#101820")
+                        with patch.object(draw.native, "glDrawArraysInstanced",
+                                          wraps=draw.native.glDrawArraysInstanced) as submit:
+                            draw.draw(camera, effects)
+                            self.assertEqual(submit.call_count, 1)
+                        self.assertEqual(draw.stats["upload_bytes"], len(effects.waves) * 48)
+                    effects.reset()
+                    for pos, direction, color in (((200, 120), (0, -1), "#50B8F2"),
+                                                  ((600, 120), (0, 1), "#FF263D")):
+                        effects.emit(pos, source="sword", direction=direction, color=color)
+                    effects.update(.045)
+                    renderer.clear("#101820")
+                    native = draw.sword.native
+                    with patch.object(native, "glDrawArraysInstanced", wraps=native.glDrawArraysInstanced) as submit:
+                        draw.draw(camera, effects)
+                        submit.assert_called_once_with(0x0004, 0, native.vertex_count, 2 * BLADE_COPIES)
+                    self.assertEqual(draw.stats["upload_bytes"], 96)
+                    p = canvas.pico
+                    pixels = (c_ubyte * (800 * 240 * 4))()
+                    self.assertEqual(p.SDL_RenderReadPixels(p.renderer, None, p.SDL_PIXELFORMAT_RGBA32,
+                                                            pixels, 800 * 4), 0)
+                    for cx, cy, sign in ((200, 120, -1), (600, 120, 1)):
+                        visible = [(x, y) for y in range(50, 190) for x in range(cx-180, cx+180)
+                                   if max(pixels[(800*y+x)*4:(800*y+x)*4+3]) > 130]
+                        self.assertTrue(visible)
+                        self.assertGreater(sign * (sum(y for x, y in visible) / len(visible) - cy), 6)
+                    assert_gun_ring_animation(self, canvas, renderer, draw, 800, 240, overdrive=True)
+                    assert_offscreen_geometry(self, canvas, renderer, draw, 800, 240)
+                    orbs = draw.energy_particles
+                    effects.reset()
+                    effects.particles.extend(
+                        [EnergyParticle((300, 120), (0, 0), 4, 0, .5, "#FFFFFF", (1, 1, 1))] * 1025)
+                    with patch.object(orbs.native, "render", wraps=orbs.native.render) as submit:
+                        orbs.draw(camera, effects)
+                    self.assertEqual([call.args[1] for call in submit.call_args_list], [1024, 1])
+                    self.assertFalse(guard.violations)
+                finally:
+                    draw.close()
+                    renderer.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

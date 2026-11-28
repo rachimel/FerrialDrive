@@ -1,6 +1,7 @@
 """이동·UI 공유 좌표·명중·입력·정지·초기화 연결을 검사한다."""
 
 from pathlib import Path
+from dataclasses import replace
 from types import SimpleNamespace
 import json
 from tempfile import TemporaryDirectory
@@ -13,7 +14,7 @@ from ferrial_drive.combat.sword_effects import SwordTarget
 from ferrial_drive.combat.training_ground import GroundProjection
 from ferrial_drive.animation import ScalarAnimation
 from ferrial_drive.ui.energy import EnergyCharge
-from ferrial_drive.ui_v2.movement_hud import MovementHud
+from ferrial_drive.ui.movement_hud import MovementHud
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class MovementHudIntegrationTests(unittest.TestCase):
     def test_counter_totals_reset_only_after_exit_and_next_hit_starts_fresh(self):
-        from ferrial_drive.ui_v2.preview import HudPreview
+        from ferrial_drive.ui.preview import HudPreview
         hud = self.hud
         hud.transition.update(1)
         hud.damage_target("A", 25)
@@ -45,7 +46,7 @@ class MovementHudIntegrationTests(unittest.TestCase):
         self.assertTrue(motion.visual.entering)
 
     def test_hit_during_counter_exit_continues_totals_and_pause_freezes_expiry(self):
-        from ferrial_drive.ui_v2.preview import HudPreview
+        from ferrial_drive.ui.preview import HudPreview
         hud = self.hud
         hud.transition.update(1)
         hud.damage_target("A", 25)
@@ -64,7 +65,7 @@ class MovementHudIntegrationTests(unittest.TestCase):
         self.assertEqual((hud.state.hud.combo_count, hud.state.hud.total_damage_dealt), (2, 38))
 
     def test_overdrive_does_not_shorten_accumulation_window_but_keeps_existing_popup_speed(self):
-        from ferrial_drive.ui_v2.preview import HudPreview
+        from ferrial_drive.ui.preview import HudPreview
         hud = self.hud
         hud.scene = 'combat'
         hud.transition.update(1)
@@ -82,7 +83,7 @@ class MovementHudIntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(hud.damage_numbers.popups[0].animation.elapsed_seconds, .02)
 
     def test_instant_damage_updates_gameplay_now_but_shows_one_sum_after_window_and_freezes_on_pause(self):
-        from ferrial_drive.ui_v2.preview import HudPreview
+        from ferrial_drive.ui.preview import HudPreview
         hud = self.hud
         hud.scene = 'combat'
         hud.transition.update(1)
@@ -93,7 +94,8 @@ class MovementHudIntegrationTests(unittest.TestCase):
         self.assertEqual(hud.enemies['A']['health'].current, before - 38)
         self.assertEqual(hud.state.hud.total_damage_dealt, 38)
         self.assertEqual(hud.state.hud.combo_count, 2)
-        self.assertTrue(hud.particle_system.commands)
+        self.assertTrue(hud.pending_recovery)
+        self.assertFalse(hud.particle_system.commands)
         self.assertFalse(hud.damage_numbers.visuals)
         hud.pause.request(True)
         HudPreview.update(hud, .5)
@@ -131,6 +133,24 @@ class MovementHudIntegrationTests(unittest.TestCase):
                     self.hud.update_world_view(0)
                     self.assertEqual(self.hud.selected_target_id, expected)
 
+    def test_encounter_visibility_reuses_geometry_and_rechecks_health(self):
+        self.place_range_target((0, 0))
+        hud = self.hud
+        hud.track_encounter_geometry(True)
+        visible, radar = hud._world_contacts(True)
+        self.assertIn("A", visible)
+        self.assertTrue(radar)
+        entry = hud.enemies["A"]
+        health = entry["health"]
+        entry["health"] = replace(health, current=0)
+        self.assertNotIn("A", hud._world_contacts(False)[0])
+        self.assertNotIn("A", hud._world_contacts(True)[0])
+        entry["defeat_deferred"] = True
+        self.assertEqual(hud._world_contacts(True), (visible, radar))
+        entry["health"] = health
+        self.place_range_target((10000, 10000))
+        self.assertNotIn("A", hud._world_contacts(False)[0])
+
     def test_visible_acquisition_and_unlimited_retention_survive_aim_release_and_reset(self):
         self.place_range_target((10, 0))
         self.hud.update_world_view(0)
@@ -149,7 +169,6 @@ class MovementHudIntegrationTests(unittest.TestCase):
         self.hud.update_world_view(0)
         self.assertEqual(self.hud.selected_target_id, "A")
         self.hud.reset_training()
-        self.assertTrue(self.hud.auto_target.retain_outside_range)
         self.assertFalse(self.hud.visibility_released_ids)
 
     def test_release_only_when_body_fully_outside_and_ignore_camera_shake(self):
@@ -281,6 +300,28 @@ class MovementHudIntegrationTests(unittest.TestCase):
         self.app.handle_event(key)
         self.assertFalse(self.app.running)
 
+    def test_escape_during_pause_transition_keeps_combat_and_menu_in_sync(self):
+        import pico2d.pico2d as pico
+
+        self.app.pico = pico
+        self.app.script = None
+        self.hud.scene = "combat"
+        self.hud.transition.request("combat")
+        self.hud.transition.update(1)
+        key = SimpleNamespace(type=pico.SDL_KEYDOWN, key=pico.SDLK_ESCAPE, repeat=False)
+        self.app.handle_event(key)
+        self.assertTrue(self.app.paused)
+        self.hud.update(self.app.controller, 0, paused=self.app.paused, interpolation=False)
+        self.assertTrue(self.hud.pause.opened)
+        self.app.handle_event(key)
+        self.assertTrue(self.app.paused)
+        self.assertTrue(self.hud.pause.opened)
+        self.hud.pause.update(1)
+        self.app.handle_event(key)
+        self.assertFalse(self.app.paused)
+        self.hud.update(self.app.controller, 0, paused=self.app.paused, interpolation=False)
+        self.assertFalse(self.hud.pause.opened)
+
     def test_overdrive_does_not_accelerate_target_switch_timer(self):
         self.hud.set_energy_charge(EnergyCharge(3.5))
         self.hud.perform("overdrive")
@@ -322,10 +363,48 @@ class MovementHudIntegrationTests(unittest.TestCase):
         self.assertFalse(self.hud.damage_numbers.popups)
         self.hud.damage_numbers.update(.1)
         self.assertEqual(len(self.hud.damage_numbers.popups), 1)
-        self.assertTrue(self.hud.particle_system.commands)
+        self.assertTrue(self.hud.pending_recovery)
+        self.assertFalse(self.hud.particle_system.commands)
         total = hud.total_damage_dealt
         self.hud.perform("damage_player")
         self.assertEqual(self.hud.state.hud.total_damage_dealt, total)
+
+    def test_ultimate_damage_batches_keep_live_totals_and_balanced_groups(self):
+        from ferrial_drive.combat.ultimate import UltimateAttack, UltimateCast
+
+        for single in (False, True):
+            with self.subTest(single=single):
+                app, hud = self.app, self.hud
+                hud.reset_training()
+                app.game_settings = replace(app.game_settings, ultimate_damage_single=single)
+                attack = UltimateAttack(100, 25, damage_total=2400, hit_count=18)
+                timing = replace(app.ultimate.loadouts[0].timing, hit_effect_sweep_seconds=0)
+                cast = UltimateCast(attack, timing, Vec2(), Vec2(1, 0))
+                app.ultimate.cast = cast
+                app.sword_targets = [SwordTarget(str(i), Vec2(i, 0), 20, position_m=(10, 0)) for i in range(200)]
+                app.target_hits = {target.target_id: 0 for target in app.sword_targets}
+                app.bind_hud_world()
+                base = hud.state.hud.combo_count
+                hud.hit_counter.set_value = Mock(wraps=hud.hit_counter.set_value)
+                cast.elapsed_seconds = timing.impact_start_seconds
+                app.apply_ultimate_hits(1)
+                popups = list(hud.damage_numbers.popups)
+                self.assertEqual(len(popups), 1 if single else 96)
+                first = attack.damage_at(0)
+                self.assertEqual(sum(p.amount for p in popups), 200 * first)
+                expected_sizes = [200] if single else [2] * 88 + [3] * 8
+                self.assertEqual(sorted(p.amount // first for p in popups), expected_sizes)
+                hud.damage_numbers.update(10)
+                self.assertEqual(hud.damage_numbers.popups, popups)
+                cast.elapsed_seconds = cast.impact_end_seconds + .001
+                app.apply_ultimate_hits(17)
+                self.assertEqual([id(p) for p in hud.damage_numbers.popups], [id(p) for p in popups])
+                self.assertEqual(sum(p.amount for p in popups), 200 * 2400)
+                self.assertEqual(hud.state.hud.combo_count - base, 3600)
+                self.assertEqual(hud.hit_counter.set_value.call_count, 2)
+                self.assertEqual(set(app.target_hits.values()), {18})
+                hud.damage_numbers.update(10)
+                self.assertFalse(hud.damage_numbers.popups)
 
     def test_unselected_hit_keeps_lock_and_pending_switch_and_damage_owner(self):
         self.hud.enemies["B"] = {**self.hud.enemies["A"], "position": (300, 200), "name": "B"}

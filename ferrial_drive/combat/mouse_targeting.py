@@ -4,16 +4,9 @@ from math import hypot, isfinite
 
 
 class MouseAutoTargeting:
-    def __init__(self, range_units=330, aim_range_units=460, switch_margin_seconds=1, *, release_range_units=None,
-                 retain_outside_range=False):
-        if (not all(map(isfinite, (range_units, aim_range_units, switch_margin_seconds)))
-                or not 0 < range_units < aim_range_units or switch_margin_seconds < 0):
-            raise ValueError("자동 획득 범위·전환 대기 시간이 유효하지 않다.")
-        self.range_units, self.aim_range_units = range_units, aim_range_units
-        if release_range_units is not None and (not isfinite(release_range_units) or release_range_units < aim_range_units):
-            raise ValueError("해제 거리는 조준 획득 거리 이상의 유한값이어야 한다.")
-        self.release_range_units = release_range_units
-        self.retain_outside_range = retain_outside_range
+    def __init__(self, switch_margin_seconds=1):
+        if not isfinite(switch_margin_seconds) or switch_margin_seconds < 0:
+            raise ValueError("표적 교체 대기는 0 이상 유한 초 값이어야 한다.")
         self.switch_margin_seconds = switch_margin_seconds
         self.reset()
 
@@ -21,41 +14,65 @@ class MouseAutoTargeting:
         self.selected_id, self.pending_id = selected_id, None
         self.pending_seconds = 0
 
-    def update(self, candidates, origin_world, mouse_world, delta_seconds, *, aiming=False, range_distances=None,
-               acquisition_ids=None, preferred_id=None, switch_delay_seconds=None):
-        """acquisition_ids가 있으면 외부의 가시성 후보를 거리 제한 대신 사용한다."""
+    def update(self, candidates, mouse_world, delta_seconds, *, acquisition_ids, preferred_id=None,
+               switch_delay_seconds=None):
+        return self.update_positions(((candidate.target_id, candidate.position) for candidate in candidates),
+                                     mouse_world, delta_seconds, acquisition_ids=acquisition_ids,
+                                     preferred_id=preferred_id, switch_delay_seconds=switch_delay_seconds)
+
+    def update_positions(self, candidates, mouse_world, delta_seconds, *, acquisition_ids, preferred_id=None,
+                         switch_delay_seconds=None):
+        """활성 후보 중 화면 획득이 가능하거나 이미 추적 중인 표적을 평가한다."""
+        delay = self._switch_delay(mouse_world, delta_seconds, switch_delay_seconds)
+        nearest, ids = None, set()
+        preferred_valid = False
+        current_valid = False
+        for target_id, position in candidates:
+            if not target_id or len(position) != 2 or not isfinite(position[0]) or not isfinite(position[1]):
+                raise ValueError("표적은 고유 ID와 유한한 2차원 위치가 필요하다.")
+            if target_id in ids:
+                raise ValueError("표적 ID는 중복될 수 없다.")
+            ids.add(target_id)
+            retained = target_id == self.selected_id
+            current_valid = current_valid or retained
+            if retained or target_id in acquisition_ids:
+                distance = hypot(position[0] - mouse_world[0], position[1] - mouse_world[1])
+                if nearest is None or (distance, target_id) < nearest:
+                    nearest = distance, target_id
+                preferred_valid |= target_id == preferred_id
+        best = preferred_id if preferred_valid else nearest[1] if nearest is not None else None
+        return self._select(best, current_valid, delta_seconds, delay)
+
+    def update_visible(self, enemies, visible, retained, mouse_world, delta_seconds, preferred, switch_delay_seconds):
+        """HUD가 같은 갱신에서 활성·시야 판정을 끝낸 고유 ID만 받는다."""
+        delay = self._switch_delay(mouse_world, delta_seconds, switch_delay_seconds)
+        selected = self.selected_id
+        if preferred is not None and (preferred in visible or (retained and preferred == selected)):
+            return self._select(preferred, retained, delta_seconds, delay)
+        mx, my = mouse_world
+        nearest = None
+        if retained:
+            x, y = enemies[selected]["position"]
+            nearest = hypot(x - mx, y - my), selected
+        for key in visible:
+            x, y = enemies[key]["position"]
+            candidate = hypot(x - mx, y - my), key
+            if nearest is None or candidate < nearest:
+                nearest = candidate
+        return self._select(nearest[1] if nearest else None, retained, delta_seconds, delay)
+
+    def _switch_delay(self, mouse_world, delta_seconds, switch_delay_seconds):
         if (not isfinite(delta_seconds) or delta_seconds < 0
-                or not all(isfinite(value) for point in (origin_world, mouse_world) for value in point)):
-            raise ValueError("표적 좌표와 갱신 시간은 유한해야 한다.")
-        limit = self.aim_range_units if aiming else self.range_units
+                or not all(map(isfinite, mouse_world))):
+            raise ValueError("커서 좌표와 갱신 시간은 유한해야 한다.")
         delay = self.switch_margin_seconds if switch_delay_seconds is None else switch_delay_seconds
         if not isfinite(delay) or delay < 0:
             raise ValueError("표적 교체 대기는 0 이상 유한 초 값이어야 한다.")
-        release_limit = self.release_range_units if self.release_range_units is not None else limit
-        entries, ids = [], set()
-        current_valid = False
-        for candidate in candidates:
-            if candidate.target_id in ids:
-                raise ValueError("표적 ID는 중복될 수 없다.")
-            ids.add(candidate.target_id)
-            if range_distances is not None:
-                if candidate.target_id not in range_distances:
-                    raise ValueError("범위 판정에는 모든 후보의 거리가 필요하다.")
-                distance = range_distances[candidate.target_id]
-                if not isfinite(distance) or distance < 0:
-                    raise ValueError("표적 거리는 0 이상의 유한값이어야 한다.")
-            else:
-                distance = hypot(*(a - b for a, b in zip(candidate.position, origin_world)))
-            retained = candidate.target_id == self.selected_id and (self.retain_outside_range or distance <= release_limit)
-            current_valid = current_valid or retained
-            acquired = candidate.target_id in acquisition_ids if acquisition_ids is not None else distance <= limit
-            if acquired or retained:
-                entries.append((hypot(*(a - b for a, b in zip(candidate.position, mouse_world))), candidate.target_id))
+        return delay
+
+    def _select(self, best, current_valid, delta_seconds, delay):
         if not current_valid:
             self.selected_id = None
-        best = min(entries)[1] if entries else None
-        if preferred_id is not None and any(target_id == preferred_id for _, target_id in entries):
-            best = preferred_id
         if self.selected_id is None and best is not None:
             self.reset(best)
             return self.selected_id

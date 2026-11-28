@@ -1,25 +1,21 @@
 """명중 방향의 짧은 화면 충격. 조준·카메라 추적·게임 시간과 독립이다."""
 
-from math import cos, exp, hypot, isfinite, tau
+from math import hypot, isfinite
 
 
 class CameraImpact:
     def __init__(self, *, enabled=True, amplitude_pixels=3, duration_seconds=0.1,
-                 overdrive_amplitude_pixels=None, frequency_hz=12, damping=1.8):
+                 overdrive_amplitude_pixels=None):
         if overdrive_amplitude_pixels is None:
             overdrive_amplitude_pixels = amplitude_pixels
         if (type(enabled) is not bool or not isfinite(amplitude_pixels) or amplitude_pixels < 0
                 or not isfinite(overdrive_amplitude_pixels) or overdrive_amplitude_pixels < 0
-                or not isfinite(duration_seconds) or duration_seconds <= 0
-                or not isfinite(frequency_hz) or frequency_hz <= 0
-                or not isfinite(damping) or damping < 0):
-            raise ValueError("카메라 충격은 0 이상 진폭·감쇠와 양수 초 단위 수명·Hz 진동수가 필요하다.")
+                or not isfinite(duration_seconds) or duration_seconds <= 0):
+            raise ValueError("카메라 충격은 0 이상 픽셀 진폭과 양수 초 단위 수명이 필요하다.")
         self.enabled = enabled
         self.amplitude_pixels = amplitude_pixels
         self.overdrive_amplitude_pixels = overdrive_amplitude_pixels
         self.duration_seconds = duration_seconds
-        self.frequency_hz = frequency_hz
-        self.damping = damping
         self.reset()
 
     def reset(self):
@@ -53,7 +49,6 @@ class CameraImpact:
         progress = self.elapsed_seconds / self.duration_seconds
         if not self.enabled or progress >= 1 - 1e-9:
             return (0, 0)
-        # 감쇠 반동 뒤 위치·속도가 모두 0에 닿도록 종료 구간을 부드럽게 닫는다.
-        envelope = exp(-self.damping * progress) * (1 - progress) ** 2
-        strength = self.active_amplitude_pixels * envelope * cos(tau * self.frequency_hz * self.elapsed_seconds)
+        # 최대 변위에서 원점까지 3차 곡선으로 복귀한다.
+        strength = self.active_amplitude_pixels * (1 - progress) ** 3
         return tuple(value * strength for value in self.direction)

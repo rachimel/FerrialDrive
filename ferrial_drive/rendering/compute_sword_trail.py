@@ -57,10 +57,11 @@ void main() {
         float previous=row==start ? times.x-sample_seconds : c[(row-1)*4+2].x;
         float begin=previous,end=created;
         if (part<3) {
-            a=curve(start,count,row-start,float(part)/3.0);
-            b=curve(start,count,row-start,float(part+1)/3.0);
-            begin=mix(previous,created,float(part)/3.0);
-            end=mix(previous,created,float(part+1)/3.0);
+            float from=float(part)/shape.x,to=float(part+1)/shape.x;
+            a=curve(start,count,row-start,from);
+            b=curve(start,count,row-start,to);
+            begin=mix(previous,created,from);
+            end=mix(previous,created,to);
         }
         if (row==start && (part==0 || part==3)) begin=times.z;
         float duration=max(0.000000001,times.w-times.z);
@@ -130,12 +131,13 @@ def trail_inputs(effects, color):
     controls, jobs, cores = array("f"), [], []
     runs = sweep_runs(effects.sections, effects.settings.get("trail_min_sweep_ratio", .12))
     sample = effects.settings.get("sample_seconds", 1/240)
+    subdivisions = effects.settings.get("trail_render_subdivisions", 3)
     starts = []
     for rows in runs:
         start = len(controls)//16
         starts.append(start)
         curved = not rows[0].chevron and len(rows) >= 3
-        low = rows[0].created_seconds - sample*(5/3 if curved else 1)
+        low = rows[0].created_seconds - sample*(2 - 1/subdivisions if curved else 1)
         high = rows[-1].created_seconds
         for row in rows:
             profile = effects.profiles[row.energy_level-1]
@@ -171,9 +173,9 @@ def trail_inputs(effects, color):
                         target.extend((start+index,start,len(rows),4+leg,width*reach*scale,strength,
                                        effects.settings.get("thrust_tail_opacity",.8),scale))
             else:
-                parts = (2,1,0) if len(rows)>=3 else (3,)
+                parts = range(subdivisions - 1, -1, -1) if len(rows)>=3 else (3,)
                 for part in parts:
-                    jobs.extend((start+index,start,len(rows),part,0,0,0,0))
+                    jobs.extend((start+index,start,len(rows),part,subdivisions,0,0,0))
     return controls, array("f",jobs+cores)
 
 

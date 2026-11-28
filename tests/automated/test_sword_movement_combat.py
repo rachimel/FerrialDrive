@@ -12,8 +12,8 @@ from ferrial_drive.assets.sprites import SpriteClip, SpriteFrame
 from ferrial_drive.combat.locomotion import LocomotionController, LocomotionSettings
 from ferrial_drive.combat.movement_combat import MovementCombat
 from ferrial_drive.rendering.pico_shadow_blend import frame_blend_indices
-from ferrial_drive.ui_v2.movement_hud import MovementHud
-from ferrial_drive.ui_v2.view import UiV2View
+from ferrial_drive.ui.movement_hud import MovementHud
+from ferrial_drive.ui.hud_view import UiV2View
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -390,50 +390,35 @@ class MovementPresentationTests(unittest.TestCase):
         self.assertFalse(app.combat.combo.queued)
         self.assertTrue(app.paused)
 
-    def test_transition_shadow_resolves_endpoint_from_another_bundle(self):
+    def test_transition_evaluates_the_mesh_clip_at_the_playback_phase(self):
         from ferrial_drive.combat.movement_application import MovementApplication
-        app = MovementApplication(ROOT / "samples/sword_movement/movement_config.json", player_pipeline="baked")
-        clip = SpriteClip(12, (SpriteFrame((0, 0, 1, 1), (0, 0)),))
-        current = SimpleNamespace(clips={"run_to_dash/e": clip},
-                                  mech=SimpleNamespace(layer_rows={"shadow": 0}))
-        following = SimpleNamespace(clips={"dash_loop/e": clip})
-        app.sprites = [current, following]
-        app.clip_resources = {"run_to_dash/e": current, "dash_loop/e": following}
-        app.playback = SimpleNamespace(clip_name="run_to_dash/e", elapsed_seconds=0.1,
-                                       transition_seconds=0.12, motion="run_to_dash",
-                                       state="dash", direction="e", frame_index=0)
-        app.renderer = app.ground = Mock()
-        app.motion_sprite, app.shadow_blend = Mock(), Mock()
-        app.draw_world()
-        self.assertIs(app.shadow_blend.draw.call_args.kwargs["endpoint_resource"], following)
-        self.assertNotIn("dash_loop/e", current.clips)
+        app = MovementApplication(ROOT / "samples/sword_movement/movement_config.json")
+        clip = SpriteClip(12, (SpriteFrame((0, 0, 1, 1), (0, 0)),) * 4)
+        app.playback = SimpleNamespace(clip_name="idle_to_dash/e", elapsed_seconds=0.06,
+                                       transition_seconds=0.12, motion="idle_to_dash",
+                                       clips={"idle_to_dash/e": clip})
+        motion, elapsed, loop, _, lower = app.mesh_motion_pose(None)
+        self.assertEqual(motion, "idle_to_dash")
+        self.assertAlmostEqual(elapsed, clip.duration_ms / 2000)
+        self.assertFalse(loop)
+        self.assertIsNone(lower)
 
-    def test_attack_body_shadow_and_non_interpolated_frame_share_accelerated_time(self):
+    def test_attack_body_and_shadow_use_the_same_eased_skin_pose(self):
         from ferrial_drive.combat.movement_application import MovementApplication
-        app = MovementApplication(ROOT / "samples/sword_movement/movement_config.json", player_pipeline="baked")
+        app = MovementApplication(ROOT / "samples/sword_movement/movement_config.json")
         app.config["combat"]["easing"] = "accelerate"
         app.combat = combat()
         app.combat.request_attack((1, 0))
         app.combat.combo.elapsed_seconds = 0.25
-        resource = SimpleNamespace(clips=app.combat.combo.clips,
-                                   mech=SimpleNamespace(layer_rows={"shadow": 0}),
-                                   opacity=lambda value: nullcontext(), draw=Mock())
-        app.sprites = [resource]
-        app.attack_resources = {app.combat.combo.clip_name: resource}
         app.renderer = app.ground = Mock()
-        app.attack_sprite = Mock()
-        app.shadow_blend = Mock()
+        app.player_mesh = Mock()
         app.draw_world()
-        self.assertAlmostEqual(app.shadow_blend.draw.call_args.args[2], 1.125)
-        self.assertEqual(app.attack_sprite.draw.call_args.args[1], 0.25)
-        self.assertEqual(app.attack_sprite.draw.call_args.kwargs["easing"], "accelerate")
+        self.assertAlmostEqual(app.player_mesh.body.call_args.args[1], 1.125 / 12)
+        self.assertIs(app.player_mesh.paint.call_args.args[0], app.player_mesh.draw_shadow.call_args.args[0])
         app.interpolation_enabled = False
         app.draw_world()
-        self.assertEqual(len(resource.draw.call_args_list), 1)
-        self.assertEqual(resource.draw.call_args.args[1], 1)
-        self.assertEqual(resource.draw.call_args.kwargs["part_visibility"], {"shadow": False})
-        self.assertEqual(app.shadow_blend.draw.call_count, 2)
-        self.assertEqual(app.shadow_blend.draw.call_args.args[2], 1)
+        self.assertAlmostEqual(app.player_mesh.body.call_args.args[1], 2 / 24)
+        self.assertIs(app.player_mesh.paint.call_args.args[0], app.player_mesh.draw_shadow.call_args.args[0])
 
     def test_shadow_loop_wrap_preserves_subframe_fraction(self):
         self.assertEqual(frame_blend_indices(16.5, 8, loop=True), (0, 1, 0.5))

@@ -12,7 +12,7 @@ from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.combat.movement_application import MovementApplication
 from ferrial_drive.combat.sword_effects import SwordTarget
 from ferrial_drive.ui.energy import EnergyCharge
-from ferrial_drive.ui_v2.movement_hud import MovementHud
+from ferrial_drive.ui.movement_hud import MovementHud
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,7 +33,7 @@ class CameraImpactTests(unittest.TestCase):
             self.assertLessEqual(hypot(*impact.offset_pixels), 3)
         for a, b in zip(impact.offset_pixels, reference.offset_pixels):
             self.assertAlmostEqual(a, b)
-        self.assertLess(impact.offset_pixels[0], 0)
+        self.assertGreater(impact.offset_pixels[0], 0)
         impact.update(0.1)
         self.assertEqual(impact.offset_pixels, (0, 0))
         impact.trigger(2, (1, 0))
@@ -64,30 +64,20 @@ class CameraImpactTests(unittest.TestCase):
             impact.trigger(1, (1, 0))
             self.assertEqual(impact.offset_pixels, (0, 0))
         for options in ({"amplitude_pixels": -1}, {"duration_seconds": 0}, {"duration_seconds": float("nan")},
-                        {"overdrive_amplitude_pixels": -1}, {"overdrive_amplitude_pixels": float("nan")},
-                        {"frequency_hz": 0}, {"frequency_hz": float("inf")},
-                        {"damping": -1}, {"damping": float("nan")}):
+                        {"overdrive_amplitude_pixels": -1}, {"overdrive_amplitude_pixels": float("nan")}):
             with self.assertRaises(ValueError):
                 CameraImpact(**options)
         with self.assertRaises(ValueError):
             CameraImpact().update(-0.01)
 
-    def test_damped_rebounds_shrink_and_settle_smoothly(self):
-        impact = CameraImpact(amplitude_pixels=16, duration_seconds=.2, frequency_hz=12, damping=1.8)
+    def test_cubic_return_stays_on_hit_side_and_settles(self):
+        impact = CameraImpact(amplitude_pixels=16, duration_seconds=.2)
         impact.trigger(1, (1, 0))
-        rebounds = []
-        for _ in range(4):
-            impact.update(1 / 24)
-            rebounds.append(impact.offset_pixels[0])
-        self.assertLess(rebounds[0], 0)
-        self.assertGreater(rebounds[1], 0)
-        self.assertLess(rebounds[2], 0)
-        self.assertGreater(rebounds[3], 0)
-        self.assertTrue(all(abs(a) > abs(b) for a, b in zip([16] + rebounds, rebounds)))
-        impact.update(.2 - impact.elapsed_seconds - .0001)
-        self.assertLess(hypot(*impact.offset_pixels), .00001)
-        impact.update(.0001)
-        self.assertEqual(impact.offset_pixels, (0, 0))
+        for elapsed in (.05, .10, .15, .20):
+            impact.update(.05)
+            x, y = impact.offset_pixels
+            self.assertAlmostEqual(x, 16 * (1 - elapsed / .2) ** 3)
+            self.assertEqual(y, 0)
 
     def test_overdrive_amplitude_is_fixed_at_hit_and_never_stacks(self):
         impact = CameraImpact(amplitude_pixels=16, overdrive_amplitude_pixels=24)
@@ -136,6 +126,23 @@ class CameraImpactIntegrationTests(unittest.TestCase):
         section = SimpleNamespace(strike_id=1, tip_a=origin + Vec2(90, -50), tip_b=origin + Vec2(120, -50))
         self.app.sword_effects = SimpleNamespace(hits=[], sections=[section], update=Mock(), reset=Mock())
         self.app.bind_hud_world()
+
+    def test_orb_burst_once_per_swing_and_no_absorption_in_overdrive(self):
+        app, hud = self.app, self.hud
+        carried = app.on_sword_hit(11, "A")
+        self.assertEqual(len(carried), 4)
+        hud.absorb(carriers=carried)
+        self.assertFalse(app.on_sword_hit(11, "B"))
+        self.assertEqual(len(app.hit_shockwaves.particles), 44)
+        hud.overdrive_controller.activate(force=True)
+        hud.sync_overdrive_state()
+        self.assertFalse(hud.collecting_orbs)
+        self.assertEqual(len(hud.pending_recovery), 4)
+        self.assertFalse(app.on_sword_hit(12, "B"))
+        self.assertEqual(len(app.hit_shockwaves.particles), 44 + 48)
+        hud.damage_target("B", 10)
+        self.assertFalse(hud.particle_system.commands)
+        self.assertEqual(len(hud.pending_recovery), 5)
 
     def test_dash_kicks_at_launch_and_shift_transition_without_repeating(self):
         app = self.app

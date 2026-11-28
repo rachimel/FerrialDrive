@@ -6,8 +6,8 @@ import unittest
 
 from ferrial_drive.combat.energy import EnergyAmount, EnergyDecay, EnergySettings
 from ferrial_drive.ui.energy import EnergyCharge
-from ferrial_drive.ui_v2.movement_hud import MovementHud
-from ferrial_drive.ui_v2.preview import HudPreview
+from ferrial_drive.ui.movement_hud import MovementHud
+from ferrial_drive.ui.preview import HudPreview
 
 
 ROOT = Path(__file__).resolve().parents[2]

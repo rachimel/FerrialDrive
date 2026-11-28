@@ -3,88 +3,107 @@
 from ctypes import byref, memmove
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import asdict, replace
+from functools import lru_cache
 import json
-from math import atan2, cos, degrees, floor, isfinite, radians, sin, tau
+from math import atan2, cos, degrees, floor, hypot, isfinite, radians, sin, tau
 from pathlib import Path
+from random import Random
 from time import perf_counter
 
-from ferrial_drive.assets.catalog import AssetCatalog, read_document
+from ferrial_drive.animation import smooth_step
 from ferrial_drive.assets.directional import SCREEN_DIRECTIONS
-from ferrial_drive.assets.pico_assets import PicoAssetBackend
 from ferrial_drive.assets.sprites import SpriteClip, SpriteFrame
 from ferrial_drive.combat.camera import LookAheadCamera
 from ferrial_drive.combat.camera_impact import CameraImpact
+from ferrial_drive.combat.alternate_loadout import TONFA_HIT_PHASE, TonfaCombo, step_progress
 from ferrial_drive.combat.aim_follow import AimFollow, AimFollowSettings, interpolate_angles
-from ferrial_drive.combat.locomotion import LocomotionController, LocomotionPlayback, LocomotionSettings, unit_vector
+from ferrial_drive.combat.locomotion import LocomotionController, LocomotionPlayback, LocomotionSettings, direction_name, unit_vector
 from ferrial_drive.combat.movement_combat import MovementCombat
 from ferrial_drive.combat.overdrive import OverdriveSettings
 from ferrial_drive.combat.energy import EnergySettings
 from ferrial_drive.combat.config import CombatConfig
-from ferrial_drive.combat.ranged_combat import RangedCombat, explosion_targets
+from ferrial_drive.combat.ranged_combat import RangedCombat, ShotPattern, explosion_targets
 from ferrial_drive.combat.entity_storage import EntityRegistry
 from ferrial_drive.combat.projectile_storage import projectile_storage
 from ferrial_drive.combat.gun_contact import GunContactEffects
-from ferrial_drive.combat.weapon_animation import HELD_GUN_MOTIONS, WeaponAnimation
+from ferrial_drive.combat.hit_shockwaves import ENERGY_PARTICLE_LIFETIME_SECONDS, HitShockwaves
+from ferrial_drive.combat.weapon_animation import HELD_GUN_MOTIONS, WeaponAnimation, WeaponMotion
+from ferrial_drive.combat.swap_actions import MISSILE_BLAST_HIT_COUNT, MISSILE_BLAST_SHAKE_PIXELS, MissileBlastHits, SwapActions
 from ferrial_drive.combat.muzzle_tracks import MuzzleTracks
 from ferrial_drive.combat.training_ground import GroundProjection, TrainingGroundView
 from ferrial_drive.combat.ground_effects import ground_effect_mode, trail_in_front
 from ferrial_drive.combat.sword_effects import BladeTrajectory, SwordEffects, SwordTarget
 from ferrial_drive.combat.geometry import Vec2
+from ferrial_drive.combat.ultimate import UltimateCombat, UltimateLoadout
 from ferrial_drive.rendering.pico_sword_effects import PicoSwordEffects
+from ferrial_drive.rendering.combat_action_effects import CombatActionEffects
 from ferrial_drive.rendering.pico_gun_effects import PicoGunEffects
 from ferrial_drive.rendering.rim_light import standby_rim
-from ferrial_drive.rendering.overdrive_palette import rainbow_color
+from ferrial_drive.rendering.movement_vignette import MovementVignette
 from ferrial_drive.diagnostics import TimingRecorder
 from ferrial_drive.json_io import read_json
 from ferrial_drive.rendering.motion_vectors import target_phase
-from ferrial_drive.rendering.part_atlas_residency import AtlasFrameBudget
 from ferrial_drive.settings import GameSettingsStore
 from ferrial_drive.ui.components import Rect
+from ferrial_drive.ui.damage import UltimateDamageGroups
+from ferrial_drive.ui.energy import energy_color
 from ferrial_drive.ui.pico_renderer import PicoRenderer
-from ferrial_drive.ui_v2.movement_hud import MovementHud
+from ferrial_drive.ui.movement_hud import MovementHud
 
 
-WEAPON_SWAP_RENDER_MOTIONS = ("sword_sheath", "gun_draw", "gun_holster", "sword_draw")
-WEAPON_SWAP_EXIT_MOTIONS = (
-    "idle_loop", "dash_loop", "boost_loop", "gun_ready", "gun_hip_dash", "gun_aim_dash",
-    "gun_aim_enter", "gun_aim_hold",
-)
+@lru_cache(maxsize=256)
+def mesh_color(color):
+    return tuple(int(color[index:index + 2], 16) / 255 for index in (1, 3, 5))
 
 
 class MovementApplication:
-    parts_only = False
-    pbr_enabled = False
-    retired_player_motions = frozenset()
     hud_type = MovementHud
     debug_controls = True
 
     def __init__(self, config_path, *, demo=False, capture=None, capture_frame=1, report=None, script=None, profile=None,
-                 record_directory=None, record_step=2, settings_file=None, movement_speed_multiplier=1, mute=False, theme_file=None,
-                 preview_frame=None, preview_control=None, preview_hidden=False, overdrive_rainbow=False,
-                 part_catalog=None, part_mixed=False, part_step_directions=False, part_color_codec=None,
-                 player_pipeline=None):
+                 record_directory=None, record_step=2, settings_file=None, mute=False, theme_file=None,
+                 preview_frame=None, preview_control=None, preview_hidden=False,
+                 mesh_catalog=None, mesh_texture_size=None, balance_overrides=None, ultimate_save=None):
         self.config_path = Path(config_path).resolve()
         self.config = read_json(self.config_path)
-        self.part_stream_budget = AtlasFrameBudget()
+        balance_overrides = balance_overrides or {}
+        for path, value in balance_overrides.items():
+            node = self.config
+            for key in path[:-1]:
+                node = node.setdefault(key, {}) if key == "enemy_break" else node[key]
+            node[path[-1]] = value
+            if path[-1] == "damage_per_hit" and (*path[:-1], "damage_total") not in balance_overrides:
+                node.pop("damage_total", None)
         self.overdrive_settings = OverdriveSettings(**self.config.get("overdrive", {}))
         self.energy_settings = EnergySettings(**self.config.get("energy", {}))
+        ultimate_rows = self.config.get("ultimates", ())
+        self.ultimate = (UltimateCombat((UltimateLoadout.from_config(row) for row in ultimate_rows), save_path=ultimate_save)
+                         if ultimate_rows else None)
+        self.action_effects = CombatActionEffects()
+        self.missile_effect_renderer = None
+        self.ultimate_effects = None
+        self.ultimate_colors = tuple(level["color"] for level in self.config.get("sword_effects", {}).get("levels", ()))
+        self.ultimate_colors = self.ultimate_colors or ("#9DDFEA",)
+        self.ultimate_effect_color = self.ultimate_colors[0]
+        self.ultimate_accent_color = self.ultimate_effect_color
+        self.ultimate_impact_frame = None
+        self.break_assault = None
+        self.break_assault_settings = None
+        self.swap_actions = SwapActions(self.config["swap_actions"]) if "swap_actions" in self.config else None
+        self.sword_swap_trajectory = None
+        self.akimbo_muzzle_tracks = None
+        self.akimbo_aim_offset = None
+        self.loadout_fade_seconds = 0.0
+        self.loadout_fade_swapped = False
         self.standby_trail_tint_ratio = self.config.get("sword_effects", {}).get("standby_tint_ratio", .65)
         if not isfinite(self.standby_trail_tint_ratio) or not 0 <= self.standby_trail_tint_ratio <= 1:
             raise ValueError("Standby Trail의 붉은색 혼합 비율은 0~1이어야 한다.")
-        self.overdrive_rainbow = overdrive_rainbow
-        self.rainbow_cycle_seconds = self.config.get("overdrive_rainbow", {}).get("cycle_seconds", 3)
-        rainbow_color(0, self.rainbow_cycle_seconds)
-        self.overdrive_color = None
         self.sword_damage_by_energy_level = tuple(self.config.get("combat", {}).get("damage_by_energy_level", (60, 80, 100)))
         if (len(self.sword_damage_by_energy_level) != 3
                 or any(type(amount) is not int or amount <= 0 for amount in self.sword_damage_by_energy_level)):
             raise ValueError("검 피해량은 에너지 1~3단계별 양수 정수여야 한다.")
-        if not isfinite(movement_speed_multiplier) or movement_speed_multiplier <= 0:
-            raise ValueError("이동 속도 배율은 양수 유한값이어야 한다.")
-        self.movement_speed_multiplier = movement_speed_multiplier
-        movement = asdict(LocomotionSettings(**self.config["movement"]))
-        self.config["movement"] = {name: value * movement_speed_multiplier if name.endswith("_speed_mps") else value
-                                   for name, value in movement.items()}
+        movement = LocomotionSettings(**self.config["movement"])
+        self.config["movement"] = asdict(movement)
         self.style = self.config["presentation"]
         self.weapons_enabled = self.config.get("weapons", {}).get("enabled", False)
         weapon_settings = self.config.get("weapons", {})
@@ -100,13 +119,17 @@ class MovementApplication:
         if (not isfinite(self.gun_explosion_radius_m) or self.gun_explosion_radius_m <= 0
                 or type(self.gun_explosion_damage) is not int or self.gun_explosion_damage <= 0):
             raise ValueError("Overdrive 폭발은 양수 미터 반경·정수 피해가 필요하다.")
-        self.gun_recoil = CameraImpact(**effects.get("fire_recoil", {
-            "amplitude_pixels": 2, "duration_seconds": .09, "frequency_hz": 18, "damping": 2}))
+        fire_recoil = {"amplitude_pixels": 2, "duration_seconds": .09, **effects.get("fire_recoil", {})}
+        fire_recoil.setdefault("overdrive_amplitude_pixels", fire_recoil["amplitude_pixels"] * 3)
+        self.gun_recoil = CameraImpact(**fire_recoil)
         self.gun_hit_camera_pixels = effects.get("hit_camera_pixels", 6)
         self.gun_overdrive_hit_camera_pixels = effects.get("overdrive_hit_camera_pixels", 8)
         if not all(isfinite(v) and v >= 0 for v in (self.gun_hit_camera_pixels, self.gun_overdrive_hit_camera_pixels)):
             raise ValueError("기관단총 카메라 피드백은 0 이상의 유한한 픽셀 값이다.")
         self.gun_contact = GunContactEffects(weapon_settings.get("contact_effects"))
+        self.last_sword_orb_strike = None
+        self.hit_shockwaves = HitShockwaves(self.config.get("hit_shockwaves"))
+        self.shockwave_renderer = None
         gun_settings = CombatConfig(**self.config.get("weapons", {}).get("gun", {}))
         self.weapon_animation = WeaponAnimation(swap_speed=self.config.get("weapons", {}).get("swap_speed", 1),
                                                aim_speed=self.config.get("weapons", {}).get("aim_speed", 1))
@@ -124,44 +147,64 @@ class MovementApplication:
         self.window_size = (self.config["window"]["width"], self.config["window"]["height"])
         self.entities = EntityRegistry()
         self.projectile_storage = projectile_storage(self.entities)
-        self.controller = LocomotionController(LocomotionSettings(**self.config["movement"]), registry=self.entities)
+        self.controller = LocomotionController(movement, registry=self.entities)
         split = self.config.get("upper_lower", {})
         self.aim_follow = (AimFollow(AimFollowSettings(**split["follow"]), yaw_degrees=45)
                            if split.get("enabled", False) else None)
-        self.pose_catalog = self.pose_tracks = self.pose_sprite = None
-        self.player_pipeline = player_pipeline or ("baked" if part_catalog or part_color_codec else split.get("player_pipeline", "mixed"))
-        if self.player_pipeline not in ("baked", "mixed", "pbr"):
-            raise ValueError("플레이어 렌더 경로는 baked·mixed·pbr 중 하나여야 한다.")
-        self.pbr_enabled = self.player_pipeline == "pbr" and not demo
-        self.retired_player_motions = frozenset(split.get("retired_motions", ())) if self.pbr_enabled else frozenset()
-        configured_parts = self.relative_path(split["part_catalog"]) if split.get("part_catalog") else None
-        self.part_catalog_path = (Path(part_catalog).resolve() if part_catalog else
-                                  configured_parts if configured_parts and configured_parts.is_file() else None)
-        profile_key = "part_ktx_catalog_profiles" if part_color_codec == "ktx" else "part_catalog_profiles"
-        if self.pbr_enabled:
-            profile_key = "pbr_catalog_profiles"
-        self.part_catalog_profiles = split.get(profile_key, {})
-        surface_key = "surface_ktx_catalog_profiles" if part_color_codec == "ktx" else "surface_catalog_profiles"
-        self.surface_catalog_profiles = split.get(surface_key, {}) if self.player_pipeline == "mixed" else {}
-        if part_color_codec == "ktx" and not self.part_catalog_profiles:
-            raise ValueError("KTX2 파츠 품질 프로필 설정이 필요하다.")
-        self.part_profile_override = Path(part_catalog).resolve() if part_catalog else None
-        self.parts_only = False
-        self.part_mixed, self.part_sprite = part_mixed, None
-        self.part_step_directions = part_step_directions
+        self.pose_catalog = self.pose_tracks = None
+        self.player_pipeline = "demo" if demo else "mesh"
+        self.player_mesh = self.mesh_data = None
+        self.world_smaa = None
+        self.mesh_catalog_path = None
+        if mesh_catalog is not None:
+            candidate = Path(mesh_catalog)
+            if not candidate.is_absolute() and not candidate.is_file():
+                # Runner는 실행 대상 파일이 있는 폴더를 작업 경로로 쓴다.
+                candidate = Path(__file__).resolve().parents[2] / candidate
+            self.mesh_catalog_path = candidate.resolve()
+        self.mesh_texture_size = mesh_texture_size
+        self.player_mesh_groups = {}
+        self.part_step_directions = False
         self.part_angle_remainder_seconds, self.part_angles, self.previous_part_angles = 0, None, None
         self.projection = GroundProjection(self.style["pixels_per_meter"], self.style["projection_y_scale"])
         self.guns = [RangedCombat(gun_settings, seed=index, range_m=weapon_settings.get("range_m", 75),
                                  projection=self.projection, penetration_count=weapon_settings.get("penetration_count", 1),
                                  projectiles=self.projectile_storage, owner_eid=self.controller.eid)
                      for index in range(2)]
+        self.shotgun = self.config.get("shotgun")
+        self.shotgun_reload_seconds = 0.0
+        self.shotgun_step = None
+        self.shotgun_reload_hand = "r"
+        self.tonfa = TonfaCombo(**self.config["tonfa"]) if "tonfa" in self.config else None
+        if self.shotgun:
+            shotgun_settings = replace(gun_settings, magazine_rounds=self.shotgun["magazine_rounds"],
+                                       shot_interval_seconds=self.shotgun["hip_interval_seconds"],
+                                       ammo_recovery_delay_seconds=self.shotgun["reload_delay_seconds"])
+            patterns = {mode: ShotPattern(**self.shotgun[mode]) for mode in ("hip", "pan")}
+            patterns["overdrive"] = replace(patterns["pan"],
+                range_m=self.shotgun.get("overdrive_range_m", patterns["hip"].range_m * 1.2))
+            self.shotgun_patterns = {
+                mode: tuple(replace(pattern, pellet_count=count)
+                            for count in self.shotgun.get("pellet_count_by_energy_level", (pattern.pellet_count,) * 3))
+                for mode, pattern in patterns.items()
+            }
+            self.shotgun_damage = self.shotgun.get("damage_by_energy_level",
+                                                   (self.shotgun.get("damage_per_pellet", 11),) * 3)
+            if (len(self.shotgun_damage) != 3 or any(type(value) is not int or value <= 0 for value in self.shotgun_damage)
+                    or any(len(levels) != 3 for levels in self.shotgun_patterns.values())):
+                raise ValueError("샷건 피해와 펠릿은 에너지 1~3레벨 수치가 필요하다.")
+            self.guns[1] = RangedCombat(shotgun_settings, seed=1, projection=self.projection,
+                                       range_m=weapon_settings.get("range_m", 75),
+                                       projectiles=self.projectile_storage, owner_eid=self.controller.eid,
+                                       recovery_interval_seconds=self.shotgun["reload_interval_seconds"])
         self.camera = LookAheadCamera(*self.window_size, max_offset_units=100,
-                                      response_seconds=0.15 / movement_speed_multiplier,
+                                      response_seconds=0.15,
                                       zoom_transition_seconds=self.config.get("camera_zoom", {}).get("transition_seconds", 0.2))
         self.camera.reset(self.projection.project(self.controller.position_m))
         self.camera_impact = CameraImpact(**self.config.get("camera_impact", {}))
         self.dash_camera_kick = CameraImpact(**{"enabled": self.camera_impact.enabled, "amplitude_pixels": 0,
                                               **self.config.get("camera_dash_kick", {})})
+        self.movement_vignette = MovementVignette(self.config.get("movement_vignette"))
         self.timings = TimingRecorder(enabled=profile is not None)
         self.profile_path = Path(profile) if profile else None
         self.demo, self.running, self.paused, self.grid = demo, True, False, True
@@ -173,19 +216,25 @@ class MovementApplication:
         self.capture_path = Path(capture) if capture else None
         self.capture_frame = capture_frame
         self.report_path = Path(report) if report else None
-        self.script = json.loads(Path(script).read_text(encoding="utf-8-sig")) if script else []
+        self.script = tuple(json.loads(Path(script).read_text(encoding="utf-8-sig"))) if script else ()
+        self._script_source = self.script
+        self._script_frames = {}
+        for entry in self.script:
+            self._script_frames.setdefault(entry["frame"], []).append(entry)
         self.frame = 0
         self.trace = []
         self.frame_times = []
         self.renderer = self.ground = self.playback = None
-        self.sprites = []
         self.clip_resources = {}
-        self.combat = self.hud = self.motion_sprite = self.attack_sprite = self.shadow_blend = None
+        self._clip_bounds_cache = None
+        self.combat = self.hud = None
+        self.last_lock_sound_target_id = None
         self.attack_resources = {}
         self.pending_capture = None
         self.ground_effects = self.ground_effect_renderer = None
         self.sword_effects = self.sword_renderer = None
         self.gun_renderer = None
+        self.overdrive_screen = None
         self.energy_level = self.config.get("sword_effects", {}).get("energy_level", 1)
         self.rim_elapsed_seconds = 0
         self.sword_targets = []
@@ -203,29 +252,6 @@ class MovementApplication:
     def relative_path(self, value):
         return (self.config_path.parent / value).resolve()
 
-    def load_sprites(self, source, *, layers=None, progress=None):
-        clips, resources = {}, {}
-        definitions = list(AssetCatalog.load(source).definitions.values())
-        for index, definition in enumerate(definitions):
-            document = read_document(definition)
-            if not document.mech or (not self.pbr_enabled and "shadow" not in document.mech.sheets):
-                raise ValueError("검 이동 에셋에 그림자 시트가 없다. 그림자 포함 카탈로그를 지정한다.")
-            alpha_shadow = not self.pbr_enabled and self.parts_only
-            shadow_scale = self.game_settings.shadow_scale
-            sprite = PicoAssetBackend(filtering="linear" if self.pbr_enabled else "bicubic", layers=layers,
-                                       alpha_layers=("shadow",) if alpha_shadow else (),
-                                       alpha_scale=shadow_scale if alpha_shadow else None).load(document)
-            self.sprites.append(sprite)
-            selected = {name: clip for name, clip in sprite.clips.items()
-                        if name.split("/")[0] not in self.retired_player_motions}
-            if clips.keys() & selected.keys():
-                raise ValueError("분리 시트의 클립 이름이 중복됐다.")
-            clips.update(selected)
-            resources.update({name: sprite for name in selected})
-            if progress is not None:
-                progress((index + 1) / len(definitions))
-        return clips, resources
-
     def path(self, name):
         return (self.config_path.parent / self.style[name]).resolve()
 
@@ -240,6 +266,10 @@ class MovementApplication:
         from ferrial_drive.rendering.canvas import apply_output_resolution
         import pico2d.pico2d as pico
         self.pico = pico
+        if getattr(pico, "fdrive_native_gl", None) is not None:
+            from ferrial_drive.rendering.smaa import WorldSmaa
+
+            self.world_smaa = WorldSmaa(pico, self.timings)
         apply_output_resolution(self.game_settings.screen_resolution, self.window_size)
         self.load_started_seconds = perf_counter()
         settings = self.config.get("loading")
@@ -279,19 +309,49 @@ class MovementApplication:
             levels = self.config.get("sword_effects", {}).get("levels")
             if levels:
                 self.hud.config.data["v2"]["style"]["energy_level_colors"] = [level["color"] for level in levels]
+            if self.shotgun and len(self.hud.preset["loadouts"]) > 1:
+                loadout = self.hud.preset["loadouts"][1]
+                loadout["melee"]["name"] = "톤파"
+                loadout["ranged"]["name"] = "아킴보 샷건"
+                loadout["ranged"]["rounds"] = self.shotgun["magazine_rounds"]
+                self.hud.reset_training()
             if not self.demo and hud.get("icon_manifest"):
                 self.hud.load_icon_manifest(self.relative_path(hud["icon_manifest"]))
             self.hud.enter()
+            self.last_lock_sound_target_id = self.hud.selected_target_id
             self.hud.graphics_settings.prepare_apply = self.prepare_settings
             self.renderer = self.hud.renderer
+            if self.swap_actions:
+                slot_images = self.hud.view.style.get("shared_swap_slot", {}).get("images", {})
+                with self.timings.scope("loading.back_weapon_hud.prepare"):
+                    for kind in ("back_weapon", "counter", "empty"):
+                        if kind in slot_images:
+                            self.renderer.preload_image(self.hud.view.config.path.parent / slot_images[kind])
         else:
             self.renderer = PicoRenderer({"body": font, "small": font}, {"body": 20, "small": 15})
 
     def _enter_resources(self):
         import pico2d.pico2d as pico
         self.pico = pico
+        if not self.demo:
+            from ferrial_drive.combat.player_mesh_data import PlayerMeshData
+            self.mesh_data = PlayerMeshData(self.relative_path(self.config["upper_lower"]["mesh_gameplay"]))
         if self.renderer is None:
             self._enter_ui_resources()
+        if self.swap_actions:
+            from ferrial_drive.rendering.pico_missile_effects import PicoMissileEffects
+            paths = {}
+            for kind in ("smoke", "dust", "fire"):
+                value = self.swap_actions.settings.get(f"missile_{kind}_texture")
+                paths[kind] = self.relative_path(value) if value else None
+            self.missile_effect_renderer = PicoMissileEffects(self.renderer, paths)
+        if self.ultimate:
+            from ferrial_drive.rendering.pico_ultimate_effects import PicoUltimateEffects
+            with self.timings.scope("loading.ultimate_effects.prepare"):
+                self.ultimate_effects = PicoUltimateEffects(self.renderer)
+        if self.hit_shockwaves.enabled:
+            from ferrial_drive.rendering.pico_hit_shockwaves import PicoHitShockwaves
+            self.shockwave_renderer = PicoHitShockwaves(self.renderer)
         if self.weapons_enabled:
             self.loading_progress(0.10, "총탄·총구 화염 준비")
             with self.timings.scope('loading.projectile_contacts.prepare'):
@@ -314,51 +374,28 @@ class MovementApplication:
                                           speed=self.config.get("combat", {}).get("playback_speed", 1.25),
                                           acceleration=self.config.get("combat", {}).get("acceleration", "smoothstep"))
         else:
-            source = self.path("asset")
-            if not source.is_file():
-                raise FileNotFoundError(f"검 이동 8방향 에셋이 없다: {source}. 기본 도형은 --demo로 실행한다.")
+            clips = self.mesh_data.movement.clips
+            self.clip_resources = self.mesh_data.movement.lookup()
+            self.attack_resources = self.mesh_data.attacks.lookup()
+            settings = self.config["combat"]
+            self.combat = MovementCombat(self.controller, self.mesh_data.attacks.clips,
+                speed=settings["playback_speed"], acceleration=settings.get("acceleration", "smoothstep"))
+        if not self.demo:
             from ferrial_drive.rendering.canvas import renderer_name
-            opengl = renderer_name(pico) == "opengl"
-            if self.pbr_enabled and (not opengl or not self.part_catalog_profiles):
-                raise RuntimeError("PBR 플레이어 실행에는 OpenGL과 품질별 전체 PBR 카탈로그가 필요하다.")
-            self.parts_only = bool(self.part_catalog_profiles and opengl)
-            layers = () if self.pbr_enabled else ("shadow",) if self.parts_only else None
-            clips, self.clip_resources = self.load_sprites(source, layers=layers,
-                progress=lambda value: self.loading_progress(0.12 + 0.24 * value, "기체 준비"))
-            settings = self.config.get("combat")
-            if settings:
-                attack_clips, self.attack_resources = self.load_sprites(self.relative_path(settings["asset"]), layers=layers,
-                    progress=lambda value: self.loading_progress(0.36 + 0.09 * value, "전투 준비"))
-                self.combat = MovementCombat(self.controller, attack_clips, speed=settings["playback_speed"],
-                                              acceleration=settings.get("acceleration", "smoothstep"))
-            if renderer_name(pico) == "opengl":
-                from ferrial_drive.rendering.pico_motion_sprite import PicoMotionSprite
-                from ferrial_drive.rendering.pico_shadow_blend import PicoShadowBlend
-                interpolation = self.config.get("interpolation", {})
-                if self.parts_only:
-                    if not self.pbr_enabled:
-                        self.shadow_blend = PicoShadowBlend(pico, softness_pixels=self.style.get("shadow_softness_pixels", 5),
-                                                           contact_radius_pixels=self.style.get("shadow_contact_radius_pixels", 56))
-                elif interpolation.get("enabled"):
-                    options = {key: interpolation[key] for key in ("easing", "shutter_seconds", "blur_direction", "blur_strength", "cache_capacity") if key in interpolation}
-                    self.motion_sprite = PicoMotionSprite(pico, self.relative_path(interpolation["source"]), **options)
-                    self.shadow_blend = PicoShadowBlend(pico, softness_pixels=self.style.get("shadow_softness_pixels", 5),
-                                                       contact_radius_pixels=self.style.get("shadow_contact_radius_pixels", 56))
-                    if settings:
-                        self.attack_sprite = PicoMotionSprite(pico, self.relative_path(settings["interpolation"]), **options)
-                effects = self.config.get("ground_effects")
-                self.loading_progress(0.87, "효과 준비")
-                if effects and effects.get("enabled", True):
-                    from ferrial_drive.combat.ground_effects import GroundEffects
-                    from ferrial_drive.rendering.pico_ground_effects import PicoGroundEffects
-                    self.ground_effects = GroundEffects(self.relative_path(effects["anchors"]),
-                        appearance=effects["appearance"], capacity=effects.get("capacity", 128),
-                        emission_seconds=effects.get("emission_seconds", 0.04), near_front_pixels=effects["near_emitter_front_pixels"])
-                    self.ground_effect_renderer = PicoGroundEffects(pico, self.relative_path(effects["atlas"]))
+            effects = self.config.get("ground_effects")
+            self.loading_progress(0.87, "효과 준비")
+            if renderer_name(pico) == "opengl" and effects and effects.get("enabled", True):
+                from ferrial_drive.combat.ground_effects import GroundEffects
+                from ferrial_drive.rendering.pico_ground_effects import PicoGroundEffects
+                anchors = self.mesh_data.path("ground.json")
+                self.ground_effects = GroundEffects(anchors,
+                    appearance=effects["appearance"], capacity=effects.get("capacity", 128),
+                    emission_seconds=effects.get("emission_seconds", 0.04), near_front_pixels=effects["near_emitter_front_pixels"])
+                self.ground_effect_renderer = PicoGroundEffects(pico, self.relative_path(effects["atlas"]))
         sword_settings = self.config.get("sword_effects")
         if sword_settings and sword_settings.get("enabled", True):
-            trajectory = BladeTrajectory.load(self.relative_path(sword_settings["demo_trajectory"] if self.demo
-                                                                else sword_settings["trajectory"]))
+            source = (self.relative_path(sword_settings["demo_trajectory"]) if self.demo else self.mesh_data.path("blade.json"))
+            trajectory = BladeTrajectory.load(source)
             self.sword_effects = SwordEffects(trajectory, sword_settings, scale=self.style["sprite_scale"],
                 project=self.projection.project, easing=self.config["combat"].get("easing", "accelerate"),
                 y_pixels_per_meter=self.projection.pixels_per_meter * self.projection.y_scale,
@@ -379,49 +416,40 @@ class MovementApplication:
         self.playback = LocomotionPlayback(clips, transition_seconds=self.style["transition_seconds"])
         self.weapon_durations = {name.rsplit("/", 1)[0]: clip.duration_ms / 1000 for name, clip in clips.items()}
         if self.weapons_enabled and not self.demo:
-            self.muzzle_tracks = MuzzleTracks.load(self.relative_path(self.config["weapons"]["muzzle_tracks"]))
-        if not self.demo and (self.aim_follow or self.parts_only):
-            from ferrial_drive.combat.upper_lower import UpperLowerCatalog, PoseAttachments, PoseBladeTrajectory
-            from ferrial_drive.rendering.pico_pose_table import PicoPoseTable
-            self.pose_catalog = UpperLowerCatalog.load(self.relative_path(self.config["upper_lower"]["catalog"]))
-            self.pose_tracks = PoseAttachments(self.pose_catalog, smooth=self.parts_only)
+            source = self.mesh_data.path("muzzle.json")
+            self.muzzle_tracks = MuzzleTracks.load(source)
+        if self.mesh_data is not None:
+            from ferrial_drive.combat.upper_lower import PoseAttachments, PoseBladeTrajectory
+
+            self.pose_catalog = self.mesh_data.poses
+            self.pose_tracks = PoseAttachments(self.pose_catalog, smooth=True)
             self.pose_tracks.easing = self.config.get("combat", {}).get("easing", "linear")
             if self.sword_effects:
                 self.sword_effects.trajectory = PoseBladeTrajectory(self.pose_tracks, self.sword_effects.trajectory)
-            with ExitStack() as pending:
-                surface = None
-                if self.parts_only:
-                    surface = self.load_surface_profile(self.game_settings)
-                    if surface is not None:
-                        pending.callback(surface.close)
-                    self.part_sprite = self.load_part_profile(self.game_settings, surface=surface)
-                elif self.part_catalog_path and opengl:
-                    from ferrial_drive.rendering.pico_part_motion import PicoPartMotion
-                    self.part_sprite = PicoPartMotion(pico, self.part_catalog_path, timings=self.timings,
-                                                      mixed_directions=self.part_mixed, direction_warp=not self.part_step_directions,
-                                                      upscale_aa=self.game_settings.upscale_aa)
-                if opengl:
-                    self.pose_sprite = PicoPoseTable(pico, self.pose_catalog, self.game_settings.texture_quality,
-                        parts=self.part_sprite, surface_parts=surface, parts_only=self.parts_only,
-                        progress=lambda value: self.loading_progress(.905+.02*value, "상·하체 준비"), timings=self.timings)
-                    pending.pop_all()
         self.loading_progress(0.93, "훈련장 준비")
         self.ground = TrainingGroundView(self.renderer, self.projection, self.style,
                                         None if self.demo else self.path("ground"),
                                         sample_colors=self.ground_effects is not None or bool(self.sword_effects))
-        if self.pbr_enabled and self.weapons_enabled:
-            self.loading_progress(0.96, "무기 전환 준비")
-            self.prepare_swap_rendering(self.part_sprite)
+        if self.mesh_data is not None:
+            self.weapon_durations.update({name: row["duration_seconds"] for name, row in self.mesh_data.combat_motions.items()})
+            self.sword_swap_trajectory = BladeTrajectory.load(self.mesh_data.path("sword_swap.json"))
+            self.akimbo_muzzle_tracks = MuzzleTracks.load(self.mesh_data.path("akimbo_muzzle.json"))
+            self.akimbo_aim_offset = sum((self.akimbo_muzzle_tracks.aim_plane_offset(f"shotgun_fire_{side}", 0)
+                                          for side in ("l", "r")), Vec2()) * self.style["sprite_scale"] * 2
+            self.loading_progress(0.95, "플레이어 메시 준비")
+            self.player_mesh = self.load_player_mesh(self.game_settings)
         audio = self.config.get("audio", {})
         if audio.get("enabled", False) and not self.mute:
-            from ferrial_drive.audio.effects import PicoSoundEffects
+            from ferrial_drive.audio.effects import SoundEffects
             from ferrial_drive.combat.movement_audio import MovementSoundCues
             self.loading_progress(0.98, "효과음 준비")
-            self.sound_player = PicoSoundEffects(pico, self.relative_path(audio["bank"]),
+            self.sound_player = SoundEffects(self.relative_path(audio["bank"]),
                 self.relative_path(audio["demo_directory" if self.demo else "directory"]),
-                volume=audio.get("volume", 0.4), channels=audio.get("channels", 24),
+                volume=self.effects_volume(self.game_settings), channels=audio.get("channels", 24),
                 user_bank=self.relative_path(audio["user_bank"]) if audio.get("user_bank") else None,
-                warn_missing_files=not self.demo)
+                warn_missing_files=not self.demo,
+                event_gains=audio.get("event_gains"), sample_gains=audio.get("sample_gains"),
+                tail_mix_budgets=audio.get("tail_mix_budgets"))
             windows = self.config.get("sword_effects", {}).get("active_phase_windows", [[0, 1]] * 4)
             self.sound_cues = MovementSoundCues(self.sound_player, windows,
                 easing=self.config.get("combat", {}).get("easing", "accelerate"),
@@ -432,153 +460,100 @@ class MovementApplication:
     def required_part_motions(self):
         return {name.split("/")[0] for name in (*self.clip_resources, *self.attack_resources)}
 
-    def load_surface_profile(self, settings):
-        profiles = self.surface_catalog_profiles
-        if self.part_profile_override or self.pico is None or settings.texture_quality not in profiles:
-            return None
-        source = self.relative_path(profiles[settings.texture_quality])
-        if not source.is_file():
-            return None
-        import ctypes as ct
-        from ferrial_drive.diagnostics.gpu_profile import bind_gl
-        from ferrial_drive.rendering.pico_part_motion import PicoPartMotion
+    @property
+    def frame_rate_limit(self):
+        return self.game_settings.fps_limit
 
-        units = ct.c_int()
-        bind_gl(self.pico, "glGetIntegerv", None, [ct.c_uint, ct.c_void_p])(0x8872, ct.byref(units))
-        if units.value < 17:
-            return None
-        sprite = PicoPartMotion(self.pico, source, timings=self.timings, mixed_directions=True,
-                                max_directions=16, cache_budget_bytes=64 * 1024**2,
-                                direction_warp=not self.part_step_directions, upscale_aa=settings.upscale_aa)
-        if sprite.shadow_map is None or sprite.data["quality"] != settings.texture_quality:
-            sprite.close()
-            raise ValueError("선택 품질에 맞는 실시간 조명 카탈로그가 필요하다.")
-        return sprite
+    @property
+    def vsync_enabled(self):
+        return self.game_settings.vsync
 
-    def load_part_profile(self, settings, *, surface=None):
-        from ferrial_drive.assets.alpha_data import alpha_dimensions
-        from ferrial_drive.rendering.pico_part_motion import PicoPartMotion
+    def world_asset_settings(self, settings):
+        return replace(settings, upscale_aa="off") if self.world_smaa is not None else settings
 
-        if settings.texture_quality == "high" and self.part_profile_override:
-            source = self.part_profile_override
-        else:
-            profile = self.part_catalog_profiles[settings.texture_quality]
-            candidates = (profile,) if isinstance(profile, str) else profile
-            paths = [self.relative_path(candidate) for candidate in candidates]
-            source = next((path for path in paths if path.is_file()), paths[-1])
-        shadow_bytes = 0
-        for resource in self.sprites:
-            if "shadow" not in resource.alpha_layers:
-                continue
-            width, height = alpha_dimensions(resource.sizes["shadow"], settings.shadow_scale)
-            shadow_bytes += width * height
-        surface_bytes = surface.cache_budget_bytes + surface.shadow_map.storage_bytes if surface else 0
-        part_budget_bytes = max(0, 256 * 1024**2 - shadow_bytes - surface_bytes)
-        split = self.config["upper_lower"]
-        lighting = self.relative_path(split["pbr_lighting"]) if self.pbr_enabled else None
-        part_spaces = None
-        if self.pbr_enabled:
-            part_spaces = {name: {"gun": "upper"} for name in HELD_GUN_MOTIONS}
-        sprite = PicoPartMotion(self.pico, source, timings=self.timings, mixed_directions=True, max_directions=32,
-                                cache_budget_bytes=part_budget_bytes, direction_warp=not self.part_step_directions,
-                                pbr_lighting=lighting, part_spaces=part_spaces, upscale_aa=settings.upscale_aa)
-        try:
-            required = self.required_part_motions()
-            if missing := required - sprite.data["motions"].keys():
-                raise ValueError("파츠 아틀라스 누락: " + ", ".join(sorted(missing)))
-            if self.pbr_enabled:
-                if (not sprite.pbr_lighting or sprite.data.get("sample_fps") != 24
-                        or any(set(sprite.data["motions"][name]) != set("01234567") for name in required)
-                        or not required <= sprite.shadow_map.tracks.keys()
-                        or (not self.part_step_directions and not required <= sprite.correspondence.keys())):
-                    raise ValueError("모든 플레이어 모션에 24fps·8방향 PBR 데이터와 그림자 포즈가 필요하다.")
-                sprite.cache_budget_bytes = max(0, part_budget_bytes - sprite.shadow_map.storage_bytes)
-                sprite.enable_streaming(self.part_stream_budget, "idle_loop", "gun_ready")
-            if sprite.direction_sample_fps is not None:
-                sprite.direction_sample_fps = split.get("direction_sample_fps", sprite.direction_sample_fps)
-        except BaseException:
-            sprite.close()
-            raise
-        return sprite
+    def load_player_mesh(self, settings):
+        if not getattr(self.pico, "fdrive_native_gl", None):
+            raise RuntimeError("플레이어 메시에는 직접 OpenGL이 필요하다.")
+        from ferrial_drive.rendering.pico_runtime_mesh import PicoRuntimeMesh
 
-    @staticmethod
-    def prepare_swap_rendering(parts, live_assets=()):
-        motions = [name for name in WEAPON_SWAP_RENDER_MOTIONS if name not in live_assets]
-        motions.extend(WEAPON_SWAP_EXIT_MOTIONS)
-        if any(name in live_assets and live_assets[name][1] for name in WEAPON_SWAP_RENDER_MOTIONS):
-            motions.extend(("idle_to_dash", "dash_to_idle"))
-        parts.pin_streaming_motions(motions)
+        settings = self.world_asset_settings(settings)
+        config = self.config["upper_lower"]
+        source = self.mesh_catalog_path or self.relative_path(config["runtime_mesh"])
+        renderer = PicoRuntimeMesh(self.pico, source, self.mesh_data.path("lighting.json"),
+                                   self.mesh_data.projection, settings.texture_quality, self.timings,
+                                   texture_size=self.mesh_texture_size, upscale_aa=settings.upscale_aa,
+                                   bicubic_upscale=self.world_smaa is not None)
+        required = self.required_part_motions() | self.mesh_data.combat_motions.keys()
+        missing = sorted(name for name in required if not renderer.has_body_motion(name))
+        if missing:
+            renderer.close()
+            raise ValueError("플레이어 메시 동작 누락 " + ", ".join(missing))
+        return renderer
+
+    def effects_volume(self, settings):
+        audio = self.config.get("audio", {})
+        maximum = audio.get("volume", 0.4)
+        quarter = audio.get("volume_at_25_percent", maximum / 2)
+        position = settings.effects_volume_percent
+        if position <= 25:
+            return quarter * (position / 25)
+        return quarter + (maximum - quarter) * ((position - 25) / 75)
 
     @contextmanager
     def prepare_settings(self, settings):
-        """기체·그림자를 준비하고 저장 성공 때 함께 교체한다. 게임 진행 상태는 보존한다."""
-        installed = False
-        candidate_pose, previous_pose = None, None
-        candidate_parts, previous_parts = None, None
-        candidate_surface = None
-        with ExitStack() as pending_changes:
-            changes = []
-            try:
-                if settings.shadow_scale != self.game_settings.shadow_scale and self.parts_only:
-                    for resource in self.sprites:
-                        if resource.alpha_layers:
-                            changes.append(pending_changes.enter_context(resource.prepare_alpha_scale(settings.shadow_scale)))
-                if settings.texture_quality != self.game_settings.texture_quality and self.pose_sprite:
-                    from ferrial_drive.rendering.pico_pose_table import PicoPoseTable
-                    if self.parts_only:
-                        candidate_surface = self.load_surface_profile(settings)
-                        candidate_parts = self.load_part_profile(settings, surface=candidate_surface)
-                        candidate_parts.direction_enabled = self.part_sprite.direction_enabled
-                        if self.pbr_enabled and self.weapons_enabled:
-                            self.prepare_swap_rendering(candidate_parts)
-                    candidate_pose = PicoPoseTable(self.pico,self.pose_catalog,settings.texture_quality,
-                        progress=lambda value:self.draw_settings_progress(),timings=self.timings,
-                        parts=candidate_parts or self.part_sprite, surface_parts=candidate_surface, parts_only=self.parts_only)
-                    candidate_surface = None
-                if settings.upscale_aa != self.game_settings.upscale_aa:
-                    current_surface = self.pose_sprite.surface_parts if self.pose_sprite and candidate_pose is None else None
-                    current_parts = self.part_sprite if candidate_parts is None else None
-                    for sprite in (current_parts, current_surface):
-                        if sprite and sprite.upscaler and sprite.data.get("upscale_filter") == "bounded_bicubic":
-                            change = pending_changes.enter_context(sprite.upscaler.prepare_aa(settings.upscale_aa))
-                            if change is not None:
-                                changes.append(change)
+        """품질 변경을 준비하고 저장 성공 때만 현재 메시를 교체한다."""
+        candidate = None
+        current_assets = self.world_asset_settings(self.game_settings)
+        next_assets = self.world_asset_settings(settings)
+        changed = (next_assets.texture_quality, next_assets.upscale_aa) != (
+            current_assets.texture_quality, current_assets.upscale_aa)
+        if self.player_mesh is not None and changed:
+            candidate = self.load_player_mesh(settings)
+        old = None
 
-                def apply():
-                    nonlocal installed, previous_pose, previous_parts
-                    for change in changes:
-                        change()
-                    if candidate_pose is not None:
-                        previous_pose,self.pose_sprite = self.pose_sprite,candidate_pose
-                    if candidate_parts is not None:
-                        previous_parts,self.part_sprite = self.part_sprite,candidate_parts
-                    self.game_settings = settings
-                    installed = True
+        def apply():
+            nonlocal candidate, old
+            if self.sound_player is not None and settings.effects_volume_percent != self.game_settings.effects_volume_percent:
+                self.sound_player.set_volume(self.effects_volume(settings))
+            if candidate is not None:
+                old, self.player_mesh, candidate = self.player_mesh, candidate, None
+            self.game_settings = settings
 
-                yield apply
-            finally:
-                if installed:
-                    if previous_pose is not None:
-                        previous_pose.close()
-                    if previous_parts is not None:
-                        previous_parts.close()
-                if not installed and candidate_pose is not None:
-                    candidate_pose.close()
-                if not installed and candidate_parts is not None:
-                    candidate_parts.close()
-                if candidate_surface is not None:
-                    candidate_surface.close()
+        try:
+            yield apply
+        finally:
+            if candidate is not None:
+                candidate.close()
+            if old is not None:
+                old.close()
 
     def draw_settings_progress(self):
         self.draw()
         self.pico.SDL_RenderPresent(self.pico.renderer)
 
     def reset(self):
+        self.break_assault = None
+        self.last_sword_orb_strike = None
+        if self.ultimate:
+            self.ultimate.reset_cast()
+        self.action_effects.reset()
+        if self.ultimate_effects:
+            self.ultimate_effects.reset()
+        self.ultimate_impact_frame = None
+        self.loadout_fade_seconds = 0.0
+        self.loadout_fade_swapped = False
+        if self.swap_actions:
+            self.swap_actions.reset()
+        self.hit_shockwaves.reset()
         self.weapon_animation.reset()
         self.gun_contact.reset()
         self.gun_recoil.reset()
         for gun in self.guns:
             gun.reset()
+        self.shotgun_reload_seconds = 0.0
+        self.shotgun_step = None
+        if self.tonfa:
+            self.tonfa.reset()
         self.single_shot_requested = False
         if self.sound_cues:
             self.sound_cues.reset()
@@ -593,6 +568,7 @@ class MovementApplication:
         self.camera.reset(self.projection.project(self.controller.position_m))
         self.camera_impact.reset()
         self.dash_camera_kick.reset()
+        self.movement_vignette.reset()
         self.keys.clear()
         self.release_attack()
         if self.ground_effects:
@@ -600,13 +576,15 @@ class MovementApplication:
 
         if self.sword_effects:
             self.sword_effects.reset()
+        if self.player_mesh:
+            self.player_mesh.clear_echo_cache()
         self.target_hits = dict.fromkeys(self.target_hits, 0)
         self.target_flash.clear()
         if self.hud:
             self.hud.reset_training()
+            self.last_lock_sound_target_id = self.hud.selected_target_id
             self.bind_hud_world()
             self.set_energy_level(self.config.get("sword_effects", {}).get("energy_level", 1))
-        self.sync_overdrive_palette()
 
     def set_energy_level(self, level):
         if type(level) is not int or not 1 <= level <= 3:
@@ -639,8 +617,10 @@ class MovementApplication:
         if ranged:
             if self.demo:
                 root += Vec2(0, -48)
+            elif self.second_loadout and self.akimbo_aim_offset is not None:
+                root += self.akimbo_aim_offset
             elif self.muzzle_tracks is not None:
-                selection = self.current_weapon_motion()
+                selection = self.current_weapon_motion(special=False)
                 if self.pose_tracks and selection.name in self.pose_catalog.motions:
                     offset = self.pose_tracks.aim_plane_offset(selection.name, selection.elapsed_seconds)
                 else:
@@ -675,13 +655,75 @@ class MovementApplication:
                 direction = (movement.x, movement.y)
         self.camera_impact.trigger(strike_id, direction, overdrive=bool(self.hud and self.hud.state.overdrive))
         self.sync_camera_feedback()
+        return target, direction
 
     def on_sword_hit(self, strike_id, target_id):
         """검 명중 사건을 표현·교전에 전달한다. 피해 적용은 기존 흐름에서 수행한다."""
-        self.trigger_camera_hit(strike_id, target_id)
+        camera_hit = self.trigger_camera_hit(strike_id, target_id)
+        if camera_hit is None:
+            return
+        target, direction = camera_hit
+        contacts = getattr(self.sword_effects, "hit_contacts", {})
+        origin, movement = contacts.get((strike_id, target_id), (target.center, Vec2()))
+        if movement.length > 1e-6:
+            direction = (movement.x, movement.y)
+        color = self.shockwave_color()
+        carriers = ()
+        if strike_id != self.last_sword_orb_strike:
+            self.last_sword_orb_strike = strike_id
+            carriers = self.hit_shockwaves.emit_energy_particles(
+                (origin.x, origin.y), color, sword=True, collect=bool(self.hud and not self.hud.state.overdrive))
+        self.hit_shockwaves.emit((origin.x, origin.y), source="sword", direction=direction,
+                                 energy_level=self.hud.state.energy_level if self.hud else self.energy_level,
+                                 overdrive=bool(self.hud and self.hud.state.overdrive),
+                                 color=color, key=("enemy", target_id))
+
+        return carriers
 
     def on_gun_hit(self, target_id, impact):
         """실제 총탄 명중을 교전에 전달한다. 정지 표적에는 추가 이동 반응이 없다."""
+        if not self.hud or self.hud.enemies[target_id]["health"].current > 0:
+            color = self.shockwave_color()
+            overdrive_active = bool(self.hud and self.hud.state.overdrive)
+            carriers = self.hit_shockwaves.emit_energy_particles((impact.position.x, impact.position.y), color,
+                                                                 sword=False, collect=bool(self.hud) and not overdrive_active)
+            self.hit_shockwaves.emit((impact.position.x, impact.position.y), source="gun",
+                                    energy_level=self.hud.state.energy_level if self.hud else self.energy_level,
+                                    overdrive=overdrive_active or impact.explosion_damage > 0,
+                                    direction=(impact.direction.x, impact.direction.y), color=color, key=("enemy", target_id))
+
+            return carriers
+
+    def shockwave_color(self):
+        if self.hud and self.hud.view is not None:
+            return self.current_energy_color()
+        levels = self.config.get("sword_effects", {}).get("levels", ())
+        return levels[self.energy_level - 1]["color"] if levels else "#9DDFEA"
+
+    def apply_player_damage(self, amount, direction=None):
+        """실제 HP가 줄어든 피격만 몸통 위치의 충격파로 연결한다."""
+        if self.casting_ultimate and self.ultimate.slot.invulnerable:
+            return
+        if self.break_assault:
+            if self.break_assault.airborne:
+                return
+            amount = max(1, round(amount * self.break_assault.settings.damage_multiplier)) if amount else 0
+        before = self.hud.state.hud.player_health.current
+        self.hud.perform("damage_player", damage_amount=amount)
+        if self.hud.state.hud.player_health.current < before:
+            return self.emit_player_shockwave(direction)
+
+    def emit_player_shockwave(self, direction=None):
+        _, top, _, height = self.player_world_bounds()
+        x, _ = self.projection.project(self.controller.position_m)
+        # 무기를 포함한 전체 이미지 폭이 충격파 중심을 몸통 옆으로 밀지 않게 한다.
+        incoming = Vec2(*(direction or (1, 0))).normalized(Vec2(1, 0))
+        contact = Vec2(x, top + height * self.hit_shockwaves.player_height_ratio)
+        if direction is not None:
+            contact -= incoming * (self.controller.settings.radius_m * self.projection.pixels_per_meter)
+        self.hit_shockwaves.emit((contact.x, contact.y), direction=(incoming.x, incoming.y),
+                                source="player", key="player")
+        return contact
 
     def release_attack(self, *, discard_requested=True):
         self.attack_held = False
@@ -691,12 +733,516 @@ class MovementApplication:
             self.combat.stop_auto_swing()
 
     @property
+    def casting_ultimate(self):
+        return bool(self.ultimate and self.ultimate.cast)
+
+    def start_ultimate(self):
+        if (self.paused or self.hud.blocking or self.hud.state.ultimate_cooldown_seconds > 0
+                or self.break_assault or self.encounter_finished()
+                or self.weapon_animation.switching or self.loadout_fade_seconds > 0):
+            return False
+        index = self.hud.state.hud.active_loadout_index
+        origin = Vec2(*self.controller.position_m)
+        direction = Vec2(*self.aim()).normalized(Vec2(*self.controller.facing))
+        locked = self.locked_target_position()
+        if locked is not None:
+            target = self.hud.enemies[self.hud.selected_target_id]
+            position = target.get("position_m")
+            if position is None:
+                position = self.projection.unproject((locked.x, locked.y))
+            direction = (Vec2(*position) - origin).normalized(direction)
+        targets = ((position, radius) for _, position, radius in self.ultimate_targets())
+        if not self.ultimate.start(index, self.hud.energy_amount, origin, direction, targets=targets,
+                                   overdrive=self.hud.state.overdrive):
+            return False
+        level = min(self.ultimate.level(index), len(self.ultimate_colors))
+        self.ultimate_effect_color = self.ultimate_colors[level - 1]
+        self.ultimate_impact_frame = None
+        sword_cast = bool(self.ultimate.cast.attack.travel_m)
+        self.ultimate_accent_color = self.ultimate_effect_color
+        if sword_cast:
+            if self.hud.state.overdrive:
+                red = self.hud.config.data["v2"]["style"]["overdrive_red"]
+                self.ultimate_accent_color = energy_color(self.ultimate_effect_color, red, 1)
+            self.camera_impact.reset()
+            self.gun_recoil.reset()
+            self.dash_camera_kick.reset()
+        self.release_attack()
+        if self.combat:
+            self.combat.combo.reset()
+            self.combat.attack_steps = []
+        if self.tonfa:
+            self.tonfa.reset()
+        self.controller.cancel_motion()
+        self.sync_ultimate_hud()
+        if self.sound_player:
+            self.sound_player.play("ultimate")
+        return True
+
+    def sync_ultimate_hud(self):
+        if not self.hud or not self.ultimate:
+            return
+        index = self.hud.state.hud.active_loadout_index
+        self.hud.ultimate_cast_active = self.casting_ultimate
+        self.hud.state = replace(self.hud.state, ultimate_level=self.ultimate.level(index),
+                                 ultimate_available=self.ultimate.can_cast(index, self.hud.energy_amount))
+
+    def move_ultimate(self, seconds):
+        cast = self.ultimate.cast
+        previous = cast.elapsed_seconds
+        hits = cast.update(seconds)
+        if (self.sound_player and cast.attack.travel_m
+                and previous < cast.timing.action_start_seconds <= cast.elapsed_seconds):
+            self.sound_player.play("sword_ultimate_dash")
+        self.controller.facing = (cast.direction.x, cast.direction.y)
+        position = cast.position
+        self.controller.move_action((position.x, position.y), seconds)
+        return hits
+
+    def apply_ultimate_hits(self, hits):
+        cast = self.ultimate.cast
+        if hits and cast.target_ids is None:
+            targets = [(target, position) for target, position, radius in self.ultimate_targets()
+                       if cast.touches_target(position, radius)]
+            cast.capture_hit_targets([(target.target_id, position) for target, position in targets])
+            positions = {key: self.hud.enemies[key]["position"] for key in cast.target_ids}
+            damage_per_enemy = sum(cast.attack.damage_at(i) for i in range(cast.attack.hit_count))
+            cast.damage_groups = UltimateDamageGroups(positions, single=self.game_settings.ultimate_damage_single,
+                                                     damage_per_enemy=damage_per_enemy)
+            if cast.attack.travel_m:
+                self.ultimate_impact_frame = self.frame_ultimate_impact(target for target, _ in targets)
+            else:
+                start, end = self.projected_ultimate_line(cast)
+                if self.akimbo_muzzle_tracks:
+                    direction = direction_name((cast.direction.x, cast.direction.y))
+                    duration = self.weapon_durations.get("ultimate_rail", 8 / 12)
+                    offset = self.akimbo_muzzle_tracks.sample(f"ultimate_rail/{direction}", duration * .5)
+                    beam = end - start
+                    start = Vec2(*self.projection.project((cast.origin.x, cast.origin.y))) + offset * self.style["sprite_scale"] * 2
+                    end = start + beam
+                self.action_effects.emit("rail_ultimate", start, end)
+        due_hits = cast.take_target_hits()
+        effects = self.ultimate_effects if due_hits and cast.attack.travel_m else None
+        audible_hits = set() if due_hits and cast.attack.travel_m and self.sound_cues else None
+        shake = False
+        if effects:
+            dx, dy = self.projection.project((cast.direction.x, cast.direction.y))
+            cut_angle = atan2(dy, dx)
+            color = PicoRenderer.rgba(self.ultimate_effect_color)[:3]
+            repeated_intensity = min(1., (5 / cast.attack.hit_count) ** .5)
+        damage_hits = []
+        damage_by_index = {}
+        for index, target_id, hit_index in due_hits:
+            entry = self.hud.enemies.get(target_id)
+            if entry is None or (entry["health"].current == 0 and not entry.get("defeat_deferred")):
+                continue
+            if hit_index not in damage_by_index:
+                damage_by_index[hit_index] = cast.attack.damage_at(hit_index)
+            damage = damage_by_index[hit_index]
+            self.target_hits[target_id] += 1
+            self.target_flash[target_id] = .18
+            damage_hits.append((target_id, damage))
+            if audible_hits is not None:
+                audible_hits.add(target_id)
+            if effects:
+                intensity = 1.0 if hit_index == 0 else repeated_intensity
+                position = Vec2(*entry["position"])
+                angle = cut_angle + .37 * (index % 3 - 1) + .29 * hit_index
+                lifetime = effects.emit_hit(position, angle, color, intensity)
+                if self.hit_shockwaves.emit((position.x, position.y), source="sword_ultimate",
+                                            color=self.ultimate_accent_color):
+                    lifetime = max(lifetime, self.hit_shockwaves.profiles["sword_ultimate"]["lifetime_seconds"])
+                if hit_index == 0:
+                    lifetime = max(lifetime, self.emit_ultimate_hit_accents(position, angle, target_id))
+                cast.hit_effect_end_seconds = max(cast.hit_effect_end_seconds, cast.elapsed_seconds + lifetime)
+                shake = True
+        if damage_hits:
+            cast.killed |= self.hud.damage_targets(damage_hits, overkill=True, groups=cast.damage_groups)
+        if cast.damage_groups is not None and not cast.target_hit_schedule:
+            cast.damage_groups.finish()
+            cast.damage_groups = None
+        if audible_hits:
+            index = self.hud.state.hud.active_loadout_index
+            level = min(self.ultimate.level(index), 3)
+            metal_hit = any(target.target_id in audible_hits and target.material == "metal"
+                            for target in self.sword_targets)
+            self.sound_cues.play_sword_impact(level, metal_hit=metal_hit)
+        if shake:
+            sign = -1 if cast.shake_count % 2 else 1
+            cast.shake_count += 1
+            self.camera_impact.trigger(("ultimate", self.frame), (-dy * sign, dx * sign),
+                                       amplitude_pixels=self.config.get("ultimate_impact_shake_pixels", 72))
+        if cast.finished:
+            duration = self.ultimate.slot.cooldown_seconds
+            self.resolve_ultimate_defeats(cast.target_ids or ())
+            result = self.ultimate.settle(self.hud.energy_amount)
+            self.ultimate_impact_frame = None
+            self.hud.set_energy_amount(result.energy)
+            self.hud.state = replace(self.hud.state, ultimate_cooldown_seconds=duration,
+                                     ultimate_cooldown_duration_seconds=duration)
+            self.sync_ultimate_hud()
+
+    def emit_ultimate_hit_accents(self, position, angle, target_id):
+        contact = self.sword_effects.contact_effects if self.sword_effects else None
+        origin = position.x, position.y
+        ring_radius = self.hit_shockwaves.profiles["sword_ultimate"]["radius_pixels"]
+        self.hit_shockwaves.emit_energy_particles(
+            origin, self.ultimate_accent_color, sword=True,
+            reach_pixels=ring_radius * self.config.get("ultimate_orb_reach_multiplier", 1.5),
+            radius_multiplier=self.config.get("ultimate_orb_radius_multiplier", 2.0))
+        lifetime = ENERGY_PARTICLE_LIFETIME_SECONDS[1]
+        if contact:
+            index = self.hud.state.hud.active_loadout_index
+            level = min(self.ultimate.level(index), len(contact.level_size_scales))
+            axis = Vec2(cos(angle), sin(angle))
+            random = Random(sum(map(ord, target_id)))
+            spark_lifetime = contact.emit_metal_sparks(position, axis, random,
+                                                       level_scale=contact.level_size_scales[level - 1])
+            lifetime = max(lifetime, spark_lifetime)
+        return lifetime
+
+    def resolve_ultimate_defeats(self, target_ids):
+        self.hud.resolve_ultimate_defeats(target_ids)
+
+    def frame_ultimate_impact(self, targets):
+        bounds = [self.player_world_bounds()]
+        for target in targets:
+            radius = target.radius_pixels
+            fallback = (target.center.x - radius, target.center.y - radius, radius * 2, radius * 2)
+            bounds.append(self.hud.enemies[target.target_id].get("world_bounds", fallback))
+        left, top = (min(rect[axis] for rect in bounds) for axis in (0, 1))
+        right, bottom = (max(rect[axis] + rect[axis + 2] for rect in bounds) for axis in (0, 1))
+        width, height = self.window_size
+        zoom = min(1.05, .84 * width / max(1, right - left), .69 * height / max(1, bottom - top))
+        return ((left + right) / 2, (top + bottom) / 2), zoom
+
+    def ultimate_targets(self):
+        for target in self.sword_targets:
+            entry = self.hud.enemies.get(target.target_id)
+            if entry is None or entry["health"].current <= 0:
+                continue
+            position = target.position_m
+            if position is None:
+                position = self.projection.unproject((target.center.x, target.center.y))
+            yield target, Vec2(*position), target.radius_pixels / self.projection.pixels_per_meter
+
+    def projected_ultimate_line(self, cast):
+        return tuple(Vec2(*self.projection.project((point.x, point.y))) + Vec2(0, -54)
+                     for point in (cast.area.start, cast.area.end))
+
+    def draw_ultimate_effects(self, yaw, sprite_scale):
+        renderer = self.ultimate_effects
+        if renderer is None:
+            return
+        cut = spark = None
+        if self.casting_ultimate and self.ultimate.cast.attack.travel_m:
+            cast = self.ultimate.cast
+            timing = cast.timing
+            elapsed = cast.elapsed_seconds - timing.action_end_seconds
+            delay = max(0, timing.impact_start_seconds - timing.action_end_seconds)
+            if elapsed >= 0:
+                if cast.hits_emitted:
+                    elapsed = max(elapsed, delay)
+                window = cast.impact_end_seconds - timing.impact_start_seconds
+                color = PicoRenderer.rgba(self.ultimate_accent_color)[:3]
+                cut = (*self.projected_ultimate_line(cast), elapsed, delay, window, color)
+            if cast.spark_visible:
+                root = Vec2(*self.projection.project(self.controller.position_m))
+                offset = self.player_mesh.anchor("weapon_sword") if self.player_mesh is not None else None
+                if offset is None:
+                    offset = (21, -66)
+                position = root + Vec2(*offset) * (sprite_scale / self.camera.zoom)
+                phase = (cast.elapsed_seconds - timing.intro_seconds) / timing.spark_seconds
+                color = PicoRenderer.rgba(self.ultimate_effect_color)[:3]
+                spark = (position, radians(yaw) - .6, 1 - .75 * phase, color)
+        renderer.draw(self.camera, cut=cut, spark=spark)
+
+    def apply_action_hit(self, target_id, amount, *, overkill=False, popup_group=None):
+        target = self.hud.enemies.get(target_id)
+        if target is None or (target["health"].current <= 0 and not overkill):
+            return False
+        self.target_hits[target_id] += 1
+        self.target_flash[target_id] = .18
+        if popup_group is None:
+            self.hud.damage_target(target_id, amount, overkill=overkill)
+        else:
+            self.hud.damage_target(target_id, amount, overkill=overkill, popup_group=popup_group)
+        return target["health"].current <= 0
+
+    def can_step_for_attack(self):
+        return self.controller.state == "idle" and not self.controller.boost_preparing
+
+    def advance_attack(self, direction, distance_m, seconds):
+        destination = Vec2(*self.controller.position_m) + direction * distance_m
+        self.controller.move_action((destination.x, destination.y), seconds)
+        return Vec2(*self.controller.position_m)
+
+    def advance_shotgun_step(self, seconds):
+        if self.shotgun_step is None:
+            return
+        if not (self.second_loadout and self.weapon_animation.kind == "ranged"
+                and not self.weapon_animation.switching and self.can_step_for_attack()):
+            self.shotgun_step = None
+            return
+        direction, duration, elapsed = self.shotgun_step
+        following = min(duration, elapsed + seconds)
+        distance = self.shotgun.get("step_distance_m", 1.0)
+        distance *= step_progress(following / duration) - step_progress(elapsed / duration)
+        self.advance_attack(direction, distance, seconds)
+        self.shotgun_step = (direction, duration, following) if following < duration else None
+
+    def update_tonfa(self, seconds, overdrive):
+        def advance(direction, distance):
+            return self.advance_attack(direction, distance, seconds)
+
+        return self.tonfa.update(seconds, Vec2(*self.aim()), held=self.attack_held, overdrive=overdrive,
+                                 moved=bool(any(self.movement())),
+                                 advance=advance if self.can_step_for_attack() else None)
+
+    def apply_tonfa_strikes(self, strikes):
+        followups = []
+        for strike in strikes:
+            origin = strike.origin_m or Vec2(*self.controller.position_m)
+            center = Vec2(*self.projection.project((origin.x, origin.y)))
+            edge = tuple(Vec2(*self.projection.project((point.x, point.y)))
+                         for point in self.tonfa.sector_edge(origin, strike.direction))
+            self.action_effects.emit_tonfa(center, edge, self.current_energy_color())
+            for target in self.sword_targets:
+                if target.position_m is None or not self.tonfa.touches(origin, strike.direction, Vec2(*target.position_m)):
+                    continue
+                self.apply_action_hit(target.target_id, self.tonfa.damage)
+            if strike.shotgun_hand:
+                followups.append(strike)
+        return followups
+
+    def update_swap_trail(self, seconds, overdrive):
+        if not self.swap_actions:
+            return
+        had_success = self.swap_actions.success_seconds > 0
+        self.swap_actions.update(seconds, cooldown_rate=self.overdrive_settings.cooldown_speed if overdrive else 1,
+                                 animation_rate=self.overdrive_settings.animation_speed if overdrive else 1)
+        if had_success and self.swap_actions.success_seconds == 0:
+            self.hud.state = replace(self.hud.state, counter=False)
+        if not self.sword_effects or not self.weapon_animation.switching:
+            return
+        animation = self.weapon_animation
+        name = animation.queue[0]
+        if name not in ("sword_draw", "sword_sheath"):
+            return
+        duration = self.weapon_durations.get(name, .5)
+        speed = animation.swap_speed * (self.overdrive_settings.animation_speed if overdrive else 1)
+        start = max(duration * .18, animation.elapsed_seconds)
+        end = min(duration * .86, animation.elapsed_seconds + seconds * speed)
+        if start >= end:
+            return
+        direction = self.controller.direction
+        clip_name = f"{name}/{direction}"
+        if self.demo:
+            clip_name = f"combo_04/{direction}"
+            duration_scale = self.combat.combo.clips[clip_name].duration_ms / 1000 / duration
+            start, end = start * duration_scale, end * duration_scale
+        hull = self.sword_effects.swap_trail(clip_name, start, end, self.controller.position_m,
+            self.energy_level, self.current_trail_color(),
+            trajectory=self.sword_swap_trajectory)
+        self.swap_actions.blade_swept(hull, name)
+
+    def resolve_swap_counter(self, hit):
+        if not self.swap_actions or hit.attack_start is None or hit.attack_end is None:
+            return False
+        start, end = (Vec2(*self.projection.project((point.x, point.y))) + Vec2(0, -49)
+                      for point in (hit.attack_start, hit.attack_end))
+        if not self.swap_actions.counter(start, end, self.projection.pixels_per_meter * .8):
+            return False
+        self.hud.state = replace(self.hud.state, counter=True)
+        self.action_effects.emit("counter", end)
+        if self.sound_player:
+            self.sound_player.play("counter")
+        return True
+
+    def missile_targets(self):
+        return {target.target_id: Vec2(*target.position_m) for target in self.sword_targets
+                if target.position_m is not None and self.hud.enemies[target.target_id]["health"].current > 0}
+
+    def update_back_weapon(self, seconds):
+        swap = self.swap_actions
+        if not swap or not self.hud or not (swap.pending_missile or swap.followup_targets or swap.missiles or swap.blast_hits):
+            return
+        targets = self.missile_targets()
+        impacts, smoke = swap.steer(seconds, targets)
+        player = Vec2(*self.controller.position_m)
+        facing = Vec2(*self.controller.facing).normalized(Vec2(1, 0))
+        locked = self.hud.selected_target_id if self.hud.targets_enabled else None
+        launched = swap.launch(player, facing, targets.items(), seconds=seconds, energy_level=self.energy_level,
+                               overdrive=self.hud.state.overdrive, locked_target_id=locked)
+        for missile in launched:
+            origin, axis = self.missile_nozzle(missile.position, missile.height_pixels, missile.direction)
+            self.action_effects.emit("missile_launch", origin)
+            self.action_effects.emit_missile_smoke(missile.trail_id, origin, axis, flight_seconds=0)
+        for sample in smoke:
+            origin, axis = self.missile_nozzle(sample.position, sample.height_pixels, sample.direction)
+            self.action_effects.emit_missile_smoke(sample.trail_id, origin, axis, sample.age_seconds,
+                                                   flight_seconds=sample.flight_seconds)
+        radius = swap.blast_radius_m
+        blasts = []
+        for impact in impacts:
+            center = self.missile_render_point(impact.position, 0)
+            self.action_effects.emit_missile_blast(center, radius * self.projection.pixels_per_meter, impact.age_seconds)
+            hit_targets = tuple(target_id for target_id, point in targets.items()
+                                if (point - impact.position).length <= radius)
+            blasts.append(MissileBlastHits(impact, hit_targets, impact.age_seconds))
+        shake = None
+        for _, position, hit_targets, damage, index in swap.take_blast_hits(seconds, blasts):
+            for target_id in hit_targets:
+                enemy = self.hud.enemies.get(target_id)
+                if enemy is not None and enemy["health"].current > 0:
+                    self.apply_action_hit(target_id, damage)
+                    self.apply_break_impact(target_id, "missile_impact", scale=1 / MISSILE_BLAST_HIT_COUNT)
+            axis = (position - player).normalized(facing) * (-1 if index == 1 else 1)
+            shake = self.projection.project((axis.x, axis.y))
+        return shake
+
+    def mesh_angles(self, angles):
+        if self.interpolation_enabled and not self.part_step_directions:
+            return angles
+        from ferrial_drive.combat.upper_lower import direction_index
+
+        return tuple(direction_index(yaw) * 45 for yaw in angles)
+
+    def tonfa_ribbon_phase(self):
+        if (self.second_loadout and self.tonfa and self.tonfa.active and not self.tonfa.combo.waiting_for_input
+                and self.weapon_animation.kind == "melee" and not self.weapon_animation.switching
+                and not self.casting_ultimate):
+            return self.tonfa.combo.elapsed_seconds / self.tonfa.hit_interval_seconds
+        return None
+
+    def draw_fallback_tonfa_ribbon(self, x, y, scale):
+        phase = self.tonfa_ribbon_phase()
+        if phase is None:
+            return
+        direction = self.tonfa.direction
+        facing = Vec2(*self.projection.project((direction.x, direction.y))).normalized(Vec2(1, 0))
+        sign = -1 if self.tonfa.attack_hand == "l" else 1
+        side = Vec2(-facing.y, facing.x) * sign
+        center = Vec2(x, y)
+        clip = f"tonfa_fist_{self.tonfa.attack_hand}/{self.tonfa.combo.direction}"
+        tracks = self.akimbo_muzzle_tracks
+
+        def hand_at(phase):
+            if tracks and clip in tracks.tracks:
+                duration = tracks.tracks[clip][-1][0]
+                return center + tracks.sample(clip, duration * phase) * scale * 2
+            angle = (1 - step_progress((phase - .16) / .44) * 2) * 1.1
+            return center + (Vec2(0, -110) + (facing * cos(angle) + side * sin(angle)) * 70) * scale
+
+        self.action_effects.draw_tonfa_ribbon(self.renderer, hand_at, phase, self.camera.zoom,
+                                            self.current_energy_color())
+
+    def missile_render_point(self, point, height):
+        return Vec2(*self.projection.project((point.x, point.y))) + Vec2(0, -height)
+
+    def missile_nozzle(self, point, height, direction):
+        axis = Vec2(*self.projection.project((direction.x, direction.y))).normalized(Vec2(1, 0))
+        scale = self.swap_actions.settings.get("missile_visual_scale", 1)
+        return self.missile_render_point(point, height) - axis * (12 * scale), axis
+
+    def missile_flames(self):
+        for missile in self.swap_actions.missiles:
+            origin, axis = self.missile_nozzle(missile.position, missile.height_pixels, missile.direction)
+            yield from self.action_effects.missile_flame(origin, axis, missile.age_seconds)
+
+    def draw_missile_smoke(self):
+        if not self.missile_effect_renderer or not self.action_effects.missile_trails:
+            return
+        heads = {}
+        for missile in self.swap_actions.missiles:
+            origin, axis = self.missile_nozzle(missile.position, missile.height_pixels, missile.direction)
+            heads[missile.trail_id] = self.action_effects.missile_smoke_tail(origin, axis, missile.age_seconds)
+        self.missile_effect_renderer.draw_smoke(self.action_effects.missile_trails, heads, self.camera)
+
+    def draw_missiles(self):
+        if not self.swap_actions:
+            return
+        if self.ground_effect_renderer is None:
+            self.draw_missile_smoke()
+            for flame in self.missile_flames():
+                center = Vec2(*self.camera.world_to_screen(flame.position))
+                axis = Vec2(cos(flame.angle), sin(flame.angle))
+                half_length = axis * (flame.size[0] * self.camera.zoom / 2)
+                self.action_effects.band(self.renderer, center - half_length, center + half_length,
+                                         flame.size[1] * self.camera.zoom / 6, flame.color, .9)
+        scale = self.camera.zoom * self.swap_actions.settings.get("missile_visual_scale", 1)
+        for missile in self.swap_actions.missiles:
+            yaw = degrees(atan2(missile.direction.y, missile.direction.x))
+            point = self.missile_render_point(missile.position, missile.height_pixels)
+            x, y = self.camera.world_to_screen((point.x, point.y))
+            if self.player_mesh is not None:
+                self.player_mesh.paint(self.player_mesh.missile(yaw), x, y, self.style["sprite_scale"] * scale)
+                continue
+            axis = Vec2(*self.projection.project((missile.direction.x, missile.direction.y))).normalized(Vec2(1, 0))
+            center = Vec2(x, y)
+            self.action_effects.band(self.renderer, center - axis * 6, center + axis * 7,
+                                     2 * scale, "#D4DAD8", 1)
+        if self.missile_effect_renderer:
+            self.missile_effect_renderer.draw_blasts(self.action_effects.missile_blasts, self.camera)
+
+    def action_fade_opacity(self):
+        if self.casting_ultimate:
+            cast = self.ultimate.cast
+            enter = min(1, cast.elapsed_seconds / cast.timing.intro_seconds)
+            fade_seconds = cast.timing.fade_out_seconds or cast.timing.recovery_seconds
+            leave = 1 - min(1, max(0, cast.elapsed_seconds - cast.fade_out_start_seconds) / fade_seconds)
+            return self.config.get("ultimate_fade_opacity", .62) * min(enter, leave)
+        if self.swap_actions and self.swap_actions.success_seconds > 0:
+            remaining = self.swap_actions.success_seconds
+            weight = min(1, (.32 - remaining) / .075, remaining / .12)
+            return self.swap_actions.settings["counter_fade_opacity"] * weight
+        return 0
+
+    def ultimate_screen_flash_opacity(self):
+        cast = self.ultimate.cast if self.casting_ultimate else None
+        if not cast or not cast.attack.travel_m or not cast.hits_emitted:
+            return 0
+        elapsed = cast.elapsed_seconds - cast.timing.impact_start_seconds
+        return 1 - smooth_step((elapsed - .02) / .10)
+
+    def update_loadout_fade(self, seconds):
+        if self.loadout_fade_seconds <= 0:
+            return
+        self.loadout_fade_seconds = max(0, self.loadout_fade_seconds - seconds)
+        if self.loadout_fade_seconds <= .14 and not self.loadout_fade_swapped:
+            self.loadout_fade_swapped = True
+            self.hud.perform("loadout")
+
+    def weapon_fade(self):
+        if self.casting_ultimate:
+            cast = self.ultimate.cast
+            if cast.attack.travel_m and cast.elapsed_seconds < cast.timing.action_start_seconds:
+                color = self.ultimate_effect_color
+                energy = tuple(int(color[index:index + 2], 16) / 255 for index in (1, 3, 5))
+                intensity = min(1, cast.elapsed_seconds / (cast.timing.intro_seconds * .72))
+                return energy, intensity, 1, ("sword",)
+        remaining = self.loadout_fade_seconds
+        if remaining <= 0:
+            return None
+        weight = max(0, min(1, (remaining - .14) / .14))
+        if self.loadout_fade_swapped:
+            return (1, 1, 1), min(1, remaining / .14), 1
+        color = self.current_energy_color()
+        energy = tuple(int(color[index:index + 2], 16) / 255 for index in (1, 3, 5))
+        return energy, 1 - weight, weight
+
+    @property
     def gun(self):
         index = self.hud.state.hud.active_loadout_index if self.hud else 0
         return self.guns[index]
 
+    @property
+    def second_loadout(self):
+        return bool(self.hud and self.hud.state.hud.active_loadout_index == 1)
+
     def request_primary_attack(self):
-        if self.encounter_finished():
+        if (self.encounter_finished() or self.casting_ultimate or self.break_assault or self.loadout_fade_seconds > 0
+                or (self.swap_actions and self.swap_actions.success_seconds > 0)):
             return False
         if self.weapons_enabled:
             if self.weapon_animation.switching:
@@ -704,6 +1250,8 @@ class MovementApplication:
             if self.weapon_animation.kind == "ranged":
                 self.single_shot_requested = True
                 return True
+            if self.second_loadout and self.tonfa:
+                return self.tonfa.request(Vec2(*self.aim()))
         if not self.combat:
             return False
         started = not self.combat.active
@@ -712,40 +1260,171 @@ class MovementApplication:
             self.playback.reset()
         return accepted
 
-    def current_weapon_motion(self, *, predict_fire=False):
+    def current_weapon_motion(self, *, predict_fire=False, special=True):
         if not self.weapons_enabled:
             return None
+        if special and self.break_assault:
+            cast = self.break_assault
+            direction = direction_name((cast.direction.x, cast.direction.y))
+            return WeaponMotion(cast.motion, cast.elapsed_seconds, direction=direction)
+        if special and self.casting_ultimate and not predict_fire:
+            cast = self.ultimate.cast
+            direction = direction_name((cast.direction.x, cast.direction.y))
+            name = self.ultimate.slot.weapon_motion
+            timing = cast.timing
+            elapsed = cast.elapsed_seconds
+            sheath_progress = cast.sheath_progress
+            if sheath_progress is not None and "sword_sheath" in self.weapon_durations:
+                duration = self.weapon_durations["sword_sheath"]
+                return WeaponMotion("sword_sheath", sheath_progress * duration, direction=direction)
+            if cast.attack.travel_m and name == "combo_03" and f"{name}/{direction}" in self.attack_resources:
+                # 12fps 원본의 0, 2, 4, 5번 키를 준비, 돌진, 찌르기 유지, 회수에 쓴다.
+                if elapsed < timing.action_start_seconds:
+                    frame = 2 * elapsed / timing.action_start_seconds
+                elif elapsed < timing.action_end_seconds:
+                    frame = 2 + 2 * cast.action_progress
+                elif elapsed < timing.impact_start_seconds:
+                    frame = 4
+                else:
+                    impact_span = cast.impact_end_seconds - timing.impact_start_seconds
+                    frame = 4 + min(1, (elapsed - timing.impact_start_seconds) / impact_span)
+                return WeaponMotion(name, frame / 12, direction=direction)
+            if name not in self.weapon_durations:
+                name = "sword_draw" if cast.attack.travel_m else "gun_aim_fire"
+            if name in self.weapon_durations:
+                duration = self.weapon_durations[name]
+                action = timing.action_start_seconds
+                if cast.attack.travel_m:
+                    phase = .42 * elapsed / action if elapsed < action else .42 + .58 * cast.action_progress
+                else:
+                    phase = (.5 * elapsed / action if elapsed < action else
+                             .5 + .5 * (elapsed - action) / (timing.duration_seconds - action))
+                return WeaponMotion(name, min(duration, phase * duration), direction=direction)
+        if special and self.swap_actions and self.swap_actions.success_seconds > 0 and not predict_fire:
+            name = self.swap_actions.counter_motion
+            if name not in self.weapon_durations:
+                name = "sword_combo_04"
+            if name in self.weapon_durations:
+                elapsed = (1 - self.swap_actions.success_seconds / .32) * self.weapon_durations[name]
+                return WeaponMotion(name, elapsed, direction=self.controller.direction)
+        if special and self.second_loadout and not self.weapon_animation.switching and not predict_fire:
+            if (self.tonfa and self.tonfa.active and not self.tonfa.combo.waiting_for_input
+                    and self.weapon_animation.kind == "melee"):
+                combo = self.tonfa.combo
+                name = combo.clip_name.split("/")[0]
+                followup_motion = f"tonfa_fire_{self.tonfa.off_hand}"
+                if self.hud and self.hud.state.overdrive and followup_motion in self.weapon_durations:
+                    name = followup_motion
+                if name in self.weapon_durations:
+                    speed = self.weapon_durations[name] / self.tonfa.hit_interval_seconds
+                    return WeaponMotion(name, combo.elapsed_seconds * speed, playback_speed=speed,
+                                        direction=combo.direction)
+            if self.weapon_animation.kind == "ranged":
+                reload_motion = f"shotgun_reload_{self.shotgun_reload_hand}"
+                fire_hand = "r" if self.gun.shots_fired % 2 else "l"
+                fire_motion = f"shotgun_fire_{fire_hand}"
+                pan_motion = f"shotgun_pan_{fire_hand}"
+                if self.hud and (self.hud.aiming or self.hud.state.overdrive) and pan_motion in self.weapon_durations:
+                    fire_motion = pan_motion
+                if self.shotgun_reload_seconds > 0 and reload_motion in self.weapon_durations:
+                    duration = min(.32, self.shotgun["reload_interval_seconds"])
+                    elapsed = self.weapon_durations[reload_motion] * (1 - self.shotgun_reload_seconds / duration)
+                    return WeaponMotion(reload_motion, max(0, elapsed), direction=self.controller.direction)
+                if self.gun.shot_age_seconds < self.gun.interval_seconds and fire_motion in self.weapon_durations:
+                    elapsed = self.weapon_durations[fire_motion] * self.gun.shot_age_seconds / self.gun.interval_seconds
+                    return WeaponMotion(fire_motion, elapsed, direction=self.controller.direction)
+                name = "shotgun_ready"
+            else:
+                name = "tonfa_ready"
+            if name in self.weapon_durations:
+                return WeaponMotion(name, self.playback.elapsed_seconds, loop=True, direction=self.controller.direction)
         state = "boost" if self.controller.boost_preparing else self.controller.state
         selection = self.weapon_animation.select(state,
             shot_age_seconds=0 if predict_fire else self.gun.shot_age_seconds,
             shot_interval_seconds=self.gun.interval_seconds, durations=self.weapon_durations)
         return replace(selection, direction=self.controller.direction) if selection else None
 
-    def update_guns(self, seconds, previous_root):
+    def update_guns(self, seconds, previous_root, *, allow_fire=True, tonfa_followups=()):
         overdrive = bool(self.hud and self.hud.state.overdrive)
         fire_rate = self.overdrive_settings.cooldown_speed if overdrive else 1
         damage = self.gun_overdrive_damage if overdrive else self.gun_damage_by_energy_level[self.energy_level - 1]
-        self.gun_contact.update(seconds)
-        firing = (self.attack_held or self.single_shot_requested) and self.weapon_animation.kind == "ranged" and not self.weapon_animation.switching
-        selection = self.current_weapon_motion(predict_fire=firing and (self.gun.ammo > 0 or overdrive))
+        self.shotgun_reload_seconds = max(0, self.shotgun_reload_seconds - seconds)
+        firing = (allow_fire and (self.attack_held or self.single_shot_requested)
+                  and self.weapon_animation.kind == "ranged" and not self.weapon_animation.switching)
+        selection = self.current_weapon_motion(predict_fire=firing and (self.gun.ammo > 0 or overdrive), special=False)
         root = Vec2(*self.projection.project(self.controller.position_m))
         previous = Vec2(*previous_root)
+        def position_at(offset):
+            return previous + (root - previous) * (offset / seconds if seconds else 1)
+
         def muzzle_at(offset):
-            position = previous + (root - previous) * (offset / seconds if seconds else 1)
+            position = position_at(offset)
             time = max(0, selection.elapsed_seconds - (seconds-offset) * selection.playback_speed)
             return self.muzzle_position(selection, position, time)
-        targets = [t for t in self.sword_targets if not self.hud or self.hud.enemies[t.target_id]["health"].current > 0]
+        targets = ()
+        if firing or tonfa_followups or any(gun.projectiles for gun in self.guns):
+            targets = [t for t in self.sword_targets
+                       if not self.hud or self.hud.enemies[t.target_id]["health"].current > 0]
         for gun in self.guns:
             previous_shots = gun.shots_fired
-            gun.update(seconds, muzzle_at, self.ranged_aim_position(), targets,
-                       firing=firing and gun is self.gun, aiming=bool(self.hud and self.hud.aiming), rate=fire_rate,
-                       damage=damage, consume_ammo=not overdrive,
-                       explosion_radius_m=self.gun_explosion_radius_m if overdrive else 0,
-                       explosion_damage=self.gun_explosion_damage if overdrive else 0,
-                       max_shots=1 if self.single_shot_requested and not self.attack_held else None)
+            impact_kind = "shotgun_pellet_impact" if self.shotgun and gun is self.guns[1] else "pdw_impact"
+            aiming = bool(self.hud and self.hud.aiming)
+            if self.shotgun and gun is self.guns[1]:
+                panning = aiming or overdrive
+                mode = "overdrive" if overdrive else "pan" if panning else "hip"
+                level = self.energy_level - 1
+                pattern = self.shotgun_patterns[mode][level]
+                rate = self.shotgun["hip_interval_seconds"] / self.shotgun["pan_interval_seconds"] if panning else 1
+                def akimbo_muzzle(offset):
+                    hand = "l" if gun.shots_fired % 2 else "r"
+                    if self.akimbo_muzzle_tracks:
+                        position = position_at(offset)
+                        clip = f"shotgun_fire_{hand}/{self.controller.direction}"
+                        return position + self.akimbo_muzzle_tracks.sample(clip, 0) * self.style["sprite_scale"] * 2
+                    muzzle = muzzle_at(offset)
+                    facing = (self.ranged_aim_position() - muzzle).normalized(Vec2(1, 0))
+                    side = -1 if gun.shots_fired % 2 else 1
+                    return muzzle + Vec2(-facing.y, facing.x) * (side * 16)
+                gun.update(seconds, akimbo_muzzle, self.ranged_aim_position(), targets,
+                           firing=firing and gun is self.gun and (panning or self.single_shot_requested),
+                           aiming=aiming, rate=rate * (1.5 if overdrive else 1), pattern=pattern,
+                           damage=self.shotgun_damage[level], max_shots=None if panning else 1,
+                           consume_ammo=not overdrive,
+                           penetration_count=self.shotgun.get("overdrive_penetration_count", 1) if overdrive else 0)
+                if gun.shot_events and gun is self.gun and self.can_step_for_attack():
+                    self.shotgun_step = (Vec2(*self.aim()).normalized(Vec2(1, 0)), min(.11, gun.interval_seconds * .5), 0.)
+                for strike in tonfa_followups:
+                    position = (Vec2(*self.projection.project((strike.origin_m.x, strike.origin_m.y)))
+                                if strike.origin_m is not None else position_at(strike.offset_seconds))
+                    facing = Vec2(*self.projection.project((strike.direction.x, strike.direction.y)))
+                    direction = facing.normalized(Vec2(1, 0))
+                    side = 1 if strike.shotgun_hand == "r" else -1
+                    muzzle = position + Vec2(0, -50) + Vec2(-direction.y, direction.x) * (side * 16)
+                    motion = f"tonfa_fire_{strike.shotgun_hand}"
+                    clip = f"{motion}/{direction_name((strike.direction.x, strike.direction.y))}"
+                    if self.akimbo_muzzle_tracks and motion in self.weapon_durations and clip in self.akimbo_muzzle_tracks.tracks:
+                        time = self.weapon_durations[motion] * TONFA_HIT_PHASE
+                        muzzle = position + self.akimbo_muzzle_tracks.sample(clip, time) * self.style["sprite_scale"] * 2
+                    direction = (position + facing * pattern.range_m - muzzle).normalized(direction)
+                    gun.fire_followup(muzzle, direction, targets, range_m=pattern.range_m,
+                                      damage=self.tonfa.shotgun_damage, seconds=max(0, seconds - strike.offset_seconds))
+                if gun.shot_events:
+                    self.shotgun_reload_seconds = 0
+                elif gun.reloaded_rounds and gun is self.gun and self.weapon_animation.kind == "ranged":
+                    self.shotgun_reload_hand = "l" if self.shotgun_reload_hand == "r" else "r"
+                    self.shotgun_reload_seconds = min(.32, self.shotgun["reload_interval_seconds"])
+                for muzzle, direction in gun.shot_events:
+                    self.action_effects.emit("shotgun", muzzle, muzzle + direction)
+            else:
+                gun.update(seconds, muzzle_at, self.ranged_aim_position(), targets,
+                           firing=firing and gun is self.gun, aiming=aiming, rate=fire_rate,
+                           damage=damage, consume_ammo=not overdrive,
+                           explosion_radius_m=self.gun_explosion_radius_m if overdrive else 0,
+                           explosion_damage=self.gun_explosion_damage if overdrive else 0,
+                           max_shots=1 if self.single_shot_requested and not self.attack_held else None)
             if gun.shots_fired != previous_shots:
                 self.gun_recoil.trigger((self.guns.index(gun), gun.shots_fired),
-                                       (-gun.shot_direction.x, -gun.shot_direction.y))
+                                       (-gun.shot_direction.x, -gun.shot_direction.y), overdrive=overdrive)
             if self.sound_player:
                 for event in gun.trigger_events:
                     self.sound_player.play("gun_fire" if event == "shot" else "gun_empty")
@@ -761,12 +1440,13 @@ class MovementApplication:
                     self.sound_player.play("gun_hit")
                     if target.material in ("metal", "steel"):
                         self.sound_player.play("gun_hit_metal")
-                self.on_gun_hit(target_id, impact)
+                carriers = self.on_gun_hit(target_id, impact)
                 self.camera_impact.trigger(("gun", self.guns.index(gun), shot_id),
                     (impact.direction.x, impact.direction.y), amplitude_pixels=(self.gun_overdrive_hit_camera_pixels
                     if overdrive else self.gun_hit_camera_pixels))
                 if self.hud:
-                    self.hud.damage_target(target_id, impact.damage)
+                    self.hud.damage_target(target_id, impact.damage, carriers=carriers)
+                    self.apply_break_impact(target_id, impact_kind)
                 if impact.explosion_damage:
                     self.gun_contact.emit_explosion(impact.position,
                         self.projection.project((impact.explosion_radius_m, impact.explosion_radius_m)), seed=shot_id)
@@ -777,6 +1457,10 @@ class MovementApplication:
                             self.target_flash[nearby.target_id] = .18
                             self.target_hits[nearby.target_id] += 1
                             self.hud.damage_target(nearby.target_id, impact.explosion_damage)
+                            self.apply_break_impact(nearby.target_id, impact_kind)
+                            blast = (nearby.center - impact.position).normalized(impact.direction)
+                            self.hit_shockwaves.emit((nearby.center.x, nearby.center.y), direction=(blast.x, blast.y),
+                                color=self.shockwave_color(), key=("enemy", nearby.target_id))
         self.single_shot_requested = False
         if self.hud:
             loadouts = tuple(replace(loadout, ranged=replace(loadout.ranged, rounds=self.guns[i].ammo))
@@ -802,7 +1486,7 @@ class MovementApplication:
         return yaw, yaw
 
     def update_part_angles(self, previous_angles, delta_seconds):
-        fps = self.part_sprite.direction_sample_fps if self.part_sprite else None
+        fps = self.config["upper_lower"].get("direction_sample_fps", 24) if self.mesh_data is not None else None
         if not fps or delta_seconds <= 0:
             return
         total = self.part_angle_remainder_seconds + delta_seconds
@@ -818,74 +1502,71 @@ class MovementApplication:
             self.part_angles = interpolate_angles(previous_angles, angles, weight)
 
     def part_render_angles(self, motion=None):
-        parts = self.part_sprite
-        if (self.part_angles is not None and parts is not None and parts.enabled and self.interpolation_enabled
-                and parts.direction_enabled and self.pose_sprite.quality == parts.data["quality"]
-                and (motion is None or motion in parts.data["motions"])):
-            phase = self.part_angle_remainder_seconds * parts.direction_sample_fps
-            return interpolate_angles(self.previous_part_angles, self.part_angles, phase)
+        if motion == "combo_03" and self.casting_ultimate:
+            direction = self.ultimate.cast.direction
+            yaw = degrees(atan2(direction.y, direction.x))
+            return yaw, yaw
+        if (self.mesh_data is not None and self.part_angles is not None and self.interpolation_enabled
+                and not self.part_step_directions):
+            fps = self.config["upper_lower"].get("direction_sample_fps", 24)
+            return interpolate_angles(self.previous_part_angles, self.part_angles,
+                                      self.part_angle_remainder_seconds * fps)
         return self.upper_lower_angles()
 
-    def current_pose(self, *, rendering=False):
-        """게임의 동작 위상과 두 방향을 함께 평가한 출력만 선택한다."""
-        if self.pose_catalog is None or self.parts_only:
-            return None
-        custom = self.current_weapon_motion()
-        attacking = self.combat and self.combat.active and custom is None
-        playback = custom or (self.combat.combo if attacking else self.playback)
-        motion = playback.clip_name.split("/")[0]
-        if motion not in self.pose_catalog.motions:
-            return None
-        elapsed = playback.elapsed_seconds
-        loop = custom.loop if custom else not attacking and playback.motion.endswith("_loop")
-        if attacking:
-            duration = self.pose_catalog.motions[motion]["source_frame_count"] / 12
-            elapsed = (0 if playback.waiting_for_input else
-                       target_phase(min(1, elapsed/duration), easing=self.config["combat"].get("easing", "linear"))*duration)
-        self.pose_source_seconds = elapsed
-        angles = self.part_render_angles(motion) if rendering else self.upper_lower_angles()
-        return self.pose_catalog.select(motion, elapsed, *angles, loop=loop)
-
-    def independent_part_pose(self, motion):
-        if self.pose_sprite is None or self.part_sprite is None or (not self.parts_only and not self.interpolation_enabled):
-            return None
-        from ferrial_drive.combat.upper_lower import direction_index
-        angles = self.part_render_angles(motion)
-        upper, lower = (direction_index(angle) for angle in angles)
-        name = f"{motion}/u{upper}l{lower}"
-        quality = self.pose_sprite.quality
-        if self.parts_only and not self.interpolation_enabled:
-            return name, None
-        if self.part_sprite.angular_span(name, angles, quality) is not None:
-            return name, angles
-        if self.part_sprite.supports(name, quality):
-            return name, angles
-        name = f"{motion}/u{upper}l{upper}"
-        if self.part_sprite.supports(name, quality):
-            return name, angles
-        return None
-
     def perform_hud_action(self, action):
-        """시연 동작이 실제로 발동한 경우에만 카운터·필살기 소리를 낸다."""
-        counter_before = self.hud.state.counter
+        """시연 동작의 실제 피해·발동 결과만 충격파·소리로 전달한다."""
+        if action == "counter":
+            return
+        if action == "ultimate" and self.ultimate:
+            self.start_ultimate()
+            return
+        if self.casting_ultimate and action in ("swap", "loadout", "damage_player", "activate_overdrive", "overdrive"):
+            return
+        if self.break_assault and action in ("swap", "loadout", "activate_overdrive", "overdrive"):
+            return
         ultimate_before = self.hud.state.ultimate_cooldown_seconds
         audible = not self.paused and not self.hud.blocking
+        player_health_before = self.hud.state.hud.player_health.current
+        target_damage_before = self.hud.state.hud.total_damage_dealt
+        target_id = self.hud.selected_target_id
+        target_position = self.hud.enemies[target_id]["position"] if target_id is not None else None
         if self.weapons_enabled and action in ("swap", "loadout"):
-            if self.weapon_animation.switching or (self.combat and self.combat.active and not self.combat.boosting):
+            if (self.loadout_fade_seconds > 0 or self.weapon_animation.switching
+                    or (self.combat and self.combat.active and not self.combat.boosting)
+                    or (self.tonfa and self.tonfa.active and not self.tonfa.combo.waiting_for_input)):
                 return
+            if self.tonfa:
+                self.tonfa.reset()
             if self.combat:
                 self.combat.combo.reset()
                 self.combat.attack_steps = []
                 self.combat.stop_auto_swing()
+            if action == "loadout" and self.shotgun:
+                self.release_attack()
+                self.loadout_fade_seconds = .28
+                self.loadout_fade_swapped = False
+                return
         self.hud.perform(action)
+        if action == "damage_player" and self.hud.state.hud.player_health.current < player_health_before:
+            self.emit_player_shockwave()
+        elif action == "damage_target" and self.hud.state.hud.total_damage_dealt > target_damage_before:
+            self.hit_shockwaves.emit(target_position, color=self.shockwave_color(), key=("enemy", target_id))
         if self.weapons_enabled and action in ("swap", "loadout"):
-            self.weapon_animation.request(self.hud.state.hud.active_weapon_kind, force=action == "loadout")
-        self.sync_overdrive_palette()
+            kind = self.hud.state.hud.active_weapon_kind
+            if kind == "melee":
+                self.hud.aiming = False
+            self.weapon_animation.request(kind, force=action == "loadout")
+            if action == "swap" and self.second_loadout:
+                name = "shotgun_to_tonfa" if kind == "melee" else "tonfa_to_shotgun"
+                if name in self.weapon_durations:
+                    self.weapon_animation.queue = [name]
+            if self.swap_actions:
+                self.swap_actions.swapped(self.hud.state.hud.active_loadout_index,
+                    sword_transition=action == "swap" and not self.second_loadout,
+                    back_weapon_equipped=kind == "ranged")
         if not self.sound_player or not audible:
             return
-        if action == "counter" and not counter_before and self.hud.state.counter:
-            self.sound_player.play("counter")
-        elif action == "ultimate" and ultimate_before == 0 and self.hud.state.ultimate_cooldown_seconds > 0:
+        if action == "ultimate" and ultimate_before == 0 and self.hud.state.ultimate_cooldown_seconds > 0:
             self.sound_player.play("ultimate")
 
     def handle_event(self, event):
@@ -954,6 +1635,7 @@ class MovementApplication:
                     self.bind_hud_world()
                     self.hud.mouse = self.mouse
                     self.hud.select_mouse_target()
+                    self.sync_lock_on_sound()
                     return
                 actions = {p.SDLK_r: "activate_overdrive", p.SDLK_v: "ultimate",
                            p.SDLK_e: "swap", p.SDLK_f: "loadout"}
@@ -961,8 +1643,10 @@ class MovementApplication:
                     actions.update({p.SDLK_F1: "damage_target", p.SDLK_F2: "damage_player",
                                     p.SDLK_F3: "energy_down", p.SDLK_F4: "energy_up",
                                     p.SDLK_F6: "overdrive", p.SDLK_F7: "target_size",
-                                    p.SDLK_F8: "absorb", p.SDLK_F9: "dash", p.SDLK_c: "counter",
+                                    p.SDLK_F8: "absorb", p.SDLK_F9: "dash",
                                     p.SDLK_t: "toggle_target", p.SDLK_b: "dialogue", p.SDLK_4: "level"})
+                    if self.break_assault_settings:
+                        actions.update({p.SDLK_c: "break_assault", p.SDLK_F11: "practice_break"})
                 if event.key in actions:
                     self.perform_hud_action(actions[event.key])
                     self.energy_level = self.hud.state.energy_level
@@ -978,16 +1662,11 @@ class MovementApplication:
             if down:
                 if event.key == p.SDLK_F10:
                     self.running = False
-                elif self.debug_controls and event.key == p.SDLK_F12 and self.part_sprite is not None:
-                    if self.parts_only:
-                        self.part_sprite.direction_enabled = not self.part_sprite.direction_enabled
-                        label = "방향 보간 ON" if self.part_sprite.direction_enabled else "8방향"
-                    else:
-                        self.part_sprite.enabled = not self.part_sprite.enabled
-                        label = "파츠 ON" if self.part_sprite.enabled else "기존 경로"
-                    p.SDL_SetWindowTitle(p.window, ("Ferrial Drive | 독립 파츠 비교 | " + label + " | F12 전환").encode("utf-8"))
+                elif self.debug_controls and event.key == p.SDLK_F12:
+                    self.part_step_directions = not self.part_step_directions
                 elif event.key == p.SDLK_ESCAPE:
-                    self.paused = not self.paused
+                    if self.hud is None or not self.hud.pause.transitioning:
+                        self.paused = not self.paused
                     self.keys.clear()
                     self.release_attack()
                     if self.hud:
@@ -1002,118 +1681,187 @@ class MovementApplication:
                     self.interpolation_enabled = not self.interpolation_enabled
                 elif self.debug_controls and event.key in (p.SDLK_1, p.SDLK_2, p.SDLK_3) and not self.paused:
                     self.set_energy_level(event.key - p.SDLK_1 + 1)
-                elif event.key == p.SDLK_SPACE and not self.paused and not (self.hud and self.hud.blocking):
+                elif (event.key == p.SDLK_SPACE and not self.paused and not self.casting_ultimate and not self.break_assault
+                      and not (self.hud and self.hud.blocking)):
                     if self.hud:
                         self.hud.dash_override = None
                     if self.combat:
                         self.combat.request_boost(self.movement(), self.aim())
                     else:
                         self.controller.request_boost(self.movement(), self.aim())
-        elif event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT and not self.paused and not (self.hud and self.hud.blocking) and self.combat:
+        elif (event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT and not self.paused
+              and not self.break_assault and not (self.hud and self.hud.blocking) and self.combat):
             self.attack_held = True
             self.request_primary_attack()
 
     def update(self, delta_seconds):
         self.apply_preview_control()
         self.frame += 1
-        for entry in self.script:
-            if entry["frame"] == self.frame:
-                if entry.get("reset"):
-                    self.reset()
-                if "keys" in entry:
-                    self.keys = set(entry["keys"])
-                if "mouse" in entry:
-                    self.mouse = tuple(entry["mouse"])
-                if "paused" in entry:
-                    self.paused = entry["paused"]
-                    self.keys.clear()
+        scripted = (self._script_frames.get(self.frame, ()) if self.script is self._script_source
+                    else (entry for entry in self.script if entry["frame"] == self.frame))
+        for entry in scripted:
+            if entry.get("reset"):
+                self.reset()
+            if "keys" in entry:
+                self.keys = set(entry["keys"])
+            if "mouse" in entry:
+                self.mouse = tuple(entry["mouse"])
+            if "paused" in entry:
+                self.paused = entry["paused"]
+                self.keys.clear()
+                self.release_attack()
+            if "interpolation" in entry:
+                self.interpolation_enabled = entry["interpolation"]
+            if "part_renderer" in entry:
+                self.part_step_directions = not bool(entry["part_renderer"])
+            if "player_mesh_groups" in entry:
+                self.player_mesh_groups.update(entry["player_mesh_groups"])
+            if self.hud and "ui_action" in entry:
+                self.perform_hud_action(entry["ui_action"])
+            if self.hud and "scene" in entry:
+                self.hud.scene = entry["scene"]
+                self.keys.clear()
+                self.release_attack()
+            if "energy_level" in entry:
+                self.set_energy_level(entry["energy_level"])
+            if self.hud and "aiming" in entry:
+                self.hud.aiming = bool(entry["aiming"])
+            if entry.get("capture"):
+                name = entry["capture"]
+                if not self.report_path or Path(name).name != name:
+                    raise ValueError("검토 캡처에는 --report와 파일 이름이 필요하다.")
+                self.pending_capture = self.report_path.parent / "frames" / name
+            if "attack_held" in entry:
+                self.attack_held = entry["attack_held"]
+                if not self.attack_held:
                     self.release_attack()
-                if "interpolation" in entry:
-                    self.interpolation_enabled = entry["interpolation"]
-                if "part_renderer" in entry and self.part_sprite is not None:
-                    if self.parts_only:
-                        self.part_sprite.direction_enabled = bool(entry["part_renderer"])
-                    else:
-                        self.part_sprite.enabled = bool(entry["part_renderer"])
-                if self.hud and "ui_action" in entry:
-                    self.perform_hud_action(entry["ui_action"])
-                if self.hud and "scene" in entry:
-                    self.hud.scene = entry["scene"]
-                    self.keys.clear()
-                    self.release_attack()
-                if "energy_level" in entry:
-                    self.set_energy_level(entry["energy_level"])
-                if self.hud and "aiming" in entry:
-                    self.hud.aiming = bool(entry["aiming"])
-                if entry.get("capture"):
-                    name = entry["capture"]
-                    if not self.report_path or Path(name).name != name:
-                        raise ValueError("검토 캡처에는 --report와 파일 이름이 필요하다.")
-                    self.pending_capture = self.report_path.parent / "frames" / name
-                if "attack_held" in entry:
-                    self.attack_held = entry["attack_held"]
-                    if not self.attack_held:
-                        self.release_attack()
-                if entry.get("boost") and not self.paused:
-                    (self.combat or self.controller).request_boost(self.movement(), self.aim())
-                if entry.get("attack") and not self.paused and not (self.hud and self.hud.blocking) and self.combat:
-                    self.request_primary_attack()
+            if entry.get("boost") and not self.paused and not self.casting_ultimate and not self.break_assault:
+                (self.combat or self.controller).request_boost(self.movement(), self.aim())
+            if entry.get("attack") and not self.paused and not (self.hud and self.hud.blocking) and self.combat:
+                self.request_primary_attack()
         # 사전 지정 입력 검증은 렌더 속도와 독립된 60Hz다. 일반 조작은 실제 경과 시간을 쓴다.
         dt = 1 / 60 if self.script else min(delta_seconds, 0.1)
-        if self.paused or (self.hud and self.hud.blocking) or self.encounter_finished():
+        if not self.paused and not (self.hud and self.hud.blocking):
+            self.gun_contact.update(dt)
+            self.hit_shockwaves.update(dt)
+            self.action_effects.update(dt)
+            if self.ultimate_effects:
+                self.ultimate_effects.update(dt)
+        casting = self.casting_ultimate
+        assault = self.break_assault
+        if assault and self.controller.health.current <= 0:
+            self.break_assault = assault = None
+        previous_cast_seconds = self.ultimate.cast.elapsed_seconds if casting else 0
+        if self.paused or (self.hud and self.hud.blocking) or (self.encounter_finished() and not (casting or assault)):
             if self.sound_player:
                 self.sound_player.stop()
             self.update_hud(dt)
             return
         previous_position_m = self.controller.position_m
         previous_angles = self.upper_lower_angles()
-        previous_draw_angles = self.part_render_angles() if self.parts_only else previous_angles
+        previous_draw_angles = self.part_render_angles()
         if self.hud:
             # 첫 획득·유효성은 사격 전에 확인하고 교체 대기 시간은 HUD 갱신에서 한 번만 더한다.
             self.bind_hud_player()
             self.hud.update_world_view(0, update_markers=False)
         previous_position = self.projection.project(previous_position_m)
         overdrive = bool(self.hud and self.hud.state.overdrive)
+        self.update_loadout_fade(dt)
         animation_speed = self.sync_overdrive_modifiers()
         prepare_before_seconds = self.controller.boost_prepare_remaining_seconds
         previous_movement_state = self.controller.presentation_state
-        movement = self.movement()
+        movement = (0, 0) if casting or assault else self.movement()
         options = {"dash": bool({"left_shift", "right_shift"} & self.keys)}
         if self.combat:
             options["auto_swing"] = self.attack_held
-        if self.weapons_enabled and (self.weapon_animation.kind == "ranged" or self.weapon_animation.switching):
+        ultimate_hits = 0
+        assault_hits = ()
+        tonfa_active = (self.second_loadout and self.tonfa and self.weapon_animation.kind == "melee"
+                        and not self.weapon_animation.switching)
+        if casting:
+            ultimate_hits = self.move_ultimate(dt)
+        elif assault:
+            assault_hits = assault.advance(dt)
+            position = assault.position_at(assault.elapsed_seconds)
+            self.controller.move_action((position.x, position.y), dt)
+            self.controller.facing = (assault.direction.x, assault.direction.y)
+        elif self.weapons_enabled and (tonfa_active or self.weapon_animation.kind == "ranged" or self.weapon_animation.switching):
             if self.combat:
                 self.combat.attack_steps = []
             self.controller.update(dt, movement, self.aim(), dash=options["dash"], face_movement=False)
         else:
             (self.combat or self.controller).update(dt, movement, self.aim(), **options)
         if self.aim_follow:
-            target = self.aim()
+            target = self.controller.facing if casting or assault else self.aim()
             yaw = degrees(atan2(target[1],target[0])) if any(target) else self.aim_follow.upper_yaw_degrees
             self.aim_follow.update(dt,yaw)
             upper = radians(self.aim_follow.upper_yaw_degrees)
             self.controller.facing = (cos(upper), sin(upper))
         self.update_part_angles(previous_angles, dt)
         if self.pose_tracks:
-            self.pose_tracks.smooth = self.parts_only and self.interpolation_enabled and self.part_sprite.direction_enabled
-            self.pose_tracks.begin_frame(previous_draw_angles, self.part_render_angles() if self.parts_only else self.upper_lower_angles(),
+            self.pose_tracks.smooth = self.interpolation_enabled and not self.part_step_directions
+            self.pose_tracks.begin_frame(previous_draw_angles, self.part_render_angles(),
                                          self.combat.attack_steps if self.combat else [], dt)
+        self.update_swap_trail(dt, overdrive)
+        if casting or assault:
+            self.shotgun_step = None
+        else:
+            self.advance_shotgun_step(dt)
+        tonfa_strikes = self.update_tonfa(dt, overdrive) if tonfa_active and not (casting or assault) else ()
         self.advance_encounter(dt, previous_position_m)
+        if assault_hits and self.controller.health.current > 0:
+            self.apply_break_assault_hits(assault, assault_hits)
+        missile_shake = self.update_back_weapon(dt)
+        tonfa_followups = self.apply_tonfa_strikes(tonfa_strikes)
         if self.weapons_enabled:
             self.weapon_animation.update(dt, self.weapon_durations, aiming=bool(self.hud and self.hud.aiming),
                                          state=self.controller.state, animation_speed=animation_speed)
-            self.update_guns(dt, previous_position)
+            self.update_guns(dt, previous_position, allow_fire=not (casting or assault) and self.loadout_fade_seconds <= 0,
+                             tonfa_followups=tonfa_followups)
+        if casting:
+            if self.controller.health.current <= 0 and not self.ultimate.cast.hits_emitted:
+                self.ultimate.reset_cast()
+            else:
+                self.apply_ultimate_hits(ultimate_hits)
         movement_state = self.controller.presentation_state
+        self.movement_vignette.update(dt, movement_state)
         zoom = self.config.get("camera_zoom", {}).get("scale_by_state", {}).get(movement_state, 1)
-        focus = self.locked_target_position()
-        self.camera.update(self.projection.project(self.controller.position_m), self.mouse, dt, target_zoom=zoom,
-                           focus_world=(focus.x, focus.y) if focus is not None else None)
+        focus = None if casting else self.locked_target_position()
+        cast = self.ultimate.cast if self.casting_ultimate else None
+        player_world = self.projection.project(self.controller.position_m)
+        if self.ultimate_impact_frame is not None:
+            center, impact_zoom = self.ultimate_impact_frame
+            self.camera.update(center, None, dt, target_zoom=impact_zoom, quick_frame=True)
+        elif assault:
+            self.camera.update(player_world, None, dt, target_zoom=zoom, quick_frame=True)
+        elif cast and cast.sheath_progress is not None:
+            left, top, width, height = self.player_world_bounds()
+            center = left + width / 2, top + height / 2
+            self.camera.update(center, None, dt, target_zoom=1.5, quick_frame=True)
+        elif cast and cast.attack.travel_m:
+            follow = cast.elapsed_seconds >= cast.timing.action_end_seconds
+            self.camera.update(player_world if follow else self.camera.position, None, dt,
+                               target_zoom=1.2 if follow and cast.timing.sheath_seconds else 1.5, quick_frame=follow)
+            if (self.dash_camera_kick.enabled
+                    and previous_cast_seconds < cast.timing.action_start_seconds <= cast.elapsed_seconds):
+                amplitude = self.config.get("ultimate_dash_kick_pixels", 104)
+                if not isfinite(amplitude) or amplitude < 0:
+                    raise ValueError("필살기 돌진 킥은 0 이상의 유한한 픽셀 값이다.")
+                axis = Vec2(*self.projection.project((cast.direction.x, cast.direction.y))).normalized()
+                center = Vec2(*self.camera.position) + axis * (amplitude / self.camera.zoom)
+                self.camera.position = (center.x, center.y)
+        else:
+            self.camera.update(player_world, None if casting else self.mouse, dt,
+                               target_zoom=1.5 if casting else zoom,
+                               focus_world=(focus.x, focus.y) if focus is not None else None)
         self.camera_impact.update(dt)
+        if missile_shake is not None:
+            self.camera_impact.trigger(("missile", self.frame), missile_shake, amplitude_pixels=MISSILE_BLAST_SHAKE_PIXELS)
         self.gun_recoil.update(dt)
         self.dash_camera_kick.update(dt)
         dash_started = ((previous_movement_state == "idle" and movement_state in ("run", "dash"))
                         or (previous_movement_state == "run" and movement_state == "dash"))
-        if dash_started:
+        if not casting and dash_started:
             dx, dy = self.projection.project(movement)
             amplitude = self.dash_camera_kick.amplitude_pixels * (0.65 if movement_state == "run" else 1)
             self.dash_camera_kick.trigger(self.frame, (-dx, -dy), amplitude_pixels=amplitude)
@@ -1129,50 +1877,64 @@ class MovementApplication:
             for strike_id, target_id in self.sword_effects.hits:
                 self.target_hits[target_id] += 1
                 self.target_flash[target_id] = 0.18
-                self.on_sword_hit(strike_id, target_id)
+                carriers = self.on_sword_hit(strike_id, target_id)
                 if self.hud:
                     damage = self.overdrive_settings.sword_damage if overdrive else self.sword_damage_by_energy_level[self.energy_level - 1]
-                    self.hud.damage_target(target_id, damage)
+                    self.hud.damage_target(target_id, damage, carriers=carriers)
         if not self.combat or not self.combat.active:
             self.playback.update("boost" if self.controller.boost_preparing else self.controller.state,
                                  self.controller.direction, dt * animation_speed)
         if self.sound_cues:
             attacking = bool(self.combat and self.combat.active)
+            hits = self.sword_effects.hits if self.sword_effects else ()
             mode = ground_effect_mode(self.controller.state,
                 attack_index=self.combat.combo.attack_index if attacking else None,
                 waiting=self.combat.combo.waiting_for_input if attacking else False, dash=options["dash"])
             self.sound_cues.update(dt, self.controller,
                 self.combat.attack_steps if self.combat else [],
-                self.sword_effects.hits if self.sword_effects else [],
+                hits,
                 prepare_before_seconds=prepare_before_seconds, energy_level=self.energy_level,
                 scraping=mode is not None and self.controller.speed_mps > 0.05,
                 dashing=mode in ("dash", "dash_attack") and self.controller.speed_mps > 0.05,
-                hit_materials={target.target_id: target.material for target in self.sword_targets})
+                dash_output=self.controller.dash_output if mode == "dash" else 1,
+                hit_materials={target.target_id: target.material for target in self.sword_targets} if hits else None)
         self.update_hud(dt, targets_current=True)
         if self.ground_effects:
             self.update_ground_effects(dt, previous_position)
         if self.report_path:
             self.trace.append({"frame": self.frame, "position_m": self.controller.position_m,
                                "state": self.controller.state, "direction": self.controller.direction,
+                               "strong_dash": self.controller.state == "dash" and self.controller.strong_dash,
                                "motion": self.playback.motion, "speed_mps": self.controller.speed_mps,
                                "movement_speed_mps": self.controller.movement_speed_mps})
             self.trace[-1]["boost_preparing"] = self.controller.boost_preparing
             self.trace[-1]["boost_remaining_seconds"] = self.controller.boost_remaining_seconds
             self.trace[-1]["camera_zoom"] = self.camera.zoom
             self.trace[-1]["camera_impact_offset_pixels"] = self.camera.feedback_offset_pixels
-            self.trace[-1]["overdrive_color"] = self.overdrive_color
             if self.aim_follow:
-                pose = self.current_pose()
                 self.trace[-1].update(upper_yaw_degrees=self.aim_follow.upper_yaw_degrees,
                     lower_yaw_degrees=self.aim_follow.lower_yaw_degrees,
                     lower_following=self.aim_follow.lower_following,
-                    pose_clip=pose.clip_name if pose else None, pose_frame=pose.frame_index if pose else None)
+                    pose_clip=None, pose_frame=None)
             if self.hud:
                 self.trace[-1].update(radar_scale=self.hud.state.radar_scale,
                                      radar_solid_ratio=self.hud.state.radar_solid_ratio,
                                      lock_target_id=self.hud.selected_target_id,
                                      lock_pending_id=self.hud.auto_target.pending_id,
                                      lock_pending_seconds=self.hud.auto_target.pending_seconds)
+                if self.ultimate:
+                    self.trace[-1].update(loadout=self.hud.state.hud.active_loadout_index + 1,
+                                         ultimate_level=self.hud.state.ultimate_level, casting_ultimate=self.casting_ultimate,
+                                         energy_amount=self.hud.energy_amount.amount)
+                    if self.casting_ultimate:
+                        cast = self.ultimate.cast
+                        self.trace[-1].update(ultimate_direction=(cast.direction.x, cast.direction.y),
+                                             ultimate_hits_emitted=cast.hits_emitted)
+                if self.swap_actions:
+                    self.trace[-1].update(counter_cooldown_seconds=self.swap_actions.cooldown,
+                                         missile_cooldown_seconds=self.swap_actions.missile_cooldown,
+                                         missiles=len(self.swap_actions.missiles), back_weapon_stage=self.swap_actions.back_stage,
+                                         back_weapon_phase=self.swap_actions.back.phase)
             if self.combat and self.combat.active:
                 self.trace[-1].update(motion=self.combat.combo.clip_name, state="attack",
                     attack_index=self.combat.combo.attack_index, attack_elapsed_seconds=self.combat.combo.elapsed_seconds,
@@ -1193,6 +1955,12 @@ class MovementApplication:
             if self.ground_effects:
                 self.trace[-1]["ground_particles"] = len(self.ground_effects.particles)
                 self.trace[-1]["ground_effect_mode"] = self.effect_mode
+            if assault:
+                self.trace[-1].update(break_assault_target=assault.target_id,
+                    break_assault_seconds=assault.elapsed_seconds, break_assault_airborne=assault.airborne)
+        if assault and (self.controller.health.current <= 0 or assault.elapsed_seconds >= assault.settings.duration_seconds):
+            self.break_assault = None
+            self.release_attack()
 
     def encounter_finished(self):
         return False
@@ -1200,13 +1968,17 @@ class MovementApplication:
     def advance_encounter(self, seconds, previous_position_m):
         """독립 교전 실행부가 적을 갱신하는 연결점. 기본 훈련장은 정지 표적을 유지한다."""
 
+    def apply_break_impact(self, target_id, weapon, *, scale=1):
+        """실제 적이 있는 교전 실행부가 원거리 타격의 제압치를 처리한다."""
+
     def current_energy_color(self):
-        if self.hud:
+        if self.hud and self.hud.view is not None:
             state = self.hud.state
-            if state.overdrive and self.overdrive_color is not None:
-                return self.overdrive_color
+            feedback = getattr(self.hud, "overdrive_feedback", None)
+            ratio = feedback.ratio if feedback is not None else float(state.overdrive)
+            standby = state.overdrive_charge_ratio * self.overdrive_settings.standby_tint_ratio
             return self.hud.view.level_energy_color(state.energy_level,
-                                                   1 if state.overdrive else state.overdrive_charge_ratio * self.overdrive_settings.standby_tint_ratio)
+                                                   standby + (1 - standby) * ratio)
         return "#9DDFEA"
 
     def current_trail_color(self):
@@ -1214,43 +1986,36 @@ class MovementApplication:
         color = self.current_energy_color()
         if not self.hud or self.hud.state.overdrive or not self.hud.state.overdrive_ready:
             return color
-        from ferrial_drive.ui.energy import energy_color
         return energy_color(color, self.hud.view.style["overdrive_red"], self.standby_trail_tint_ratio)
-
-    def sync_energy_mask(self):
-        """HUD와 같은 표시색을 공유하고 원본 기체 텍스처는 보존한다."""
-        color = self.current_energy_color()
-        rgb = tuple(int(color[index:index + 2], 16) / 255 for index in (1, 3, 5))
-        for sprite in (self.motion_sprite, self.attack_sprite, self.pose_sprite):
-            if sprite is not None:
-                sprite.energy_color = rgb if self.style.get("energy_mask_enabled", True) else None
-                sprite.energy_mask_gain = self.style.get("energy_mask_gain", 4)
 
     def current_rim_light(self):
         rim = self.config.get("overdrive_rim", {})
         active = bool(self.hud and self.hud.state.overdrive)
         ready = bool(self.hud and self.hud.state.overdrive_ready)
-        if active and self.overdrive_color is not None:
-            rim = {**rim, "color": self.overdrive_color}
-        if ready:
-            rim = {**rim, "strength": rim.get("strength", 1) * self.overdrive_settings.standby_rim_strength}
-        return standby_rim(rim, self.rim_elapsed_seconds, active or ready)
-
-    def sync_overdrive_palette(self):
-        active = bool(self.hud and self.hud.state.overdrive)
-        elapsed = (max(0, self.overdrive_settings.duration_seconds - self.hud.state.overdrive_remaining_seconds)
-                   if active else 0)
-        self.overdrive_color = (rainbow_color(elapsed, self.rainbow_cycle_seconds)
-                               if active and self.overdrive_rainbow else None)
-        if self.hud and self.hud.view is not None:
-            self.hud.view.overdrive_color = self.overdrive_color
+        feedback = getattr(self.hud, "overdrive_feedback", None)
+        ratio = feedback.rim_ratio if feedback is not None and feedback.enabled else (
+            1 if active else self.overdrive_settings.standby_rim_strength if ready else 0)
+        rim = {**rim, "strength": rim.get("strength", 1) * ratio}
+        return standby_rim(rim, self.rim_elapsed_seconds, ratio > 0)
 
     def update_ground_effects(self, delta_seconds, previous_position):
         if delta_seconds <= 0:
             return
         custom = self.current_weapon_motion()
         attacking = self.combat and self.combat.active and custom is None
+        if custom and custom.name.startswith(("shotgun_", "tonfa_")):
+            custom = None
         playback = self.combat.combo if attacking else self.playback
+        mode = ground_effect_mode(self.controller.state,
+            attack_index=playback.attack_index if attacking else None,
+            waiting=playback.waiting_for_input if attacking else False,
+            dash=bool({"left_shift", "right_shift"} & self.keys))
+        self.effect_mode = mode
+        if mode is None and not self.ground_effects.particles:
+            self.ground_effects.update(delta_seconds, center=(0, 0), velocity=(0, 0), offsets={}, active=False,
+                material=self.config["ground_effects"]["material"], energy_color="",
+                boost_active=self.controller.boost_remaining_seconds > 0)
+            return
         clip_name = custom.clip_name if custom else playback.clip_name
         loop = custom.loop if custom else not attacking and playback.motion.endswith("_loop")
         elapsed = custom.elapsed_seconds if custom else playback.elapsed_seconds
@@ -1270,13 +2035,8 @@ class MovementApplication:
         center = self.projection.project(self.controller.position_m)
         velocity = tuple((a - b) / delta_seconds for a, b in zip(center, previous_position))
         color = self.current_energy_color()
-        mode = ground_effect_mode(self.controller.state,
-            attack_index=playback.attack_index if attacking else None,
-            waiting=playback.waiting_for_input if attacking else False,
-            dash=bool({"left_shift", "right_shift"} & self.keys))
-        self.effect_mode = mode
         lower = radians(self.upper_lower_angles()[1])
-        foot_facing = (cos(lower),sin(lower)) if self.parts_only or self.current_pose() else self.controller.facing
+        foot_facing = (cos(lower), sin(lower)) if self.mesh_data is not None else self.controller.facing
         strength = self.config["ground_effects"]["strength_by_mode"].get(mode, 1)
         effect_opacity = None
         if mode == "dash":
@@ -1304,27 +2064,36 @@ class MovementApplication:
     def player_world_bounds(self):
         """그림자·잔상을 제외한 플레이어 표시 영역. 가시성 검사로 GPU 적재를 유발하지 않는다."""
         x, y = self.projection.project(self.controller.position_m)
-        pose = self.current_pose()
-        if pose is not None and self.pose_sprite is not None:
-            left, top, width, height = self.pose_sprite.clip_bounds[pose.clip_name]
-            scale = self.style["sprite_scale"]
-            return x + left * scale, y + top * scale, width * scale, height * scale
-        if self.sprites and self.playback is not None:
+        if self.mesh_data is not None and self.playback is not None:
             custom = self.current_weapon_motion()
+            if self.mesh_data is not None and custom and custom.name in self.mesh_data.combat_motions:
+                left, top, width, height = self.mesh_data.combat_motions[custom.name]["bounds"][
+                    SCREEN_DIRECTIONS.index(custom.direction)]
+                if self.mesh_data.reuse_lower(custom.name, self.controller.state):
+                    height = max(height, -top + 9)
+                scale = self.style["sprite_scale"]
+                return x + left * scale, y + top * scale, width * scale, height * scale
             attacking = self.combat and self.combat.active and custom is None
             playback = custom or (self.combat.combo if attacking else self.playback)
-            resource = (self.attack_resources if attacking else self.clip_resources)[playback.clip_name]
+            resource = self.attack_resources.get(playback.clip_name) or self.clip_resources.get(playback.clip_name)
+            if resource is None and self.break_assault:
+                playback = self.playback
+                resource = self.clip_resources[playback.clip_name]
             frames = resource.clips[playback.clip_name].frames
             scale = self.style["sprite_scale"] * self.style.get("atlas_pixel_scale", 1)
-            left = min(-frame.pivot[0] for frame in frames)
-            top = min(frame.pivot[1] - frame.rect[3] for frame in frames)
-            right = max(frame.rect[2] - frame.pivot[0] for frame in frames)
-            bottom = max(frame.pivot[1] for frame in frames)
+            cached = self._clip_bounds_cache
+            if cached is not None and cached[0] is frames:
+                left, top, right, bottom = cached[1]
+            else:
+                left = min(-frame.pivot[0] for frame in frames)
+                top = min(frame.pivot[1] - frame.rect[3] for frame in frames)
+                right = max(frame.rect[2] - frame.pivot[0] for frame in frames)
+                bottom = max(frame.pivot[1] for frame in frames)
+                self._clip_bounds_cache = (frames, (left, top, right, bottom))
             return x + left * scale, y + top * scale, (right - left) * scale, (bottom - top) * scale
         return x - 38, y - 105, 76, 110
 
     def sync_overdrive_modifiers(self):
-        self.sync_overdrive_palette()
         active = bool(self.hud and self.hud.state.overdrive)
         animation_speed = self.overdrive_settings.animation_speed if active else 1
         self.controller.speed_multiplier = self.overdrive_settings.movement_speed if active else 1
@@ -1340,27 +2109,43 @@ class MovementApplication:
                 self.bind_hud_player()
             else:
                 self.bind_hud_world()
+            self.sync_ultimate_hud()
             self.hud.update(self.controller, delta_seconds, paused=self.paused,
-                            interpolation=bool(self.interpolation_enabled and self.motion_sprite and self.current_pose() is None),
+                            interpolation=bool(self.interpolation_enabled and self.player_mesh),
                             attack=self.combat.combo if self.combat and self.combat.active else None,
                             training_hits=sum(self.target_hits.values()))
+            self.sync_lock_on_sound()
+            if self.swap_actions:
+                self.hud.state = replace(self.hud.state, back_weapon_cooldown_seconds=self.swap_actions.missile_cooldown,
+                                         back_weapon_cooldown_duration_seconds=self.swap_actions.settings["missile_cooldown_seconds"],
+                                         counter_cooldown_seconds=self.swap_actions.cooldown,
+                                         counter_cooldown_duration_seconds=self.swap_actions.settings["counter_cooldown_seconds"])
             self.energy_level = self.hud.state.energy_level
-            if not (self.hud.state.overdrive or self.hud.state.overdrive_ready):
+            if not (self.hud.state.overdrive or self.hud.state.overdrive_ready
+                    or self.hud.overdrive_feedback.rim_ratio > 0):
                 self.rim_elapsed_seconds = 0
             elif not self.paused and not self.hud.blocking:
                 self.rim_elapsed_seconds += delta_seconds
         self.sync_overdrive_modifiers()
 
+    def sync_lock_on_sound(self):
+        if not self.hud:
+            return
+        target_id = self.hud.selected_target_id
+        if target_id == self.last_lock_sound_target_id:
+            return
+        self.last_lock_sound_target_id = target_id
+        if (target_id is not None and self.sound_player and not self.paused
+                and not self.hud.blocking and self.hud.scene == "combat"):
+            self.sound_player.play("lock_on")
+
     def draw_demo(self, x, y):
-        r, state = self.renderer, self.controller.state
-        phase = self.playback.elapsed_seconds * 1.5 * tau
-        bob = abs(sin(phase)) * 5 if state == "run" else 0
+        r = self.renderer
         zoom = self.camera.zoom
-        r.rect(Rect(x - 24 * zoom, y - (95 + bob) * zoom, 48 * zoom, 62 * zoom), "#83969D")
-        r.rect(Rect(x - 12 * zoom, y - (80 + bob) * zoom, 24 * zoom, 4 * zoom), self.current_energy_color())
+        r.rect(Rect(x - 24 * zoom, y - 95 * zoom, 48 * zoom, 62 * zoom), "#83969D")
+        r.rect(Rect(x - 12 * zoom, y - 80 * zoom, 24 * zoom, 4 * zoom), self.current_energy_color())
         for side in (-1, 1):
-            step = sin(phase) * side * 12 if state == "run" else 0
-            r.rect(Rect(x + (side * 14 - 6) * zoom, y + (-34 + step) * zoom, 12 * zoom, 32 * zoom), "#566D76")
+            r.rect(Rect(x + (side * 14 - 6) * zoom, y - 34 * zoom, 12 * zoom, 32 * zoom), "#566D76")
         direction = self.controller.facing
         length = max(1e-8, (direction[0] ** 2 + direction[1] ** 2) ** 0.5)
         dx, dy = direction[0] / length, direction[1] / length
@@ -1394,179 +2179,226 @@ class MovementApplication:
             r.text(f"{target.target_id} · {self.target_hits[target.target_id]}", tx, ty - (target.radius_pixels + 16) * zoom,
                    "small", color, align="center")
 
+    def draw_movement_effects(self, direction, *, foreground=False):
+        if self.ground_effect_renderer:
+            airborne = ()
+            if foreground and self.swap_actions:
+                self.draw_missile_smoke()
+                if self.swap_actions.missiles:
+                    airborne = self.missile_flames()
+            self.ground_effect_renderer.draw(self.ground_effects, self.camera, foreground=foreground,
+                                             trail_in_front=trail_in_front(direction), airborne_particles=airborne)
+
+    def ultimate_player_filter(self):
+        cast = self.ultimate.cast if self.casting_ultimate else None
+        settings = self.config.get("ultimate_player_blur")
+        blur = getattr(self.renderer, "directional_blur", None)
+        if (not cast or not cast.attack.travel_m or not 0 < cast.action_progress < 1
+                or not settings or not settings["strength"] or blur is None):
+            return None
+        dx, dy = self.projection.project((cast.direction.x, cast.direction.y))
+        axis_length = hypot(dx, dy)
+        zoom = self.camera.zoom
+        limit = settings["max_length_pixels"]
+        length = min(limit, self.controller.speed_mps * axis_length * zoom * settings["shutter_seconds"])
+        if length <= 1:
+            return None
+        left, top, width, height = self.player_world_bounds()
+        x, y = self.camera.world_to_screen((left, top))
+        bounds = Rect(x, y, width * zoom, height * zoom)
+        displacement = (-dx * length / axis_length, -dy * length / axis_length)
+        return blur(bounds, displacement, settings["strength"], settings["samples"],
+                    forward_bias=1, warp_amount=min(1, length / (limit * .7)))
+
+    def mesh_motion_pose(self, weapon_motion):
+        if self.break_assault:
+            cast = self.break_assault
+            yaw = degrees(atan2(cast.direction.y, cast.direction.x))
+            return cast.motion, cast.elapsed_seconds, False, (yaw, yaw), None
+        attacking = self.combat and self.combat.active and weapon_motion is None
+        playback = weapon_motion or (self.combat.combo if attacking else self.playback)
+        name = playback.clip_name.split("/")[0]
+        elapsed = playback.elapsed_seconds
+        loop = False
+        angles = self.part_render_angles(name)
+        lower = None
+        if weapon_motion:
+            loop = weapon_motion.loop
+            if self.casting_ultimate:
+                direction = self.ultimate.cast.direction
+                yaw = degrees(atan2(direction.y, direction.x))
+                angles = yaw, yaw
+            elif name.startswith("tonfa_") and self.tonfa and self.tonfa.active and not self.tonfa.combo.waiting_for_input:
+                direction = self.tonfa.direction
+                angles = degrees(atan2(direction.y, direction.x)), angles[1]
+            if name in self.mesh_data.combat_motions and not self.mesh_data.reuse_lower(name, self.controller.state):
+                angles = angles[0], angles[0]
+            if self.mesh_data.reuse_lower(name, self.controller.state):
+                movement = self.playback
+                lower = movement.motion, movement.elapsed_seconds, movement.motion.endswith("_loop")
+        elif attacking:
+            duration = playback.clips[playback.clip_name].duration_ms / 1000
+            elapsed = 0 if playback.waiting_for_input else duration * target_phase(
+                min(1, elapsed / duration), easing=self.config["combat"].get("easing", "accelerate"))
+        else:
+            loop = playback.motion.endswith("_loop")
+            if not loop:
+                duration = playback.clips[playback.clip_name].duration_ms / 1000
+                elapsed = duration * min(1, elapsed / playback.transition_seconds)
+        if not self.interpolation_enabled:
+            elapsed = floor(elapsed * 24 + 1e-8) / 24
+        return name, elapsed, loop, self.mesh_angles(angles), lower
+
+    def draw_mesh_echoes(self, scale, color):
+        easing = self.config["combat"].get("easing", "accelerate")
+        self.player_mesh.prune_echo_cache(self.sword_effects.echoes)
+        for echo in self.sword_effects.echoes:
+            remaining = self.sword_effects.opacity(echo)
+            opacity = echo.opacity * remaining ** 1.1
+            if opacity <= 0:
+                continue
+            name, direction = echo.clip_name.split("/")
+            duration = self.combat.combo.clips[echo.clip_name].duration_ms / 1000
+            seconds = duration * target_phase(min(1, echo.elapsed_seconds / duration), easing=easing)
+            if echo.pose_clip_name:
+                pair = echo.pose_clip_name.rsplit("/", 1)[1]
+                angles = int(pair[1]) * 45, int(pair[3]) * 45
+            else:
+                yaw = SCREEN_DIRECTIONS.index(direction) * 45
+                angles = yaw, yaw
+            x, y = self.camera.world_to_screen(self.projection.project(echo.position_m))
+            self.player_mesh.paint_cached_echo(echo, name, seconds, angles, x, y, scale,
+                                               back=self.swap_actions.back.phase if self.swap_actions else None,
+                                               group_visibility=self.player_mesh_groups,
+                                               energy_color=color, opacity=opacity, tint=echo.tint,
+                                               tint_mix=echo.tint_mix, brightness=.16 + .84 * remaining)
+
+    def draw_mesh_player(self, weapon_motion, x, y, scale):
+        fade = self.action_fade_opacity()
+        if fade > 0:
+            self.renderer.rect(Rect(0, 0, *self.window_size), "#000000", fade)
+        color = (mesh_color(self.current_energy_color()) if self.style.get("energy_mask_enabled", True)
+                 else (1., 1., 1.))
+        if self.sword_effects:
+            self.draw_mesh_echoes(scale, color)
+            self.draw_sword_motion_effects()
+        mesh = self.player_mesh
+        name, seconds, loop, angles, lower = self.mesh_motion_pose(weapon_motion)
+        held = ("weapon_sword", "weapon_gun") if self.second_loadout else (
+            ("weapon_gun",) if name in HELD_GUN_MOTIONS else ("weapon_sword",) if name.startswith("combo_") else ())
+        draws = mesh.body(name, seconds, loop, angles, second_loadout=self.second_loadout, lower=lower,
+                          upper_held=held, back=self.swap_actions.back.phase if self.swap_actions else None,
+                          group_visibility=self.player_mesh_groups)
+        if self.show_shadow:
+            mesh.draw_shadow(draws, x, y, scale, self.style["shadow_opacity"],
+                             self.style.get("shadow_softness_pixels", 5))
+        else:
+            mesh.shadowed = None
+        direction = direction_name((cos(radians(angles[1])), sin(radians(angles[1]))))
+        self.draw_movement_effects(direction)
+        with self.ultimate_player_filter() or nullcontext():
+            self.player_mesh.paint(draws, x, y, scale, energy_color=color,
+                                   rim=self.current_rim_light(), fade=self.weapon_fade())
+        self.draw_movement_effects(direction, foreground=True)
+        self.draw_fallback_tonfa_ribbon(x, y, scale)
+        if self.trace and self.trace[-1]["frame"] == self.frame:
+            self.trace[-1].update(player_mesh_motion=name, part_lighting="mesh", part_seconds=seconds,
+                                  part_angles_degrees=angles)
+        return angles[0]
+
+    def draw_sword_motion_effects(self):
+        self.sword_renderer.draw_trail(self.sword_effects, self.camera, "#9DDFEA")
+        self.sword_renderer.draw_body_wind(self.sword_effects, self.camera,
+            ground_color=(lambda point: self.ground.color_at(point, blend=1)) if self.ground.colors else None)
+
     def draw_world(self):
-        self.part_stream_budget.reset()
-        self.sync_energy_mask()
-        animation_speed = self.overdrive_settings.animation_speed if self.hud and self.hud.state.overdrive else 1
         r, c = self.renderer, self.controller
         zoom = self.camera.zoom
         sprite_scale = self.style["sprite_scale"] * zoom
-        width, height = self.window_size
         self.ground.draw(self.camera, self.window_size, c.settings.map_size_m, grid=self.grid)
         x, y = self.camera.world_to_screen(self.projection.project(c.position_m))
-        pose = self.current_pose(rendering=True) if self.pose_sprite else None
-        weapon_motion = self.current_weapon_motion() if self.sprites and pose is None else None
-        playback = weapon_motion or (self.combat.combo if self.combat and self.combat.active else self.playback)
-        part_only_pose = self.independent_part_pose(playback.clip_name.split("/")[0]) if self.sprites and pose is None else None
-        if self.pose_sprite:
-            pose_clips = [pose.clip_name] if pose else []
-            if self.sword_effects:
-                pose_clips.extend(echo.pose_clip_name for echo in self.sword_effects.echoes if echo.pose_clip_name)
-            if pose and self.part_sprite and self.interpolation_enabled:
-                self.pose_sprite.prepare_frame(pose_clips, angular_pose=(pose.clip_name,
-                                                                         self.part_render_angles(pose.clip_name.split("/")[0])))
-            elif part_only_pose:
-                self.pose_sprite.prepare_frame(pose_clips, part_only_pose=part_only_pose)
-            else:
-                self.pose_sprite.prepare_frame(pose_clips)
-        self.draw_targets()
-        if self.sword_effects:
-            if self.sprites:
-                self.sword_renderer.draw_echoes(self.sword_effects, self.camera, self.projection,
-                    self.attack_sprite, self.attack_resources,
-                    scale=sprite_scale if self.pose_sprite else sprite_scale * self.style.get("atlas_pixel_scale", 1),
-                    interpolate=self.interpolation_enabled, easing=self.config["combat"].get("easing", "accelerate"),
-                    pose_sprite=self.pose_sprite)
-            self.sword_renderer.draw_trail(self.sword_effects, self.camera, "#9DDFEA")
-            self.sword_renderer.draw_body_wind(self.sword_effects, self.camera,
-                ground_color=(lambda point: self.ground.color_at(point, blend=1)) if self.ground.colors else None)
-        if self.sprites and pose is not None:
-            self.draw_pose(pose,x,y,sprite_scale)
-        elif self.sprites:
-            attacking = self.combat and self.combat.active
-            playback = weapon_motion or (self.combat.combo if attacking else self.playback)
-            resource = (self.attack_resources if attacking else self.clip_resources)[playback.clip_name]
-            clip = resource.clips[playback.clip_name]
-            if weapon_motion:
-                elapsed = weapon_motion.elapsed_seconds
-                frame_position = elapsed * clip.fps
-                endpoint = None
-            elif attacking:
-                elapsed = playback.elapsed_seconds
-                phase = min(1, elapsed / (clip.duration_ms / 1000))
-                attack_easing = self.config.get("combat", {}).get("easing", "accelerate")
-                frame_position = len(clip.frames) * target_phase(phase, easing=attack_easing)
-                endpoint = (f"combo_{playback.attack_index + 2:02}/{playback.direction}"
-                            if not playback.waiting_for_input and playback.attack_index < 3 else None)
-                if playback.waiting_for_input:
-                    elapsed = frame_position = 0
-            else:
-                elapsed = playback.elapsed_seconds
-                if not playback.motion.endswith("_loop"):
-                    elapsed = min(1, elapsed / playback.transition_seconds) * clip.duration_ms / 1000
-                frame_position = elapsed * clip.fps
-                endpoint = (f"{playback.state}_loop/{playback.direction}"
-                            if not playback.motion.endswith("_loop") else None)
-            frame_index = ((int(frame_position) % len(clip.frames) if weapon_motion.loop else min(int(frame_position), len(clip.frames)-1))
-                           if weapon_motion else min(int(frame_position), len(clip.frames)-1) if attacking else playback.frame_index)
-            interpolator = self.attack_sprite if attacking else self.motion_sprite
-            interpolate = self.interpolation_enabled and (interpolator is not None or part_only_pose is not None)
-            if interpolator is not None:
-                interpolator.rim_light = self.current_rim_light()
-            sheet_scale = sprite_scale * self.style.get("atlas_pixel_scale", 1)
-            direction = SCREEN_DIRECTIONS[int(part_only_pose[0][-1])] if self.parts_only else playback.direction
-            part_seconds = frame_position / clip.fps
-            if part_only_pose and self.parts_only and not self.interpolation_enabled:
-                fps = self.part_sprite.data.get("sample_fps") or clip.fps
-                part_seconds = floor(part_seconds * fps + 1e-8) / fps
-            active_parts, active_span = self.pose_sprite.select_parts(*part_only_pose) if part_only_pose else (None, None)
-            part_shadow = getattr(active_parts, "shadow_map", None)
-            before_body = None
-            if self.show_shadow and part_shadow and active_parts.prepare_shadow(part_only_pose[0], part_seconds, active_span):
-                if self.pbr_enabled:
-                    def before_body():
-                        with self.timings.scope("parts.shadow_ground"):
-                            part_shadow.draw_ground(x, y, sprite_scale, self.style["shadow_opacity"],
-                                                    softness_pixels=self.style.get("shadow_softness_pixels", 5))
-                        if self.ground_effect_renderer:
-                            self.ground_effect_renderer.draw(self.ground_effects, self.camera,
-                                                            trail_in_front=trail_in_front(direction))
-                else:
-                    with self.timings.scope("parts.shadow_ground"):
-                        part_shadow.draw_ground(x, y, sprite_scale, self.style["shadow_opacity"])
-            elif self.show_shadow and not self.pbr_enabled and "shadow" in resource.mech.layer_rows:
-                resources = self.attack_resources if attacking else self.clip_resources
-                shadow_name = playback.clip_name.rsplit("/", 1)[0] + "/" + direction
-                shadow_resource = resources[shadow_name]
-                if endpoint is not None and self.parts_only:
-                    endpoint = endpoint.rsplit("/", 1)[0] + "/" + direction
-                if self.shadow_blend:
-                    self.shadow_blend.draw(shadow_resource, shadow_name, frame_position if interpolate else frame_index, x, height - y,
-                                           scale=sheet_scale, opacity=self.style["shadow_opacity"], endpoint=endpoint,
-                                           endpoint_resource=resources.get(endpoint),
-                                           loop=weapon_motion.loop if weapon_motion else not attacking and playback.motion.endswith("_loop"))
-                else:
-                    with resource.opacity(self.style["shadow_opacity"]):
-                        resource.draw(playback.clip_name, frame_index, x, height - y,
-                                      scale=sheet_scale, part_visibility={"body": False})
-            if self.ground_effect_renderer and before_body is None:
-                self.ground_effect_renderer.draw(self.ground_effects, self.camera,
-                                                trail_in_front=trail_in_front(direction))
-            if part_only_pose:
-                name, angles = part_only_pose
-                self.pose_sprite.rim_light = self.current_rim_light()
-                self.pose_sprite.draw_motion(name, part_seconds, x, y, scale=sprite_scale, yaw_degrees=angles,
-                                             sample_shadow=self.show_shadow, before_body=before_body)
-                if self.trace and self.trace[-1]["frame"] == self.frame:
-                    self.trace[-1].update(part_clip=name, part_angles_degrees=angles, part_seconds=part_seconds,
-                                          part_lighting="pbr" if self.pbr_enabled else "surface" if part_shadow else "baked")
-            elif interpolate:
-                if weapon_motion:
-                    source_speed = weapon_motion.playback_speed
-                elif attacking:
-                    source_speed = self.combat.speed
-                elif not playback.motion.endswith("_loop"):
-                    source_speed = clip.duration_ms / 1000 / playback.transition_seconds
-                else:
-                    source_speed = 1
-                interpolator.draw(playback.clip_name, elapsed, x, y, scale=sprite_scale,
-                                  easing=attack_easing if attacking else "linear",
-                                  playback_speed=source_speed * (animation_speed if not attacking and not weapon_motion else 1))
-            else:
-                resource.draw(playback.clip_name, frame_index, x, height - y,
-                              scale=sheet_scale, part_visibility={"shadow": False})
-            if self.ground_effect_renderer:
-                self.ground_effect_renderer.draw(self.ground_effects, self.camera, foreground=True,
-                                                trail_in_front=trail_in_front(direction))
+        if self.player_mesh is not None:
+            self.draw_targets()
+            yaw = self.draw_mesh_player(self.current_weapon_motion(), x, y, sprite_scale)
         else:
+            self.draw_targets()
+            fade = self.action_fade_opacity()
+            if fade > 0:
+                self.renderer.rect(Rect(0, 0, *self.window_size), "#000000", fade)
+            if self.sword_effects:
+                self.draw_sword_motion_effects()
             self.draw_demo(x, y)
+            yaw = self.upper_lower_angles()[0]
+        self.draw_world_effects(x, y, sprite_scale, yaw)
+        return x, y
+
+    def draw_world_effects(self, x, y, sprite_scale, yaw):
+        r, c = self.renderer, self.controller
+        zoom = self.camera.zoom
+        self.action_effects.draw(r, self.camera)
+        self.draw_ultimate_effects(yaw, sprite_scale)
+        self.draw_missiles()
+        if self.casting_ultimate and not self.ultimate.cast.attack.travel_m and self.ultimate.cast.spark_visible:
+            _, top, _, height_world = self.player_world_bounds()
+            _, eye_y = self.camera.world_to_screen((self.projection.project(c.position_m)[0], top + height_world * .15))
+            self.action_effects.spark(r, x, eye_y, 27 * zoom, 1, "#EDF9FF")
+        if self.hit_shockwaves.waves or self.hit_shockwaves.particles:
+            if self.shockwave_renderer is None:
+                from ferrial_drive.rendering.pico_hit_shockwaves import PicoHitShockwaves
+                self.shockwave_renderer = PicoHitShockwaves(self.renderer)
+            self.shockwave_renderer.draw(self.camera, self.hit_shockwaves)
         if self.weapons_enabled and self.gun_renderer is not None:
             selection = self.current_weapon_motion()
             muzzle = (self.muzzle_position(selection, Vec2(*self.projection.project(self.controller.position_m)))
-                      if self.weapon_animation.kind == "ranged" and not self.weapon_animation.switching else None)
-            self.gun_renderer.draw(self.camera, self.guns, active_gun=self.gun, muzzle=muzzle,
+                      if self.weapon_animation.kind == "ranged" and not self.weapon_animation.switching
+                      and selection and selection.name in HELD_GUN_MOTIONS
+                      and not self.casting_ultimate and (not self.shotgun or not self.second_loadout) else None)
+            self.gun_renderer.draw(self.camera, self.guns, active_gun=self.gun if muzzle is not None else None, muzzle=muzzle,
                                    color=self.current_energy_color(), contact=self.gun_contact,
                                    energy_level=self.energy_level)
+        elif self.gun_renderer is not None and self.gun_contact.melee_impacts:
+            self.gun_renderer.draw_contacts(self.camera, self.gun_contact, r.rgba(self.current_energy_color())[:3])
         if self.sword_effects:
             self.sword_renderer.draw_contacts(self.sword_effects, self.camera)
-        return x, y
-
-    def draw_pose(self,pose,x,y,scale):
-        sprite = self.pose_sprite
-        sprite.rim_light = self.current_rim_light()
-        if self.show_shadow:
-            sprite.draw_frame(pose.clip_name,pose.frame_index,x,y,scale=scale,shadow=True,
-                              opacity=self.style["shadow_opacity"])
-        direction = SCREEN_DIRECTIONS[pose.lower]
-        if self.ground_effect_renderer:
-            self.ground_effect_renderer.draw(self.ground_effects,self.camera,trail_in_front=trail_in_front(direction))
-        seconds = getattr(self, "pose_source_seconds", pose.frame_index / 12)
-        if (not self.interpolation_enabled or getattr(self, "part_sprite", None) is None
-                or not sprite.draw_motion(pose.clip_name, seconds, x, y, scale=scale,
-                                          yaw_degrees=self.part_render_angles(pose.clip_name.split("/")[0]))):
-            sprite.draw_frame(pose.clip_name,pose.frame_index,x,y,scale=scale)
-        if self.ground_effect_renderer:
-            self.ground_effect_renderer.draw(self.ground_effects,self.camera,foreground=True,trail_in_front=trail_in_front(direction))
     def draw(self):
         start = perf_counter() if self.report_path else None
         preview_due = self.preview_frame_path and perf_counter() >= self.next_preview_frame
+        if self.hud and self.overdrive_screen is None:
+            from ferrial_drive.rendering.pico_overdrive_feedback import PicoOverdriveFeedback
+            self.overdrive_screen = PicoOverdriveFeedback(self.renderer)
+            if self.hud.overdrive_feedback.enabled:
+                self.overdrive_screen.prepare(self.renderer.draw_transform()[2])
+        screen_filter = (self.overdrive_screen.frame(self.hud.overdrive_feedback,
+                            enabled=not self.paused and not self.hud.blocking
+                            and self.hud.scene == "combat" and not self.encounter_finished())
+                         if self.hud else nullcontext())
+        with screen_filter:
+            x, y, preview_renderer = self.draw_scene(preview_due=preview_due)
+        flash = self.ultimate_screen_flash_opacity()
+        if flash > 0:
+            self.renderer.rect(Rect(0, 0, *self.window_size), "#FFFFFF", flash)
+        if start is not None:
+            self.frame_times.append(perf_counter() - start)
+            if len(self.frame_times) > 3600:
+                self.frame_times.pop(0)
+        self.capture_draw(preview_due, x, y, preview_renderer)
+
+    def draw_scene(self, *, preview_due=False):
         width, height = self.window_size
+        preview_renderer = None
         world_filter = (self.hud.view.world_motion_blur(self.camera.velocity_pixels_per_second,
-                                                       enabled=not self.paused and self.hud.scene == "combat")
+                                                       enabled=not self.paused and self.hud.scene == "combat"
+                                                       and self.ultimate_impact_frame is None)
                         if self.hud else nullcontext())
-        with world_filter:
+        world_aa = (self.world_smaa.frame(self.renderer)
+                    if self.world_smaa is not None and self.game_settings.upscale_aa == "smaa" else nullcontext())
+        with world_aa, world_filter:
             x, y = self.draw_world()
+        if not self.paused and (self.hud is None or self.hud.scene == "combat"):
+            self.movement_vignette.draw(self.renderer)
         if self.hud:
+            if self.shockwave_renderer and self.hud.collecting_orbs and self.hud.scene == "combat":
+                self.shockwave_renderer.energy_particles.draw_collecting(self.camera, self.hud.collecting_orbs)
             if preview_due:
                 from ferrial_drive.diagnostics.theme_preview import ThemePreviewRenderer
                 view = self.hud.view
@@ -1582,10 +2414,10 @@ class MovementApplication:
         elif self.paused:
             self.renderer.rect(Rect(0, 0, width, height), "#0A1016", 0.5)
             self.renderer.text("일시정지 · Esc 재개", width / 2, height / 2, "body", "#FFFFFF", align="center")
-        if start is not None:
-            self.frame_times.append(perf_counter() - start)
-            if len(self.frame_times) > 3600:
-                self.frame_times.pop(0)
+        return x, y, preview_renderer
+
+    def capture_draw(self, preview_due, x, y, preview_renderer):
+        width, height = self.window_size
         if self.capture_path and self.frame >= self.capture_frame:
             self.capture(self.capture_path)
             self.capture_path = None
@@ -1673,41 +2505,38 @@ class MovementApplication:
             p.SDL_FreeSurface(surface)
 
     def exit(self):
-        if self.report_path and self.playback:
-            self.report_path.parent.mkdir(parents=True, exist_ok=True)
-            info = self.pico.SDL_RendererInfo()
-            self.pico.SDL_GetRendererInfo(self.pico.renderer, byref(info))
-            self.report_path.write_text(json.dumps({"renderer": info.name.decode(), "frames": self.frame,
-                "movement_speed_multiplier": self.movement_speed_multiplier,
+        resources = (self.player_mesh, self.ultimate_effects, self.missile_effect_renderer, self.shockwave_renderer,
+                     getattr(self, "movement_vignette", None),
+                     self.overdrive_screen, self.world_smaa, self.sound_player, self.gun_renderer, self.sword_renderer,
+                     self.ground_effect_renderer, self.ground, self.hud or self.renderer)
+        with ExitStack() as cleanup:
+            if self.profile_path:
+                cleanup.callback(self.timings.write_json, self.profile_path)
+            for resource in reversed(resources):
+                if resource is not None:
+                    cleanup.callback(resource.close)
+            if self.report_path and self.playback:
+                self.report_path.parent.mkdir(parents=True, exist_ok=True)
+                info = self.pico.SDL_RendererInfo()
+                self.pico.SDL_GetRendererInfo(self.pico.renderer, byref(info))
+                self.report_path.write_text(json.dumps({"renderer": info.name.decode(), "frames": self.frame,
                 "movement": self.config["movement"],
                 "draw_cpu_mean_ms": sum(self.frame_times) / max(1, len(self.frame_times)) * 1000,
                 "draw_cpu_max_ms": max(self.frame_times, default=0) * 1000,
-                "asset_bytes": sum(sprite.estimated_bytes for sprite in self.sprites),
-                "interpolation_bytes": sum(sprite.estimated_bytes for sprite in dict.fromkeys((self.motion_sprite, self.attack_sprite)) if sprite),
-                "upper_lower_bytes": self.pose_sprite.estimated_bytes if self.pose_sprite else 0,
-                "part_renderer": self.part_sprite.report() if self.part_sprite else None,
+                "asset_bytes": 0,
                 "player_pipeline": self.player_pipeline,
-                "surface_renderer": self.pose_sprite.surface_parts.report()
-                                    if self.pose_sprite and self.pose_sprite.surface_parts else None,
+                "player_mesh": self.player_mesh.report() if self.player_mesh else None,
                 "upper_lower": self.config.get("upper_lower"),
                 "texture_quality": self.game_settings.texture_quality,
                 "shadow_scale": self.game_settings.shadow_scale,
                 "upscale_aa": self.game_settings.upscale_aa,
                 "sword_effects": self.config.get("sword_effects"), "target_hits": self.target_hits,
                 "camera_impact": self.config.get("camera_impact", {}),
-                "overdrive_rainbow": self.overdrive_rainbow,
-                "rainbow_cycle_seconds": self.rainbow_cycle_seconds,
                 "loading": self.loading_trace,
-                "audio": {"play_counts": self.sound_player.play_counts,
+                "audio": {"volume": self.sound_player.volume,
+                          "play_counts": self.sound_player.play_counts,
                           "layer_counts": self.sound_player.layer_counts,
                           "dropped_layers": self.sound_player.dropped_layers,
-                          "conversion_max_ms": self.sound_player.conversion_max_ms,
+                          "start_max_ms": self.sound_player.start_max_ms,
                           "disabled_reason": self.sound_player.disabled_reason} if self.sound_player else None,
-                "gpu_cached_clips": [(sprite.cached_clip_count if hasattr(sprite, "cached_clip_count") else len(sprite.interpolator.clip_cache))
-                                     for sprite in dict.fromkeys((self.motion_sprite, self.attack_sprite)) if sprite],
-                "trace": self.trace}, ensure_ascii=False, indent=2), encoding="utf-8")
-        for resource in (self.sound_player, self.gun_renderer, self.sword_renderer, self.ground_effect_renderer, self.motion_sprite, self.attack_sprite, self.pose_sprite, self.part_sprite, self.shadow_blend, self.ground, *self.sprites, self.hud or self.renderer):
-            if resource is not None:
-                resource.close()
-        if self.profile_path:
-            self.timings.write_json(self.profile_path)
+                    "trace": self.trace}, ensure_ascii=False, indent=2), encoding="utf-8")

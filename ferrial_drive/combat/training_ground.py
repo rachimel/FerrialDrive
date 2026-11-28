@@ -2,6 +2,7 @@
 
 from contextlib import nullcontext
 from ctypes import byref
+from functools import lru_cache
 from math import ceil, floor
 import os
 
@@ -42,6 +43,15 @@ class GroundTextureColors:
         color = [round(255 * (1 - blend) + sum(self.rgba[index + channel] for index in samples) / 9 * blend)
                  for channel in range(3)]
         return "#" + "".join(f"{value:02X}" for value in color)
+
+
+@lru_cache(maxsize=1024)
+def grid_tick(index, spacing, major):
+    meters = index * spacing
+    ratio = meters / major
+    strong = abs(ratio - round(ratio)) < 1e-7
+    color, opacity = ("#D7C39C", 0.55) if strong else ("#CABEA4", 0.2)
+    return meters, f"{meters:g}m", color, opacity
 
 
 class TrainingGroundView:
@@ -88,17 +98,17 @@ class TrainingGroundView:
                 for column in range(max(0, floor(minimum[0] / tile_m)), min(limit, ceil(maximum[0] / tile_m))):
                     x, _ = camera.world_to_screen(p.project((column * tile_m, 0)))
                     columns.append((round(x), round(x + tile_w)))
-                tiles = []
+                rows = []
                 for row in range(max(0, floor(minimum[1] / tile_m)), min(limit, ceil(maximum[1] / tile_m))):
                     _, y = camera.world_to_screen(p.project((0, row * tile_m)))
-                    y0, y1 = round(y), round(y + tile_h)
-                    tiles.extend((x0, y0, x1, y1) for x0, x1 in columns)
+                    rows.append((round(y), round(y + tile_h)))
                 if self.native is not None:
-                    self.native.copy_tiles(self.texture, tiles)
+                    self.native.copy_tile_grid(self.texture, columns, rows)
                 else:
-                    for x, y, right, bottom in tiles:
-                        target = self.pico.SDL_Rect(x, y, right - x, bottom - y)
-                        self.pico.SDL_RenderCopy(self.pico.renderer, self.texture, None, byref(target))
+                    for y, bottom in rows:
+                        for x, right in columns:
+                            target = self.pico.SDL_Rect(x, y, right - x, bottom - y)
+                            self.pico.SDL_RenderCopy(self.pico.renderer, self.texture, None, byref(target))
             else:
                 r.rect(visible, "#554A37")
             if grid:
@@ -114,22 +124,21 @@ class TrainingGroundView:
         queue = getattr(r, "batch_queue", None)
         use_batch = (atlas is not None and queue is not None and queue.enabled and queue.unit_scale()
                      and self.native.draw_blend == self.pico.SDL_BLENDMODE_BLEND)
+        top, bottom, left, right = max(0, top), min(height, bottom), max(0, left), min(width, right)
         with r.hud_batch(text_atlas=atlas) if use_batch else nullcontext():
             solid = (atlas.solid_uv(),) * 4 if use_batch else None
             for axis in range(2):
                 first = max(0, ceil(minimum[axis] / spacing))
                 last = min(floor(map_size_m / spacing), floor(maximum[axis] / spacing))
                 for index in range(first, last + 1):
-                    meters = index * spacing
-                    strong = abs(meters / major - round(meters / major)) < 1e-7
+                    meters, text, color, opacity = grid_tick(index, spacing, major)
                     position = projection.project((meters, 0) if axis == 0 else (0, meters))
                     x, y = camera.world_to_screen(position)
-                    color, opacity = ("#D7C39C", 0.55) if strong else ("#CABEA4", 0.2)
                     if axis == 0:
-                        line = x, max(0, top), x, min(height, bottom)
+                        line = x, top, x, bottom
                         label = x + 4, height - 26
                     else:
-                        line = max(0, left), y, min(width, right), y
+                        line = left, y, right, y
                         label = 6, y + 3
                     if use_batch:
                         x1, y1, x2, y2 = map(round, line)
@@ -139,11 +148,11 @@ class TrainingGroundView:
                         else:
                             y2 += 1
                         if x2 > x1 and y2 > y1:
-                            points = ((x1, y1), (x2, y1), (x2, y2), (x1, y2))
-                            queue.texture_quad(points, r.rgba(color, opacity), atlas.texture, solid)
+                            queue.texture_rect(x1, y1, x2 - x1, y2 - y1,
+                                               r.rgba(color, opacity), atlas.texture, solid)
                     else:
                         r.line(*line, color, opacity)
-                    r.text(f"{meters:g}m", *label, "small", color, 0.85)
+                    r.text(text, *label, "small", color, 0.85)
 
     def close(self):
         self.colors = None

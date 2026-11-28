@@ -1,0 +1,87 @@
+key,value,description
+sword.damage_lv1,60,카타나 에너지 레벨 1 피해
+sword.damage_lv2,80,카타나 에너지 레벨 2 피해
+sword.damage_lv3,100,카타나 에너지 레벨 3 피해
+sword.overdrive_damage,150,카타나 오버드라이브 피해
+sword.attack_speed_multiplier,1.5,카타나 기본 공격 애니메이션 속도 배율
+smg.damage_lv1,15,SMG 에너지 레벨 1 탄당 피해
+smg.damage_lv2,20,SMG 에너지 레벨 2 탄당 피해
+smg.damage_lv3,25,SMG 에너지 레벨 3 탄당 피해
+smg.overdrive_damage,25,SMG 오버드라이브 탄당 직격 피해
+smg.shot_interval_seconds,0.0666666666666667,SMG 탄 사이 기본 간격(초)
+smg.range_m,75,SMG 사거리(m)
+smg.overdrive_explosion_damage,13,SMG 오버드라이브 명중 폭발 피해
+smg.overdrive_explosion_radius_m,3,SMG 오버드라이브 명중 폭발 반경(m)
+shotgun.damage_lv1,11,샷건 에너지 레벨 1 펠릿당 피해
+shotgun.damage_lv2,15,샷건 에너지 레벨 2 펠릿당 피해
+shotgun.damage_lv3,19,샷건 에너지 레벨 3 펠릿당 피해
+shotgun.pellets_lv1,8,샷건 에너지 레벨 1 발당 펠릿
+shotgun.pellets_lv2,12,샷건 에너지 레벨 2 발당 펠릿
+shotgun.pellets_lv3,15,샷건 에너지 레벨 3 발당 펠릿
+shotgun.magazine_rounds,26,양손 무장 공유 시험 탄약
+shotgun.hip_interval_seconds,0.48,샷건 지향 단발 간격(초)
+shotgun.pan_interval_seconds,0.18,샷건 패닝 탄간 간격(초)
+shotgun.reload_delay_seconds,0.5,샷건 탄약 회복 준비 시간(초)
+shotgun.reload_interval_seconds,0.2,샷건 탄 1개 회복 간격(초)
+shotgun.hip_range_m,115,샷건 지향 사거리(m)
+shotgun.pan_range_m,68,샷건 패닝 사거리(m)
+shotgun.overdrive_range_m,135,샷건 오버드라이브 패닝 사거리(m)
+shotgun.overdrive_penetration_count,1,샷건 오버드라이브 펠릿당 추가 관통 횟수
+tonfa.damage,76,톤파 타격당 피해
+tonfa.shotgun_damage,60,톤파 오버드라이브 샷건 추가타 피해
+tonfa.reach_m,25,톤파 사거리(m)
+tonfa.half_angle_degrees,15,톤파 좌우 반각(도)
+tonfa.hit_interval_seconds,52,톤파 기본 타격 간격(초)
+counter.cooldown_seconds,53,카운터 재사용 시간(초)
+break.capacity,100,적 제압에 필요한 누적치
+break.duration_seconds,3,완충된 제압 게이지가 0까지 감소하는 시간(초)
+break.recovery_immunity_seconds,1,제압 해제 뒤 면역 시간(초)
+break.pdw_impact,8,PDW 명중당 제압 누적
+break.shotgun_pellet_impact,3,샷건 펠릿 명중당 제압 누적
+break.missile_impact,18,미사일 명중당 제압 누적
+missile.cooldown_seconds,54,미사일 재사용 시간(초)
+missile.damage_lv1,75,미사일 에너지 레벨 1 타격당 피해
+missile.damage_lv2,100,미사일 에너지 레벨 2 타격당 피해
+missile.damage_lv3,150,미사일 에너지 레벨 3 타격당 피해
+missile.overdrive_damage,200,미사일 Overdrive 타격당 피해
+missile.range_m,56,미사일 시험 사거리(m)
+missile.blast_radius_m,8,미사일 폭발 반경(m)
+sword_ultimate.cooldown_seconds,57,검 필살기 쿨다운(초)
+sword_ultimate.energy_cost,58,검 필살기 에너지 비용
+sword_ultimate.base_chance,59,검 필살기 기본 성장 확률(0~1)
+sword_ultimate.kill_bonus,60,검 필살기 처치 시 가산 확률(0~1)
+sword_ultimate.pity_step,61,검 필살기 실패당 가산 확률(0~1)
+sword_ultimate.guaranteed_after_failures,62,검 필살기 확정 성장 전 누적 실패 횟수
+sword_ultimate.lv1.range_m,63,검 Lv1 캡슐 중심선 길이(m)
+sword_ultimate.lv1.travel_m,64,검 Lv1 실제 전진 거리(m)
+sword_ultimate.lv1.radius_m,65,검 Lv1 캡슐 반경(m)
+sword_ultimate.lv1.hit_count,66,검 Lv1 적당 타수
+sword_ultimate.lv1.damage_per_hit,67,검 Lv1 타격당 시험 피해
+sword_ultimate.lv2.range_m,68,검 Lv2 캡슐 중심선 길이(m)
+sword_ultimate.lv2.travel_m,69,검 Lv2 실제 전진 거리(m)
+sword_ultimate.lv2.radius_m,70,검 Lv2 캡슐 반경(m)
+sword_ultimate.lv2.hit_count,71,검 Lv2 적당 타수
+sword_ultimate.lv2.damage_per_hit,72,검 Lv2 타격당 시험 피해
+sword_ultimate.lv3.range_m,73,검 Lv3 캡슐 중심선 길이(m)
+sword_ultimate.lv3.travel_m,74,검 Lv3 실제 전진 거리(m)
+sword_ultimate.lv3.radius_m,75,검 Lv3 캡슐 반경(m)
+sword_ultimate.lv3.hit_count,76,검 Lv3 적당 타수
+sword_ultimate.lv3.damage_per_hit,77,검 Lv3 타격당 시험 피해
+rail_ultimate.cooldown_seconds,78,레일 필살기 쿨다운(초)
+rail_ultimate.energy_cost,79,레일 필살기 에너지 비용
+rail_ultimate.base_chance,80,레일 필살기 기본 성장 확률(0~1)
+rail_ultimate.kill_bonus,81,레일 필살기 처치 시 가산 확률(0~1)
+rail_ultimate.pity_step,82,레일 필살기 실패당 가산 확률(0~1)
+rail_ultimate.guaranteed_after_failures,83,레일 필살기 확정 성장 전 누적 실패 횟수
+rail_ultimate.lv1.range_m,84,레일 Lv1 사거리(m)
+rail_ultimate.lv1.radius_m,85,레일 Lv1 빔 반경(m)
+rail_ultimate.lv1.hit_count,86,레일 Lv1 타수
+rail_ultimate.lv1.damage_per_hit,87,레일 Lv1 타격당 시험 피해
+rail_ultimate.lv2.range_m,88,레일 Lv2 사거리(m)
+rail_ultimate.lv2.radius_m,89,레일 Lv2 빔 반경(m)
+rail_ultimate.lv2.hit_count,90,레일 Lv2 타수
+rail_ultimate.lv2.damage_per_hit,91,레일 Lv2 타격당 시험 피해
+rail_ultimate.lv3.range_m,92,레일 Lv3 사거리(m)
+rail_ultimate.lv3.radius_m,93,레일 Lv3 빔 반경(m)
+rail_ultimate.lv3.hit_count,94,레일 Lv3 타수
+rail_ultimate.lv3.damage_per_hit,95,레일 Lv3 타격당 시험 피해

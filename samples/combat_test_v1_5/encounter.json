@@ -1,8 +1,12 @@
 {
   "rendering": {
     "backend": "auto",
+    "enemy_type_layers": true,
+    "crowd_compute": true,
+    "humanoid_mesh_instanced": true,
+    "humanoid_runtime_mesh": "../../data/runtime/enemy_mesh/shock_bot_r02_10k/catalog.json",
     "sprite_scale": 1.25,
-    "shared_frame_distance_m": 16,
+    "shared_frame_distance_m": 0,
     "enemy_sprites": "../../data/candidates/enemy_cc0_v1/runtime/enemy_sprites.json",
     "supplemental_enemy_sprites": "../../data/runtime/catalog/prerender/enemy_humanoid_shock_bot_r02/enemy_sprites.json",
     "enemy_primary_part_sprites": [
@@ -11,7 +15,11 @@
     ],
     "enemy_part_sprites": "../../data/candidates/enemy_cc0_break_r1/runtime/enemy_parts.json",
     "enemy_sparse_sprites": "../../data/runtime/part_motion/enemy_sparse_r01/enemy_parts.json",
-    "enemy_repacked_sprites": "../../data/runtime/part_motion/enemy_sparse_r02/enemy_parts.json"
+    "enemy_repacked_sprites": "../../data/runtime/part_motion/enemy_sparse_r02/enemy_parts.json",
+    "enemy_compact_sprites": {
+      "catalog": "../../data/runtime/part_motion/enemy_hermite_r02/enemy_parts.json",
+      "cache_mib": 32
+    }
   },
   "knockback": {
     "duration_seconds": 0.12,

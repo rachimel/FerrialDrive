@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from ferrial_drive.combat.camera import LookAheadCamera
 from ferrial_drive.combat.training_ground import GroundProjection, TrainingGroundView
-from ferrial_drive.ui_v2.pico_renderer import PicoV2Renderer
+from ferrial_drive.ui.hud_renderer import PicoV2Renderer
 from test_native_gl_canvas import canvas
 
 

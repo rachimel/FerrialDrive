@@ -13,8 +13,9 @@ from ferrial_drive.combat.sword_effects import SwordTarget
 from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.particles.system import StepParticles
 from ferrial_drive.ui.energy import EnergyCharge
-from ferrial_drive.ui_v2.movement_hud import MovementHud
-from ferrial_drive.ui_v2.preview import HudPreview
+from ferrial_drive.ui.movement_hud import MovementHud
+from ferrial_drive.ui.preview import HudPreview
+from ferrial_drive.ui.hud_view import UiV2View
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -22,6 +23,19 @@ ROOT = Path(__file__).resolve().parents[2]
 class OverdriveTests(unittest.TestCase):
     def make_hud(self):
         return MovementHud(ROOT / "samples/ui_unit_test_v2/ui_config.json", ROOT / "samples/ui_unit_test_v2/hud_sample.json")
+
+    def test_normal_entry_preserves_red_overdrive(self):
+        app = MovementApplication(ROOT / "samples/sword_movement/movement_config.json", demo=True)
+        app.hud = self.make_hud()
+        app.hud.view = UiV2View(app.hud.config, Mock())
+        app.playback = Mock()
+        app.bind_hud_world()
+        app.perform_hud_action("overdrive")
+        app.update(.1)
+        self.assertNotEqual(app.current_energy_color(), "#FF4044")
+        for _ in range(3):
+            app.update(.1)
+        self.assertEqual(app.current_energy_color(), "#FF4044")
 
     def test_only_full_charge_enters_standby_and_recovery_does_not_extend_it(self):
         control = OverdriveController()

@@ -7,15 +7,17 @@ import json
 from math import isfinite
 from pathlib import Path
 
-from .enemy_encounter import EnemyEncounter, crowd_spawns
+from .break_assault import BreakAssaultCast, BreakAssaultSettings, KATANA_MOTION, SHOTGUN_MOTION
+from .enemy_encounter import BreakSettings, EnemyEncounter, crowd_spawns
 from .enemy_sprites import load_enemy_part_sprites, load_enemy_sprites
 from .encounter_view import EncounterView
-from .geometry import Vec2
+from .geometry import Vec2, segment_circle
 from .movement_application import MovementApplication
 from .session_gc import CombatCollection
 from .sword_effects import SwordTarget
 from ferrial_drive.json_io import read_json
 from ferrial_drive.rendering.enemy_crowd_atlas import EnemyCrowdAtlas
+from ferrial_drive.rendering.part_atlas_residency import AtlasFrameBudget
 from ferrial_drive.ui.loading import LoadingScreen
 from ferrial_drive.ui.state import Health
 
@@ -23,11 +25,65 @@ from ferrial_drive.ui.state import Health
 ENEMY_BODY_EXTENTS = {"small": (27, 27), "medium": (30, 19), "humanoid": (38, 47)}
 
 
+class EncounterTarget:
+    """한 적의 전투·HUD 공유 좌표. 외부에 보관할 판정 시점의 값은 snapshot으로 읽는다."""
+
+    __slots__ = ("target_id", "eid", "radius_pixels", "position_m", "center_xy", "_center", "_snapshot",
+                 "profile", "geometry")
+    material = "metal"
+
+    def __init__(self, target_id, eid):
+        self.target_id, self.eid = target_id, eid
+        self.position_m = self.center_xy = self.radius_pixels = None
+        self._center = self._snapshot = None
+        self.profile = self.geometry = None
+
+    def place(self, position, center, radius):
+        if not (isfinite(position[0]) and isfinite(position[1])):
+            raise ValueError("표적의 지면 위치는 유한한 2차원 미터 좌표여야 한다.")
+        self.position_m, self.center_xy, self.radius_pixels = position, center, radius
+        self._center = self._snapshot = None
+
+    @property
+    def center(self):
+        if self._center is None:
+            self._center = Vec2(*self.center_xy)
+        return self._center
+
+    def snapshot(self):
+        if self._snapshot is None:
+            self._snapshot = SwordTarget(self.target_id, self.center, self.radius_pixels, self.material,
+                                         self.position_m, self.eid)
+        return self._snapshot
+
+
+class MissileTargetPositions:
+    """유도 중에는 추적 대상만 읽고 발사·재탐색·폭발 때만 생존 좌표를 순회한다."""
+
+    def __init__(self, targets, entries):
+        self.targets, self.entries = targets, entries
+
+    def get(self, target_id):
+        target = self.targets.get(target_id)
+        if target is not None and self.entries[target_id]["health"].current > 0:
+            return Vec2(*target.position_m)
+        return None
+
+    def items(self):
+        return ((key, Vec2(*target.position_m)) for key, target in self.targets.items()
+                if self.entries[key]["health"].current > 0)
+
+
 class EncounterApplication(MovementApplication):
     def __init__(self, config_path, *, encounter_path, enemy_count=None, enemy_spacing_m=12,
-                 crowd_atlas_enabled=True, player_hp=None, **options):
+                 crowd_atlas_enabled=True, player_hp=None, enable_break_assault=False, practice_shotgun=False, **options):
         self.initial_player_health = Health(player_hp, player_hp) if player_hp is not None else None
+        self.practice_shotgun = practice_shotgun
         super().__init__(config_path, **options)
+        assault_config = self.config.get("break_assault")
+        if enable_break_assault and self.debug_controls and not self.demo and assault_config:
+            self.break_assault_settings = BreakAssaultSettings.from_config(assault_config)
+        self.enemy_stream_budget = AtlasFrameBudget()
         self.config.get("sword_effects", {})["targets"] = []
         self.encounter_path = Path(encounter_path).resolve()
         settings = read_json(self.encounter_path)
@@ -36,20 +92,27 @@ class EncounterApplication(MovementApplication):
                                                self.controller.position_m, self.controller.settings.map_size_m)
         shared_radius = settings.get("rendering", {}).get("shared_frame_distance_m")
         if shared_radius is not None and (type(shared_radius) not in (int, float)
-                                          or not isfinite(shared_radius) or shared_radius <= 0):
-            raise ValueError("적 공유 프레임 거리는 양수 유한 미터 값이어야 한다.")
+                                          or not isfinite(shared_radius) or shared_radius < 0):
+            raise ValueError("적 공유 프레임 거리는 0 이상 유한 미터 값이어야 한다.")
         self.enemy_sprite_scale = settings.get("rendering", {}).get("sprite_scale", 1)
         if (type(self.enemy_sprite_scale) not in (int, float) or not isfinite(self.enemy_sprite_scale)
                 or self.enemy_sprite_scale <= 0):
             raise ValueError("적 표시 배율은 양수여야 한다.")
+        break_values = self.config.get("enemy_break", {}).copy()
+        # 이전 JSON과 밸런스 CSV의 제압 전 감소 항목도 읽을 수 있게 한다.
+        break_values.pop("decay_delay_seconds", None)
+        break_values.pop("decay_per_second", None)
         self.encounter = EnemyEncounter(settings, map_size_m=self.controller.settings.map_size_m,
                                         player_radius_m=self.controller.settings.radius_m, registry=self.entities,
-                                        projectiles=self.projectile_storage)
+                                        projectiles=self.projectile_storage,
+                                        break_settings=BreakSettings(**break_values))
         self.encounter_view = None
         self.enemy_sprite_bounds = {}
         self.crowd_atlas_enabled = crowd_atlas_enabled
         self.encounter_trace = []
         self.targets_by_id = {}
+        self.target_hit_membership = None
+        self.target_geometry_context = None
         self.combat_collection = None
 
     def prepare_combat_collection(self):
@@ -65,6 +128,19 @@ class EncounterApplication(MovementApplication):
         return self.combat_collection
 
     def enter(self):
+        if not self.demo:
+            import pico2d.pico2d as pico
+            from ferrial_drive.rendering.directional_blur import DirectionalBlurSampler
+            from ferrial_drive.rendering.enemy_shader_loader import prepare_enemy_batch_shaders
+            from ferrial_drive.rendering.program_binary_cache import enable_program_cache
+
+            with self.timings.scope("startup.shader_loader"):
+                if enable_program_cache(pico) is not None:
+                    path, atlas, _ = self._enemy_part_catalog()
+                    prepare_enemy_batch_shaders(pico, path,
+                        humanoid=self._humanoid_mesh_catalog(pico) is not None, crowd=atlas is not None)
+                    if self.config.get("hud"):
+                        DirectionalBlurSampler(pico).close()
         super().enter()
         if self.combat_collection and self.running:
             self.combat_collection.set_combat(self.hud.scene == "combat")
@@ -78,24 +154,64 @@ class EncounterApplication(MovementApplication):
                                                 "maximum": self.initial_player_health.maximum}
             self.hud.set_hud(player_health=self.initial_player_health)
         self.hud.resolve_enemy_damage = self.encounter.damage_enemy
+        self.hud.bind_break_status(self.encounter.break_ratio, self.encounter.broken_ids)
+        if self.practice_shotgun:
+            self.equip_practice_shotgun()
+        if self.gun_renderer is None:
+            from ferrial_drive.rendering.pico_gun_effects import PicoGunEffects
+            self.gun_renderer = PicoGunEffects(self.renderer)
         self.encounter_view = EncounterView(self.renderer, self.camera, self.projection,
-            backend=self.encounter.settings.get("rendering", {}).get("backend", "auto"))
+            backend=self.encounter.settings.get("rendering", {}).get("backend", "auto"),
+            draw_projectiles=self.gun_renderer.draw_enemy_projectiles,
+            draw_melee=self.gun_renderer.draw_enemy_melee)
+        rendering = self.encounter.settings.get("rendering", {})
+        self.encounter_view.force_crowd_layers = rendering.get("enemy_type_layers", False)
+        self.encounter_view.compute_crowd_frame = rendering.get("crowd_compute", False)
+        self.encounter_view.humanoid_mesh = self._load_humanoid_mesh(self.game_settings)
         self._install_enemy_sprites(self._load_enemy_sprites(self.game_settings))
+        with self.timings.scope("loading.enemies.batch_programs"):
+            self.encounter_view.prepare_batch_programs(self.encounter_view.sprites)
+
+    def _humanoid_mesh_catalog(self, pico):
+        if (self.demo or "humanoid" not in self.encounter.settings["profiles"]
+                or not getattr(pico, "fdrive_native_gl", None)):
+            return None
+        rendering = self.encounter.settings.get("rendering", {})
+        relative_catalog = rendering.get("humanoid_runtime_mesh")
+        if not relative_catalog:
+            return None
+        path = self.encounter_path.parent / relative_catalog
+        return path if path.is_file() else None
+
+    def _load_humanoid_mesh(self, settings):
+        path = self._humanoid_mesh_catalog(self.pico)
+        if path is None:
+            return None
+        from .humanoid_mesh import HumanoidMesh
+
+        mesh = HumanoidMesh(self.pico, path, self.mesh_data.path("lighting.json"),
+                            self.world_asset_settings(settings), self.timings, self.enemy_sprite_scale,
+                            bicubic_upscale=self.world_smaa is not None)
+        mesh.use_instances = self.encounter.settings.get("rendering", {}).get("humanoid_mesh_instanced", False)
+        return mesh
 
     def _load_enemy_sprites(self, settings):
         if self.demo:
             return {}
         rendering = self.encounter.settings.get("rendering", {})
         folder = self.encounter_path.parent
-        sprites = self._enemy_parts(settings)
+        exclude = {"humanoid"} if self.encounter_view.humanoid_mesh is not None else set()
+        if not (self.encounter.settings["profiles"].keys() - exclude):
+            return {}
+        sprites = self._enemy_parts(settings, exclude)
         legacy_path = rendering.get("enemy_sprites")
         if not sprites and legacy_path:
-            sprites = load_enemy_sprites(folder / legacy_path)
+            sprites = load_enemy_sprites(folder / legacy_path, exclude_kinds=exclude)
         supplemental_path = rendering.get("supplemental_enemy_sprites")
         if not supplemental_path:
             return sprites
         try:
-            supplemental = load_enemy_sprites(folder / supplemental_path, exclude_kinds=sprites)
+            supplemental = load_enemy_sprites(folder / supplemental_path, exclude_kinds=exclude | sprites.keys())
         except BaseException:
             for sprite in sprites.values():
                 sprite.close()
@@ -103,9 +219,7 @@ class EncounterApplication(MovementApplication):
         sprites.update(supplemental)
         return sprites
 
-    def _enemy_parts(self, settings):
-        if not self.pbr_enabled:
-            return {}
+    def _enemy_part_catalog(self):
         rendering = self.encounter.settings.get("rendering", {})
         folder = self.encounter_path.parent
         candidates = ("enemy_primary_part_sprites", "enemy_repacked_sprites", "enemy_sparse_sprites",
@@ -117,14 +231,13 @@ class EncounterApplication(MovementApplication):
             if path is not None:
                 break
         else:
-            return {}
+            return None, None, None
         atlas_path = path.with_name("crowd_atlas.json")
-        atlas = self.encounter_view.crowd_atlas
-        if atlas is None and self.crowd_atlas_enabled and atlas_path.is_file():
-            atlas = self.encounter_view.crowd_atlas = EnemyCrowdAtlas(self.pico, atlas_path)
+        if not self.crowd_atlas_enabled or not atlas_path.is_file():
+            atlas_path = None
         cache_mib = rendering.get("enemy_atlas_cache_mib")
         compact = rendering.get("enemy_compact_sprites")
-        if atlas is not None:
+        if atlas_path is not None:
             compact_path = path.with_name("enemy_compact_parts.json")
             if compact_path.is_file():
                 path = compact_path
@@ -132,92 +245,180 @@ class EncounterApplication(MovementApplication):
             elif selected != "enemy_primary_part_sprites" and compact and (folder / compact["catalog"]).is_file():
                 path = folder / compact["catalog"]
                 cache_mib = compact.get("cache_mib", cache_mib)
-        lighting = self.relative_path(self.config["upper_lower"]["pbr_lighting"])
-        return load_enemy_part_sprites(path, self.pico, lighting, settings, self.timings,
-                                       self.part_stream_budget, preload=atlas is None,
+        return path, atlas_path, cache_mib
+
+    def _enemy_parts(self, settings, exclude_kinds=()):
+        if self.demo:
+            return {}
+        path, atlas_path, cache_mib = self._enemy_part_catalog()
+        if path is None:
+            return {}
+        atlas = self.encounter_view.crowd_atlas
+        if atlas is None and atlas_path is not None:
+            atlas = self.encounter_view.crowd_atlas = EnemyCrowdAtlas(self.pico, atlas_path)
+        lighting = self.mesh_data.path("lighting.json")
+        return load_enemy_part_sprites(path, self.pico, lighting, self.world_asset_settings(settings), self.timings,
+                                       self.enemy_stream_budget, preload=atlas is None,
                                        cache_mib=cache_mib,
-                                       preload_mib=rendering.get("enemy_atlas_preload_mib"))
+                                       preload_mib=self.encounter.settings.get("rendering", {}).get("enemy_atlas_preload_mib"),
+                                       exclude_kinds=exclude_kinds)
 
     def _install_enemy_sprites(self, sprites):
         for sprite in sprites.values():
             sprite.scale *= self.enemy_sprite_scale
         self.encounter_view.sprites = sprites
+        self._refresh_enemy_visual_metadata()
+
+    def _refresh_enemy_visual_metadata(self):
+        sprites = self.encounter_view.sprites
         self.enemy_sprite_bounds = {kind: bounds for kind, sprite in sprites.items()
                                     if (bounds := sprite.reference_body_bounds()) is not None}
         self.encounter.sprite_death_seconds = {kind: sprite.death_seconds for kind, sprite in sprites.items()}
+        mesh = self.encounter_view.humanoid_mesh
+        if mesh is not None:
+            self.enemy_sprite_bounds["humanoid"] = mesh.bounds
+            self.encounter.sprite_death_seconds["humanoid"] = mesh.death_seconds
 
     @contextmanager
     def prepare_settings(self, settings):
         with super().prepare_settings(settings) as commit_player:
-            current = self.encounter_view.sprites if self.encounter_view else {}
-            reload_parts = (any(sprite.part_counts for sprite in current.values())
-                            and (settings.texture_quality, settings.upscale_aa)
-                            != (self.game_settings.texture_quality, self.game_settings.upscale_aa))
+            view = self.encounter_view
+            current = view.sprites if view else {}
+            old_mesh = view.humanoid_mesh if view else None
+            current_assets = self.world_asset_settings(self.game_settings)
+            next_assets = self.world_asset_settings(settings)
+            quality_changed = ((next_assets.texture_quality, next_assets.upscale_aa)
+                               != (current_assets.texture_quality, current_assets.upscale_aa))
+            reload_parts = quality_changed and any(sprite.part_counts for sprite in current.values())
             candidate = self._load_enemy_sprites(settings) if reload_parts else {}
+            mesh = None
             installed = False
 
             def commit():
                 nonlocal installed
                 commit_player()
+                if mesh is not None:
+                    view.humanoid_mesh = mesh
                 if candidate:
                     self._install_enemy_sprites(candidate)
-                    installed = True
+                elif mesh is not None:
+                    self._refresh_enemy_visual_metadata()
+                installed = True
 
             try:
+                if old_mesh is not None and quality_changed:
+                    mesh = self._load_humanoid_mesh(settings)
+                if candidate:
+                    with self.timings.scope("loading.enemies.batch_programs"):
+                        view.prepare_batch_programs(candidate)
                 yield commit
             finally:
-                for sprite in (current if installed else candidate).values():
+                if mesh is not None:
+                    (old_mesh if installed else mesh).close()
+                for sprite in (current if installed and candidate else candidate).values():
                     sprite.close()
 
     def reset(self):
         self.encounter.reset()
         super().reset()
+        if self.practice_shotgun:
+            self.equip_practice_shotgun()
+
+    def equip_practice_shotgun(self):
+        self.hud.set_hud(active_loadout_index=1, active_weapon_kind="ranged")
+        self.hud.loadout_slide.reset(1)
+        self.hud.weapon_swap.reset("ranged")
+        self.weapon_animation.kind = self.weapon_animation.target_kind = "ranged"
 
     def encounter_finished(self):
         return self.encounter.result != "running"
 
     def bind_hud_world(self):
-        if self.hud:
+        hud = self.hud
+        if hud:
             self.bind_hud_player()
         sprites = self.encounter_view.sprites if self.encounter_view else {}
-        targets = {}
-        for enemy_id, enemy in self.encounter.enemies.items():
-            self.target_hits.setdefault(enemy_id, 0)
-            if not enemy.alive:
-                continue
+        pixels_per_meter, y_scale = self.projection.pixels_per_meter, self.projection.y_scale
+        sprite_bounds = self.enemy_sprite_bounds
+        geometry_context = (pixels_per_meter, y_scale, tuple(sprite_bounds.items()),
+                            tuple(sprites), self.enemy_sprite_scale)
+        same_geometry = geometry_context == self.target_geometry_context
+        self.target_geometry_context = geometry_context
+        targets = self.targets_by_id
+        hud_enemies = hud.enemies if hud else None
+        membership_changed = False
+        geometry_changed = not same_geometry
+        live_count = 0
+        enemies = self.encounter.enemies
+        membership = enemies.storage.revision, id(self.target_hits)
+        if self.target_hit_membership != membership:
+            for enemy_id in enemies:
+                self.target_hits.setdefault(enemy_id, 0)
+            self.target_hit_membership = membership
+        batch = self.encounter.movement_batch
+        if batch is not None and len(enemies) >= 64:
+            positions = batch.living_positions(enemies.storage, pixels_per_meter, y_scale)
+        else:
+            positions = ((enemy, enemy.position_xy, None, None) for enemy in enemies.values() if enemy.alive)
+        for enemy, position, x, foot in positions:
+            live_count += 1
+            enemy_id = enemy._key
             profile = enemy.profile
-            position = enemy.position_xy
-            x, foot = self.projection.project(position)
-            center_y = foot - profile.height_pixels
-            target = self.targets_by_id.get(enemy_id)
-            if (target is None or target.eid != enemy.eid or target.position_m != position
-                    or target.radius_pixels != profile.hit_radius_pixels or target.center.y != center_y):
-                target = SwordTarget(enemy_id, Vec2(x, center_y), profile.hit_radius_pixels, "metal", position, enemy.eid)
-            targets[enemy_id] = target
-            if self.hud:
-                if enemy_id not in self.hud.enemies:
-                    name = f"{profile.name} {enemy_id}" if self.debug_controls else profile.name
-                    self.hud.enemies[enemy_id] = {"name": name,
-                                                   "health": Health(enemy.health, profile.health)}
-                entry = self.hud.enemies[enemy_id]
-                entry["position"], entry["position_m"] = (x, center_y), position
-                bounds = self.enemy_sprite_bounds.get(profile.kind)
+            target = targets.get(enemy_id)
+            if target is None or target.eid != enemy.eid:
+                target = targets[enemy_id] = EncounterTarget(enemy_id, enemy.eid)
+                membership_changed = True
+            profile_changed = target.profile is not profile
+            if profile_changed or not same_geometry:
+                bounds = sprite_bounds.get(profile.kind)
                 if bounds is not None:
                     left, top, width, height = bounds
-                    entry["world_bounds"] = (x + left, foot + top, width, height)
-                    entry["body_position"] = (x, foot + top + height / 2)
-                    continue
-                entry.pop("body_position", None)
-                half_width, head = ENEMY_BODY_EXTENTS[profile.kind]
-                scale = self.enemy_sprite_scale if profile.kind in sprites else 1
-                height = profile.height_pixels + head
-                entry["world_bounds"] = (x - half_width * scale, foot - height * scale,
-                                         half_width * 2 * scale, (height + 8) * scale)
-        self.targets_by_id = targets
-        self.sword_targets = list(targets.values())
+                    body_offset = top + height / 2
+                else:
+                    half_width, head = ENEMY_BODY_EXTENTS[profile.kind]
+                    scale = self.enemy_sprite_scale if profile.kind in sprites else 1
+                    body_height = profile.height_pixels + head
+                    left, top = -half_width * scale, -body_height * scale
+                    width, height = half_width * 2 * scale, (body_height + 8) * scale
+                    body_offset = None
+                target.geometry = (profile.hit_radius_pixels, profile.height_pixels,
+                                   left, top, width, height, body_offset)
+                target.profile = profile
+            radius, height_pixels, left, top, width, height, body_offset = target.geometry
+            entry = hud_enemies.get(enemy_id) if hud_enemies is not None else None
+            same_target = target.position_m == position and target.radius_pixels == radius
+            if (same_geometry and not profile_changed and same_target
+                    and (hud_enemies is None or (entry is not None and entry.get("position_m") == position))):
+                continue
+            geometry_changed = True
+            if x is None:
+                x, foot = position[0] * pixels_per_meter, position[1] * pixels_per_meter * y_scale
+            center = x, foot - height_pixels
+            if not same_target or target.center_xy != center:
+                target.place(position, center, radius)
+            if hud_enemies is not None:
+                if entry is None:
+                    name = f"{profile.name} {enemy_id}" if self.debug_controls else profile.name
+                    entry = hud_enemies[enemy_id] = {"name": name, "health": Health(enemy.health, profile.health)}
+                entry["position"], entry["position_m"] = target.center_xy, target.position_m
+                entry["world_bounds"] = (x + left, foot + top, width, height)
+                if body_offset is not None:
+                    entry["body_position"] = x, foot + body_offset
+                elif "body_position" in entry:
+                    del entry["body_position"]
+        if hud:
+            hud.track_encounter_geometry(geometry_changed or membership_changed or live_count != len(targets))
+        if membership_changed or live_count != len(targets):
+            # 부활·동일 ID 교체·제거 때도 접촉 동률의 기존 출현 순서를 유지한다.
+            self.targets_by_id = {key: targets[key] for key, enemy in enemies.items() if enemy.alive}
+            self.sword_targets = list(self.targets_by_id.values())
 
     def find_sword_target(self, target_id):
-        return self.targets_by_id.get(target_id)
+        target = self.targets_by_id.get(target_id)
+        return target.snapshot() if target is not None else None
+
+    def missile_targets(self):
+        return MissileTargetPositions(self.targets_by_id, self.hud.enemies)
 
     def sync_encounter_health(self):
         if self.hud:
@@ -240,10 +441,134 @@ class EncounterApplication(MovementApplication):
         self.bind_hud_world()
 
     def on_enemy_hit(self, hit):
-        self.hud.perform("damage_player", damage_amount=hit.damage)
+        if self.resolve_swap_counter(hit):
+            enemy = self.encounter.enemies.get(hit.attacker_id)
+            if enemy is not None and enemy.alive:
+                away = enemy.position_m - Vec2(*self.controller.position_m)
+                if self.encounter.counter_break(hit.attacker_id, away):
+                    self.emit_break(hit.attacker_id)
+            return
+        direction = self.projection.project((hit.direction.x, hit.direction.y))
+        contact = self.apply_player_damage(hit.damage, direction)
+        if contact is not None and hit.attack_kind == "melee":
+            self.gun_contact.emit_melee(contact, Vec2(*direction))
+
+    def apply_break_impact(self, target_id, weapon, *, scale=1):
+        amount = getattr(self.encounter.break_settings, weapon) * scale
+        if self.encounter.add_break_impact(target_id, amount):
+            self.emit_break(target_id)
+
+    def perform_hud_action(self, action):
+        if action in ("break_assault", "practice_break"):
+            if (not self.break_assault_settings or self.break_assault or self.paused or self.hud.blocking
+                    or self.encounter_finished() or self.casting_ultimate):
+                return
+            if action == "break_assault":
+                self.start_break_assault()
+            else:
+                origin = Vec2(*self.controller.position_m)
+                target = self.nearest_assault_target(origin, broken_only=False)
+                if target and self.encounter.add_break_impact(target.enemy_id, self.encounter.break_settings.capacity):
+                    self.emit_break(target.enemy_id)
+            return
+        super().perform_hud_action(action)
+
+    def nearest_assault_target(self, origin, *, broken_only):
+        ids = self.encounter.broken_ids if broken_only else self.encounter.enemies.keys()
+        enemies = (self.encounter.enemies[enemy_id] for enemy_id in ids)
+        eligible = (((enemy.position_m - origin).length, enemy.enemy_id, enemy) for enemy in enemies if enemy.alive)
+        distance, _, target = min(eligible, default=(float("inf"), "", None))
+        return target if distance <= self.break_assault_settings.max_range_m else None
+
+    def start_break_assault(self):
+        if (not self.break_assault_settings or self.break_assault or not self.weapons_enabled
+                or not self.player_mesh or self.weapon_animation.switching
+                or self.loadout_fade_seconds or (self.swap_actions and self.swap_actions.success_seconds > 0)):
+            return False
+        kind = self.weapon_animation.kind
+        if not self.second_loadout and kind == "melee":
+            motion = KATANA_MOTION
+        elif self.second_loadout and kind == "ranged" and self.shotgun:
+            motion = SHOTGUN_MOTION
+        else:
+            return False
+        if not self.player_mesh.has_body_motion(motion):
+            return False
+        origin = Vec2(*self.controller.position_m)
+        target = self.nearest_assault_target(origin, broken_only=True)
+        if target is None:
+            return False
+        settings = self.break_assault_settings
+        delta = target.position_m - origin
+        player_radius = self.controller.settings.radius_m
+        contact = player_radius + target.profile.radius_m
+        approach = max(0, delta.length - contact - settings.weak_contact_gap_m)
+        authored_dash = settings.travel(settings.launch_seconds) - settings.travel(settings.approach_end_seconds)
+        dash = min(authored_dash, max(0, delta.length - contact - approach))
+        direction = delta.normalized(Vec2(*self.controller.facing).normalized(Vec2(1, 0)))
+        cast = BreakAssaultCast(settings, target.enemy_id, motion, origin, direction, approach, dash, contact)
+        endpoint = cast.position_at(settings.launch_seconds)
+        for other in self.encounter.enemies.values():
+            if other.alive and other.enemy_id != target.enemy_id and segment_circle(
+                    origin, endpoint, other.position_m, player_radius + other.profile.radius_m) is not None:
+                return False
+        self.break_assault = cast
+        self.controller.cancel_motion()
+        self.controller.facing = direction.x, direction.y
+        self.hud.aiming = False
+        self.release_attack()
+        self.shotgun_step = None
+        if self.combat:
+            self.combat.combo.reset()
+            self.combat.attack_steps = []
+        if self.tonfa:
+            self.tonfa.reset()
+        if self.sound_player:
+            self.sound_player.play("boost")
+        return True
+
+    def apply_break_assault_hits(self, cast, hits):
+        target = self.encounter.enemies[cast.target_id]
+        settings = cast.settings
+        direction = self.projection.project((cast.direction.x, cast.direction.y))
+        shotgun = cast.motion == SHOTGUN_MOTION
+        for index in hits:
+            time, damage = settings.hits[index]
+            finisher = index == len(settings.hits) - 1
+            if self.sound_player:
+                self.sound_player.play("gun_fire" if shotgun else f"swing_{index + 1}",
+                                       energy_level=self.energy_level)
+            gap = 0 if finisher else settings.weak_contact_gap_m
+            if not target.alive or (target.position_m - cast.position_at(time)).length > cast.contact_radius_m + gap + 0.85:
+                continue
+            hit_target = self.find_sword_target(cast.target_id)
+            if hit_target is None:
+                continue
+            point = hit_target.center
+            self.hit_shockwaves.emit((point.x, point.y), source="gun" if shotgun else "sword",
+                                     direction=direction, energy_level=self.energy_level,
+                                     color=self.shockwave_color(), key=("enemy", cast.target_id))
+            if shotgun:
+                self.gun_contact.emit(point, Vec2(*direction).normalized(), hit_target.material, seed=self.frame + index)
+            elif self.sound_cues:
+                self.sound_cues.play_sword_impact(self.energy_level, metal_hit=hit_target.material == "metal")
+            self.camera_impact.trigger(("break_assault", self.frame, index), direction,
+                                       amplitude_pixels=17 if finisher else 5)
+            self.apply_action_hit(cast.target_id, damage)
+            if finisher:
+                self.encounter.release_break(cast.target_id)
+
+    def emit_break(self, target_id):
+        target = self.targets_by_id.get(target_id)
+        if target is not None:
+            self.action_effects.emit_break(target.center, self.hud.break_color)
+
+    def resolve_ultimate_defeats(self, target_ids):
+        self.encounter.resolve_deferred_defeats(target_ids)
+        super().resolve_ultimate_defeats(target_ids)
 
     def on_sword_hit(self, strike_id, target_id):
-        super().on_sword_hit(strike_id, target_id)
+        carriers = super().on_sword_hit(strike_id, target_id)
         if self.hud.enemies[target_id]["health"].current <= 0:
             return
         enemy = self.encounter.enemies[target_id]
@@ -257,9 +582,13 @@ class EncounterApplication(MovementApplication):
                 direction = Vec2(*self.projection.unproject((movement.x, movement.y)))
         self.encounter.knock_back(enemy.enemy_id, direction)
 
+        return carriers
+
     def on_gun_hit(self, target_id, impact):
+        carriers = super().on_gun_hit(target_id, impact)
         direction = Vec2(*self.projection.unproject((impact.direction.x, impact.direction.y)))
         self.encounter.knock_back(target_id, direction, source="gun")
+        return carriers
 
     def update(self, delta_seconds):
         if self.combat_collection:
@@ -271,7 +600,7 @@ class EncounterApplication(MovementApplication):
             self.encounter.advance_reactions(seconds)
             self.gun_contact.update(seconds)
         self.sync_encounter_health()
-        if self.encounter_finished():
+        if self.encounter_finished() and not self.casting_ultimate:
             self.keys.clear()
             self.release_attack()
             if self.combat:
@@ -287,6 +616,8 @@ class EncounterApplication(MovementApplication):
                 "hits": self.encounter.hits[:], "enemies": {key: {"health": enemy.health,
                     "position_m": [enemy.position_m.x, enemy.position_m.y], "phase": enemy.phase,
                     "attack_kind": enemy.attack_kind, "knockback_remaining_seconds": enemy.knockback_remaining_seconds,
+                    "break_ratio": self.encounter.break_ratio(key),
+                    "break_remaining_seconds": enemy.remaining_seconds if enemy.phase == "break" and enemy.alive else 0,
                     "death_remaining_seconds": enemy.death_remaining_seconds}
                     for key, enemy in self.encounter.enemies.items()}})
 
@@ -300,11 +631,13 @@ class EncounterApplication(MovementApplication):
         super().handle_event(event)
 
     def draw_targets(self):
+        self.enemy_stream_budget.reset()
         if self.encounter_view:
             with self.timings.scope("combat.enemies.draw"):
                 self.encounter_view.draw(
                     self.encounter, self.target_flash, self.window_size,
                     player_position_m=self.controller.position_m, locked_id=self.hud.selected_target_id,
+                    break_assault_hint=bool(self.break_assault_settings),
                     shadow_opacity=self.style["shadow_opacity"] if self.show_shadow else 0,
                     shadow_softness_pixels=self.style.get("shadow_softness_pixels", 5))
 
