@@ -6,6 +6,11 @@
 - [2026-11-28 MovementApplication 분리 1단계: 설정·로딩](2026-11-28-movement-app-settings-loading-split.md) — SettingsSession 교체기 트랜잭션, 교전 prepare_settings 오버라이드 제거, 자원 생성 함수 분리. 단계 ②~④ 미착수.
 - [2026-11-28 VBO 기본화·후보 정리·HUD 마스크·미니맵 줌](2026-11-28-framework-followup-vbo-hud-minimap.md) — 항상 VBO, 공간 탐색 후보 제거, 마스크 16MiB 상한, 보조 슬롯 약 0.35ms 확보, 미니맵 대시·부스트 줌. 책임 분리는 단계안 확인 대기.
 - [2026-11-28 프레임워크 병목·확장성 후보와 기능별 커밋](2026-11-28-framework-risk-review-commit.md) — HUD 제출·즉시 모드 GL·메모리 증가·단일 Application 책임 집중 후보, 미커밋 변경 18개 묶음 커밋, 3개 파일 공개 확인 대기.
+- [2026-11-28 Core 전환 2단계: 기본 2D 렌더러](2026-11-28-core-step2-base-renderer.md) — 기본 렌더러 Core 오류 0, 화면은 소수 픽셀 차이.
+- [2026-11-28 Core 전환 1단계: 기본 VAO](2026-11-28-core-step1-default-vao.md) — 화면 대조 통과, 상태 조회 비용 약 0.64ms로 우선순위 정정.
+- [2026-11-28 OpenGL 렌더러의 성능 여지 조사](2026-11-28-gl-renderer-headroom.md) — 호출·GPU 패스·기능 A/B, CPU 영향 우세 추정, 부분 완료.
+- [2026-11-28 본편 OpenGL Core 전환 범위 조사](2026-11-28-core-migration-scope.md) — 임시 Core 실행 오류와 작업 범위·순서, 전환 미착수.
+- [2026-11-28 그린 적 수와 프레임별 GPU 시간](2026-11-28-drawn-count-gpu.md) — 40~50 FPS 저하 재현, 원인 미확정, RenderDoc 미확인.
 - [2026-11-28 벤치마크의 생존 적 수별 구간](2026-11-28-alive-count-buckets.md) — 보고서 대조, 느린 프레임 표본 해석 오류 정정.
 - [2026-11-28 사망 적의 활성 버퍼 퇴장](2026-11-28-enemy-retirement.md) — 999기 사망 뒤 순회 비용 제거, 계측 없는 벤치마크 인자, 45 FPS 미재현.
 - [2026-11-28 프레임 대기와 상세·메모리 계측의 영향](2026-11-28-pacing-instrumentation-cost.md) — 각각 약 1.6~2.5ms 증가, 45 FPS 미재현.
