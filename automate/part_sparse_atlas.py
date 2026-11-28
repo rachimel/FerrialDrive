@@ -16,19 +16,21 @@ sys.path.insert(0, str(ROOT))
 
 from ferrial_drive.rendering.atlas_json import read_atlas_json
 from ferrial_drive.rendering.motion_atlas import UniqueFrames, pack_items
+from ferrial_drive.rendering.part_motion_atlas import COMPACT_DEPTH_ENCODING, DEPTH_MAX
 from ferrial_drive.rendering.part_motion_catalog import PartMotionCatalog
 from ferrial_drive.rendering.part_pbr import COAT_CHANNELS
 from ferrial_drive.rendering.part_vector_quantization import relative_to
-from ferrial_drive.rendering.texture_codecs import texture_payload_size, unpack_payload
+from ferrial_drive.rendering.texture_codecs import OodleEncoder, texture_payload_size, unpack_payload
 
 
 POSE_FPS = 60
+DEFAULT_ERROR_PIXELS = 1.5
 MAX_KEY_SPAN = 4
 MAX_FLOW_PATH_PIXELS = 8
 FRAME_FIELDS = {"color": "color", "energy": "energy", "depth": "depth", "material": "material", "coat": "coat"}
 
 
-def select_keys(proxy, motion, count, fps, pixels_per_cm, error_pixels):
+def select_keys(proxy, motion, count, fps, pixels_per_cm, error_pixels, *, max_key_span=MAX_KEY_SPAN):
     """본 위치와 회전의 화면 오차가 큰 시각은 키로 남긴다."""
     track = proxy["clips"][motion]
     samples = np.rint(np.arange(count) * track["hz"] / fps).astype(int)
@@ -41,7 +43,7 @@ def select_keys(proxy, motion, count, fps, pixels_per_cm, error_pixels):
     keys = [0]
     while keys[-1] < count - 1:
         first = keys[-1]
-        for last in range(min(first + MAX_KEY_SPAN, count - 1), first, -1):
+        for last in range(min(first + max_key_span, count - 1), first, -1):
             if last == first + 1:
                 break
             fraction = (np.arange(1, last - first) / (last - first))[:, None, None]
@@ -106,9 +108,10 @@ class TilePage:
         self.items.append((slot, None, metadata))
         return len(self.items) - 1
 
-    def write(self, directory, manifest, channels):
+    def write(self, directory, manifest, channels, *, bc7_encoder=None):
         bc7 = self.codec == "bc7_zlib"
-        pages, positions = pack_items(self.pool.items, max_side=2048 if bc7 else 4096, padding=0)
+        pages, positions = pack_items(self.pool.items, max_side=2048 if bc7 else 4096, padding=0,
+                                      alignment=2 if bc7 else 4 if bc7_encoder else 1, compact=True)
         page, = pages
         width, height = page.width, page.height
         raw = np.frombuffer(page.pixels, np.uint8).reshape(height, width, 4)
@@ -117,9 +120,13 @@ class TilePage:
             width, height = width * 2, height * 2
         else:
             raw = raw[..., :channels]
-        payload = zlib.compress(raw.tobytes())
+        codec = "bc7_zlib" if bc7_encoder else self.codec
+        pixels = raw.tobytes()
+        if bc7_encoder:
+            pixels = bc7_encoder.bc7(pixels, width, height, rdo_lambda=0)
+        payload = zlib.compress(pixels)
         digest = sha256(payload).hexdigest()
-        target = directory / f"{self.codec}-{width}x{height}-{digest}.bin"
+        target = directory / f"{codec}-{width}x{height}-{digest}.bin"
         if not target.is_file():
             target.write_bytes(payload)
         frames = []
@@ -129,16 +136,40 @@ class TilePage:
                 dx, dy, w, h = block
                 rect = [rect[0] * 2 + dx, rect[1] * 2 + dy, w, h]
             frames.append(dict(page=0, rect=rect, **metadata))
-        spec = dict(file=relative_to(target, manifest.parent), codec=self.codec, sha256=digest, width=width, height=height)
+        spec = dict(file=relative_to(target, manifest.parent), codec=codec, sha256=digest, width=width, height=height)
         return spec, frames
 
 
-def compose_flow(vectors, tiles):
+def fit_flow_curve(path, end):
+    """중간 변위를 끝 변위에 사영해 단조 Hermite 곡선의 양끝 기울기를 구한다."""
+    squared_length = float(np.sum(end * end))
+    if squared_length < 1e-6:
+        return [1, 1]
+    time = np.arange(1, len(path) + 1) / (len(path) + 1)
+    progress = np.asarray([np.sum(value * end) / squared_length for value in path])
+    basis = np.stack((time * (1 - time)**2, -time**2 * (1 - time)), axis=1)
+    # 중간 표본이 하나여도 등속해에 가까운 기울기를 선택한다.
+    slopes = np.linalg.lstsq(np.vstack((basis, .02 * np.eye(2))),
+                            np.r_[progress - (3 - 2 * time) * time**2, .02, .02], rcond=None)[0]
+    slopes = np.maximum(0, slopes)
+    return (slopes / max(1, slopes.sum() / 3)).tolist()
+
+
+def compact_depth(raster):
+    """RGB24 깊이를 16비트로 양자화하고 유효도 채널을 유지한다."""
+    high, middle, low, valid = raster.astype(np.uint32).transpose(2, 0, 1)
+    depth = ((high << 16) | (middle << 8) | low).astype(np.uint64)
+    depth16 = ((depth * 65535 + DEPTH_MAX // 2) // DEPTH_MAX).astype(np.uint16)
+    return np.stack((depth16 >> 8, depth16 & 255, valid), axis=-1).astype(np.uint8)
+
+
+def compose_flow(vectors, tiles, *, hermite=False):
     """한 파츠의 인접 RG8 변위를 따라 키 사이의 변위를 합성한다."""
     _, _, width, height = tiles[0]["rect"]
     gy, gx = np.mgrid[:height, :width].astype(np.float32)
     total = np.zeros((height, width, 2), dtype=np.float32)
-    for tile in tiles:
+    path = []
+    for index, tile in enumerate(tiles):
         x, y, w, h = tile["rect"]
         if (width, height) != (w, h):
             raise ValueError("파츠 벡터 타일의 픽셀 단위가 프레임 사이에 달라졌다.")
@@ -151,12 +182,17 @@ def compose_flow(vectors, tiles):
         top = field[y0, x0] + fx * (field[y0, x1] - field[y0, x0])
         bottom = field[y1, x0] + fx * (field[y1, x1] - field[y1, x0])
         total += top + fy * (bottom - top)
+        if hermite and index + 1 < len(tiles):
+            path.append(total.copy())
     steps = np.abs(total).max(axis=(0, 1)) / 127
     codes = 128 + np.rint(total / np.where(steps > 0, steps, 1))
-    return codes.astype(np.uint8), {"flow_step": steps.tolist()}
+    metadata = {"flow_step": steps.tolist()}
+    if path:
+        metadata["flow_curve"] = fit_flow_curve(path, total)
+    return codes.astype(np.uint8), metadata
 
 
-def preserve_large_transforms(catalog, directions, keys):
+def preserve_large_transforms(catalog, directions, keys, *, max_flow_path=MAX_FLOW_PATH_PIXELS):
     """본 검사에서 놓치는 검·가동부의 화면 이동도 키 선택에 반영한다."""
     if all(last == first + 1 for first, last in zip(keys, keys[1:])):
         return keys
@@ -197,13 +233,14 @@ def preserve_large_transforms(catalog, directions, keys):
                 if index in retained:
                     traveled.fill(0)
                 traveled += step
-                if (traveled > MAX_FLOW_PATH_PIXELS).any():
+                if (traveled > max_flow_path).any():
                     retained.add(index)
                     traveled = step.copy()
     return sorted(retained)
 
 
-def sparsify_direction(atlas, source, target, coat_target, keys, page_root, sizes):
+def sparsify_direction(atlas, source, target, coat_target, keys, page_root, sizes, *,
+                       hermite=False, depth16=False, bc7_encoder=None):
     clip = atlas["clip"]
     if "keyframe_seconds" in clip:
         raise ValueError("기존 캡처 표본을 가진 아틀라스가 필요하다.")
@@ -213,6 +250,10 @@ def sparsify_direction(atlas, source, target, coat_target, keys, page_root, size
         raise ValueError("단일 페이지의 RG8 PBR 벡터가 필요하다.")
     rasters = {kind: read_page(page, source.parent) for kind, page in pages.items()}
     packed = {kind: TilePage(page["codec"]) for kind, page in pages.items()}
+    if depth16:
+        rasters["depth"] = compact_depth(rasters["depth"])
+        packed["depth"] = TilePage("rgb8_zlib")
+        clip["depth_encoding"] = COMPACT_DEPTH_ENCODING
 
     def retain(kind, index):
         return packed[kind].retain(rasters[kind], tables[kind][index], index)
@@ -220,7 +261,8 @@ def sparsify_direction(atlas, source, target, coat_target, keys, page_root, size
     def flow(indices):
         if len(indices) == 1:
             return retain("vector", indices[0])
-        return packed["vector"].add(*compose_flow(rasters["vector"], [tables["vector"][i] for i in indices]))
+        return packed["vector"].add(*compose_flow(rasters["vector"], [tables["vector"][i] for i in indices],
+                                                  hermite=hermite))
 
     for part in clip["parts"].values():
         frames = part["frames"]
@@ -241,7 +283,8 @@ def sparsify_direction(atlas, source, target, coat_target, keys, page_root, size
     for kind, tile_page in packed.items():
         manifest = coat_target if kind == "coat" else target
         folder = page_root / "coat" / "pages" if kind == "coat" else page_root / "pages"
-        spec, frames = tile_page.write(folder, manifest, rasters[kind].shape[-1])
+        spec, frames = tile_page.write(folder, manifest, rasters[kind].shape[-1],
+                                       bc7_encoder=bc7_encoder if kind == "energy" else None)
         atlas["pages"][kind], tables[kind] = [spec], frames
         for accounting, row, path in ((sizes[0], pages[kind], source), (sizes[1], spec, manifest)):
             accounting[(path.parent / row["file"]).resolve(), row["sha256"]] = texture_payload_size(
@@ -260,17 +303,24 @@ def write_json(path, document):
     path.write_text(json.dumps(document, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
-def build_sparse_atlas(source, destination, *, motion_names=None, error_pixels=1.5):
+def build_sparse_atlas(source, destination, *, motion_names=None, error_pixels=DEFAULT_ERROR_PIXELS,
+                       max_key_span=MAX_KEY_SPAN, max_flow_path=MAX_FLOW_PATH_PIXELS, hermite=False,
+                       depth16=False, bc7_library=None, preserve_motions=()):
     source, destination = Path(source).resolve(), Path(destination).resolve()
     if destination.exists():
         raise FileExistsError(destination)
     catalog = PartMotionCatalog(source)
-    if catalog.paged or not catalog.pbr or not isfinite(error_pixels) or error_pixels <= 0:
+    if (catalog.paged or not catalog.pbr or not isfinite(error_pixels) or error_pixels <= 0
+            or max_key_span < 1 or not isfinite(max_flow_path) or max_flow_path <= 0):
         raise ValueError("방향별 PBR 아틀라스와 양수 화면 오차가 필요하다.")
+    bc7_encoder = OodleEncoder(bc7_library) if bc7_library else None
     root = catalog.data
     source_motions = root["motions"]
     if motion_names and not set(motion_names) <= source_motions.keys():
         raise ValueError("원본에 없는 모션을 지정했다.")
+    preserve_motions = set(preserve_motions)
+    if preserve_motions - source_motions.keys():
+        raise ValueError("원본에 없는 모션의 기존 키 선택을 요청했다.")
     groups = {}
     for motion, directions in source_motions.items():
         groups.setdefault(tuple(sorted(directions.items())), []).append(motion)
@@ -289,8 +339,12 @@ def build_sparse_atlas(source, destination, *, motion_names=None, error_pixels=1
             motion = aliases[0]
             reference = read_atlas_json(source.parent / directions[0][1])["clip"]
             count = len(reference["anchors"])
-            keys = select_keys(root["shadow_proxy"], motion, count, reference["fps"], scale, error_pixels)
-            keys = preserve_large_transforms(catalog, directions, keys)
+            preserve = bool(preserve_motions.intersection(aliases))
+            keys = select_keys(root["shadow_proxy"], motion, count, reference["fps"], scale,
+                               DEFAULT_ERROR_PIXELS if preserve else error_pixels,
+                               max_key_span=MAX_KEY_SPAN if preserve else max_key_span)
+            keys = preserve_large_transforms(catalog, directions, keys,
+                                             max_flow_path=MAX_FLOW_PATH_PIXELS if preserve else max_flow_path)
             result = {}
             for direction_index, (direction, relative) in enumerate(directions):
                 path = source.parent / relative
@@ -299,7 +353,8 @@ def build_sparse_atlas(source, destination, *, motion_names=None, error_pixels=1
                     raise ValueError(f"방향마다 원본 표본이 다르다: {motion}/{direction}")
                 target = stage / "atlases" / f"{len(statistics):03d}-{direction_index}.json"
                 coat_target = stage / "coat" / "directions" / target.name if catalog.coat_members else None
-                sparsify_direction(atlas, path, target, coat_target, keys, stage, sizes)
+                sparsify_direction(atlas, path, target, coat_target, keys, stage, sizes, hermite=hermite and not preserve,
+                                   depth16=depth16, bc7_encoder=bc7_encoder)
                 name = result[direction] = target.relative_to(stage).as_posix()
                 if coat_target:
                     coat_members[name] = coat_target.relative_to(stage / "coat").as_posix()
@@ -308,6 +363,10 @@ def build_sparse_atlas(source, destination, *, motion_names=None, error_pixels=1
             statistics[motion] = {"source_frames": count, "keys": keys, "directions": len(result)}
         root["motions"] = motions
         root["shared_pose_fps"] = POSE_FPS
+        if depth16:
+            root["depth_encoding"] = COMPACT_DEPTH_ENCODING
+        if hermite:
+            root["hermite_flow"] = True
         root["shadow_proxy"]["clips"] = {key: root["shadow_proxy"]["clips"][key] for key in motions}
         for field in ("part_spaces", "direction_correspondence_by_motion"):
             if field in root:
@@ -318,6 +377,9 @@ def build_sparse_atlas(source, destination, *, motion_names=None, error_pixels=1
             root["coat_index"] = "coat/index.json"
             write_json(stage / root["coat_index"], {"channels": COAT_CHANNELS, "members": coat_members})
         report = {"source_sha256": sha256(source.read_bytes()).hexdigest(), "error_pixels": error_pixels,
+                  "max_key_span": max_key_span, "max_flow_path": max_flow_path, "hermite": hermite,
+                  "depth16": depth16, "surface_bc7": bc7_encoder is not None,
+                  "preserve_motions": sorted(preserve_motions),
                   "source_texture_bytes": sum(sizes[0].values()), "sparse_texture_bytes": sum(sizes[1].values()),
                   "motions": statistics}
         write_json(stage / "catalog.json", root)
@@ -331,10 +393,19 @@ def main():
     parser.add_argument("--catalog", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--motion", action="append", help="대조할 모션 이름. 생략하면 전체를 변환한다.")
-    parser.add_argument("--error-pixels", type=float, default=1.5)
+    parser.add_argument("--error-pixels", type=float, default=DEFAULT_ERROR_PIXELS)
+    parser.add_argument("--max-key-span", type=int, default=MAX_KEY_SPAN)
+    parser.add_argument("--max-flow-path", type=float, default=MAX_FLOW_PATH_PIXELS)
+    parser.add_argument("--hermite", action="store_true", help="키 사이의 벡터 위상에 Hermite 기울기를 저장한다.")
+    parser.add_argument("--preserve-motion", action="append", default=[],
+                        help="지정한 모션은 기존 키 선택 기준과 선형 벡터 위상을 유지한다.")
+    parser.add_argument("--depth16", action="store_true", help="깊이 16비트와 유효도 8비트를 저장한다.")
+    parser.add_argument("--surface-bc7-library", type=Path, help="노멀·발광 페이지를 인코딩할 로컬 Oodle DLL.")
     args = parser.parse_args()
     print(json.dumps(build_sparse_atlas(args.catalog, args.output, motion_names=args.motion,
-                                        error_pixels=args.error_pixels)))
+                                        error_pixels=args.error_pixels, max_key_span=args.max_key_span,
+                                        max_flow_path=args.max_flow_path, hermite=args.hermite, depth16=args.depth16,
+                                        bc7_library=args.surface_bc7_library, preserve_motions=args.preserve_motion)))
 
 
 if __name__ == "__main__":

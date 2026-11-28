@@ -1,14 +1,10 @@
 """방향 전환 중 재생 위상과 UI 일시정지·초기화를 확인한다."""
 
-import importlib.util
-from pathlib import Path
 import unittest
 
 from ferrial_drive.assets.directional import DirectionalPlayback, SCREEN_DIRECTIONS
 from ferrial_drive.assets.sprites import SpriteClip, SpriteFrame
-
-
-ROOT = Path(__file__).resolve().parents[2]
+from ferrial_drive.ui.preview import create_preview
 
 
 def sample_playback():
@@ -49,10 +45,7 @@ class DirectionalPlaybackTests(unittest.TestCase):
             DirectionalPlayback({})
 
     def test_ui_v2_updates_mouse_facing_and_freezes_during_pause(self):
-        spec = importlib.util.spec_from_file_location("ui_v2_idle_sample", ROOT / "ferrial_drive/ui_v2/preview.py")
-        sample = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(sample)
-        program = sample.create_preview()
+        program = create_preview()
         program.player_idle = sample_playback()
         x, y = program.camera.world_to_screen(program.player_world)
         program.mouse = (x + 400, y)

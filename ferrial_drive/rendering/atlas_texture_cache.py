@@ -2,7 +2,6 @@
 
 from contextlib import contextmanager, nullcontext
 import ctypes as ct
-from pathlib import Path
 from threading import get_ident
 
 from ferrial_drive.diagnostics import TimingRecorder
@@ -13,7 +12,7 @@ from .direction_texture_arrays import (
 )
 from .gl_pass import flush_sdl_renderer
 from .texture_codecs import bc7_size, texture_payload_size
-from .texture_page_work import TexturePageWork
+from .texture_page_work import ResolvedTexturePage, TexturePageWork, texture_page_key
 
 
 class TextureUploadBinding:
@@ -134,7 +133,7 @@ class AtlasTextureCache:
 
     @staticmethod
     def page_key(page, directory):
-        return ((Path(directory) / page["file"]).resolve(), page["sha256"])
+        return texture_page_key(page, directory)
 
     def _assert_owner(self):
         if get_ident() != self.owner_thread_id:
@@ -281,8 +280,7 @@ class AtlasTextureCache:
 
     def acquire(self, page, directory, *, prepared=None, array_slot=None, exact=False):
         self._assert_owner()
-        path = (Path(directory) / page["file"]).resolve()
-        key = (path, page["sha256"])
+        key = self.page_key(page, directory)
         if key in self.entries:
             self.hits += 1
             self.entries[key]["references"] += 1
@@ -292,7 +290,8 @@ class AtlasTextureCache:
         if min(width, height) < 1 or max(width, height) > max_size:
             raise ValueError("GPU 페이지 크기 제한을 초과했다.")
         if prepared is None:
-            work = TexturePageWork(page, directory, timings=self.timings, ktx_library=self.ktx_library)
+            work = TexturePageWork(ResolvedTexturePage(page, key), directory,
+                                   timings=self.timings, ktx_library=self.ktx_library)
             work.run()
             prepared = work.take_result()
         if prepared.key != key or prepared.size != (width, height) or prepared.codec != page["codec"]:

@@ -13,7 +13,7 @@ PART_UPSCALE_BORDER = 2
 
 
 @contextmanager
-def render_target(pico, texture):
+def render_target(pico, texture, *, clear=True):
     renderer = pico.renderer
     previous = pico.SDL_GetRenderTarget(renderer)
     rgba = tuple(ct.c_ubyte() for _ in range(4))
@@ -29,8 +29,9 @@ def render_target(pico, texture):
     if pico.SDL_SetRenderTarget(renderer, texture):
         raise RuntimeError("플레이어 렌더 타깃을 연결할 수 없다.")
     try:
-        pico.SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0)
-        pico.SDL_RenderClear(renderer)
+        if clear:
+            pico.SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0)
+            pico.SDL_RenderClear(renderer)
         yield
     finally:
         pico.SDL_SetRenderTarget(renderer, previous)
@@ -192,20 +193,22 @@ class PartSheetUpscaler:
                 self.sampler.close()
                 raise
 
-    def draw(self, source, source_size, output, output_size, regions, *, gl_sheet=None):
+    def composite(self, source, source_size, regions, *, gl_sheet=None):
         sampler = self.sampler
+        batch = gl_sheet.batch(sampler) if gl_sheet else sampler.batch()
+        source_binding = gl_sheet.bind_input(sampler, 0, source, sdl=True) if gl_sheet else nullcontext()
+        with batch, source_binding:
+            if not gl_sheet and self.pico.SDL_GL_BindTexture(source, None, None):
+                raise RuntimeError("적 확대 시트 OpenGL 연결 실패")
+            sampler.glUniform1i(sampler.uniforms["artwork"], 0)
+            sampler.glUniform2f(sampler.uniforms["atlasSize"], *source_size)
+            sampler.glUniform4f(sampler.uniforms["modulation"], 1, 1, 1, 1)
+            sampler.glUniform1f(sampler.uniforms["premultipliedSource"], 1)
+            sampler.draw_rectangles(regions)
 
+    def draw(self, source, source_size, output, output_size, regions, *, gl_sheet=None):
         def paint_color():
-            batch = gl_sheet.batch(sampler) if gl_sheet else sampler.batch()
-            source_binding = gl_sheet.bind_input(sampler, 0, source, sdl=True) if gl_sheet else nullcontext()
-            with batch, source_binding:
-                if not gl_sheet and self.pico.SDL_GL_BindTexture(source, None, None):
-                    raise RuntimeError("적 확대 시트 OpenGL 연결 실패")
-                sampler.glUniform1i(sampler.uniforms["artwork"], 0)
-                sampler.glUniform2f(sampler.uniforms["atlasSize"], *source_size)
-                sampler.glUniform4f(sampler.uniforms["modulation"], 1, 1, 1, 1)
-                sampler.glUniform1f(sampler.uniforms["premultipliedSource"], 1)
-                sampler.draw_rectangles(regions)
+            self.composite(source, source_size, regions, gl_sheet=gl_sheet)
 
         if self.aa is None:
             target = gl_sheet.target(output, output_size) if gl_sheet else render_target(self.pico, output)

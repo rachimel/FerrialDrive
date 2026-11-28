@@ -46,7 +46,7 @@ def main():
     results = []
     for path in images:
         for scale in dict.fromkeys(SHADOW_QUALITY_SCALES.values()) if args.quality_profiles else (args.scale,):
-            result = prepare_alpha_data(path, scale=scale, scaled_path=args.quality_profiles)
+            result = prepare_alpha_data(path, scale=scale)
             results.append(result)
             print(json.dumps(result, ensure_ascii=True), flush=True)
     print(json.dumps({"prepared": len(results), "alpha_bytes": sum(row["alpha_bytes"] for row in results),

@@ -60,24 +60,6 @@ def frame_interval(phase, count):
     return index, value - index
 
 
-def advance_combo_phase(index, phase, delta_seconds, durations, *, boundary="zero"):
-    """연계 경계에서 남은 시간 이월과 첫 위상 출력 후보를 명시적으로 구분한다."""
-    phase = validate_phase(phase)
-    if (not durations or any(not isfinite(value) or value <= 0 for value in durations)
-            or type(index) is not int or not 0 <= index < len(durations)
-            or not isfinite(delta_seconds) or delta_seconds < 0 or boundary not in ("carry", "zero")):
-        raise ValueError("콤보 위상 갱신 입력 오류")
-    seconds = phase * durations[index] + delta_seconds
-    if boundary == "zero" and seconds >= durations[index]:
-        return (index + 1) % len(durations), 0.0
-    if boundary == "carry":
-        seconds %= sum(durations)
-        while seconds >= durations[index]:
-            seconds -= durations[index]
-            index = (index + 1) % len(durations)
-    return index, seconds / durations[index]
-
-
 def premultiply_rgba(pixels):
     result = bytearray(pixels)
     for index in range(0, len(result), 4):

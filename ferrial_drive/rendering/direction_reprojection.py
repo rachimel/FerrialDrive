@@ -72,7 +72,7 @@ def direction_frame(correspondence, clips, spans, interval):
             spec = clips[direction]["parts"][name]
             a, b = spec["frames"][index:index + 2]
             center = a["center_depth"] + (b["center_depth"] - a["center_depth"]) * alpha
-            endpoints.append({"a": a, "b": b, "crop": spec["crop"], "bank": banks.index(direction),
+            endpoints.append({"name": name, "a": a, "b": b, "crop": spec["crop"], "bank": banks.index(direction),
                               "shift": (group, 0, center)})
             x, y, w, h = spec["crop"]
             mat = transforms[2 * group + end]

@@ -139,6 +139,10 @@ def cross(a, b):
     return ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
 
 
+def position_at(a, b, weight):
+    return tuple(first * (1 - weight) + second * weight for first, second in zip(a[:3], b[:3]))
+
+
 def interpolate_rotation(a, b, weight):
     # 같은 회전을 나타내는 두 부호 중 가까운 쪽을 보간한다.
     sign = 1 if dot(a, b) >= 0 else -1
@@ -201,8 +205,9 @@ class PartShadowMap:
         self.pixel_scale = data["pixel_scale"]
         proxy = data["shadow_proxy"]
         bones = proxy["bones"]
+        self.bone_indices = {bone: index for index, bone in enumerate(bones)}
         self.caster_bones = tuple(bones if caster_bones is None else caster_bones)
-        self.caster_indices = tuple(bones.index(bone) for bone in self.caster_bones)
+        self.caster_indices = tuple(self.bone_indices[bone] for bone in self.caster_bones)
         bounds = (proxy["bounds"][index] for index in self.caster_indices)
         self.corners = [tuple(tuple((lo + hi) * .5 + (hi - lo) * (.43 if index & (1 << axis) else -.43)
                                     for axis, (lo, hi) in enumerate(zip(low, high)))
@@ -317,11 +322,17 @@ class PartShadowMap:
             self.BindFramebuffer(0x8CA8, previous_read)
             s.glBindTexture(0x0DE1, bound)
 
-    def prepare(self, name, seconds, yaw, loop, duration, *, cache_geometry=False):
+    @staticmethod
+    def frame_key(name, seconds, yaw, loop, duration):
+        return name, seconds % duration if loop else min(seconds, duration), yaw
+
+    def prepare(self, name, seconds, yaw, loop, duration, *, cache_geometry=False,
+                lower_pose=None, hidden_bones=()):
         if not self.enabled:
             return
-        elapsed = seconds % duration if loop else min(seconds, duration)
-        key = name, elapsed, yaw
+        key = self.frame_key(name, seconds, yaw, loop, duration)
+        if lower_pose or hidden_bones:
+            key += (lower_pose, hidden_bones)
         if key == self.pose_key:
             return
         vertices, self.ground_bounds = self.pose_geometry(key, cache_geometry)
@@ -332,12 +343,8 @@ class PartShadowMap:
     def pose_geometry(self, key, cache_geometry):
         geometry = self.ground_geometry.get(key) if cache_geometry else None
         if geometry is None:
-            name, elapsed, yaw = key
-            hz, poses, upper = self.tracks[name]
-            index = min(floor(elapsed * hz), len(poses) - 1)
-            weight = elapsed * hz - index
-            a, b = poses[index], poses[min(index + 1, len(poses) - 1)]
-            geometry = self.project_pose(a, b, weight, upper, yaw)
+            lower_pose, hidden_bones = key[3:] if len(key) > 3 else (None, ())
+            geometry = self.project_pose(*self.pose_samples(key[:3]), lower_pose, hidden_bones)
             if cache_geometry and self.ground_geometry_limit:
                 self.ground_geometry[key] = geometry
                 if len(self.ground_geometry) > self.ground_geometry_limit:
@@ -347,14 +354,29 @@ class PartShadowMap:
             self.ground_geometry_hits += 1
         return geometry
 
-    def project_pose(self, a, b, weight, upper, yaw):
+    def pose_samples(self, key):
+        name, elapsed, yaw = key
+        hz, poses, upper = self.tracks[name]
+        position = elapsed * hz
+        index = min(floor(position), len(poses) - 1)
+        return poses[index], poses[min(index + 1, len(poses) - 1)], position - index, upper, yaw
+
+    def project_pose(self, a, b, weight, upper, yaw, lower_pose=None, hidden_bones=()):
+        lower_map = self
+        lower_a, lower_b, lower_weight = a, b, weight
+        if lower_pose is not None:
+            lower_map, lower_key = lower_pose
+            lower_a, lower_b, lower_weight, _, lower_yaw = lower_map.pose_samples(lower_key)
+            yaw = yaw[0], lower_yaw[1]
         upper_angle, lower_angle = map(radians, yaw)
         upper_c, upper_s = cos(upper_angle), sin(upper_angle)
         lower_c, lower_s = cos(lower_angle), sin(lower_angle)
-        waist_x, waist_y = (first * (1 - weight) + second * weight
-                           for first, second in zip(a[self.waist][:2], b[self.waist][:2]))
-        shift_x = (lower_c - upper_c) * waist_x - (lower_s - upper_s) * waist_y
-        shift_y = (lower_s - upper_s) * waist_x + (lower_c - upper_c) * waist_y
+        waist_x, waist_y, waist_z = position_at(a[self.waist], b[self.waist], weight)
+        base_waist = lower_map.waist
+        base_x, base_y, base_z = position_at(lower_a[base_waist], lower_b[base_waist], lower_weight)
+        shift_x = (lower_c * base_x - lower_s * base_y) - (upper_c * waist_x - upper_s * waist_y)
+        shift_y = (lower_s * base_x + lower_c * base_y) - (upper_s * waist_x + upper_c * waist_y)
+        shift_z = base_z - waist_z
         (gx, gy, gz), (hx, hy, hz) = self.ground_axes
         (lx, ly, lz), (ux, uy, uz), (nx, ny, nz) = self.light_matrix
         light_x, light_y, light_z = self.light_origin
@@ -362,16 +384,27 @@ class PartShadowMap:
         if perspective:
             key_x, key_y, key_z = self.surface_light_position
         vertices, pixel_xs, pixel_ys = [], [], []
-        for index, corners in zip(self.caster_indices, self.corners):
-            start, end = a[index], b[index]
-            tx, ty, tz = (first * (1 - weight) + second * weight
-                          for first, second in zip(start[:3], end[:3]))
-            (ax, ay, az), (bx, by, bz), (cx, cy, cz) = interpolate_rotation(start[3:], end[3:], weight)
-            c, s, dx, dy = (upper_c, upper_s, shift_x, shift_y) if upper[index] else (lower_c, lower_s, 0, 0)
+        for bone, index, corners in zip(self.caster_bones, self.caster_indices, self.corners):
+            if bone in hidden_bones:
+                # 인덱스 버퍼를 공유하므로 숨긴 박스는 면적이 0인 삼각형으로 보낸다.
+                vertices.extend((0,) * 24)
+                continue
+            if upper[index]:
+                start, end, blend = a[index], b[index], weight
+                c, s, dx, dy, dz = upper_c, upper_s, shift_x, shift_y, shift_z
+            else:
+                lower_index = lower_map.bone_indices.get(bone)
+                if lower_index is None:
+                    start, end, blend = a[index], b[index], weight
+                else:
+                    start, end, blend = lower_a[lower_index], lower_b[lower_index], lower_weight
+                c, s, dx, dy, dz = lower_c, lower_s, 0, 0, 0
+            tx, ty, tz = position_at(start, end, blend)
+            (ax, ay, az), (bx, by, bz), (cx, cy, cz) = interpolate_rotation(start[3:], end[3:], blend)
             for x, y, z in corners:
                 px = ax * x + ay * y + az * z + tx
                 py = bx * x + by * y + bz * z + ty
-                pz = cx * x + cy * y + cz * z + tz
+                pz = cx * x + cy * y + cz * z + tz + dz
                 wx, wy = c * px - s * py + dx, s * px + c * py + dy
                 if perspective:
                     cast = key_z / max(1.0, key_z - pz)
@@ -385,6 +418,8 @@ class PartShadowMap:
                     vertices.extend((lx * wx + ly * wy + lz * pz - light_x,
                                      ux * wx + uy * wy + uz * pz - light_y,
                                      nx * wx + ny * wy + nz * pz - light_z))
+        if not pixel_xs:
+            return self.vertex_data.pack(*vertices), None
         pivot_x, pivot_y = self.pivot
         left, top = floor(min(pixel_xs) + pivot_x) - 3, floor(min(pixel_ys) + pivot_y) - 3
         right, bottom = ceil(max(pixel_xs) + pivot_x) + 3, ceil(max(pixel_ys) + pivot_y) + 3
@@ -434,31 +469,37 @@ class PartShadowMap:
                 self.depth_draws += 1
 
     def render_surface(self, texture, bounds, border):
+        self.render_surfaces(((self, (texture, bounds, border)),))
+
+    def render_surfaces(self, sources):
+        """깊이 대상별 투영은 유지하고 GL 상태 설정과 복구를 공유한다."""
         s, p = self.surface_sampler, self.pico
-        x, y, width, height = bounds
         flush_sdl_renderer(p)
         active = s.integer(0x84E0)
         s.glActiveTexture(0x84C0)
         previous = s.integer(0x8069)
         try:
-            if p.SDL_GL_BindTexture(texture, None, None):
-                raise RuntimeError("본체 깊이 텍스처를 그림자 셰이더에 연결할 수 없다.")
-            try:
-                with self.depth_pass(s, self.surface_texture, points=True):
-                    s.glViewport(0, 0, self.size, self.size)
+            with self.depth_pass(s, sources[0][0].surface_texture, points=True):
+                s.glUniform1i(s.uniforms["casterSurface"], 0)
+                for index, (target, (texture, (x, y, width, height), border)) in enumerate(sources):
+                    if index:
+                        self.FramebufferTexture2D(0x8CA9, 0x8D00, 0x0DE1, target.surface_texture.value, 0)
+                    s.glViewport(0, 0, target.size, target.size)
                     self.Clear(0x00000100)
-                    s.glUniform1i(s.uniforms["casterSurface"], 0)
-                    s.glUniform4f(s.uniforms["casterGrid"], width, border, self.caster_point_size, 0)
-                    s.glUniform2f(s.uniforms["casterOrigin"], x, y)
-                    self.upload_projection(s)
-                    self.DrawArrays(0x0000, 0, width * height)
-            finally:
-                p.SDL_GL_UnbindTexture(texture)
+                    if p.SDL_GL_BindTexture(texture, None, None):
+                        raise RuntimeError("본체 깊이 텍스처를 그림자 셰이더에 연결할 수 없다.")
+                    try:
+                        s.glUniform4f(s.uniforms["casterGrid"], width, border, target.caster_point_size, 0)
+                        s.glUniform2f(s.uniforms["casterOrigin"], x, y)
+                        target.upload_projection(s)
+                        self.DrawArrays(0x0000, 0, width * height)
+                        target.surface_draws += 1
+                    finally:
+                        p.SDL_GL_UnbindTexture(texture)
         finally:
             s.glActiveTexture(0x84C0)
             s.glBindTexture(0x0DE1, previous)
             s.glActiveTexture(active)
-        self.surface_draws += 1
 
     @contextmanager
     def depth_pass(self, s, texture, *, points=False, tiled=False):

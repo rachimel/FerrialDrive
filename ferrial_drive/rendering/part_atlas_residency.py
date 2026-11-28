@@ -8,7 +8,7 @@ import os
 
 from .direction_texture_arrays import DirectionArrayUploadError
 from .texture_codecs import texture_payload_size
-from .texture_page_work import DEFAULT_DECODE_WORKERS, TexturePageWork, decoded_pages
+from .texture_page_work import DEFAULT_DECODE_WORKERS, ResolvedTexturePage, TexturePageWork, decoded_pages
 
 
 DIRECTION_LOOKAHEAD_FRAMES = 8
@@ -87,7 +87,9 @@ class PartAtlasResidency:
             page, = pages
             page_key = self.cache.page_key(page, path.parent)
             fields[kind] = page_key
-            requests.setdefault(page_key, dict(page, file=page_key[0]))
+            if page_key not in requests:
+                requests[page_key] = (page if isinstance(page, ResolvedTexturePage)
+                                      else ResolvedTexturePage(dict(page, file=page_key[0]), page_key))
         return {"data": data, "pages": fields, "keys": tuple(fields.values()), "pose_identity": object()}, requests
 
     def require(self, keys, *, preload_limit_bytes=None, direction_arrays=False):

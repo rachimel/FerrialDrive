@@ -197,6 +197,62 @@ class CompactTests(CompactFixture,unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("FDRIVE_GPU_TESTS")=="1","실제 GPU 선택 검사")
 class CompactGpuTests(CompactFixture,unittest.TestCase):
+    def test_streamed_pool_reuses_storage_and_replaces_pixels(self):
+        from ferrial_drive.diagnostics.gpu_profile import Uhd630Profile, raw_bind_gl
+        from ferrial_drive.rendering.atlas_texture_cache import AtlasTextureCache
+        from ferrial_drive.rendering.canvas import PicoCanvas
+        from ferrial_drive.rendering.texture_page_work import TexturePagePayload
+
+        with PicoCanvas(64, 64, "아틀라스 풀 검증", vsync=False) as canvas, Uhd630Profile(canvas.pico) as guard:
+            pico = canvas.pico
+            cache = AtlasTextureCache(pico, synchronize_upload=False)
+            cache.configure_pool(256 * 1024)
+            read = raw_bind_gl(pico, "glGetTexImage", None, [ct.c_uint] * 4 + [ct.c_void_p])
+            read_bc7 = raw_bind_gl(pico, "glGetCompressedTexImage", None, [ct.c_uint, ct.c_int, ct.c_void_p])
+            pack = raw_bind_gl(pico, "glPixelStorei", None, [ct.c_uint, ct.c_int])
+            pack(0x0D05, 1)
+            directory = Path.cwd()
+            try:
+                for codec, format_id in (("rgba_zlib", 0x1908), ("rgb8_zlib", 0x1907), ("bc7_zlib", None)):
+                    old_texture = None
+                    compressed = format_id is None
+                    for index in range(2):
+                        width, height = 15 - index, 11
+                        size = texture_payload_size(codec, width, height)
+                        page = dict(file=f"{codec}-{index}", sha256=str(index), width=width, height=height, codec=codec)
+                        key = cache.page_key(page, directory)
+                        pixels = (bytes((0x40, index)) + bytes(14)) * (size // 16) if compressed else bytes([42 + index]) * size
+                        _, entry = cache.acquire(page, directory, prepared=TexturePagePayload(
+                            key, (width, height), codec, len(pixels), pixels, compressed))
+                        try:
+                            if old_texture is not None:
+                                self.assertEqual(entry["gl_texture"], old_texture)
+                            old_texture = entry["gl_texture"]
+                            storage_width = entry["storage_size"][0]
+                            data = (ct.c_ubyte * entry["gpu"]["storage_bytes"])()
+                            with cache.binding.bound():
+                                cache.binding.bind_texture(0x0DE1, old_texture)
+                                if compressed:
+                                    read_bc7(0x0DE1, 0, data)
+                                    pitch, row_bytes, rows = storage_width // 4 * 16, (width + 3) // 4 * 16, (height + 3) // 4
+                                else:
+                                    read(0x0DE1, 0, format_id, 0x1401, data)
+                                    channels = size // (width * height)
+                                    pitch, row_bytes, rows = storage_width * channels, width * channels, height
+                            raw = bytes(data)
+                            self.assertEqual(b"".join(raw[start:start + row_bytes]
+                                                      for start in range(0, rows * pitch, pitch)), pixels)
+                        finally:
+                            cache.release(key)
+                self.assertEqual((cache.pool_hits, cache.texture_allocations), (3, 3))
+                self.assertLessEqual(cache.pooled_bytes, 256 * 1024)
+                cache.configure_pool(0)
+                self.assertEqual(cache.report()["gpu_allocated_bytes"], 0)
+                self.assertFalse(guard.violations)
+            finally:
+                pack(0x0D05, 4)
+                cache.purge_pool()
+
     def test_gpu_pixels_formats_and_storage_match_expected_channels(self):
         import pico2d.pico2d as pico
         from ferrial_drive.rendering.canvas import PicoCanvas

@@ -8,10 +8,12 @@ from .atlas_json import read_atlas_json
 from .part_metadata import pack_direction_metadata, pack_shadow_metadata
 from .part_motion_atlas import MAX_PARTS
 from .part_pbr import COAT_CHANNELS
+from .texture_page_work import ResolvedTexturePage, texture_page_key
 
 
 class PartMotionCatalog:
-    def __init__(self, source, *, part_spaces=None, max_records=32, packed=False, metadata_archive=None):
+    def __init__(self, source, *, part_spaces=None, max_records=32, packed=False, metadata_archive=None,
+                 resolve_pages=False):
         self.coat_folder = self.coat_members = None
         self.records = OrderedDict()
         self.max_records = max(2, max_records)
@@ -27,6 +29,7 @@ class PartMotionCatalog:
         self.texture_scale = self.data.get("texture_scale") or 1 / (self.data.get("texture_divisor") or 1)
         layout = self.data.get("part_pages")
         self.paged = layout is not None
+        self.resolve_pages = resolve_pages and not self.paged
         self.frame_crop = self.paged and layout.get("geometry_crop") == "frame"
         if self.paged and layout.get("version") != 1:
             raise ValueError("지원하지 않는 파츠 페이지 형식이다.")
@@ -87,7 +90,7 @@ class PartMotionCatalog:
         if self.metadata_archive is not None:
             cached = self.metadata_archive.read(path, coat=coat_path)
             if cached is not None:
-                return cached
+                return self._prepare_page_paths(cached, path.parent)
         data = read_atlas_json(path)
         clip = data.get("clip", {})
         if (keys := clip.get("keyframe_seconds")) is not None:
@@ -103,11 +106,22 @@ class PartMotionCatalog:
             texture = (coat_path.parent / page["file"]).resolve()
             if not texture.is_relative_to(self.coat_folder):
                 raise ValueError("코팅 페이지가 코팅 폴더 밖에 있다.")
-            data["pages"]["coat"] = [dict(page, file=str(texture))]
+            spec = dict(page, file=str(texture))
+            if self.resolve_pages:
+                spec = ResolvedTexturePage(spec, (texture, page["sha256"]))
+            data["pages"]["coat"] = [spec]
             data["frames"]["coat"] = coat["frames"]
             for part, spec in data["clip"]["parts"].items():
                 for frame, tile in zip(spec["frames"], coat["parts"][part], strict=True):
                     frame["coat"] = tile
         if self.packed:
             pack_direction_metadata(data)
-        return data
+        return self._prepare_page_paths(data, path.parent)
+
+    def _prepare_page_paths(self, data, directory):
+        if not self.resolve_pages:
+            return data
+        pages = {kind: [page if isinstance(page, ResolvedTexturePage)
+                        else ResolvedTexturePage(page, texture_page_key(page, directory)) for page in group]
+                 for kind, group in data["pages"].items()}
+        return dict(data, pages=pages)

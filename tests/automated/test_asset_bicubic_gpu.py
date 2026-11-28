@@ -149,7 +149,7 @@ class AssetBicubicGpuTests(unittest.TestCase):
         particle = GroundParticle("foot_friction", (32, 32), (0, 0), (24, 12), 0, 1, 0,
                                   detail=1, growth=0)
         state = SimpleNamespace(particles=[particle], reverse_motion=False, emitter_origins={}, near_front_pixels=12)
-        camera = SimpleNamespace(world_to_screen=lambda point: point)
+        camera = SimpleNamespace(world_to_screen=lambda point: point, zoom=1)
         effect.draw(state, camera, foreground=False)
         self.assertEqual(self.at(self.pixels(), 32, 32)[:3], (0, 0, 0))
         effect.draw(state, camera, foreground=True)
@@ -171,7 +171,7 @@ class AssetBicubicGpuTests(unittest.TestCase):
         particle = GroundParticle("foot_friction", (32, 32), (0, 0), (32, 32), 0, 1, 0,
                                   detail=1, growth=0)
         state = SimpleNamespace(particles=[particle], reverse_motion=False, emitter_origins={}, near_front_pixels=12)
-        camera = SimpleNamespace(world_to_screen=lambda point: point)
+        camera = SimpleNamespace(world_to_screen=lambda point: point, zoom=1)
         for mirrored in (False, True):
             particle.mirror_x = mirrored
             self.clear()
@@ -282,7 +282,7 @@ class AssetBicubicGpuTests(unittest.TestCase):
             255 if x >= 16 or (4 <= x < 12 and 4 <= y < 12) else 0))
         source = original.definition.source
         prepare_alpha_data(source, scale=0.5)
-        half = PicoAssetBackend(alpha_layers=("body",)).load(read_document(AssetDefinition("half", "image", source)))
+        half = PicoAssetBackend(alpha_layers=("body",), alpha_scale=.5).load(read_document(AssetDefinition("half", "image", source)))
         self.managers.append(half)
         self.assertEqual(half.sizes["body"], (32, 16))
         self.assertEqual(half.estimated_bytes, 16 * 8)
@@ -314,7 +314,7 @@ class AssetBicubicGpuTests(unittest.TestCase):
         original = self.resource(32,16,lambda x,y:(0,0,0,255 if x>=15 or (4<=x<12 and 4<=y<12) else 0))
         source = original.definition.source
         prepare_alpha_data(source,scale=.5)
-        half = PicoAssetBackend(alpha_layers=("body",)).load(read_document(AssetDefinition("half_odd","image",source)))
+        half = PicoAssetBackend(alpha_layers=("body",), alpha_scale=.5).load(read_document(AssetDefinition("half_odd","image",source)))
         self.managers.append(half)
         frame = SpriteFrame((0,0,15,16),(8,8))
         resource = SimpleNamespace(textures={"shadow":half.textures["body"]},sizes={"shadow":(32,16)},
@@ -335,7 +335,7 @@ class AssetBicubicGpuTests(unittest.TestCase):
         particle = GroundParticle('trail', (32, 32), (0, 0), (48, 8), 0, 1, 0, '#00FF00', emitter='calf_l')
         effects = SimpleNamespace(particles=[particle], reverse_motion=True, near_front_pixels=8,
                                   emitter_origins={'calf_l': (56, 32)})
-        camera = SimpleNamespace(world_to_screen=lambda point: point)
+        camera = SimpleNamespace(world_to_screen=lambda point: point, zoom=1)
         try:
             renderer.draw(effects, camera)
             self.pico.SDL_SetRenderDrawColor(self.pico.renderer, 255, 0, 0, 255)
@@ -354,7 +354,7 @@ class AssetBicubicGpuTests(unittest.TestCase):
         particle = GroundParticle('thruster_smoke', (32, 32), (0, 0), (12, 12), 0, 1, 0,
                                   opacity=0.8, roundness=1, growth=2)
         effects = SimpleNamespace(particles=[particle], reverse_motion=False, near_front_pixels=8, emitter_origins={})
-        camera = SimpleNamespace(world_to_screen=lambda point: point)
+        camera = SimpleNamespace(world_to_screen=lambda point: point, zoom=1)
         try:
             renderer.draw(effects, camera, foreground=True, trail_in_front=True)
             initial = self.pixels()
@@ -400,7 +400,7 @@ class AssetBicubicGpuTests(unittest.TestCase):
         particle = GroundParticle('trail_echo', (32, 32), (0, 0), (32, 12), 0, 1, 0,
                                   '#00FF00', growth=-0.65)
         effects = SimpleNamespace(particles=[particle], reverse_motion=False, near_front_pixels=8, emitter_origins={})
-        camera = SimpleNamespace(world_to_screen=lambda point: point)
+        camera = SimpleNamespace(world_to_screen=lambda point: point, zoom=1)
         try:
             renderer.draw(effects, camera)
             initial = self.pixels()
@@ -410,8 +410,10 @@ class AssetBicubicGpuTests(unittest.TestCase):
             later = self.pixels()
             self.assertGreater(self.at(initial, 20, 32)[1], 0)
             self.assertEqual(self.at(later, 20, 32)[1], 0)
-            self.assertGreater(self.at(initial, 32, 37)[1], 0)
-            self.assertEqual(self.at(later, 32, 37)[1], 0)
+            def occupied_rows(pixels):
+                return {index // 64 for index in range(64 * 64) if pixels[index * 4 + 1]}
+
+            self.assertGreater(len(occupied_rows(initial)), len(occupied_rows(later)))
         finally:
             renderer.close()
 

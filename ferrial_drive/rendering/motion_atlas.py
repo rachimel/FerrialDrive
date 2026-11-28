@@ -74,34 +74,56 @@ class UniqueFrames:
         return self.lookup[key]
 
 
-def pack_items(items, *, max_side=2048, padding=4):
-    """4픽셀 경계의 단순 선반 패킹. 큰 데이터는 페이지로 나눈다."""
+def pack_items(items, *, max_side=2048, padding=4, alignment=4, compact=False):
+    """타일을 정렬해 선반에 배치하고 큰 데이터는 페이지로 나눈다."""
     import numpy as np
-    if not items or max_side < 8 or max_side % 4 or padding < 0 or padding % 4:
+    if (not items or alignment not in (1, 2, 4) or max_side < 8 or max_side % alignment
+            or padding < 0 or padding % alignment):
         raise ValueError("아틀라스 크기·패딩·입력 오류")
-    dimensions = [(align_four(item.width + padding * 2), align_four(item.height + padding * 2))
-                  for item in items]
+
+    def align(value):
+        return ceil(value / alignment) * alignment
+
+    dimensions = [(align(item.width + padding * 2), align(item.height + padding * 2)) for item in items]
     if any(max(size) > max_side for size in dimensions):
         raise ValueError("프레임이 아틀라스 페이지 제한보다 크다.")
-    side = min(max_side, max(max(w for w, _ in dimensions), align_four(ceil(sqrt(sum(w*h for w, h in dimensions))))))
-    positions, pages = [None] * len(items), []
-    page, x, y, shelf_height = [], 0, 0, 0
-    for index in sorted(range(len(items)), key=lambda i: (-dimensions[i][1], -dimensions[i][0], i)):
-        width, height = dimensions[index]
-        if x + width > side:
-            x, y, shelf_height = 0, y + shelf_height, 0
-        if y + height > max_side:
-            pages.append(page)
-            page, x, y, shelf_height = [], 0, 0, 0
-        page.append((index, x, y, width, height))
-        x += width
-        shelf_height = max(shelf_height, height)
-    if page:
+    widest = max(width for width, _ in dimensions)
+    nominal = sqrt(sum(width * height for width, height in dimensions))
+    side = min(max_side, max(widest, align(nominal)))
+    order = sorted(range(len(items)), key=lambda i: (-dimensions[i][1], -dimensions[i][0], i))
+
+    def layout(limit):
+        pages, page = [], []
+        x = y = shelf_height = 0
+        for index in order:
+            width, height = dimensions[index]
+            if x + width > limit:
+                x, y, shelf_height = 0, y + shelf_height, 0
+            if y + height > max_side:
+                pages.append(page)
+                page, x, y, shelf_height = [], 0, 0, 0
+            page.append((index, x, y, width, height))
+            x += width
+            shelf_height = max(shelf_height, height)
         pages.append(page)
+        return pages
+
+    def page_size(entries):
+        return (max(x + w for _, x, _, w, _ in entries), max(y + h for _, _, y, _, h in entries))
+
+    pages = layout(side)
+    if compact:
+        widths = {min(max_side, max(widest, align(nominal * scale)))
+                  for scale in (.68, .78, .86, .94, 1.06, 1.13, 1.24, 1.38, 1.55)}
+
+        def cost(layout_pages):
+            return len(layout_pages), sum(w * h for w, h in map(page_size, layout_pages))
+
+        pages = min((pages, *(layout(width) for width in sorted(widths - {side}))), key=cost)
+    positions = [None] * len(items)
     textures = []
     for page_index, entries in enumerate(pages):
-        width = max(x + w for _, x, _, w, _ in entries)
-        height = max(y + h for _, _, y, _, h in entries)
+        width, height = page_size(entries)
         canvas = np.zeros((height, width, 4), dtype=np.uint8)
         for index, x, y, tile_w, tile_h in entries:
             item = items[index]

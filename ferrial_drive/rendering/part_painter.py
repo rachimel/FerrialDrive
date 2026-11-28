@@ -76,6 +76,8 @@ flat in vec2 echoFade;
 uniform vec4 colorMix;
 uniform float effectOpacity, brightness;
 #endif
+uniform vec4 weaponIndices, weaponTint;
+uniform float weaponAlpha, hiddenParts;
 varying vec2 texel;
 #ifdef CACHE_KEYPOSE_SAMPLES
 flat in ivec4 sampleTile;
@@ -354,6 +356,7 @@ void main() {
 #endif
     for(int i=0;i<PARTS;++i) {
         if(float(i)>=partCount) break;
+        if(mod(floor(hiddenParts/exp2(float(i))),2.0)>0.5) continue;
         vec4 crop=PART_FIELD(crops,i), shift=PART_FIELD(shifts,i);
         vec2 p=point-crop.xy-shift.xy;
 #ifdef CACHE_KEYPOSE_SAMPLES
@@ -388,6 +391,7 @@ void main() {
     vec4 colors[PARTS];
     float depths[PARTS];
 #ifdef PBR
+    float weaponPaint[PARTS];
     vec4 normalEnergy[PARTS];
     vec3 materialProperties[PARTS];
     vec2 coatProperties[PARTS];
@@ -396,8 +400,9 @@ void main() {
         colors[i]=vec4(0.0); depths[i]=1.0e30;
 #ifdef PBR
         normalEnergy[i]=vec4(0.0); materialProperties[i]=vec3(0.0); coatProperties[i]=vec2(0.0);
+        weaponPaint[i]=0.0;
 #endif
-        if(float(i)>=partCount) continue;
+        if(float(i)>=partCount||mod(floor(hiddenParts/exp2(float(i))),2.0)>0.5) continue;
         float depth=0.0;
         vec4 material;
         vec3 properties;
@@ -430,6 +435,17 @@ void main() {
         vec4 c=temporalSurface(i,SAMPLE_TEXEL-PART_FIELD(crops,i).xy-PART_FIELD(shifts,i).xy,depth,material,properties,coat);
         depth+=PART_FIELD(shifts,i).z;
 #endif
+        if(any(equal(vec4(float(i)),weaponIndices))) {
+#ifdef PBR
+            weaponPaint[i]=weaponTint.a;
+#else
+            c.rgb=mix(c.rgb,c.a*weaponTint.rgb,weaponTint.a);
+#endif
+            c*=weaponAlpha;
+            material*=weaponAlpha;
+            properties*=weaponAlpha;
+            coat*=weaponAlpha;
+        }
 #ifdef PBR
         colors[i]=c;
         normalEnergy[i]=material;
@@ -489,7 +505,9 @@ PART_DEPTH_ORDER
 #ifdef PBR
         if(colors[i].a<=0.000001) continue;
         if(c.a>=0.99999) break;
-        c+=(1.0-c.a)*shadeSurface(colors[i],normalEnergy[i],materialProperties[i],coatProperties[i],texel,depths[i]);
+        vec4 layer=shadeSurface(colors[i],normalEnergy[i],materialProperties[i],coatProperties[i],texel,depths[i]);
+        layer.rgb=mix(layer.rgb,layer.a*weaponTint.rgb,weaponPaint[i]);
+        c+=(1.0-c.a)*layer;
 #else
         c+=(1.0-c.a)*colors[i];
 #endif
@@ -557,6 +575,7 @@ class PartPainter:
         input_kinds = ("color", "vector", "depth") if depth_coverage else self.page_kinds
         self.texture_names = {kind: tuple("artwork" if kind == "color" and bank == 0 else f"{kind}Page{bank}"
                                          for bank in range(texture_banks)) for kind in input_kinds}
+        self.depth_texture_names = {kind: self.texture_names[kind] for kind in ("color", "vector", "depth")}
         declarations, uniforms = [], []
         for kind, names in self.texture_names.items():
             if array_pages:
@@ -654,10 +673,14 @@ class PartPainter:
         self.sampler = sampler_type(pico, fragment_shader=shader, **sampler_options,
             extra_uniforms=tuple(name + "[0]" for name in self.arrays) +
             tuple(uniforms) + ("bankData[0]", "energyTint", "rimLight", "localPhase", "partCount", "effectOpacity",
-                               "brightness", "colorMix", "realtimeLight", "modulation") + angular_uniforms + shadow_uniforms)
+                               "brightness", "colorMix", "realtimeLight", "modulation", "weaponIndices", "weaponTint",
+                               "weaponAlpha", "hiddenParts") + angular_uniforms + shadow_uniforms)
         self.uniform_array = bind_gl(pico, "glUniform4fv", None, [ct.c_int, ct.c_int, ct.c_void_p])
         self.pose_uniform_cache = OrderedDict()
         self.uploaded_pose_uniforms = None
+        self.weapon_uniforms = None
+        self.texture_uniform_layout = {}
+        self.environment_uniforms = None
 
     def upload(self, name, values):
         self.uniform_array(self.sampler.uniforms[name + "[0]"], len(values) // 4, (ct.c_float * len(values))(*values))
@@ -707,15 +730,16 @@ class PartPainter:
               opacity=1, tint=(1, 1, 1), tint_mix=0, brightness=1, realtime_light=0, shadow_map=None, pbr_lighting=None,
               sample_shadow=True, depth_output=False, instances=None, pose_table=None,
               screen_depth=None, screen_placements=None, instance_texture=None, instance_range=None, depth_origin=(0, 0),
-              texture_bindings=None, pose_key=None, instance_sources=None, echo_styles=None):
-        texture_names = self.texture_names
+              texture_bindings=None, pose_key=None, weapon_effect=None, hidden_parts=(), visible_parts=None,
+              instance_sources=None, echo_styles=None):
+        texture_names = self.depth_texture_names if depth_output and not self.array_pages else self.texture_names
         if self.array_pages:
             entries = [resources[0]["pages"][kind]["direction_array"].binding for kind in texture_names]
         elif self.paged:
             entries = cache.bindings(texture_names)
         else:
             entries = [resource["pages"][kind] for kind in texture_names for resource in resources]
-        if pbr_lighting:
+        if pbr_lighting and (not depth_output or self.array_pages):
             entries.append(pbr_lighting["entry"])
             environment_unit = len(entries) - 1
         if pose_table is not None:
@@ -744,22 +768,32 @@ class PartPainter:
                 sampler.glUniform1i(sampler.uniforms["screenDepth"], depth_unit)
             if instance_texture is not None:
                 sampler.glUniform1i(sampler.uniforms["instanceTable"], instance_unit)
+            if pbr_lighting and (not depth_output or self.array_pages):
+                environment = (environment_unit, tuple(pbr_lighting["environment_size"]),
+                               tuple(pbr_lighting["key_position"]), tuple(pbr_lighting["key_color"]),
+                               tuple(pbr_lighting["key_direction"]), pbr_lighting["exposure"])
+                if environment != self.environment_uniforms:
+                    sampler.glUniform1i(sampler.uniforms["pbrEnvironment"], environment_unit)
+                    for uniform, values in zip(("pbrEnvironmentSize", "pbrKeyPosition", "pbrKeyColor",
+                                                "pbrKeyDirection"), environment[1:5]):
+                        sampler.glUniform4f(sampler.uniforms[uniform], *values)
+                    sampler.glUniform1f(sampler.uniforms["pbrExposure"], environment[-1])
+                    self.environment_uniforms = environment
             if pbr_lighting:
-                sampler.glUniform1i(sampler.uniforms["pbrEnvironment"], environment_unit)
-                for uniform, field in (("pbrEnvironmentSize", "environment_size"), ("pbrKeyPosition", "key_position"),
-                                       ("pbrKeyColor", "key_color"), ("pbrKeyDirection", "key_direction")):
-                    sampler.glUniform4f(sampler.uniforms[uniform], *pbr_lighting[field])
-                sampler.glUniform1f(sampler.uniforms["pbrExposure"], pbr_lighting["exposure"])
                 sampler.glUniform1f(sampler.uniforms["depthOutput"], float(depth_output))
             if self.array_pages:
                 self._upload_array_inputs(resources, entries)
             else:
-                for index, names in enumerate(self.texture_names.values()):
+                for index, names in enumerate(texture_names.values()):
                     for bank, name in enumerate(names):
                         unit = index if self.paged else index * len(resources) + (bank if bank < len(resources) else 0)
-                        sampler.glUniform1i(sampler.uniforms[name], unit)
                         entry = entries[unit]
-                        sampler.glUniform2f(sampler.uniforms[name + "Size"], *entry.get("storage_size", entry["size"]))
+                        width, height = entry.get("storage_size", entry["size"])
+                        layout = unit, width, height
+                        if self.texture_uniform_layout.get(name) != layout:
+                            sampler.glUniform1i(sampler.uniforms[name], unit)
+                            sampler.glUniform2f(sampler.uniforms[name + "Size"], width, height)
+                            self.texture_uniform_layout[name] = layout
             self.upload("bankData", [value for resource in resources for value in (
                 *resource["data"]["clip"]["depth_range"],
                 float(self.paged or resource["pages"]["energy"]["codec"] == "a8_zlib"),
@@ -788,12 +822,33 @@ class PartPainter:
                 count //= 2
             sampler.glUniform1f(sampler.uniforms["localPhase"], state["alpha"])
             sampler.glUniform1f(sampler.uniforms["partCount"], count)
-            sampler.glUniform4f(sampler.uniforms["energyTint"], *(energy_color or (0, 0, 0)), energy_gain if energy_color else 0)
-            sampler.glUniform4f(sampler.uniforms["rimLight"], *rim)
-            sampler.glUniform4f(sampler.uniforms["colorMix"], *tint, tint_mix)
-            sampler.glUniform1f(sampler.uniforms["brightness"], brightness)
-            sampler.glUniform1f(sampler.uniforms["realtimeLight"], realtime_light)
-            sampler.glUniform1f(sampler.uniforms["effectOpacity"], opacity)
+            if not depth_output:
+                sampler.glUniform4f(sampler.uniforms["energyTint"], *(energy_color or (0, 0, 0)), energy_gain if energy_color else 0)
+                sampler.glUniform4f(sampler.uniforms["rimLight"], *rim)
+                sampler.glUniform4f(sampler.uniforms["colorMix"], *tint, tint_mix)
+            parts = state["parts"][::2] if "angle_matrices" in state else state["parts"]
+            hidden_mask = sum(1 << index for index, part in enumerate(parts)
+                              if part["name"] in hidden_parts or
+                              (visible_parts is not None and part["name"] not in visible_parts)
+                              ) if hidden_parts or visible_parts is not None else 0
+            sampler.glUniform1f(sampler.uniforms["hiddenParts"], hidden_mask)
+            weapon_indices = []
+            if weapon_effect is not None:
+                weapon_parts = weapon_effect[3] if len(weapon_effect) == 4 else ("sword", "gun", "shotgun_l", "shotgun_r")
+                weapon_indices = [index for index, part in enumerate(parts)
+                                  if part["name"] in weapon_parts]
+            indices = (weapon_indices + [-1] * 4)[:4]
+            weapon_color, weapon_mix, weapon_alpha = weapon_effect[:3] if weapon_effect else ((1, 1, 1), 0, 1)
+            weapon_uniforms = tuple(indices), weapon_color, weapon_mix, weapon_alpha
+            if weapon_uniforms != self.weapon_uniforms:
+                sampler.glUniform4f(sampler.uniforms["weaponIndices"], *indices)
+                sampler.glUniform4f(sampler.uniforms["weaponTint"], *weapon_color, weapon_mix)
+                sampler.glUniform1f(sampler.uniforms["weaponAlpha"], weapon_alpha)
+                self.weapon_uniforms = weapon_uniforms
+            if not depth_output:
+                sampler.glUniform1f(sampler.uniforms["brightness"], brightness)
+                sampler.glUniform1f(sampler.uniforms["realtimeLight"], realtime_light)
+                sampler.glUniform1f(sampler.uniforms["effectOpacity"], opacity)
             with shadow_map.bind(sampler, len(entries), sample_shadow=sample_shadow,
                                  surface=pbr_lighting is not None) if shadow_map else nullcontext():
                 if instance_range is not None:

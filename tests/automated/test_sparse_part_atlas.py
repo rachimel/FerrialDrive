@@ -8,7 +8,7 @@ import unittest
 
 import numpy as np
 
-from automate.part_sparse_atlas import TilePage, compose_flow, read_page, select_keys
+from automate.part_sparse_atlas import TilePage, compact_depth, compose_flow, read_page, select_keys
 from ferrial_drive.combat.encounter_view import EncounterView
 from ferrial_drive.combat.enemy_sprites import EnemySprite
 from ferrial_drive.rendering.part_motion_atlas import frame_phase, frame_state
@@ -48,6 +48,22 @@ class SparsePartAtlasTests(unittest.TestCase):
         flow = (codes.astype(float) - 128) * metadata["flow_step"]
         np.testing.assert_allclose(flow[0], [[1, 2], [1, 4], [1, 6], [1, 6]], atol=.05)
 
+    def test_hermite_flow_fits_acceleration_between_retained_keys(self):
+        vectors = np.full((4, 12, 2), 128, dtype=np.uint8)
+        tiles = []
+        for index, speed in enumerate((1, 2, 3)):
+            x = index * 4
+            vectors[:, x:x+4, 0] += speed
+            tiles.append({"rect": [x, 0, 4, 4], "flow_step": [1, 1]})
+        codes, metadata = compose_flow(vectors, tiles, hermite=True)
+        np.testing.assert_allclose((codes.astype(float) - 128) * metadata["flow_step"],
+                                   np.broadcast_to([6, 0], codes.shape))
+        np.testing.assert_allclose(metadata["flow_curve"], [.25, 1.75], atol=.02)
+
+    def test_depth16_keeps_validity_and_rounds_to_nearest(self):
+        source = np.array([[[0, 0, 0, 0], [128, 0, 0, 255], [255, 255, 255, 255]]], dtype=np.uint8)
+        np.testing.assert_array_equal(compact_depth(source), [[[0, 0, 0], [128, 0, 255], [255, 255, 255]]])
+
     def test_bc7_repack_preserves_key_blocks_and_crop_offsets(self):
         blocks = np.arange(3 * 4 * 16, dtype=np.uint8).reshape(3, 4, 16)
         pack = TilePage("bc7_zlib")
@@ -60,6 +76,17 @@ class SparsePartAtlasTests(unittest.TestCase):
             self.assertEqual((x % 4, y % 4, width, height), (1, 1, 6, 6))
             restored = read_page(page, root)[y // 4:y // 4 + 2, x // 4:x // 4 + 2]
             np.testing.assert_array_equal(restored, blocks[:2, 1:3])
+
+    def test_rg8_repack_uses_exact_pixel_pitch_and_keeps_flow_scale(self):
+        vectors = np.arange(18, dtype=np.uint8).reshape(3, 3, 2)
+        pack = TilePage("rg8_zlib")
+        pack.retain(vectors, {"rect": [0, 0, 3, 3], "flow_step": [.25, .5]}, 0)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            page, frames = pack.write(root, root / "catalog.json", 2)
+            self.assertEqual((page["width"], page["height"]), (3, 3))
+            self.assertEqual(frames, [{"page": 0, "rect": [0, 0, 3, 3], "flow_step": [.25, .5]}])
+            np.testing.assert_array_equal(read_page(page, root), vectors)
 
     def test_shared_enemy_tick_preserves_the_gameplay_frame_index(self):
         resource = SimpleNamespace(data={"sample_fps": 24, "shared_pose_fps": 60})

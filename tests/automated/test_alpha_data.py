@@ -81,7 +81,7 @@ class AlphaDataTests(unittest.TestCase):
         result = prepare_alpha_data(self.source, scale=0.5)
         with Image.open(self.source) as image:
             expected = image.getchannel("A").resize((4, 3), Image.Resampling.BOX).tobytes()
-        self.assertEqual(read_alpha_data(self.source), (4, 3, expected))
+        self.assertEqual(read_alpha_data(self.source, scale=0.5), (4, 3, expected))
         self.assertEqual(png_dimensions(self.source), (7, 5))
         self.assertEqual(result["source_size"], [7, 5])
         self.assertEqual(self.source.read_bytes(), original)
@@ -95,14 +95,14 @@ class AlphaDataTests(unittest.TestCase):
     def test_quality_files_coexist_preserve_source_and_tiny_odd_dimensions(self):
         original = self.source.read_bytes()
         for scale,size in ((.5,(4,3)),(.25,(2,2)),(.125,(1,1))):
-            prepare_alpha_data(self.source,scale=scale,scaled_path=True)
+            prepare_alpha_data(self.source,scale=scale)
             self.assertEqual(read_alpha_data(self.source,scale=scale)[:2],size)
         self.assertEqual(self.source.read_bytes(),original)
         self.assertFalse(alpha_data_path(self.source).exists())
         self.assertEqual(len(list(self.source.parent.glob("*.alpha8.x*"))),3)
 
     def test_wrong_scale_file_is_rejected(self):
-        prepare_alpha_data(self.source,scale=.5,scaled_path=True)
+        prepare_alpha_data(self.source,scale=.5)
         alpha_data_path(self.source,scale=.25).write_bytes(alpha_data_path(self.source,scale=.5).read_bytes())
         with self.assertRaises(ValueError):
             read_alpha_data(self.source,scale=.25)
