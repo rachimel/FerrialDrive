@@ -16,6 +16,36 @@ def cell(value):
     return str(value).replace("|", "\\|").replace("\n", " ").replace("\r", " ")
 
 
+def budget_tier_details(benchmark):
+    tiers = benchmark.get("budget_tiers")
+    if not tiers:
+        return []
+    labels = {"minimum": "최소 보장", "recommended": "권장"}
+    lines = ["", "| 등급 | 목표 FPS | 예산 ms | 초과 횟수 | 초과 % | 전 프레임 예산 이내 |",
+             "| --- | ---: | ---: | ---: | ---: | --- |"]
+    for name, tier in tiers.items():
+        lines.append(f"| {labels.get(name, name)} | {tier['fps']} | {number(tier['budget_ms'])} | "
+                     f"{tier['deadline_miss_count']} | {number(tier['deadline_miss_percent'])} | "
+                     f"{tier['all_work_within_budget']} |")
+    return lines + ["", "등급 판정은 프레임 작업 시간만 사용한다. 실측 FPS와 프레임 대기는 반영하지 않는다."]
+
+
+def worst_frame_details(benchmark, limit=5):
+    """계측 옵션과 무관하게 급등 프레임을 드러낸다. 평균에는 이 프레임들이 포함돼 있다."""
+    frames = [row for row in benchmark.get("frames", ()) if "work_ms" in row]
+    if not frames:
+        return []
+    ranked = sorted(enumerate(frames, 1), key=lambda item: -item[1]["work_ms"])[:limit]
+    lines = ["", "### 가장 느린 프레임", "",
+             "| 프레임 | 작업 ms | events | update | draw 전체 | present |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for position, row in ranked:
+        phases = " | ".join(number(row.get(key)) for key in
+                            ("events_ms", "update_ms", "draw_submit_ms", "present_ms"))
+        lines.append(f"| {row.get('frame', position)} | {number(row['work_ms'])} | {phases} |")
+    return lines
+
+
 def slow_frame_details(benchmark):
     if "function_timing_columns" not in benchmark:
         return []
@@ -57,6 +87,33 @@ def slow_frame_details(benchmark):
         lines.append(f"| {row['frame']} / {number(row['session_ms'] / 1000)}초 | {number(row['work_ms'])} | "
                      f"{cell('<br>'.join(event_lines))} | {cell('<br>'.join(functions))} |")
     lines += ["", "표에 자체 시간 상위 5개와 이벤트에 해당하는 함수를 표시한다. 해당 프레임의 전체 함수는 원자료에 있다."]
+    return lines
+
+
+def atlas_reset_details(benchmark):
+    frames = benchmark.get("frames", ())
+    resets = {row["frame"] for row in frames if any(e["reset"] for e in row.get("hud_atlas_uploads", ()))}
+    if not resets:
+        return []
+    lines = ["", "## 고정 HUD 아틀라스 초기화", "",
+             "초기화 유발 항목과 해당 프레임·바로 다음 프레임의 비용 상위 8개 업로드다. "
+             "복구는 직전 페이지에 있던 키를 뜻한다. 전체 항목과 키는 JSON에 기록한다.", "",
+             "| 프레임 | HUD | 문자열 | 글꼴 / 종류 | 상태 | 표면 ms | 패킹 ms | 업로드 ms | 조회 전체 ms |",
+             "| ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: |"]
+    for row in frames:
+        if row["frame"] not in resets and row["frame"] - 1 not in resets:
+            continue
+        entries = sorted(row.get("hud_atlas_uploads", ()), key=lambda e: -e["total_ns"])
+        for i, e in enumerate(entries):
+            if i >= 8 and not e["reset"]:
+                continue
+            status = "복구" if e["restored"] else "새 키"
+            if e["reset"]:
+                status += " · 초기화 유발"
+            costs = " | ".join(number(e.get(k, 0) / 1e6, 3)
+                               for k in ("surface_ns", "atlas_pack_ns", "atlas_upload_ns", "total_ns"))
+            lines.append(f"| {row['frame']} | {cell(e['hud'])} | {cell(e['text'])} | "
+                         f"{cell(e['role'])} / {e['kind']} | {status} | {costs} |")
     return lines
 
 
@@ -109,19 +166,59 @@ def live_combat_frame_details(rows):
     return lines
 
 
-def render_report(result, limits=None, *, flamegraph=False):
+def memory_summary(result):
+    samples = result.get("resource_samples", [])
+    part = result.get("part_renderer") or {}
+
+    def peak(values):
+        return max((value for value in values if value is not None), default=None)
+
+    return {
+        "ram_working_set": peak(row["ram"].get("peak_working_set_bytes") for row in samples),
+        "ram_private": peak(row["ram"].get("private_bytes") for row in samples),
+        "vram_dedicated": peak(row["vram"].get("dedicated_bytes") for row in samples),
+        "gpu_shared": peak(row["vram"].get("shared_bytes") for row in samples),
+        "gpu_local": peak(row.get("dxgi", {}).get("local_bytes") for row in samples),
+        "gpu_nonlocal": peak(row.get("dxgi", {}).get("nonlocal_bytes") for row in samples),
+        "atlas_storage": part.get("peak_gpu_storage_bytes"),
+        "atlas_uploads": part.get("uploaded_bytes"),
+        "atlas_reads_on_upload": part.get("read_bytes_on_upload"),
+    }
+
+
+def mib(value):
+    return number(value / 2**20 if value is not None else None)
+
+
+def render_report(result, limits=None, *, flamegraph=False, ground_flamegraph=False):
     """누락·실패 결과는 미측정으로 표시하고 실제 측정값만 표로 만든다."""
     lines = ["# 전투 성능 측정 보고서", "", "## 실행 조건", "",
              "| 항목 | 값 |", "| --- | --- |"]
     profile = result.get("profile", {})
     settings = result.get("settings", {})
+    part = result.get("part_renderer") or {}
+    mesh = result.get("player_mesh")
+    if mesh:
+        player_rows = (
+            ("플레이어 메시 카탈로그", mesh.get("source", "미확인")),
+            ("플레이어 텍스처 품질 / 해상도", f"{settings.get('texture_quality', '미확인')} / {mesh.get('texture_size')}²"),
+            ("플레이어 메시 GPU 저장량(MiB)", mib(mesh.get("gpu_storage_bytes"))),
+            ("플레이어 메시 삼각형 합계", sum(mesh.get("triangles", {}).values())),
+            ("메시 제출 누계 / 본체·그림자·잔상·투사체",
+             " / ".join(str(mesh.get(name, "미확인")) for name in
+                        ("body_draws", "shadow_draws", "echo_draws", "missile_draws"))),
+        )
+    else:
+        player_rows = (
+            ("텍스처 품질 / 파츠 가로·세로 배율", f"{settings.get('texture_quality', '미확인')} / {part.get('texture_scale', '미확인')}"),
+            ("파츠 캡처 FPS / 방향 보간 Hz", f"{part.get('capture_sample_fps', '미확인')} / {part.get('direction_sample_fps', '미확인')}"),
+        )
     for name, value in (
         ("상태", result.get("status", "미확인")), ("측정 시각", result.get("measured_at", "미확인")),
         ("장면 / 입력", f"{result.get('scenario', '미확인')} / {result.get('input_mode', '미확인')}"),
         ("도형 시연", result.get("demo", "미확인")),
         ("해상도", result.get("resolution", "미확인")),
-        ("텍스처 품질 / 실제 divisor", f"{settings.get('texture_quality', '미확인')} / {result.get('atlas_divisor_after_load', '미확인')}"),
-        ("이동 배율", result.get("movement_speed_multiplier", 1)),
+        *player_rows,
         ("GPU", result.get("actual_gl", {}).get("renderer", "미확인")),
         ("CPU", result.get("host", {}).get("processor_name", result.get("host", {}).get("processor", "미확인"))),
         ("자원 제한 사용", profile.get("resource_limits_enabled", "미확인")),
@@ -132,12 +229,24 @@ def render_report(result, limits=None, *, flamegraph=False):
         ("로딩 시간(초)", number(result.get("load_seconds"))),
     ):
         lines.append(f"| {name} | {cell(value)} |")
-    if result.get("auto_input"):
-        lines += ["", "자동 입력: `" + cell(json.dumps(result["auto_input"], ensure_ascii=False)) + "`.",
-                  "2초 주기 초기화·무장 전환·조준 비용을 포함한다. 실제 교전 전체의 대표값으로 간주하지 않는다."]
+    if trace := result.get("full_call_trace"):
+        lines += ["", f"[전체 호출 트리]({trace['file']}) · 측정 프레임 {trace['frames']}",
+                  "전체 호출 프로파일러의 비용이 해당 프레임의 작업 시간에 포함된다."]
+    if replay := result.get("report_replay"):
+        lines += ["", f"직접 조작 보고서 기반 입력 재구성. 원본 {cell(replay['source'])}, 시드 {replay['seed']}.",
+                  "이동·커서·근접 입력과 궁극기 시작 시점은 추정값이다."]
+        if replay.get("input_sha256"):
+            lines.append(f"[프레임별 입력]({replay['input_file']}) SHA-256 `{replay['input_sha256']}`.")
+        if replay.get("checkpoint_states"):
+            lines.append("화질 대조용 실행. 캡처가 GPU 동기화를 바꾸므로 성능 판정에는 사용하지 않는다.")
+    elif result.get("auto_input"):
+        lines += ["", "자동 입력: `" + cell(json.dumps(result["auto_input"], ensure_ascii=False)) + "`."]
+        if result.get("combat_cycle", result.get("atlas_cycle")):
+            lines.append("측정 중 원형 조준·이동·무기 교체를 연속 실행한다.")
+        else:
+            lines.append("2초 주기 초기화·무장 전환·조준 비용을 포함한다.")
     if result.get("error"):
         lines += ["", "실행 오류: " + cell(result["error"])]
-
     if stop := result.get("memory_stop"):
         lines += ["", f"커밋 메모리 상한에 가까워 {stop['frame']}번째 프레임을 시작하기 전에 종료했다. "
                   f"사용량 {mib(stop['commit_bytes'])} MiB / 상한 {mib(stop['limit_bytes'])} MiB. "
@@ -161,19 +270,64 @@ def render_report(result, limits=None, *, flamegraph=False):
         for label, values in rows:
             values = values or {}
             lines.append("| " + label + " | " + " | ".join(number(values.get(key)) for key in ("mean", "p50", "p95", "p99", "max")) + " |")
+        lines += budget_tier_details(benchmark)
+        lines += worst_frame_details(benchmark)
+        if excluded := benchmark.get("excluded_capture_seconds"):
+            lines += ["", f"화면 캡처 {number(excluded)}초는 구간·작업 시간과 실측 FPS에서 제외했다. "
+                      "읽기 되돌림은 GPU를 동기화하므로 앞뒤 프레임에 영향이 남는다."]
         lines += slow_frame_details(benchmark)
+        lines += atlas_reset_details(benchmark)
         lines += dialogue_frame_details(benchmark)
         lines += live_combat_frame_details(live_combat_frames(benchmark))
     else:
         lines += ["", "프레임 측정값 없음. 실행 실패를 성능 통과로 판정하지 않는다."]
 
+    if benchmark and "phase_memory" in benchmark:
+        memory = benchmark["phase_memory"]
+        lines += ["", "## 프레임 구간별 메모리 변화", "",
+                  f"전체 유효 {memory['valid_frames']}프레임 · 조회 실패 {memory['missing_frames']}프레임. "
+                  "프로세스 전체의 구간 전후 차이다. update는 아래 함수별 측정과 겹친다.", "",
+                  "| 구간 | Working Set 순변화 MiB | 최대 증가 MiB (프레임) | Private Bytes 순변화 MiB | 최대 증가 MiB (프레임) |",
+                  "| --- | ---: | ---: | ---: | ---: |"]
+        for phase, values in memory["paths"].items():
+            cells = [phase]
+            for key in ("working_set_bytes", "private_bytes"):
+                cells.append(f"{values[key]/2**20:+.2f}")
+                cells.append(f"{values.get(key + '_max_growth', 0)/2**20:.2f} ({values.get(key + '_max_frame', '—')})")
+            lines.append("| " + " | ".join(cells) + " |")
     probe = result.get("draw_breakdown", {})
+    if "memory_paths" in probe:
+        memory = probe["memory_paths"]
+        lines += ["", "## 호출 경로별 메모리 변화", "",
+                  f"측정 {memory['valid_frames']}프레임 · 카운터 조회 실패 {memory['missing_frames']}프레임. "
+                  "프레임 안에서 관측한 프로세스 전체 변화다. 다른 스레드와 OS의 상주 페이지 변동도 포함한다.",
+                  "", "| 경로 | 호출 | Working Set 순변화 MiB | 증가 프레임 | 최대 증가 MiB (프레임) | Private Bytes 순변화 MiB |",
+                  "| --- | ---: | ---: | ---: | ---: | ---: |"]
+        for path, values in sorted(memory["paths"].items(), key=lambda item: -item[1]["working_set_bytes"]):
+            peak = values.get("working_set_bytes_max_growth", 0) / 2**20
+            frame = values.get("working_set_bytes_max_frame", "—")
+            lines.append(f"| {path} | {values.get('calls', '—')} | {values['working_set_bytes']/2**20:+.2f} "
+                         f"| {values.get('working_set_bytes_growth_frames', 0)} | {peak:.2f} ({frame}) "
+                         f"| {values['private_bytes']/2**20:+.2f} |")
     if flamegraph:
         lines += ["", "## Flamegraph", "",
                   "[Flamegraph 열기](flamegraph.svg). 계측 구간의 호출 경로와 누적 wall 시간을 표시한다. "
                   "블록에 마우스를 올리면 경로 전체와 포함·자체 시간을 볼 수 있다."]
+    if ground_flamegraph:
+        lines += ["", "[지면 효과 확대 Flamegraph](ground-effects-flamegraph.svg). 지면 효과 시간만을 분모로 표시한다."]
+    ground_gpu = [(label, probe.get("gpu_pass_elapsed_ms", {}).get(name) or {}) for name, label in (
+        ("ground_effects_upload", "인스턴스 데이터 업로드"), ("ground_effects_draw", "인스턴스 그리기"))]
+    if any(values.get("count") for _, values in ground_gpu):
+        lines += ["", "## 지면 효과 GPU 시간", "",
+                  "GL 시간 질의의 호출당 경과 시간이다.", "",
+                  "| 구간 | 표본 수 | 평균 ms | P95 ms | 최대 ms |", "| --- | ---: | ---: | ---: | ---: |"]
+        for label, values in ground_gpu:
+            lines.append("| " + label + " | " + " | ".join(number(values.get(key))
+                         for key in ("count", "mean", "p95", "max")) + " |")
     combat = probe.get("combat_activity")
-    if combat:
+    if combat and not combat.get("sampled_frames") and result.get("report_replay"):
+        lines += ["", "## 교전 부하", "", f"초기 적 {combat['initial_enemies']}기. 교전 상태의 프레임별 집계는 상세 실행에 기록한다."]
+    elif combat:
         lines += ["", "## 교전 부하", "",
                   f"초기 적 {combat['initial_enemies']}기. 실행 상태가 running인 표본 "
                   f"{combat['running_frames']} / {combat['sampled_frames']}프레임. "
@@ -216,6 +370,30 @@ def render_report(result, limits=None, *, flamegraph=False):
                          f"{number(values.get('deadline_miss_percent'))} | {values.get('completed')} | "
                          f"{number(activity.get('mean', {}).get('alive_enemies'))} | {activity.get('running_frames', '미측정')} |")
 
+    if result.get("resource_samples") is not None:
+        memory = memory_summary(result)
+        lines += ["", "## 메모리와 아틀라스", "", "| 지표 | MiB |", "| --- | ---: |"]
+        for key, label in (("ram_working_set", "프로세스 RAM 최대 Working Set"),
+                           ("ram_private", "프로세스 최대 Private Bytes 표본"),
+                           ("vram_dedicated", "WDDM 전용 GPU 메모리 최대 표본"),
+                           ("gpu_shared", "WDDM 공유 GPU 메모리 최대 표본"),
+                           ("gpu_local", "DXGI 로컬 GPU 세그먼트 최대 표본"),
+                           ("gpu_nonlocal", "DXGI 비로컬 GPU 세그먼트 최대 표본"),
+                           ("atlas_storage", "플레이어 GPU 아틀라스 저장량 피크"),
+                           ("atlas_uploads", "플레이어 텍스처 업로드 누계"),
+                           ("atlas_reads_on_upload", "업로드한 페이지의 압축 파일 크기 누계")):
+            lines.append(f"| {label} | {mib(memory[key])} |")
+        part = result.get("part_renderer") or {}
+        hits, misses = part.get("cache_hits"), part.get("cache_misses")
+        total = hits + misses if hits is not None and misses is not None else 0
+        if total:
+            lines += ["", f"앱의 아틀라스 페이지 캐시 hit {hits:,} ({hits / total:.1%}), miss {misses:,} ({misses / total:.1%}). "
+                      f"집계 범위는 {part.get('cache_scope', '리소스 조회')}다."]
+        cache = result.get("gpu_hardware_texture_cache") or {}
+        if not cache.get("available"):
+            lines += ["", "GPU 하드웨어 텍스처 캐시 hit/miss 비율은 미수집. " + cell(cache.get("reason", ""))]
+        lines += ["", "VRAM과 Private Bytes의 피크는 시작·종료 및 30프레임 간격의 표본 기준이다. 아틀라스 저장량은 텍스처 페이로드 기준이다."]
+
     limits = limits or {}
     ground_rows = [row for row in result.get("comparisons", [])
                    if row.get("draw_breakdown", {}).get("ground_effects_per_frame")]
@@ -252,11 +430,15 @@ def write_report(source, *, destination=None):
     destination = Path(destination) if destination is not None else source.with_suffix(".md")
     result = json.loads(source.read_text(encoding="utf-8"))
     flamegraph = write_flamegraph(result, destination.with_name("flamegraph.svg"))
+    ground_flamegraph = any(row.get("draw_breakdown", {}).get("ground_effects_detail")
+                            for row in (result.get("comparisons") or [result])) and write_flamegraph(
+        result, destination.with_name("ground-effects-flamegraph.svg"), root="world.ground_effects")
     for row in live_combat_frames(result.get("benchmark") or {}):
         graph = destination.parent / frame_flamegraph_path(row)
         graph.parent.mkdir(exist_ok=True)
         write_frame_flamegraph(row, graph)
-    destination.write_text(render_report(result, limits, flamegraph=flamegraph), encoding="utf-8")
+    destination.write_text(render_report(result, limits, flamegraph=flamegraph,
+                                       ground_flamegraph=ground_flamegraph), encoding="utf-8")
     return destination
 
 

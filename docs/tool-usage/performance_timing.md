@@ -1,6 +1,191 @@
 # 공통 성능 계측
 
+`draw_submit_ms`는 `program.draw()` 전체의 경과다. 적 선별·포즈·HUD/텍스트 구성·버퍼 작성·업로드·GL 호출과 내부 대기, 선택한 계측의 비용이 포함된다. 순수 GL 명령 제출 비용이나 전부 네이티브 이식으로 제거할 수 있는 시간으로 해석하지 않는다. `present_ms`는 별도다. CPU 스레드 실행 시간·준비 함수·GL 호출 경계·GPU 패스를 함께 확인하고 필요 작업·중복 작업·관측 비용을 구분한다.
+
+상세 계측 없는 전체 프레임 대조는 하드웨어 벤치마크의 `--no-gpu-timer`로 전체 draw GPU 질의도 끈다. `--detail`, `--gpu-passes`, `--full-call-frames`, 체크포인트 캡처를 함께 사용하지 않는다. 기본 프레임 경과 측정·기록은 남으므로 문자 그대로 비용 0인 실행은 아니다. `gpu_timer_available=false`와 같은 입력·설정을 보고서에서 확인한다. GPU 패스와 전수 호출·픽셀 캡처는 별도 실행으로 분리한다.
+
+## RenderDoc 인간형 타깃 진단
+
+`ferrial_drive.diagnostics.renderdoc_capture <새 출력 폴더> export`는 기존 1,000기 재생의 프레임 600에서 인간형 입력을 저장한다. 현재 진단은 기존 `output/performance/enemy_1000_20261127/baseline_a/combat-input.json`을 요구하며 범용 자동화/필수 게임 입력이 아니다. `export`를 생략하면 주입된 RenderDoc으로 교전 캡처를 시도한다.
+
+`mesh_target_replay <snapshot 폴더> <새 출력 폴더>`는 독립 Core 재현이다. `--flush`는 색상 clear 뒤 제출, `--flush-position before_clear|after_clear|after_draw`는 제출 위치 대조, `--skip-composite`는 bicubic draw·최종 blit 생략이다. `--capture`는 RenderDoc 주입 프로세스에서만 사용한다. 본편 프로필 전환이나 게임 전체 상태 복제가 아니다.
+
+프로젝트 루트의 PowerShell에서 실행한다. 출력 폴더는 매번 새 경로를 지정한다.
+
+```powershell
+& 'C:\Program Files\RenderDoc\renderdoccmd.exe' capture --wait-for-exit --opt-hook-children --working-dir (Get-Location).Path .\.venv-capability-test\Scripts\python.exe -m ferrial_drive.diagnostics.mesh_target_replay <snapshot> <output> --capture
+$env:FDRIVE_RDC_INPUT = '<RDC 절대 경로>'
+$env:FDRIVE_RDC_OUTPUT = '<새 분석 폴더 절대 경로>'
+$env:FDRIVE_RDC_KEEP_UI = '0'
+$env:FDRIVE_RDC_FINAL_ONLY = '1' # 0이면 clear/draw별 읽음
+$rdScript = Join-Path (Get-Location) 'ferrial_drive/diagnostics/renderdoc_inspect.py'
+$rdProcess = Start-Process 'C:\Program Files\RenderDoc\qrenderdoc.exe' -ArgumentList @('--python', $rdScript) -WindowStyle Hidden -PassThru
+$rdProcess.WaitForExit()
+```
+
+첫 실행 동의 팝업은 사용자 선택 후 다시 실행한다. 종료 코드와 `inspection.json`의 OpenFile/OpenCapture·error·원시 파일을 함께 확인한다. inspector는 RenderDoc 내장 Python에서 실행한다. `export_cpu_ns`, `capture_control_cpu_ns`, `offline_analysis_wall_ms`는 입력 저장·캡처 Start/End·오프라인 분석 비용이며 총 후킹/GPU/readback 오버헤드가 아니다. 이 실행의 FPS·API duration을 기본 성능에 섞지 않는다. [결과와 한계](../ai-dev-log/2026-11-27-renderdoc-human-target.md).
+
+## 인간형 셰이더 부하 진단
+
+픽셀 차이 추적은 `FDRIVE_SHADER_CAPTURE=<별도 출력 폴더>`로 600프레임의 인간형 깊이/색상 타깃과 적 종류별 합성 전후를 저장한다. 현재 1920×1080 고정 재생용이며 성능 비교에서 제외한다. `capture_cpu_ns`에 읽기/저장/clear 대조 비용을 별도 기록한다. `FDRIVE_SHADER_CAPTURE_CLEAR=inspect/finish/flush/legacy_only`는 색상 clear 직후 읽기/완료 대기/제출/추가 glClear 대조다. `legacy`는 읽기 후 추가 clear라 별도 효과로 해석하지 않는다. `FDRIVE_SHADER_CAPTURE_TARGETS=0`은 중간 읽기를 끄고 finish/flush/legacy_only만 실행한다. 기본 게임 경로에 적용하는 설정이 아니다. [78픽셀 후속 조사](../ai-dev-log/2026-11-27-humanoid-target-residue.md).
+
+`FDRIVE_ENEMY_RENDER_PROBE=1`, `FDRIVE_GPU_STAGE_PROBE=end_flush`, `FDRIVE_SHADER_STATIC=1`과 기존 벤치마크 `--gpu-passes --mute --report-replay <입력>`을 함께 사용한다. `FDRIVE_SHADER_PROBE`를 아래 조건 중 하나로 지정한다. 프레임·예열·적 수·품질·해상도를 맞추고 조건별 별도 프로세스와 출력 폴더를 쓴다. 평상시에는 환경 변수를 지정하지 않는다.
+
+- `reference`: 원본 프로그램. `control`: 진단 소스의 변경 분기를 컴파일 시점에 비활성화한 프로그램. 둘을 대조해 진단 코드 자체 영향을 확인한다. static 옵션 없는 동적 분기는 프로그램 복잡도 자체가 비용을 바꿀 수 있어 주 결론과 분리한다.
+- `no_material`, `no_environment`, `no_textures`: 재질맵, 환경맵, 둘 모두의 읽기를 상수로 바꾼다. 마지막 이름도 self-shadow 깊이 조회나 SSBO 읽기를 제거한다는 뜻은 아니다.
+- `simple_pbr`, `simple_pbr_no_textures`: GGX·직접광·Fresnel·coat 조합을 단순화하고, 후자는 재질/환경 읽기도 대체한다. 샘플 수·좌표 의존성을 유지하려는 조건이지만 결과 재질·점유율·드라이버 최적화까지 동일한 실험은 아니다.
+- `depth_dedicated_full`, `depth_minimal`, `depth_sparse_weights`: 전체 셰이더의 깊이 전용 프로그램, 위치/스키닝만 남긴 깊이 프로그램, 여기에 0인 추가 웨이트를 건너뛰는 조건이다. `depth_no_clip`, `depth_no_write`는 타일 clip distance/깊이 쓰기를 비활성화한 변경 부하 대조다.
+- `bicubic_no_samples`, `bicubic_one_sample`, `bicubic_no_blend`: 16회 읽기 대체, 한 번의 읽기와 알파 복원, blend 비활성화다. 화면·투명도·overdraw가 달라지는 진단이며 게임 품질 변경안이 아니다.
+
+`stage_probe.shader_probe`에 프로그램/자원 준비 총 `setup_ns`와 실행 중 선택·복원 `runtime_control_cpu_ns`를 기록한다. 준비 시간은 측정 프레임 밖이며 실행 제어에는 예열이 포함될 수 있다. 단계/외곽 질의의 직접 CPU 비용과 별도로 보고하고, boundary flush는 외곽 질의의 부분 비용으로만 계산한다. GPU 질의의 장치 비용과 간접 캐시/스케줄 간섭은 완전히 제거하지 못한다. 변경 조건의 차이를 독립 ALU/TEX/ROP 비용으로 합산하지 않는다.
+
+측정 결과와 한계는 [인간형 셰이더 비용 분석](../ai-dev-log/2026-11-27-humanoid-shader-cost.md), 로컬 `output/performance/shader_parts_20261127/`에 기록한다. CPU 전체 호출 자료와 GPU 실험은 별도 실행이며 GLSL 함수별 배타적 실행 시간을 Python 호출 추적으로 얻을 수 없다.
+
+## 적 렌더 준비·HUD·종류별 GPU 진단
+
+`FDRIVE_ENEMY_RENDER_PROBE=1`을 실행 환경에 지정하고 기존 하드웨어 벤치마크의 `--replay-slow-frames`로 CPU 준비 단계/HUD 하위를 기록하거나 `--gpu-passes`로 GPU timestamp를 기록한다. 두 실행과 `--full-call-frames` 전수 추적 실행은 분리한다. 평상시에는 환경 변수를 지정하지 않는다. 무음 측정은 `--mute`를 명시한다. 동일 `--report-replay` 입력·적 수·품질·해상도·프레임 설정을 유지한다.
+
+- `draw_breakdown.enemy_probe.cpu_phases`: `(frame, phase, wall_ns, nested_probe_ns)`. 등록한 중첩 계측 비용을 뺄 때 `wall_ns - nested_probe_ns`를 사용한다. 단계 mark 기록 비용은 `mark_overhead_ns`다. 미측정된 래퍼 진입·타이머 호출의 잔여 비용은 남는다.
+- HUD 하위는 `hud.detail.*`, 구성요소는 `hud.draw.*`, 배경은 `hud.panel_backgrounds`다. 클래스 메서드를 직접 조회하는 radar/colored_rects도 해당 클래스에서 감싼다. 포함/자체 시간·호출 수와 프레임별 P99를 구분한다. 공통 renderer 함수의 월드 호출을 HUD 전용 비용으로 합산하지 않는다.
+- `gpu_samples`: `(frame, label, elapsed_ms)`. `humanoid.body`/`humanoid.shadow`, `medium.body`/`medium.effects`, mesh depth/color 및 실제 submit 근처를 분리한다. `medium`이 원거리형이다. 공유 군집 그림자와 compute는 임의로 종별 배분하지 않는다.
+- GPU는 비동기 중첩 `GL_TIMESTAMP` 차이다. 부모/자식 합산 금지. CPU 명령 공급 공백·전송·의존성 대기가 포함될 수 있으며 순수 shader busy 카운터가 아니다. `shared.compute` 전체를 dispatch 비용으로 간주하지 않는다. 이 모드에서는 기존 외곽 enemy `GL_TIME_ELAPSED` 대신 timestamp `enemy.total`을 사용한다.
+- `gpu_query_cpu_overhead_ns`는 질의 생성/발행/회수의 직접 CPU 경과다. GPU 질의 자체의 장치 비용과 간접 간섭은 분리하지 못한다. `gpu_pending`을 확인하고 미회수 질의를 누락 없이 보고한다.
+- 전체 호출 추적의 `profile_callback_ns`, `profile_setup_ns`, `profile_finalize_ns`, `function_accounted_ns`, `accounting_residual_ns`를 각각 보고한다. 메인 스레드 Python/CPython 노출 C 호출만 포함하며 native/Numba/driver 내부와 다른 스레드는 범위 밖이다. `full_call_trace.serialization_ms`와 `file_write_ms`는 프레임 밖 저장 비용이다. 콜백을 빼도 평상시 성능으로 역산할 수 없다.
+
+2026-11-27 실제 측정과 한계는 [적 준비·HUD·GPU 상세 분석 기록](../ai-dev-log/2026-11-27-enemy-hud-deep-profile.md)에 연결한다. 원시 출력은 로컬 `output/performance/enemy_1000_deep_20261127/`에 보존한다.
+
+### 공유 compute와 인간형 내부 단계
+
+위 옵션과 함께 `FDRIVE_GPU_STAGE_PROBE=normal`을 지정하면 compute의 업로드·출력 저장소 교체·상태 조회/설정/복원·dispatch·barrier·flush, 인간형의 타깃 clear·본 팔레트·상태·mesh draw를 인접 경계로 기록한다. `stage_probe.results`의 CPU 단계와 GPU 단계는 같은 순서다. 모든 GPU 단계 합은 해당 블록 total과 같아야 한다. `probe_empty`·`wrapper_tail`은 계측 구간으로 분리한다. 질의 회수는 적 렌더 외곽 GPU 구간 밖에서 수행한다.
+
+- `cpu`: 단계 CPU 경계만 기록한다. `--gpu-passes`를 함께 쓰면 기존 외곽 GPU 질의는 유지해 추가 timestamp의 간섭을 비교할 수 있다.
+- `end_flush`: `--gpu-passes` 필수. `shared.compute` 종료 timestamp를 발행한 직후 진단용 `glFlush`를 추가해 종료 질의 제출 지연을 확인한다. GPU 완료를 기다리지 않는다. `boundary_flush_cpu_ns`는 `gpu_query_cpu_overhead_ns`에 포함된 부분 비용이므로 중복 합산하지 않는다.
+- `drain`: compute 진입 전에 `glFinish`로 이전 GPU 작업 완료를 기다리는 별도 진단이다. 기다린 wall을 `experiments`에 기록한다. 정상 실행의 대기 성분으로 직접 환산하지 않는다.
+- `half`: 인간형 color/depth viewport 가로·세로를 절반으로 줄인다. 타깃 할당 크기는 유지한다. `discard`: 인간형 mesh draw에서 래스터화를 끈다. 두 모드는 부하 민감도 실험이며 화면·FPS를 정상 품질 검증/최적화 성과로 사용하지 않는다.
+
+GPU 구간 안에서 `glFlush` 후 종료 timestamp를 발행하면, 해당 질의가 다음 제출까지 지연돼 GPU idle/공급 공백을 포함할 수 있다. 외곽/내부 절대 timestamp(`gpu_timeline`, `gpu_start_ns`, `gpu_end_ns`)와 CPU wall을 대조하고, 종료 질의 제출 실험으로 확인한다. 2026-11-27의 이전 공유 compute 잔여 4.81ms는 이 영향이 큰 값으로 정정했다. [후속 실측과 한계](../ai-dev-log/2026-11-27-compute-timestamp-humanoid-gpu.md)
+
+적의 Numba 이동·겹침 해소는 기본 `grid_incremental` 경로를 사용한다. 첫 충돌 뒤 주변 후보를 비트셋에 기록하고 출현 순서대로 소비한다. 밀려난 위치의 셀이 바뀌면 이전 3×3 영역과 겹치지 않는 셀만 추가하고 남은 후보 비트를 유지한다. 한 몸체의 밀어내기 도중에는 다른 몸체가 움직이지 않는 순차 실행 규칙에 의존한다. 실제 좌표·반경·거리 판정과 순차 밀어내기 연산은 유지한다. 버킷 후보 읽기, 비트셋 후보 읽기, 정밀 거리 판정, 실제 밀어내기 횟수는 서로 다른 지표다. 한 스냅샷의 탐색량 감소를 전체 프레임의 같은 비율 개선으로 해석하지 않는다.
+
+`FDRIVE_ENEMY_BROADPHASE=grid`는 원래 Uniform Grid, `grid_cached`는 셀 변경 시 3×3 영역을 다시 모으는 비교 경로, `grid_incremental`은 기본 증분 수집 경로, `bvh`·`quadtree`는 트리 비교 후보를 선택한다. 실행 전에 설정하며 실행 중 자동 전환하지 않는다. Numba가 없거나 JIT가 꺼졌거나 적이 배치 기준보다 적으면 기존 Python 경로를 쓴다. 공통 `_step` 계측은 선택한 네이티브 이동 커널 전체를 포함한다.
+
+기본 `grid_incremental`은 예약 몸체 수의 16배 이상인 최소 2의 거듭제곱만큼 해시 버킷을 확보한다. 실제 셀 크기와 3×3 조회 범위는 유지하고 먼 셀이 같은 해시 버킷에 섞이는 방문을 줄인다. `grid`·`grid_cached`·`grid_sparse` 비교 경로는 기존 2배를 유지한다. 1,000기 예약 시 버킷 배열은 16KiB에서 128KiB로 늘어난다. 버킷 수 증가와 관계없이 출현 순서와 실제 거리 판정·순차 밀어내기는 보존한다. `test_enemy_grid_candidates.py`가 서로 다른 해시 충돌 구성에서 연속 이동의 전체 필드를 대조한다.
+
+이 변경은 전체 O(N log N)을 보장하지 않는다. Grid 구축은 O(N)이지만 후보 읽기, 비트셋 초기화·빈 워드 탐색, 이동 시 버킷 연결 해제 비용이 별도로 남는다. 첫 충돌이 있는 이동 수를 H라 하면 비트셋 전역 처리는 최악 O(H·⌈N/64⌉)다. 밀집한 입력에서는 검사 후보 자체도 늘어난다. 실제 읽기 횟수와 다른 N에서의 증가율을 확인하지 않고 자료구조 이름만으로 복잡도 개선을 보고하지 않는다.
+
+`FDRIVE_ENEMY_BROADPHASE=grid_sparse`는 전역 비트셋 초기화와 빈 워드 순회를 제거한 비교 후보다. 후보를 전부 소비하면 사용한 워드가 다시 0이 되므로 다음 밀어내기에서 전체를 지우지 않는다. 후보가 들어 있는 워드만 표시해 출현 순서대로 선택한다. 예약 용량 4,096기 이하에서는 지역 uint64 사용 표시 하나를, 그보다 크면 64진 계층 표시를 사용한다. 4,096은 표시 형식의 용량 기준이며 실측 성능에 따른 자동 적용 기준이 아니다. 최초 확보·용량 증가 때의 배열 초기화는 남는다. `candidate_bits.py`와 `test_enemy_sparse_candidates.py`에서 순서·중복·부분 워드·계층 경계·소비 도중 추가·반복 재사용을 검증한다. 1,000기에서 관리 비용이 절감량을 상쇄해 기본 `grid_incremental`을 유지한다. 전체 충돌의 O(N log N)을 보장하는 경로로 해석하지 않는다.
+
+BVH 후보는 출현 순서의 8개 몸체를 잎으로 묶고 보수적인 경계와 실제 좌표를 분리한다. 경계 비교와 구축의 min/max에 SIMD를 사용하고 `fastmath`는 사용하지 않는다. BVH를 명시적으로 선택한 경우에만 16,384기부터 구축을 최대 4개 Numba 스레드로 실행한다. 호출자의 스레드 수 설정을 복구하며 순차 밀어내기는 병렬화하지 않는다. 이 수는 구축 작업의 병렬 전환 기준이며 Grid에서 BVH로 바꿀 기준이 아니다. 대규모 교전 전체의 이득은 별도 검증 대상이다.
+
+Quadtree 후보는 잎당 16개 초과일 때 최대 깊이 12까지 사분할한다. 프레임 시작에 다시 구축하고 서브스텝 이동 중에는 원래 잎과 조상의 경계를 확장한다. 기존 출현 순서를 지키기 위해 겹친 후보 중 가장 앞선 적을 선택한 뒤 새 위치에서 탐색한다. `test_enemy_bvh.py`, `test_enemy_quadtree.py`, `test_enemy_grid_candidates.py`에서 전수 판정과 결과를 대조한다. 1,000기 비교에서는 두 트리 후보의 기본 적용을 보류했다.
+
+HUD 네온·빛띠의 최초 CPU 마스크는 `ui/glow_pixels.py`의 NumPy 배열 연산을 사용한다. `text.glow_surface`는 글꼴 표면 생성·마스크 계산·SDL 표면 기록을 포함한다. 캐시 적중 프레임과 최초 생성 프레임을 분리하고, 원본 RGBA8·실제 합성 화면을 대조한다. 최초 생성의 절감량을 매 프레임 절감량으로 보고하지 않는다.
+
+`UiV2View.polygon(..., filled=True)`의 네 꼭짓점 도형은 `PicoV2Renderer.filled_quad`와 `HudBatchQueue.solid_quad`로 기록한다. 기존 두 삼각형의 독립 정점 6개·순서·색·UV를 유지하면서 Python 버퍼 포장을 한 번으로 줄인다. 일반 다각형·외곽선과 쿼드 함수 없는 검사 렌더러는 기존 경로를 유지한다. `PicoRenderer.rect`의 픽셀 반올림 및 사각형 배치 경로와는 구분한다. `test_hud_batch.py`의 소프트웨어 검사와 `FDRIVE_GPU_TESTS=1`의 SDL OpenGL·native GL 픽셀 검사로 클립·배율·타깃 전환·작은 버퍼 경계의 전후 동일성을 확인한다. CPU 포장 미세 벤치마크의 개선율을 전체 프레임 개선율로 해석하지 않는다.
+
+미니맵 표식은 `colored_rects`에서 같은 색이 연속한 구간만 묶어 `solid_rectangles`에 기록한다. native GL의 단색 아틀라스 경로는 버퍼 공간을 묶어서 확보하고 정점을 직접 쓴다. 색별 전체 재정렬은 하지 않으며 좌표 반올림·클립·겹침 순서를 유지한다. 단일 `rect`와 아틀라스 없는 경로는 기존 동작을 유지한다.
+
+HIT/DAMAGE의 정지 숫자와 라벨은 `CounterProjection.text_geometry`에서 투영면·오프셋·그림자·글자 크기·클립이 같은 정점과 UV를 최대 1,024개 재사용한다. 색·알파·아틀라스 위치는 매번 반영한다. 움직이는 숫자는 캐시 조회/등록 없이 네 점을 투영하고 UV 계산을 공유한다. 이동 중 캐시 미적중 비용과 정지 중 적중 이득을 따로 비교한다. 대화의 `rich_text`는 잘리지 않는 런을 아틀라스 조회 후 바로 큐에 넣고, 말줄임·아틀라스 미지원은 일반 `text` 경로를 사용한다. 페이지 초기화 뒤의 위치를 캐시하지 않는다.
+
+`test_hud_preparation.py`는 표식의 순서·반올림·작은 버퍼 경계, 카운터의 이동/정지·자릿수 증가·그림자·클립, 대화의 색·굵기·말줄임·동적 접두부·아틀라스 초기화를 검사한다. `FDRIVE_GPU_TESTS=1`로 SDL OpenGL과 native GL 픽셀 검사를 추가한다. 패널 배경 수집과 스캔라인 배치는 유지하며, HUD 전체를 별도 화면 텍스처로 합성하는 경로는 적용하지 않는다.
+
+고정 패널 마스크 공용 페이지는 선택 후보 `shared_hud_panel_atlas`다. 기본은 개별 마스크 캐시이며 하드웨어 벤치마크의 `--variant shared_hud_panel_atlas` 또는 `--compare baseline shared_hud_panel_atlas`로 비교한다. native GL에서만 `HudPanelAtlas`의 1,024×1,024 RGBA8 페이지를 일반 알파·가산 합성별로 하나씩 지연 할당한다(최대 8MiB). 초과 크기·용량은 개별 텍스처를 유지하고, LRU 퇴출 슬롯은 같은 블렌드·크기에만 재사용한다. 외곽 텍셀 한 칸을 복제하며, 원본 마스크 생성·표시 순서·색·클립·블러는 유지한다. 페이지 기록 전에는 큐를 비우고 렌더 타깃·배율·뷰포트·클립을 복원한다. SDL 경로는 배율별 픽셀 호환을 위해 적용하지 않는다.
+
+이 후보는 연속한 호환 텍스처 구간의 제출만 줄인다. 노이즈의 BLEND→ADD 순서, 텍스트·클립·블러 경계를 넘겨 재정렬하거나 HUD 전체를 한 번에 합성하지 않는다. 1,000기에서 제출 감소는 확인했지만 전체 프레임·고정 HUD 반복의 시간 이득이 일관되지 않아 기본으로 적용하지 않았다. `panel_atlas_enabled`는 첫 그리기 전에 선택한다. 그리는 중의 전환은 기존 캐시를 재배치하지 않는다. `test_hud_panel_atlas.py`는 원본 RGBA·cold/warm 표시·배율 전환·LRU 재사용·용량 초과·복사 실패 복원을 검사한다.
+
+`ranged_combat.explosion_targets`는 후보마다 임시 `Vec2`를 생성하지 않고 원시 좌표로 지면 거리를 구한다. 기존 뺄셈 순서와 `hypot <= radius`의 경계 포함·대상 순서를 유지한다. 지면 좌표가 없는 표적은 기존 화면 역투영 경로를 사용한다. `test_explosion_radius.py`가 혼합 좌표와 반경 경계의 인접 부동소수점 값을 대조한다. 제너레이터의 프로파일 호출 횟수는 재개 횟수이며 폭발 수가 아니다.
+
+일반 게임과 하드웨어 벤치마크는 한 CPU 스레드에서 이벤트, Update, Draw, Present를 순서대로 실행한다. `draw_submit_ms`는 해당 스레드에서 그리기 시작부터 렌더러 flush까지의 경과 시간이다. GPU 실행은 별도 질의로 확인한다. 군집 적의 `EnemyCrowdAtlas._draw_quads`는 보이는 적별 정점 네 개를 CPU 버퍼에 채워 일괄 제출하므로 드로우콜 수와 정점 작성량을 따로 본다.
+
+검 명중 리본의 정점·투명도 숫자 반복은 사용 가능한 경우 Numba로 계산한다. SDL 정점 구조체의 크기와 필드 배치가 맞을 때만 사용하고, Numba가 없거나 JIT가 꺼져 있으면 Python 경로를 쓴다. 첫 컴파일은 전투 진입 준비 단계에서 실행한다. 리본 순서·색상·인덱스는 같아야 하며 `test_sword_effects.py`에서 성장·소멸 단계의 정점 버퍼와 인덱스를 직접 비교한다. 벤치마크의 고정 입력 재생은 검 효과 이미지까지 항상 동일하게 재현하지 않으므로 화면 차이만으로 이 커널의 회귀를 판정하지 않는다.
+
+`mesh.world_pose`는 플레이어·인간형 적의 관절 계층 행렬을 Numba로 계산한다. Numba가 없거나 입력이 지원 형식이 아니면 기존 NumPy 계산을 사용한다. 단일·묶음 자세의 수치 오차와 실제 화면 픽셀을 별도로 대조하며, 상세 계측의 함수 절감량을 GPU 시간이 섞인 전체 Draw Submit 개선폭으로 취급하지 않는다.
+
+플레이어 메시의 고정 조명·투영·샘플러 값은 프로그램 생성 때 설정한다. 화면 크기는 공통 패스가 덮어쓰므로 메시 타깃에 맞춰 다시 설정한다. native GL의 클라이언트 배열은 같은 버퍼 주소를 연속 제출할 때 포인터 설정을 재사용하고, 패스에서 복귀하면 다시 설정한다.
+
+플레이어 메시 보고서의 `echo_draws`는 잔상 포즈의 실제 메시 제출 횟수, `echo_composites`는 화면에 합성한 잔상 횟수다. `echo_cache_storage_bytes`는 잔상 아틀라스의 추가 GPU 저장량이며 `gpu_storage_bytes`에도 포함된다. `player.mesh.echo_prepare`는 새 잔상 셀을 만드는 CPU 구간이다. 복합 효과의 GPU 시간과 최종 화면 차이는 별도로 확인한다.
+
+직접 조작에서 복원한 입력은 `--report-replay`로 다시 실행한다. `--replay-slow-frames`를 더하면 예산을 초과한 프레임의 전투 상태와 함수별 시간이 같이 남는다. `update.ultimate_hits` 아래의 `update.ultimate_hit_accents`는 첫 명중의 보조 효과를 나타낸다. `update.effects.spawn_energy_orbs`, `spawn_metal_sparks`, `spawn_hit_flash`에서 오브·불똥·섬광의 생성 횟수와 경과 시간을 확인한다. 공통 효과 생성기는 궁극기 이외의 호출도 집계하므로 같은 프레임의 전투 상태를 함께 본다.
+
+교전의 `world.enemies.draw_total`(이전 이름 `world.enemies`)은 `EncounterView.draw` 전체 경과 시간이다. 가시 판정, 자세·타일 준비, 본체·그림자·공격 효과 제출, 테스트 상태 문구를 포함한다. 적 시뮬레이션은 Update에 기록된다. `world.mesh_player`는 `world.total` 아래의 별도 구간이다. `update.hud.world_view`는 사격 직전 0초로 표적 유효성을 확인하고 HUD 갱신 때 실제 경과 시간으로 교체 지연·마커를 진행한다. 후자의 적 순회에서 레이더와 가시 후보를 함께 계산한다.
+
+다수 적의 CPU 분석에서는 `update.encounter`를 `update.enemies.advance`·`update.enemies.movement_step`·`update.enemies.compiled_step`과 `update.targets`로 나눠 본다. `update.targets`는 적 이동 뒤 전투·HUD 공유 표적을 동기화한다. 검과 적의 근접 공격은 좌표 범위로 먼 후보를 먼저 거른 뒤 정밀 판정한다. `collision_checks_per_frame`은 검의 정밀 판정에 진입한 횟수이므로 범위 필터 전후의 수치를 같은 의미의 전체 적 순회 횟수로 해석하지 않는다. 실제 개선폭은 `--detail` 없이 같은 입력의 Update를 비교한다.
+
+`update.targets`는 생존 적의 이동 좌표를 매 프레임 반영한다. 적별 프로필·스프라이트 경계 오프셋은 프로필이나 표시 설정이 바뀔 때만 갱신하고, 배치 이동 경로에서는 화면 투영 좌표를 배열로 계산한다. 표적 좌표·검 판정 좌표와 HUD 좌표는 같은 갱신 결과를 사용한다. 경계 설정의 제자리 변경도 변경으로 인식한다. 1,000기에서는 표적 순회와 HUD 항목 기록이 남아 있으므로 이 구간을 0 비용으로 간주하지 않는다.
+
+배치 좌표를 Python 표적에 전달할 때는 `zip`·`map`으로 연결해 적마다 Python 제너레이터를 재실행하는 중간 단계를 피한다. NumPy 배열의 목록 변환과 최종 표적 기록 순회는 남으며, 사격 전·이동 후 갱신 시점을 합치지 않는다. 화면 본체 좌표가 필요 없는 HUD 항목은 해당 키가 있을 때만 제거한다. `test_target_sync.py`에서 생존 순서·처치 보류·투영 계산·리셋·스냅샷 및 표시 경계 변경을 확인한다.
+
+상세 계측의 함수 목록은 `draw_breakdown.scope_functions`에 기록된다. Flame Graph의 자체 시간에는 계측 목록에 없는 하위 함수도 포함된다. 호출 목록 없이 확인하려면 하드웨어 벤치마크에 `--full-call-frames 48 91 248`을 지정한다. 준비 프레임 이후 1부터 센다. `full-call-trace.json`에 이벤트·Update·Draw Submit·Present별 호출 트리, 각 경로의 호출 수, 포함·자체 경과 시간이 저장된다. CPython 메인 스레드에서 관측 가능한 Python·C 호출을 수집한다. OpenGL 드라이버와 네이티브 컴파일 함수의 내부 실행은 별도 계측 대상이다. 전수 캡처는 병목 후보를 찾는 데 사용하고 시간 개선폭은 전수 캡처를 끈 별도 반복에서 비교한다.
+
+`draw_breakdown.timings`와 Flame Graph는 자식 구간의 기록·집계 시간을 부모 함수 시간에서 빼고 `instrumentation_overhead_ms_per_frame`에 따로 표시한다. 지면 세부 계측의 기록 시간도 함수 경로로 출력하지 않는다. `--detail`과 전수 cProfile의 `--call-profile`은 동시에 실행하지 않는다. 관측 가능한 기록 비용만 분리할 수 있으며 래퍼 진입·타이머 호출·메모리 경로 표본화와 계측으로 달라진 GL 대기 시간은 정확히 역산할 수 없다. `calls.json`의 함수 시간은 별도 실행의 원시 계측값으로만 해석하고 실제 함수 성능의 전후 비교에는 계측 없는 실행을 사용한다.
+
+`shader_cache`의 `after_enter`와 `after_benchmark`로 GLSL 링크 횟수와 메모리·디스크 바이너리 적중을 비교한다. 벤치마크에서 빈 캐시와 재실행을 비교할 때는 `FDRIVE_SHADER_CACHE_DIR`에 같은 별도 출력 경로를 지정한다.
+
+상세 계측에서 `render.total`은 화면 필터까지 포함한 앱의 그리기 함수다. `world.enemies.humanoid` 아래에서 포즈 준비, 본체 묶음, 그림자 묶음을 확인할 수 있다. `mesh.sample`, `mesh.sample_many`, `mesh.world_pose`, `mesh.palette`는 플레이어와 인간형이 공유하는 함수이므로 Flame Graph의 상위 호출로 구분한다.
+
+상태 문구의 변동 부분·HP·탄약·누적 피해 숫자의 적중·업로드·초기화는
+`dynamic_text_atlas`에 집계한다. 고정 페이지의 문자열별 복구 표는 `hud_atlas_uploads`다.
+피해 팝업 갱신은 `damage_numbers.advance_popups`(애니메이션·만료),
+`release_pending`(합산 마감·방출), `prune_hit_counts`(소유자 정리)로 나뉜다.
+방출 아래의 `create_popup`, `popup_metrics`, `vacant_position`, `vacant_cone_position`에서
+생성 횟수, 측정 시간과 일반·방향성 배치 탐색 시간을 확인한다. 하위 구간은 부모에 포함된다.
+
+직접 조작 상세 보고서의 **고정 HUD 아틀라스 초기화** 표는 초기화를 유발한 문자열과 HUD,
+해당 프레임 및 다음 프레임에서 조회 비용이 큰 업로드를 보여준다. JSON의 프레임별
+`hud_atlas_uploads`에는 예산 이내 프레임도 포함해 성공한 고정 아틀라스 업로드를 전부 기록한다.
+`reset`은 해당 삽입으로 페이지가 초기화됐음을, `restored`는 직전에 비운 페이지에 같은 키가 있었음을 뜻한다.
+`surface_ns`, `atlas_pack_ns`, `atlas_upload_ns`는 생성·패딩·텍스처 갱신 시간이며
+`total_ns`는 세 단계와 기타 조회 작업을 포함한다. 위젯의 전체 텍스트 시간에는 캐시 적중·배치 등도 포함된다.
+텍스처 페이지가 초기화된 후 같은 문자열의 패딩된 RGBA 마스크를 다시 올릴 수 있다. 이 경우 이벤트의 `mask_reused`가 참이며 `surface_ns`는 0이다. 마스크 페이로드는 아틀라스마다 최대 512KiB를 유지한다.
+
+직접 조작 상세 보고서의 예산 초과 프레임은 `text_by_caller`에 HUD 호출 위치별
+최상위 텍스트 호출 수와 포함 경과 시간(ns)을 기록한다. 네온·서식 텍스트 내부의 일반 텍스트는 중복 집계하지 않는다.
+`other`는 계측한 HUD 위젯 밖에서 호출된 텍스트다. `hud_text_atlas`와 `damage_text_atlas`는 각각
+일반 HUD와 피해 숫자 페이지의 프레임별 캐시 적중·업로드·초기화 횟수다. 분리 이전 보고서의
+`hud_text_atlas`에는 피해 숫자도 포함된다. `function_timings_ns`의 `text.*`는 크기 측정, 표면 생성,
+네온 광·본문, 아틀라스 조회·패딩·업로드, 큐 등록으로 나뉜다. 실제 HUD 배치 제출은
+`hud.submit.text_atlas`에서 확인한다. 큐 등록 때 제출을 유발할 수 있으므로 포함 시간을 합산하지 않는다.
+작은 함수마다 계측 비용이 추가된다. 최적화 전후 프레임타임 비교에는 같은 계측 설정을 쓴다.
+
+`native_gl` 교전에서 HUD의 `SDL_RenderGeometry`·`SDL_RenderDrawLine` 호출은 FDrive 직접 OpenGL 구현으로 연결된다. 상세 보고서의 SDL 함수명과 호출 횟수는 제출 경로를 나누는 단서지만, 실제 SDL 렌더러 사용이나 그 시간으로 해석하지 않는다. HUD CPU 비용은 `hud.submit.*`와 상위 포함 시간·자체 시간을 함께 본다.
+
+전투 HUD의 `hud.draw.damage_popups`는 연속 피해 숫자의 팔레트 설정과 큐 등록을 포함한다. 호출 횟수는 표시 묶음 개수다. 클립 없는 피해 문자열의 사각형 기록도 `text.enqueue`에 포함된다.
+
+직접 조작 교전의 `--memory-paths` 보고서에서 필살기 명중 프레임은
+`benchmark.frames[].function_timings_ns`의 `world.effects` 아래에서 확인한다.
+`world.ultimate_effects`는 버퍼 확보(`reserve`), 명중 섬광 정점 작성(`hit_vertices`),
+배치 flush와 제출(`submit`)로 나뉜다. OpenGL 명중 섬광은 `instances`에 묶이며 그 안의
+`instance_submit`은 인스턴스 uniform 업로드와 그리기 호출을 포함한다. `hit_vertices`는
+SDL 호환 경로에서 사용하며 베임선·시전 스파크는 기존 `submit`에서 확인한다.
+단위는 ns이며 배열 순서는 호출 수·포함 시간·자체 시간이다.
+같은 프레임의 `memory_paths`에서 적 포즈 준비·업로드, 그림자, 본체 배치,
+시트 확보·타깃 준비·그룹 그리기·확대를 구분한다. 부모 메모리 값은 계측한 자식의 증감을 제외한다.
+Working Set과 Private Bytes는 각 호출 경계 사이의 프로세스 전체 변화량이다.
+
 프로젝트의 성능 분석 도구 이름은 **성능 프로파일러(FDrive Profiler)**다. 전체 Python 호출 스택·Flame Graph와 AI 분석용 요약은 [py-spy 연결 도구](../../Tools/profiler/README.md)를 사용한다. 이 문서의 `TimingRecorder`는 지정한 함수·구간의 시간 집계와 반복 측정을 담당하는 기존 API로 유지한다.
+
+## 병목 분석의 완료 조건
+
+분석 시작 때 사용자 요청을 측정 항목으로 고정하고, 아래 산출물의 실제 존재와 유효성을 확인한다. 이 절은 요구 기준이며 도구가 이미 전부 구현되었다는 설명이 아니다.
+
+| 항목 | 필수 결과 |
+| --- | --- |
+| 기준 실행 | 같은 입력·장면·해상도·품질·음향·제한 조건의 상세 계측 없는 반복, FPS·평균·P95·P99·느린 프레임 수 |
+| 전수 호출 | 지정 측정 구간에서 실제 호출된 전체 함수와 호출 경로·호출 수·포함/자체 ms, 대상 프레임·스레드·언어 경계 |
+| HUD | 무기·자원·HP·표적·미니맵·레이더·대화·피해 표시 등 실행된 각 구성요소의 ms. 비실행 항목은 미실행으로 표시 |
+| HUD 내부 | 레이아웃/투영·색/정점 준비·글자 측정·표면 생성·아틀라스 조회/업로드·큐 작성·실제 제출. 비용이 큰 구성요소의 하위 호출 경로 |
+| 적 렌더 준비 | 가시 후보·동작 선택·상태 조회·분류/정렬·포즈·군집 입력/버퍼 작성·업로드/제출을 분리하고 남은 자체 시간을 표시 |
+| GPU | 요청한 기체 종류의 본체·그림자·효과 패스, 호출당/프레임당 단위, 공유 패스, 질의 위치와 제출 공백 가능성 |
+| 계측 비용 | 콜백·래퍼·기록·집계·출력 각각의 측정/제외 범위와 ms. 계측 없는 실행 대비 변화도 별도 제시 |
+| 일관성 | 부모/자식 포함 시간 중복 금지, 자체 시간의 합과 루트 시간 확인, 음수·자체>포함 등 불일치 원인/제외 범위 |
+
+기본 함수 표는 `기능/호출 경로 | 호출 수/프레임 | 포함 ms/프레임 | 자체 ms/프레임 | 상위 비중 | 조건·표본 범위`다. 큰 그룹의 미분해 시간을 `기타`로 감추지 않고 정확한 잔여 ms와 추적 한계를 적는다. HUD 구성요소 합계와 공통 배치 제출은 귀속 규칙을 명시해 중복 합산하지 않는다.
+
+CPython 전수 호출은 Python 함수와 인터프리터에 노출된 C 호출을 뜻한다. ctypes 뒤의 드라이버·네이티브 함수 내부, Numba 커널 내부, 다른 스레드까지 추적한 것으로 확대하지 않는다. 해당 범위가 요청에 필요하면 별도 계측하고, 아직 확보하지 못했으면 미완료로 남긴다. 일부 프레임의 전수 호출은 전체 프레임을 추적한 결과가 아니다.
+
+`FullCallTrace`는 함수 시간에서 직접 관측한 콜백 내부 시간을 제외하고 `profile_callback_ns`, `profile_setup_ns`, `profile_finalize_ns`에 따로 기록한다. `function_accounted_ns`와 `accounting_residual_ns`는 구간 경과의 회계를 확인한다. 이벤트 전달·타이머 호출·계측으로 변한 캐시/대기는 완전히 제거되지 않는다. 이 수치를 계측 없는 실제 함수 시간이라고 부르지 않는다. 보고서 JSON 직렬화·파일 쓰기 등 캡처 밖 작업은 별도로 재거나 미측정으로 표시한다.
+
+계측 오류·GPU 세부 분해·요청한 구성요소가 남으면 **부분 완료**다. 도구가 지원하지 않는다는 설명은 한계 보고이며 완료 근거가 아니다. 메모리·이전 로그의 통과/완료 표현을 이번 판정에 사용하지 않는다.
 
 ## 목적과 범위
 
@@ -85,3 +270,19 @@ JSON의 `schema_version`은 1이다. `session`·UTC 시작/저장 시각·Python
 - 이번 구현에서 자동 검사·예제 실행·UI 실행·성능 실측은 수행하지 않았다. 준비한 검사 파일과 사용법을 실행 성공 결과로 표시하지 않는다.
 
 참고: [Python 3.11 시간 함수](https://docs.python.org/3.11/library/time.html#time.perf_counter_ns), [timeit](https://docs.python.org/3.11/library/timeit.html), [전체 함수 탐색용 cProfile](https://docs.python.org/3.11/library/profile.html).
+
+## 적 수에 따른 교전 비용 비교
+
+교전의 `update.targets`는 생존 적의 기존 표적 레코드와 HUD 좌표를 동기화한다. 적 이동 때는 레코드를 유지하고 생존 구성이나 엔티티 ID가 바뀔 때 표적 목록을 갱신한다. 개별 조회는 해당 동기화 시점의 불변 `SwordTarget`을 필요할 때 만든다. 생성 횟수 계측 실행과 전체 성능 측정은 분리한다.
+
+직접 조작과 느린 프레임 추적 재생에서는 `update_thread_cpu_ms`, `draw_submit_thread_cpu_ms`, `present_thread_cpu_ms`를 같은 구간의 경과 시간과 비교한다. Windows 스레드 시계는 여러 프레임의 평균으로 해석한다. GPU 질의와 CPU 사용 시간을 합산하거나 두 시계의 차이를 특정 드라이버 대기로 단정하지 않는다.
+
+`tests/hardware_profile_benchmark.py --scenario combat`에서 동일한 `--report-replay` 입력을 사용하고 초기 적 수를 100·300·500·1,000기로 바꾼다. 기본 실행과 아래 옵션을 하나씩 비교한다.
+
+- `--enemy-flow-field`는 장애물 없는 전장에서 플레이어 상대 위치를 8m 격자에 대응시켜 먼 적의 추적 방향을 공유한다. 공격 거리와 근거리에서는 기존 연속 좌표 계산을 쓴다. 원거리 궤적 변화로 이후 교전 상태가 달라질 수 있다.
+- `--crowd-frame-upload`는 native GL의 원거리 적 그림자와 본체 인스턴스를 프레임당 한 번 업로드하고 기존 가림 순서로 범위를 제출한다. 상세 계측의 `world.crowd_atlas.prepare_instances`에 `frame_upload`가 포함된다. `draw_range`는 제출 범위마다 기록한다.
+- 상세 계측의 `draw_breakdown.noop_calls`는 빈 HUD 배치 flush와 같은 렌더 타깃 재요청 횟수를 기록한다. 횟수만으로 절감 가능한 프레임 시간을 산출하지 않는다.
+
+### 교전 CPU 갱신 비교
+
+군집 충돌 격자는 한 번의 `EnemyEncounter.advance`에서 서브스텝끼리 공유한다. 교전 HUD는 위치·표시 경계·구성 변경을 동기화한 뒤 시야 후보와 레이더 좌표를 재사용한다. 현재 체력과 처치 보류 상태는 조회 시점에 확인한다. 사격 전 표적 선택과 이동 후 HUD 갱신은 서로 다른 게임 상태를 읽으므로 두 호출의 비용을 한 프레임 단위로 모은다. 교전 종료 뒤 HUD만 갱신하는 구간은 교전 중 비용과 구분한다.

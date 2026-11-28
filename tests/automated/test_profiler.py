@@ -102,7 +102,7 @@ class RecordingTests(unittest.TestCase):
         self.assertNotIn("shell", run.call_args.kwargs)
         raw = json.loads((self.destination / "profile.speedscope.json").read_text())
         self.assertEqual(raw, profile_document())
-        session = json.loads((self.destination / "session.json").read_text())
+        session = json.loads((self.destination / "session.json").read_text(encoding="utf-8"))
         self.assertEqual(session["status"], "complete")
         self.assertFalse(session["overhead_correction_applied"])
         self.assertFalse(session["gpu_utilization_measured"])
@@ -137,7 +137,7 @@ class RecordingTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 record_profile(**self.arguments)
         self.assertIn("access denied", (self.destination / "collector.log").read_text())
-        self.assertEqual(json.loads((self.destination / "session.json").read_text())["status"], "failed")
+        self.assertEqual(json.loads((self.destination / "session.json").read_text(encoding="utf-8"))["status"], "failed")
         self.assertFalse((self.destination / "summary.json").exists())
 
     def test_zero_samples_do_not_pass_as_success(self):
@@ -151,7 +151,7 @@ class RecordingTests(unittest.TestCase):
         with patch("ferrial_drive.diagnostics.profiler.subprocess.run", side_effect=empty):
             with self.assertRaisesRegex(RuntimeError, "스택 샘플이 없다"):
                 record_profile(**self.arguments)
-        self.assertEqual(json.loads((self.destination / "session.json").read_text())["status"], "failed")
+        self.assertEqual(json.loads((self.destination / "session.json").read_text(encoding="utf-8"))["status"], "failed")
 
 
 if __name__ == "__main__":

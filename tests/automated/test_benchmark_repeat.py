@@ -1,0 +1,107 @@
+"""캡처 시간 제외·두 FPS 예산·반복 편차 판정과 paint 분해 계측의 복원을 창 없이 검사한다."""
+
+from copy import deepcopy
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from ferrial_drive.diagnostics.benchmark_repeat import compare_runs
+from ferrial_drive.diagnostics.benchmark_report import render_report
+from ferrial_drive.diagnostics.frame_benchmark import benchmark_program, summarize_frames
+
+
+class Clock:
+    now = 0.0
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += seconds
+
+
+def run(mean, **changes):
+    result = {"status": "completed", "instrumentation": {"detailed": False, "full_call_frames": []},
+              "report_replay": {"input_sha256": "a", "finished_frame": None, "checkpoint_states": {}},
+              "benchmark": {"completed": True, "work_ms": dict.fromkeys(("mean", "p50", "p95", "p99", "max"), mean)}}
+    result.update(changes)
+    return result
+
+
+class CaptureExclusionTests(unittest.TestCase):
+    def test_capture_time_is_excluded_from_phases_and_fps(self):
+        clock = Clock()
+        app = SimpleNamespace(running=True, update=lambda dt: clock.advance(.001),
+                              draw=lambda: clock.advance(.002))
+        canvas = SimpleNamespace(pico=SimpleNamespace(), present=lambda: clock.advance(.003))
+        module = "ferrial_drive.diagnostics.frame_benchmark."
+        with patch("ferrial_drive.runtime.poll_events", return_value=[]), \
+             patch(module + "bind_gl", return_value=lambda: None), \
+             patch(module + "flush_sdl_renderer"), patch(module + "perf_counter", clock), \
+             patch(module + "process_memory", return_value={}):
+            result = benchmark_program(app, canvas, frames=3, warmup=0, paced=False, measure_gpu_draw=False,
+                                       capture_frame=lambda number: clock.advance(1))
+        row = result["frames"][0]
+        self.assertAlmostEqual(row["capture_ms"], 1000)
+        self.assertAlmostEqual(row["draw_submit_ms"], 2)
+        self.assertAlmostEqual(row["present_ms"], 3)
+        self.assertAlmostEqual(row["work_ms"], 6)
+        self.assertAlmostEqual(row["interval_ms"], 6)
+        self.assertAlmostEqual(result["observed_fps"], 1000 / 6)
+        self.assertAlmostEqual(result["excluded_capture_seconds"], 3)
+        self.assertIn("화면 캡처 3.00초", render_report({"benchmark": result}))
+
+
+class BudgetTierTests(unittest.TestCase):
+    def test_both_budgets_are_reported_regardless_of_selected_target(self):
+        rows = [dict.fromkeys(("work_ms", "events_ms", "update_ms", "draw_submit_ms", "present_ms",
+                               "interval_ms"), value) for value in (5, 10, 20, 500)]
+        result = summarize_frames(rows, target_fps=60, expected_frames=4, elapsed_seconds=1)
+        self.assertEqual(result["budget_tiers"]["minimum"]["deadline_miss_count"], 2)
+        self.assertEqual(result["budget_tiers"]["recommended"]["deadline_miss_count"], 3)
+        report = render_report({"benchmark": {**result, "frames": rows}})
+        self.assertIn("| 권장 | 165 | 6.06 | 3 | 75.00 | False |", report)
+        self.assertIn("| 4 | 500.00 |", report)
+
+
+class RepeatTests(unittest.TestCase):
+    def test_stable_and_unstable_runs(self):
+        self.assertTrue(compare_runs([run(value) for value in (20, 20.2, 19.8, 20.4)])["stable"])
+        report = compare_runs([run(value) for value in (25.65, 33.4, 34.8, 35.4)])
+        self.assertTrue(report["valid"])
+        self.assertFalse(report["stable"])
+
+    def test_unusable_runs_are_rejected(self):
+        base = run(20)
+        ended, traced, captured, other = (deepcopy(base) for _ in range(4))
+        ended["report_replay"]["finished_frame"] = 277
+        traced["instrumentation"]["detailed"] = True
+        captured["report_replay"]["checkpoint_states"] = {"95": {}}
+        other["report_replay"]["input_sha256"] = "b"
+        for bad in (ended, traced, captured, other):
+            report = compare_runs([base, base, base, bad])
+            self.assertFalse(report["valid"])
+            self.assertFalse(report["stable"])
+        self.assertFalse(compare_runs([base] * 3)["valid"])
+
+
+class PaintBreakdownTests(unittest.TestCase):
+    def test_wrappers_are_installed_only_when_detailed_and_restored(self):
+        from ferrial_drive.diagnostics.interactive_frame_trace import InteractiveFrameTrace
+        from ferrial_drive.diagnostics.render_breakdown import RenderBreakdown
+        from ferrial_drive.rendering import part_painter
+        from ferrial_drive.rendering.instanced_quads import InstancedQuads
+
+        originals = (part_painter.bind_atlas_textures, part_painter.PartPainter.upload,
+                     InstancedQuads.draw_instances)
+        for detailed in (False, True):
+            probe = RenderBreakdown(SimpleNamespace(), detailed=detailed)
+            InteractiveFrameTrace(probe, SimpleNamespace())._install_paint_breakdown()
+            self.assertEqual(part_painter.PartPainter.upload is not originals[1], detailed)
+            probe.close()
+            self.assertEqual((part_painter.bind_atlas_textures, part_painter.PartPainter.upload,
+                              InstancedQuads.draw_instances), originals)
+
+
+if __name__ == "__main__":
+    unittest.main()

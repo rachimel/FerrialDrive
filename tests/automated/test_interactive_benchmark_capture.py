@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from ferrial_drive.diagnostics.benchmark_archive import default_benchmark_output, write_interactive_index
-from ferrial_drive.diagnostics.benchmark_report import slow_frame_details
+from ferrial_drive.diagnostics.benchmark_report import render_report, slow_frame_details
 from ferrial_drive.diagnostics.frame_benchmark import benchmark_program
 from ferrial_drive.diagnostics.interactive_frame_trace import InteractiveFrameTrace
 from ferrial_drive.diagnostics.render_breakdown import RenderBreakdown
@@ -26,6 +26,35 @@ class Gun:
 
 
 class InteractiveCaptureTests(unittest.TestCase):
+    def test_phase_memory_covers_periodic_sample_and_evicted_frames(self):
+        usage = {"available": True, "working_set_bytes": 100, "private_bytes": 200}
+
+        def allocate(amount):
+            usage["working_set_bytes"] += amount
+            usage["private_bytes"] += 2 * amount
+
+        app = SimpleNamespace(running=True, update=lambda dt: allocate(1), draw=lambda: allocate(2),
+                              after_present=lambda: allocate(4))
+        pico = SimpleNamespace(renderer=None, SDL_RenderFlush=lambda renderer: allocate(8))
+        canvas = SimpleNamespace(pico=pico, present=lambda: allocate(16))
+        with patch("ferrial_drive.runtime.poll_events", return_value=[]), \
+             patch("ferrial_drive.diagnostics.frame_benchmark.bind_gl", return_value=lambda: None), \
+             patch("ferrial_drive.diagnostics.frame_benchmark.process_memory", side_effect=usage.copy):
+            result = benchmark_program(app, canvas, interactive=True, frames=30, warmup=1, paced=False,
+                                       measure_gpu_draw=False, measure_phase_memory=True, sample_capacity=1,
+                                       on_sample=lambda index, phase: allocate(32))
+        row, = result["frames"]
+        self.assertEqual(row["frame"], 30)
+        summary = result["phase_memory"]
+        self.assertEqual(summary["valid_frames"], 30)
+        for phase, delta in (("update", 1), ("draw_submit", 10), ("present", 20), ("report_sample", 32)):
+            self.assertEqual(row["phase_memory"][phase]["working_set_bytes"], delta)
+            self.assertEqual(row["phase_memory"][phase]["private_bytes"], 2 * delta)
+            frames = 1 if phase == "report_sample" else 30
+            self.assertEqual(summary["paths"][phase]["private_bytes"], 2 * delta * frames)
+        self.assertEqual(summary["paths"]["report_sample"]["working_set_bytes_max_frame"], 30)
+        self.assertIn("| report_sample |", render_report({"benchmark": result}))
+
     def test_combat_events_follow_actual_calls_and_match_retained_frame(self):
         hud = SimpleNamespace(state=SimpleNamespace(hud=SimpleNamespace(active_loadout_index=0,
                                                                         active_weapon_kind="ranged")),

@@ -1,12 +1,56 @@
 """직접 조작 입력·표본 상한·진단 후 원상 복구를 검사한다."""
 
 from contextlib import contextmanager
+import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from ferrial_drive.diagnostics.frame_benchmark import benchmark_program
+from ferrial_drive.diagnostics.full_call_trace import FullCallTrace
 from ferrial_drive.diagnostics.render_breakdown import RenderBreakdown
+
+
+class FullCallTraceTests(unittest.TestCase):
+    def test_unlisted_python_and_c_calls_keep_their_parents(self):
+        def child():
+            return len("enemy")
+
+        def parent():
+            return child() + child()
+
+        trace = FullCallTrace([3])
+        with trace.phase(2, "draw_submit"):
+            parent()
+        with trace.phase(3, "draw_submit"):
+            parent()
+        self.assertEqual(set(trace.frames), {3})
+        rows = trace.frames[3]["draw_submit"]["nodes"]
+        child_id = next(index for index, row in enumerate(rows) if row[1].endswith(".child"))
+        self.assertEqual(trace.frames[3]["draw_submit"]["python_locations"][child_id],
+                         (child.__code__.co_filename, child.__code__.co_firstlineno))
+        owner, _, calls, _, _ = rows[child_id]
+        self.assertTrue(rows[owner][1].endswith(".parent"))
+        self.assertEqual(calls, 2)
+        self.assertTrue(any(row[:3] == (child_id, "[C] builtins.len", 2) for row in rows))
+        self.assertEqual(rows[0][4], sum(row[3] for row in rows))
+        measured = trace.frames[3]["draw_submit"]
+        self.assertGreater(measured["profile_callback_count"], 0)
+        self.assertGreater(measured["profile_callback_ns"], 0)
+        self.assertEqual(measured["function_accounted_ns"], rows[0][4])
+        self.assertEqual(measured["elapsed_ns"], measured["function_accounted_ns"]
+                         + measured["profile_callback_ns"] + measured["accounting_residual_ns"])
+        self.assertEqual(measured["accounting_residual_ns"], 0)
+        self.assertGreaterEqual(measured["profile_setup_ns"], 0)
+        self.assertGreaterEqual(measured["profile_finalize_ns"], 0)
+
+    def test_exception_restores_profiler(self):
+        trace = FullCallTrace([1])
+        previous = sys.getprofile()
+        with self.assertRaisesRegex(ValueError, "enemy"), trace.phase(1, "update"):
+            raise ValueError("enemy")
+        self.assertIs(sys.getprofile(), previous)
+        self.assertIn("update", trace.frames[1])
 
 
 class FakeTimer:
@@ -63,9 +107,38 @@ class InteractiveBenchmarkTests(unittest.TestCase):
 
 
 class ProbeRestorationTests(unittest.TestCase):
+    def test_ground_particle_clock_tracks_adjacent_stages_without_double_counting(self):
+        probe = RenderBreakdown(None, ground_effects_detail=True)
+        probe.step(True)
+        with patch("ferrial_drive.diagnostics.render_breakdown.perf_counter_ns",
+                   side_effect=[0, 10, 20, 50, 60, 70, 80, 90, 100, 120, 130]):
+            with probe.scope("ground.particle_processing"):
+                clock = probe._ground_particle_clock()
+                clock.start()
+                clock.mark("motion")
+                clock.mark("project_geometry")
+        self.assertEqual(probe.self_ns, {"ground.particle_processing": 50, "ground.particle.motion": 30,
+                                        "ground.particle.project_geometry": 10})
+        self.assertEqual(probe.instrumentation_ns, 40)
+
+    def test_ground_detail_leaves_clock_overhead_outside_particle_time(self):
+        probe = RenderBreakdown(None, ground_effects_detail=True)
+        probe.step(True)
+        with patch("ferrial_drive.diagnostics.render_breakdown.perf_counter_ns",
+                   side_effect=[0, 10, 20, 30, 60, 70, 100, 110]):
+            with probe.scope("world.ground_effects"):
+                self.assertEqual(probe._ground_sample("ground.particle.motion", lambda: 7, (), {}), 7)
+        report = probe.report()
+        paths = {tuple(row["stack"]): row["self_wall_ns"] for row in report["flamegraph_stacks"]}
+        self.assertEqual(paths, {("world.ground_effects",): 40,
+                                 ("world.ground_effects", "ground.particle.motion"): 30})
+        self.assertEqual(probe.instrumentation_ns, 40)
+        self.assertEqual(report["ground_effects_detail_calls"], {"ground.particle.motion": 1})
+
     def test_flamegraph_keeps_same_scope_separate_under_each_caller(self):
         probe = RenderBreakdown(None)
-        ticks = [0, 10, 40, 100, 200, 220, 270, 300]
+        ticks = [0, 10, 20, 30, 60, 70, 100, 110,
+                 200, 210, 220, 230, 280, 290, 300, 310]
         with patch("ferrial_drive.diagnostics.render_breakdown.perf_counter_ns", side_effect=ticks):
             with probe.scope("warmup"):
                 pass
@@ -77,8 +150,9 @@ class ProbeRestorationTests(unittest.TestCase):
         report = probe.report()
         self.assertEqual(report["flamegraph_order"], "first_call")
         paths = {tuple(row["stack"]): row["self_wall_ns"] for row in report["flamegraph_stacks"]}
-        self.assertEqual(paths, {("update",): 70, ("update", "shared"): 30,
-                                 ("draw",): 50, ("draw", "shared"): 50})
+        self.assertEqual(paths, {("update",): 40, ("update", "shared"): 30,
+                                 ("draw",): 20, ("draw", "shared"): 50})
+        self.assertEqual(probe.instrumentation_ns, 80)
         self.assertEqual(list(paths), [("update", "shared"), ("update",), ("draw", "shared"), ("draw",)])
 
     def test_inherited_method_restored_without_instance_override(self):

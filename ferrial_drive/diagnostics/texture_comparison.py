@@ -85,7 +85,7 @@ class TextureComparison:
         get_string = bind_gl(pico, "glGetString", ct.c_char_p, [ct.c_uint])
         self.gpu_device = {name: get_string(value).decode(errors="replace") for name, value in
                            (("vendor", 0x1F00), ("renderer", 0x1F01), ("version", 0x1F02))}
-        self.cache = AtlasTextureCache(pico, self.painter.sampler, timings=self.timings,
+        self.cache = AtlasTextureCache(pico, timings=self.timings,
                                         ktx_library=self.document["dependencies"].get("ktx_library"))
         self.gpu_timer, self.gpu_memory = GpuFrameTimer(pico), ProcessGpuMemory()
         self.cache.finish()

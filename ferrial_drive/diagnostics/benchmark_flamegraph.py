@@ -13,15 +13,21 @@ DEPTH_INDENT = 18
 TIME_COLUMNS_WIDTH = 360
 
 
-def write_flamegraph(result, destination):
+def write_flamegraph(result, destination, *, root=None):
     """보고서 옆에 호출 경로별 누적 wall 시간을 표시한다."""
     datasets = [(f"{row['round']}회차 · {row['variant']}", row.get("draw_breakdown", {}))
                 for row in result.get("comparisons", ())]
     if not datasets:
         probe = result.get("draw_breakdown", {})
         datasets = [(probe.get("variant", "측정 구간"), probe)]
-    return _write_graph([(label, probe.get("flamegraph_stacks") or (), probe.get("flamegraph_order"))
-                         for label, probe in datasets], destination)
+    graphs = []
+    for label, probe in datasets:
+        stacks = probe.get("flamegraph_stacks") or ()
+        if root is not None:
+            stacks = [{**entry, "stack": entry["stack"][entry["stack"].index(root):]}
+                      for entry in stacks if root in entry["stack"]]
+        graphs.append((label, stacks, probe.get("flamegraph_order")))
+    return _write_graph(graphs, destination)
 
 
 def write_frame_flamegraph(row, destination):
@@ -94,10 +100,10 @@ def _draw_call_table(svg, rows, total_ns, top, width, order):
 
 def _draw_scopes(svg, label, stacks, top, chart_width, order):
     inclusive_ns = Counter()
-    own_ns = {}
+    own_ns = Counter()
     for row in stacks:
         path = tuple(row["stack"])
-        own_ns[path] = row["self_wall_ns"]
+        own_ns[path] += row["self_wall_ns"]
         for depth in range(len(path) + 1):
             inclusive_ns[path[:depth]] += row["self_wall_ns"]
 
