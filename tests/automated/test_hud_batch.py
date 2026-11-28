@@ -86,6 +86,36 @@ class HudBatchQueueTests(unittest.TestCase):
         self.assertEqual(self.calls[0][3], (0, 1, 2, 3, 4, 5))
         self.assertEqual(len(self.calls[0][2]), 6 * ct.sizeof(Vertex))
 
+    def test_solid_quad_preserves_the_independent_triangle_buffer(self):
+        first, second, third, fourth = ((4.25, 5), (30, 8.5), (26, 32), (4, 30))
+        with self.queue.frame():
+            self.queue.polygon(TRIANGLE, (2, 3, 4, 5))
+            self.queue.polygon((first, second, third), WHITE)
+            self.queue.polygon((first, third, fourth), WHITE)
+        reference = self.calls.pop()
+        with self.queue.frame():
+            self.queue.polygon(TRIANGLE, (2, 3, 4, 5))
+            self.queue.solid_quad((first, second, third, fourth), WHITE)
+        self.assertEqual(self.calls, [reference])
+
+    def test_view_preserves_triangle_fan_for_renderers_without_quad_and_other_shapes(self):
+        from ferrial_drive.ui.hud_view import UiV2View
+        view = UiV2View.__new__(UiV2View)
+        triangles, lines = [], []
+        view.renderer = SimpleNamespace(filled_triangle=lambda *args: triangles.append(args),
+                                        line=lambda *args: lines.append(args))
+        points = ((0, 0), (8, 0), (8, 7), (0, 7))
+        view.polygon(points, '#FFFFFF', .5, filled=True)
+        self.assertEqual(triangles, [(points[0], points[1], points[2], '#FFFFFF', .5),
+                                     (points[0], points[2], points[3], '#FFFFFF', .5)])
+        for count in (0, 1, 2, 3, 5):
+            shape = points + ((-3, 3),)
+            triangles.clear()
+            view.polygon(shape[:count], '#FFFFFF', .5, filled=True)
+            self.assertEqual(len(triangles), max(0, count - 2))
+        view.polygon(points, '#FFFFFF', .5)
+        self.assertEqual(lines, [(*a, *b, '#FFFFFF', .5) for a, b in zip(points, points[1:] + points[:1])])
+
     def test_exception_discards_pending_work_and_native_failure_does_not_replay(self):
         with self.assertRaisesRegex(ValueError, 'cancel'):
             with self.queue.frame():
@@ -105,10 +135,11 @@ class HudBatchQueueTests(unittest.TestCase):
 
 class BatchPixelChecks:
     driver = 'dummy'
+    render_driver = 'opengl'
 
     def setUp(self):
         from ferrial_drive.rendering.canvas import PicoCanvas
-        from ferrial_drive.ui_v2.pico_renderer import PicoV2Renderer
+        from ferrial_drive.ui.hud_renderer import PicoV2Renderer
         import pico2d.pico2d as pico
         self.environment = patch.dict(os.environ, {'SDL_VIDEODRIVER': self.driver})
         self.environment.start()
@@ -117,7 +148,7 @@ class BatchPixelChecks:
             original(title, x, y, w, h, (flags & ~pico.SDL_WINDOW_SHOWN) | pico.SDL_WINDOW_HIDDEN))
         self.hidden.start()
         try:
-            self.canvas = PicoCanvas(128, 128, 'HUD batch verification').open()
+            self.canvas = PicoCanvas(128, 128, 'HUD batch verification', driver=self.render_driver).open()
             self.renderer = PicoV2Renderer({}, {})
         except BaseException:
             self.hidden.stop()
@@ -172,6 +203,41 @@ class BatchPixelChecks:
         self.assertEqual(r.batch_queue.stats['geometry_requests'], 12)
         self.assertEqual(r.batch_queue.stats['geometry_submits'], 1)
         self.assertEqual(r.batch_queue.stats['rectangle_submits'], 1)
+
+    def test_view_quad_matches_triangle_fan_across_capacity_and_render_state(self):
+        from ferrial_drive.ui.components import Rect
+        from ferrial_drive.ui.hud_renderer import PicoV2Renderer
+        from ferrial_drive.ui.hud_view import UiV2View
+        r = self.renderer
+        view = UiV2View.__new__(UiV2View)
+        view.renderer = r
+        shape = ((12.25, 12.5), (100.75, 15), (94.5, 100.75), (14, 96))
+        def triangles(points, color, opacity):
+            for index in range(1, len(points) - 1):
+                r.filled_triangle(points[0], points[index], points[index + 1], color, opacity)
+        for capacity in (3, 9, 8192):
+            for batched in (False, True):
+                images = []
+                for candidate in (False, True):
+                    # 양쪽 모두 새 캐시에서 시작해 최초 타깃 생성 조건을 맞춘다.
+                    r.close()
+                    self.renderer = r = PicoV2Renderer({}, {})
+                    view.renderer = r
+                    r.batch_queue = HudBatchQueue(r.pico, vertex_capacity=capacity)
+                    r.batch_queue.enabled = batched
+                    draw = (lambda points, color, alpha: view.polygon(points, color, alpha, filled=True)) if candidate else triangles
+                    r.clear('#152637')
+                    with r.hud_batch():
+                        r.filled_triangle(*TRIANGLE, '#FF0000', .4)
+                        draw(shape, '#1188FF', .35)
+                        with r.clip(Rect(20, 18, 75, 83)), r.translated(3, 2), r.scaled(.8, (64, 64)):
+                            draw(shape, '#00FF44', .5)
+                            draw(shape, '#FF4488', 0)
+                            r.filtered_polygons((shape,), '#00FF00', .25)
+                            draw(shape, '#FFFFFF', .1)
+                        draw(shape, '#FF00FF', .2)
+                    images.append(self.pixels())
+                self.assertEqual(images[0], images[1], (capacity, batched))
 
     def test_filtered_masks_share_one_submission_after_warmup(self):
         r = self.renderer
@@ -247,6 +313,17 @@ class HudBatchSoftwareTests(BatchPixelChecks, unittest.TestCase):
 @unittest.skipUnless(os.environ.get('FDRIVE_GPU_TESTS') == '1', '실제 GPU 검사는 선택 실행한다.')
 class HudBatchGpuTests(BatchPixelChecks, unittest.TestCase):
     driver = 'windows'
+
+
+@unittest.skipUnless(os.environ.get('FDRIVE_GPU_TESTS') == '1', '실제 GPU 검사는 선택 실행한다.')
+class HudBatchNativeGlTests(unittest.TestCase):
+    driver = 'windows'
+    render_driver = 'native_gl'
+    setUp = BatchPixelChecks.setUp
+    tearDown = BatchPixelChecks.tearDown
+    pixels = BatchPixelChecks.pixels
+    test_view_quad_matches_triangle_fan_across_capacity_and_render_state = (
+        BatchPixelChecks.test_view_quad_matches_triangle_fan_across_capacity_and_render_state)
 
 
 if __name__ == '__main__':
