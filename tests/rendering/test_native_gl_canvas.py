@@ -2,7 +2,6 @@
 
 import ctypes as ct
 from contextlib import contextmanager
-import os
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
@@ -62,14 +61,40 @@ class NativeGlCanvasTests(TestCase):
         actual = self.render_scene("native_gl")
         self.assertEqual(actual, expected)
 
-    def test_streamed_draws_match_client_arrays(self):
-        with patch.dict(os.environ, {"FDRIVE_NATIVE_VERTEX_SUBMISSION": "client"}):
-            expected = self.render_scene("native_gl")
-        with patch.dict(os.environ, {"FDRIVE_NATIVE_VERTEX_SUBMISSION": "vbo"}):
-            self.assertEqual(self.render_scene("native_gl"), expected)
+    def render_large_geometry(self, driver):
+        """스테이징 512KiB를 넘는 단일 제출과 앞뒤의 작은 제출 순서를 그린다."""
+        with canvas(driver) as opened:
+            p, renderer = opened.pico, opened.pico.renderer
+            p.SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255)
+            p.SDL_RenderClear(renderer)
+            p.SDL_SetRenderDrawColor(renderer, 200, 0, 0, 255)
+            p.SDL_RenderFillRect(renderer, ct.byref(p.SDL_Rect(0, 0, 64, 48)))
+            # 한 칸에 삼각형 두 개씩 64×48칸을 여러 번 덮어 27,648개 꼭짓점(약 540KiB)을 만든다.
+            cells = [(x, y) for _ in range(3) for y in range(48) for x in range(64)]
+            vertices = (p.SDL_Vertex * (len(cells) * 6))()
+            for index, (x, y) in enumerate(cells):
+                color = p.SDL_Color(0, (x * 4) % 256, (y * 5) % 256, 255)
+                for corner, (dx, dy) in enumerate(((0, 0), (1, 0), (0, 1), (1, 0), (1, 1), (0, 1))):
+                    vertex = vertices[index * 6 + corner]
+                    vertex.position = p.SDL_FPoint(x + dx, y + dy)
+                    vertex.color = color
+            self.assertGreater(ct.sizeof(vertices), 512 * 1024)
+            self.assertEqual(p.SDL_RenderGeometry(renderer, None, vertices, len(vertices), None, 0), 0)
+            p.SDL_SetRenderDrawColor(renderer, 255, 255, 0, 255)
+            p.SDL_RenderFillRect(renderer, ct.byref(p.SDL_Rect(4, 4, 6, 6)))
+            pixels = (ct.c_ubyte * (64 * 48 * 4))()
+            self.assertEqual(p.SDL_RenderReadPixels(renderer, None, p.SDL_PIXELFORMAT_RGBA32, pixels, 64 * 4), 0)
+            return bytes(pixels)
+
+    def test_large_single_draw_uploads_to_vbo_in_order(self):
+        self.assertEqual(self.render_large_geometry("native_gl"), self.render_large_geometry("opengl"))
+
+    def test_native_renderer_always_streams_vertices(self):
+        with canvas("native_gl") as opened:
+            self.assertIsNotNone(opened.pico.fdrive_native_gl.vertex_stream)
 
     def test_streamed_indices_and_texture_update_preserve_order(self):
-        with patch.dict(os.environ, {"FDRIVE_NATIVE_VERTEX_SUBMISSION": "vbo"}), canvas("native_gl") as opened:
+        with canvas("native_gl") as opened:
             p, renderer = opened.pico, opened.pico.renderer
             texture = p.SDL_CreateTexture(renderer, p.SDL_PIXELFORMAT_RGBA32, p.SDL_TEXTUREACCESS_STATIC, 1, 1)
             try:

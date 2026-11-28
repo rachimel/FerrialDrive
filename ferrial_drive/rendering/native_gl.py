@@ -4,7 +4,6 @@ from contextlib import contextmanager
 import ctypes as ct
 from dataclasses import dataclass
 from math import cos, radians, sin
-import os
 from struct import Struct
 
 from ferrial_drive.diagnostics.gpu_profile import bind_gl
@@ -99,8 +98,7 @@ class NativeGlRenderer:
             pico.SDL_GL_SetSwapInterval(int(vsync))
             self.vsync = pico.SDL_GL_GetSwapInterval() != 0
             self._bind()
-            if os.environ.get("FDRIVE_NATIVE_VERTEX_SUBMISSION") == "vbo":
-                self.vertex_stream = NativeVertexStream(self, SDL_VERTEX.size)
+            self.vertex_stream = NativeVertexStream(self, SDL_VERTEX.size)
             self.max_texture_size = self.integer(0x0D33)
             self._target_state()
         except BaseException:
@@ -126,7 +124,7 @@ class NativeGlRenderer:
             "TexEnvi": (None, [u, u, i]), "EnableClientState": (None, [u]), "DisableClientState": (None, [u]),
             "VertexPointer": (None, [i, u, i, ptr]), "ColorPointer": (None, [i, u, i, ptr]),
             "TexCoordPointer": (None, [i, u, i, ptr]), "ClientActiveTexture": (None, [u]),
-            "DrawElements": (None, [u, i, u, ptr]), "DrawArrays": (None, [u, i, i]),
+            "DrawArrays": (None, [u, i, i]),
             "ReadPixels": (None, [i, i, i, i, u, u, ptr]),
         }
         for method, (result, arguments) in signatures.items():
@@ -605,26 +603,8 @@ class NativeGlRenderer:
             return 0
         blend = texture.blend if texture else self.draw_blend
         texture_name = texture.name if texture else 0
-        if self.vertex_stream is not None and self.vertex_stream.append(
-                vertices, count, mode, blend, texture_name, indices, index_count):
-            return 0
-        self._prepare_draw()
-        self._draw_material(blend, texture_name)
-        vertex = self.pico.SDL_Vertex
-        start = ct.addressof(vertices) if isinstance(vertices, ct.Array) else address(vertices)
-        stride = ct.sizeof(vertex)
-        # 큐가 같은 버퍼를 다시 채워도 GL의 클라이언트 포인터 주소는 유지된다.
-        if self.vertex_stream is not None or self._client_vertex_address != start:
-            self.VertexPointer(2, 0x1406, stride, start + vertex.position.offset)
-            self.ColorPointer(4, UNSIGNED_BYTE, stride, start + vertex.color.offset)
-            self._client_vertex_address = start
-        if texture and (self.vertex_stream is not None or self._client_uv_address != start):
-            self.TexCoordPointer(2, 0x1406, stride, start + vertex.tex_coord.offset)
-            self._client_uv_address = start
-        if indices and index_count:
-            self.DrawElements(mode, index_count, 0x1405, indices)
-        else:
-            self.DrawArrays(mode, 0, count)
+        # 일반 정점은 항상 VBO 범위에 모아 GL 경계에서 제출한다.
+        self.vertex_stream.append(vertices, count, mode, blend, texture_name, indices, index_count)
         return 0
 
     def _prepare_draw(self):
@@ -643,7 +623,6 @@ class NativeGlRenderer:
             self.EnableClientState(0x8074)
             self.EnableClientState(0x8076)
             self._draw_ready = True
-            self._client_vertex_address = self._client_uv_address = None
             self._actual_blend = None
             self._actual_texture = None
 

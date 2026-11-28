@@ -42,7 +42,7 @@ Combat Test 기본 교전의 `crowd_compute`는 직접 OpenGL 군집 아틀라�
 
 기본 렌더러는 `native_gl`이다. SDL OpenGL과 비교할 때는 `--render-driver opengl`을 사용한다. 보고서의 `render_driver`에 요청한 경로를 기록한다. 직접 경로에서 `NativeGlRenderer.flush`는 호환 호출이 정점 상태를 정리한 비용이다. SDL 큐 제출 시간은 `SDL_RenderFlush`로 따로 기록한다.
 
-직접 렌더러의 `FDRIVE_NATIVE_VERTEX_SUBMISSION`은 `client`와 `vbo`를 비교한다. 선택한 경로를 `native_vertex_submission`에 저장한다. 상세계측은 `NativeGlRenderer._draw`, `NativeVertexStream.submit`, `NativeVertexStream.upload`를 구분한다. VBO에서는 클립 변경·셰이더 진입 등 큐를 비우는 지점에 제출 시간이 나타난다.
+직접 렌더러는 항상 VBO로 제출하며 `native_vertex_submission`에 `vbo`를 저장한다. 이전 보고서의 `client` 값은 제거된 클라이언트 배열 경로다. 상세계측은 `NativeGlRenderer._draw`, `NativeVertexStream.submit`, `NativeVertexStream.draw_direct`, `NativeVertexStream.upload`를 구분한다. VBO에서는 클립 변경·셰이더 진입 등 큐를 비우는 지점에 제출 시간이 나타난다.
 
 C++ 군집 준비·제출 후보는 프로세스 시작 전에 `FDRIVE_CROWD_BACKEND=cpp`로 지정한다. 기본 대조군은 `python`이며 보고서의 `crowd_backend`에 실제 생성된 경로를 기록한다. `python automate/run.py render-batch` 빌드가 필요하고 `--gpu-profile none`에서 비교한다. 같은 입력·적 수·HP·품질로 Python→C++→C++→Python 순서를 반복한다. `report_replay.finished_frame`이 있으면 교전 종료 뒤 구간이 섞였는지 확인한다. 화면 캡처·상세·GPU·전수 호출 추적은 기본 프레임 측정과 분리한다.
 

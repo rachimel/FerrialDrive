@@ -1,4 +1,4 @@
-"""직접 OpenGL의 연속 제출 구간을 한 버퍼 범위에 올린다."""
+"""직접 OpenGL의 모든 일반 정점 제출을 VBO 범위에 올린다."""
 
 import ctypes as ct
 
@@ -36,8 +36,11 @@ class NativeVertexStream:
         index_bytes = index_count * ct.sizeof(ct.c_uint) if indices else 0
         size = vertex_bytes + index_bytes
         if size > STAGING_BYTES:
+            # 큰 단일 제출은 앞선 그룹을 먼저 그린 뒤 원본에서 바로 올린다.
             self.submit()
-            return False
+            self._draw_direct(vertices, vertex_bytes, indices, index_bytes, mode, blend, texture, count,
+                              index_count)
+            return True
         start = (self.used + stride - 1) // stride * stride
         if start + size > STAGING_BYTES:
             self.submit()
@@ -61,6 +64,24 @@ class NativeVertexStream:
     def submit(self):
         if not self.commands:
             return
+        try:
+            self._upload_and_draw(self.used, self.commands,
+                                  lambda offset: self.BufferSubData(ARRAY_BUFFER, offset, self.used, self.staging))
+        finally:
+            self.commands.clear()
+            self.used = 0
+
+    def _draw_direct(self, vertices, vertex_bytes, indices, index_bytes, mode, blend, texture, count, index_count):
+        # c_void_p 인자는 ctypes 배열·포인터·bytes를 그대로 받는다.
+        def upload(offset):
+            self.BufferSubData(ARRAY_BUFFER, offset, vertex_bytes, vertices)
+            if index_bytes:
+                self.BufferSubData(ARRAY_BUFFER, offset + vertex_bytes, index_bytes, indices)
+
+        command = mode, blend, texture, 0, count, vertex_bytes, index_count if index_bytes else 0
+        self._upload_and_draw(vertex_bytes + index_bytes, (command,), upload)
+
+    def _upload_and_draw(self, size, commands, upload):
         renderer = self.renderer
         renderer._prepare_draw()
         if not self.buffer.value:
@@ -69,16 +90,17 @@ class NativeVertexStream:
         renderer.BindBuffer(ELEMENT_BUFFER, self.buffer.value)
         try:
             offset = self.next_offset
-            if offset + self.used > BUFFER_BYTES:
+            if offset + size > BUFFER_BYTES:
                 # GPU가 참조 중인 저장소는 드라이버가 보유하고 다음 그룹은 새 저장소에 쓴다.
-                self.BufferData(ARRAY_BUFFER, BUFFER_BYTES, None, STREAM_DRAW)
+                # 2MiB보다 큰 단일 제출만 그 크기로 재지정하고, 다음 그룹에서 기본 크기로 돌아온다.
+                self.BufferData(ARRAY_BUFFER, max(BUFFER_BYTES, size), None, STREAM_DRAW)
                 offset = 0
-            self.BufferSubData(ARRAY_BUFFER, offset, self.used, self.staging)
-            self.next_offset = (offset + self.used + 3) & ~3
+            upload(offset)
+            self.next_offset = BUFFER_BYTES if size > BUFFER_BYTES else (offset + size + 3) & ~3
             renderer.VertexPointer(2, 0x1406, self.stride, offset)
             renderer.ColorPointer(4, 0x1401, self.stride, offset + 8)
             renderer.TexCoordPointer(2, 0x1406, self.stride, offset + 12)
-            for mode, blend, texture, first, count, index_offset, index_count in self.commands:
+            for mode, blend, texture, first, count, index_offset, index_count in commands:
                 renderer._draw_material(blend, texture)
                 if index_count:
                     self.DrawElementsBaseVertex(mode, index_count, 0x1405, offset + index_offset, first)
@@ -87,8 +109,6 @@ class NativeVertexStream:
         finally:
             renderer.BindBuffer(ELEMENT_BUFFER, 0)
             renderer.BindBuffer(ARRAY_BUFFER, 0)
-            self.commands.clear()
-            self.used = 0
 
     def close(self):
         if self.buffer.value:
