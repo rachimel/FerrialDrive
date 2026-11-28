@@ -14,6 +14,7 @@ layout(std430, binding=6) readonly buffer Tiles { vec4 tiles[]; };
 layout(std430, binding=7) readonly buffer Instances { vec4 rows[]; };
 uniform int firstRow;
 out vec2 uv;
+uniform vec4 canvasProjection;  // native_gl pixel to clip space
 void main() {
     vec4 row = rows[firstRow + gl_InstanceID];
     int tile = int(row.w)*2;
@@ -21,7 +22,7 @@ void main() {
     vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 origin = roundEven(row.xy + bounds.xy*row.z);
     vec2 size = max(vec2(1), roundEven(bounds.zw*row.z));
-    gl_Position = gl_ModelViewProjectionMatrix * vec4(origin + corner*size, 0, 1);
+    gl_Position = vec4((origin + corner*size) * canvasProjection.xy + canvasProjection.zw, 0, 1);
     uv = mix(area.xy, area.zw, corner);
 }
 """
@@ -36,7 +37,7 @@ void main() { color = texture(artwork,uv); color.a *= opacity; }
 
 def create_crowd_draw_program(pico, vertex=VERTEX):
     return ShaderProgram(pico, ((VERTEX_STAGE, vertex), (FRAGMENT_STAGE, FRAGMENT)),
-                         ("firstRow", "opacity"))
+                         ("firstRow", "opacity", "canvasProjection"))
 
 
 class CrowdInstanceFrame:
@@ -136,11 +137,12 @@ class CrowdInstanceFrame:
             native.UseProgram(self.shader.handle)
             self.uniform_int(self.shader.uniforms["firstRow"], first)
             GL.glUniform1f(self.shader.uniforms["opacity"], alpha / 255)
+            native.Uniform4f(self.shader.uniforms["canvasProjection"], *native._projection)
             self._draw_range(first, count)
             self.submits += 1
         finally:
-            native.UseProgram(0)
-            native.BindVertexArray(0)
+            # 프로그램과 VAO를 바꿨으므로 기본 그리기 상태를 다시 준비하게 한다.
+            native._end_draw()
 
     def _draw_range(self, first, count):
         self.draw_instances(GL.GL_TRIANGLE_STRIP, 0, 4, count)

@@ -23,6 +23,7 @@ glGetShaderiv glGetString glGetStringi glGetTexLevelParameteriv glGetUniformLoca
 glMapBufferRange glMemoryBarrier glPixelStorei glPopAttrib glPopClientAttrib glPushAttrib glPushClientAttrib
 glScissor glShaderSource glTexCoord2f glTexImage2D glTexParameteri
 glTexStorage2D glTexSubImage2D glUniform1f glUniform1i glUniform1ui glUniform2f glUniform4d glUniform4f glUniform4fv
+glGenVertexArrays glDeleteVertexArrays glBindVertexArray glVertexAttribPointer glEnableVertexAttribArray
 glUnmapBuffer glUseProgram glVertex2f glViewport
 """.split())
 

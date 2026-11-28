@@ -22,12 +22,13 @@ layout(std430, binding=6) readonly buffer Tiles { vec4 areas[]; };
 layout(std430, binding=7) readonly buffer Instances { vec4 rows[]; };
 uniform int firstRow;
 out vec2 uv;
+uniform vec4 canvasProjection;  // native_gl pixel to clip space
 void main() {
     int row = (firstRow + gl_InstanceID) * 2;
     vec4 rect = rows[row];
     vec4 area = areas[int(rows[row+1].x)];
     vec2 corner = vec2(gl_VertexID < 2 ? 1 : 0, gl_VertexID & 1);
-    gl_Position = gl_ModelViewProjectionMatrix * vec4(rect.xy + corner * rect.zw, 0, 1);
+    gl_Position = vec4((rect.xy + corner * rect.zw) * canvasProjection.xy + canvasProjection.zw, 0, 1);
     uv = mix(area.xy, area.zw, corner);
 }
 """

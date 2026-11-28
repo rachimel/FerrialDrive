@@ -8,6 +8,7 @@ from struct import Struct
 
 from ferrial_drive.diagnostics.gpu_profile import bind_gl
 
+from .gl_program import FRAGMENT_STAGE, VERTEX_STAGE, ShaderProgram
 from .native_vertex_stream import NativeVertexStream
 
 TEXTURE_2D = 0x0DE1
@@ -18,6 +19,31 @@ UNSIGNED_BYTE = 0x1401
 COLOR_BUFFER = 0x4000
 TRIANGLES = 0x0004
 QUADS = 0x0007
+
+# 기본 2D 그리기. 고정 기능의 정점 색 × 텍스처(MODULATE)와 직교 투영을 재현한다.
+BASE_VERTEX = b"""#version 330 core
+layout(location = 0) in vec2 position;
+layout(location = 1) in vec4 color;
+layout(location = 2) in vec2 texCoord;
+uniform vec4 projection;
+out vec4 tint;
+out vec2 texel;
+void main() {
+    gl_Position = vec4(position * projection.xy + projection.zw, 0.0, 1.0);
+    tint = color;
+    texel = texCoord;
+}
+"""
+BASE_FRAGMENT = b"""#version 330 core
+in vec4 tint;
+in vec2 texel;
+uniform sampler2D image;
+uniform int textured;
+out vec4 fragment;
+void main() {
+    fragment = textured != 0 ? tint * texture(image, texel) : tint;
+}
+"""
 SDL_VERTEX = Struct("=ffBBBBff")
 TILE_QUAD = Struct("= " + "ff4Bff " * 4)
 
@@ -81,6 +107,11 @@ class NativeGlRenderer:
         self._actual_texture = None
         self._quad_data = bytearray()
         self.vertex_stream = None
+        # Core 프로필은 VAO 0으로 그릴 수 없다. 전용 VAO가 없는 모든 그리기는 이 VAO를 쓴다.
+        self.default_vao = ct.c_uint()
+        self.base_vao = ct.c_uint()
+        self.base_shader = None
+        self._projection = (0.0, 0.0, 0.0, 0.0)  # 현재 타깃의 픽셀→클립 좌표 (배율 x·y, 이동 x·y)
         self._blend = {
             0: None,
             1: (0x0302, 0x0303, 1, 0x0303),
@@ -98,6 +129,14 @@ class NativeGlRenderer:
             pico.SDL_GL_SetSwapInterval(int(vsync))
             self.vsync = pico.SDL_GL_GetSwapInterval() != 0
             self._bind()
+            self.GenVertexArrays(1, ct.byref(self.default_vao))
+            self.base_shader = ShaderProgram(pico, ((VERTEX_STAGE, BASE_VERTEX), (FRAGMENT_STAGE, BASE_FRAGMENT)),
+                                             ("projection", "textured"))
+            self.GenVertexArrays(1, ct.byref(self.base_vao))
+            self.BindVertexArray(self.base_vao.value)
+            for location in range(3):
+                self.EnableVertexAttribArray(location)
+            self.BindVertexArray(self.default_vao.value)
             self.vertex_stream = NativeVertexStream(self, SDL_VERTEX.size)
             self.max_texture_size = self.integer(0x0D33)
             self._target_state()
@@ -116,14 +155,13 @@ class NativeGlRenderer:
             "GenFramebuffers": (None, [i, ptr]), "DeleteFramebuffers": (None, [i, ptr]),
             "BindFramebuffer": (None, [u, u]), "FramebufferTexture2D": (None, [u, u, u, u, i]),
             "CheckFramebufferStatus": (u, [u]), "BindBuffer": (None, [u, u]), "BindVertexArray": (None, [u]),
+            "GenVertexArrays": (None, [i, ptr]), "DeleteVertexArrays": (None, [i, ptr]),
             "UseProgram": (None, [u]), "Viewport": (None, [i, i, i, i]), "Scissor": (None, [i, i, i, i]),
             "Enable": (None, [u]), "Disable": (None, [u]), "ColorMask": (None, [b, b, b, b]),
             "ClearColor": (None, [f, f, f, f]), "Clear": (None, [u]),
             "BlendFuncSeparate": (None, [u, u, u, u]), "BlendEquationSeparate": (None, [u, u]),
-            "MatrixMode": (None, [u]), "LoadIdentity": (None, []), "Ortho": (None, [ct.c_double] * 6),
-            "TexEnvi": (None, [u, u, i]), "EnableClientState": (None, [u]), "DisableClientState": (None, [u]),
-            "VertexPointer": (None, [i, u, i, ptr]), "ColorPointer": (None, [i, u, i, ptr]),
-            "TexCoordPointer": (None, [i, u, i, ptr]), "ClientActiveTexture": (None, [u]),
+            "VertexAttribPointer": (None, [u, i, u, b, i, ptr]), "EnableVertexAttribArray": (None, [u]),
+            "Uniform1i": (None, [i, i]), "Uniform4f": (None, [i, f, f, f, f]),
             "DrawArrays": (None, [u, i, i]),
             "ReadPixels": (None, [i, i, i, i, u, u, ptr]),
         }
@@ -162,12 +200,11 @@ class NativeGlRenderer:
         changed = extent != self._draw_extent
         self._draw_extent = extent
         if (changed or force_projection) and width > 0 and viewport_height > 0:
-            self.MatrixMode(0x1701)
-            self.LoadIdentity()
-            bottom, top = (viewport_height, 0) if self.target is None else (0, viewport_height)
-            self.Ortho(0, width, bottom, top, -1, 1)
-            self.MatrixMode(0x1700)
-            self.LoadIdentity()
+            # 화면은 위에서 아래로, 렌더 타깃은 아래에서 위로 y가 증가한다.
+            flip = -1 if self.target is None else 1
+            self._projection = (2 / width, flip * 2 / viewport_height, -1.0, -flip)
+            if self._draw_ready:
+                self.Uniform4f(self.base_shader.uniforms["projection"], *self._projection)
 
     def _pixel_viewport(self, viewport=None):
         _, height = self.target_size()
@@ -209,9 +246,8 @@ class NativeGlRenderer:
 
     def _end_draw(self):
         if self._draw_ready:
-            self._set_textured(False)
-            self.DisableClientState(0x8076)
-            self.DisableClientState(0x8074)
+            self.UseProgram(0)
+            self.BindVertexArray(self.default_vao.value)
             self._draw_ready = False
 
     def resize_window(self):
@@ -609,19 +645,16 @@ class NativeGlRenderer:
 
     def _prepare_draw(self):
         if not self._draw_ready:
-            self.UseProgram(0)
-            self.BindVertexArray(0)
+            self.UseProgram(self.base_shader.handle)
+            self.BindVertexArray(self.base_vao.value)
             self.BindBuffer(0x8892, 0)
-            self.BindBuffer(0x8893, 0)
-            for flag in (0x0B44, 0x0B71, 0x0B50, 0x0BC0):
+            for flag in (0x0B44, 0x0B71):
                 self.Disable(flag)
             self.ColorMask(1, 1, 1, 1)
             self.ActiveTexture(0x84C0)
-            self.ClientActiveTexture(0x84C0)
-            self.Disable(TEXTURE_2D)
-            self.DisableClientState(0x8078)
-            self.EnableClientState(0x8074)
-            self.EnableClientState(0x8076)
+            self.Uniform4f(self.base_shader.uniforms["projection"], *self._projection)
+            self.Uniform1i(self.base_shader.uniforms["textured"], 0)
+            self._texture_enabled = False
             self._draw_ready = True
             self._actual_blend = None
             self._actual_texture = None
@@ -637,15 +670,10 @@ class NativeGlRenderer:
             self._actual_texture = texture
 
     def _set_textured(self, enabled):
+        """_prepare_draw 뒤, 기본 셰이더가 바인딩된 동안에만 호출한다."""
         if enabled == self._texture_enabled:
             return
-        if enabled:
-            self.Enable(TEXTURE_2D)
-            self.TexEnvi(0x2300, 0x2200, 0x2100)
-            self.EnableClientState(0x8078)
-        else:
-            self.Disable(TEXTURE_2D)
-            self.DisableClientState(0x8078)
+        self.Uniform1i(self.base_shader.uniforms["textured"], int(enabled))
         self._texture_enabled = enabled
 
     def _vertices(self, points, color, texels=None):
@@ -786,6 +814,16 @@ class NativeGlRenderer:
                 self.destroy_texture(texture.handle)
             if self.vertex_stream is not None:
                 self.vertex_stream.close()
+            if self.base_shader is not None:
+                self.base_shader.close()
+                self.base_shader = None
+            if self.base_vao.value:
+                self.DeleteVertexArrays(1, ct.byref(self.base_vao))
+                self.base_vao.value = 0
+            if self.default_vao.value:
+                self.BindVertexArray(0)
+                self.DeleteVertexArrays(1, ct.byref(self.default_vao))
+                self.default_vao.value = 0
             self.pico.SDL_GL_DeleteContext(self.context)
             self.context = None
 

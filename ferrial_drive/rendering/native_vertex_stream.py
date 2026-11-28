@@ -7,6 +7,10 @@ from ferrial_drive.diagnostics.gpu_profile import bind_gl
 
 ARRAY_BUFFER = 0x8892
 ELEMENT_BUFFER = 0x8893
+TRIANGLES = 0x0004
+QUADS = 0x0007
+UNSIGNED_INT = 0x1405
+STATIC_DRAW = 0x88E4
 STAGING_BYTES = 512 * 1024
 BUFFER_BYTES = 2 * 1024**2
 STREAM_DRAW = 0x88E0
@@ -18,6 +22,9 @@ class NativeVertexStream:
         self.renderer = renderer
         self.stride = stride
         self.buffer = ct.c_uint()
+        # Core에는 사각형 모드가 없다. 대각선 1-3 분할은 기존 GL_QUADS 화면(Intel)과 대조해 정했다.
+        self.quad_buffer = ct.c_uint()
+        self.quad_capacity = 0
         self.staging = (ct.c_ubyte * STAGING_BYTES)()
         self.start = ct.addressof(self.staging)
         self.commands = []
@@ -97,20 +104,42 @@ class NativeVertexStream:
                 offset = 0
             upload(offset)
             self.next_offset = BUFFER_BYTES if size > BUFFER_BYTES else (offset + size + 3) & ~3
-            renderer.VertexPointer(2, 0x1406, self.stride, offset)
-            renderer.ColorPointer(4, 0x1401, self.stride, offset + 8)
-            renderer.TexCoordPointer(2, 0x1406, self.stride, offset + 12)
+            renderer.VertexAttribPointer(0, 2, 0x1406, 0, self.stride, offset)
+            renderer.VertexAttribPointer(1, 4, 0x1401, 1, self.stride, offset + 8)
+            renderer.VertexAttribPointer(2, 2, 0x1406, 0, self.stride, offset + 12)
             for mode, blend, texture, first, count, index_offset, index_count in commands:
                 renderer._draw_material(blend, texture)
                 if index_count:
                     self.DrawElementsBaseVertex(mode, index_count, 0x1405, offset + index_offset, first)
+                elif mode == QUADS:
+                    self._draw_quads(first, count // 4)
                 else:
                     renderer.DrawArrays(mode, first, count)
         finally:
             renderer.BindBuffer(ELEMENT_BUFFER, 0)
             renderer.BindBuffer(ARRAY_BUFFER, 0)
 
+    def _draw_quads(self, first, quads):
+        if not quads:
+            return
+        renderer = self.renderer
+        if not self.quad_buffer.value:
+            self.GenBuffers(1, ct.byref(self.quad_buffer))
+        renderer.BindBuffer(ELEMENT_BUFFER, self.quad_buffer.value)
+        if quads > self.quad_capacity:
+            capacity = max(quads, 2 * self.quad_capacity, 4096)
+            indices = (ct.c_uint * (6 * capacity))(*(
+                4 * quad + corner for quad in range(capacity) for corner in (0, 1, 3, 1, 2, 3)))
+            self.BufferData(ELEMENT_BUFFER, ct.sizeof(indices), indices, STATIC_DRAW)
+            self.quad_capacity = capacity
+        self.DrawElementsBaseVertex(TRIANGLES, 6 * quads, UNSIGNED_INT, 0, first)
+        renderer.BindBuffer(ELEMENT_BUFFER, self.buffer.value)
+
     def close(self):
+        if self.quad_buffer.value:
+            self.DeleteBuffers(1, ct.byref(self.quad_buffer))
+            self.quad_buffer.value = 0
+            self.quad_capacity = 0
         if self.buffer.value:
             self.DeleteBuffers(1, ct.byref(self.buffer))
             self.buffer.value = 0
