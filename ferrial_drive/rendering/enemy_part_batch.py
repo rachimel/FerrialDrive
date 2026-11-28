@@ -110,6 +110,15 @@ class EnemyUpscaleScratch:
         self.upscalers.clear()
 
 
+def enemy_part_painter_options(catalog):
+    from .part_motion_atlas import COMPACT_DEPTH_ENCODING
+
+    return dict(part_count=catalog.part_count, frame_crop=catalog.frame_crop,
+                surface=True, pbr=True, coat=catalog.coat_members is not None, instanced=True,
+                hermite_flow=catalog.data.get("hermite_flow", False),
+                compact_depth=catalog.data.get("depth_encoding") == COMPACT_DEPTH_ENCODING)
+
+
 class EnemyPartBatch:
     def __init__(self, resource, *, scratch=None):
         self.resource = resource
@@ -126,6 +135,23 @@ class EnemyPartBatch:
     @property
     def texture(self):
         return self.output.texture
+
+    def prepare_programs(self):
+        r = self.resource
+        if self._prepare_painter() and r.upscaler is not None and r.data.get("upscale_filter") == "bounded_bicubic":
+            self.scratch.get_upscaler(r.upscaler.aa_mode)
+
+    def _prepare_painter(self):
+        r = self.resource
+        if self.unavailable or r.paged or not r.pbr_lighting:
+            return False
+        if self.painter is None:
+            try:
+                self.painter = PartPainter(r.pico, **enemy_part_painter_options(r.catalog))
+            except RuntimeError as exc:
+                self.unavailable = str(exc)
+                return False
+        return True
 
     def _table(self, key, bank, samples, *, bindings=None):
         clip = bank["data"]["clip"]
@@ -173,14 +199,8 @@ class EnemyPartBatch:
         p.SDL_RenderGetScale(p.renderer, ct.byref(sx), ct.byref(sy))
         if sx.value != 1 or sy.value != 1:
             return {}
-        if self.painter is None:
-            try:
-                self.painter = PartPainter(p, part_count=r.catalog.part_count, frame_crop=r.catalog.frame_crop,
-                    surface=True, pbr=True, coat=r.catalog.coat_members is not None, instanced=True,
-                    hermite_flow=r.hermite_flow, compact_depth=r.compact_depth)
-            except RuntimeError as exc:
-                self.unavailable = str(exc)
-                return {}
+        if not self._prepare_painter():
+            return {}
         sheet_upscaler = self.scratch.get_upscaler(r.upscaler.aa_mode) if upscale else None
         if upscale and sheet_upscaler is None:
             return {}

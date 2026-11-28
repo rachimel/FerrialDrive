@@ -174,10 +174,11 @@ class EnemyDeferredPbr:
 
     @property
     def storage_bytes(self):
-        upscaler = self.scratch.upscaler
+        upscale_bytes = sum(upscaler.aa.storage_bytes for upscaler in self.scratch.upscalers.values()
+                            if upscaler is not None)
         sheet_bytes = sum(target.size[0] * target.size[1] * 4 for target in (self.output, self.scratch.native))
         return (self.surfaces.storage_bytes + sheet_bytes + sum(batch.table_bytes for batch in self.parts.values())
-                + (upscaler.aa.storage_bytes if upscaler is not None else 0)
+                + upscale_bytes
                 + (self.depth.storage_bytes if self.depth is not None else 0)
                 + (self.instance_buffer.storage_bytes if self.instance_buffer is not None else 0)
                 + (self.keypose_buffer.storage_bytes if self.keypose_buffer is not None else 0))

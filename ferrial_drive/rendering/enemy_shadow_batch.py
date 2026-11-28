@@ -25,23 +25,32 @@ vec4 lookupDepth(vec2 uv) {
 """
 
 
+def create_shadow_batch_sampler(pico):
+    fragment = GROUND_FRAGMENT.replace(b"texture2D(lightDepth,", b"lookupDepth(")
+    fragment = fragment.replace(b"float visibilityAtCoordinates(", SHADOW_TILE_LOOKUP + b"float visibilityAtCoordinates(")
+    return InstancedQuads(pico, fragment_shader=fragment, tile_placements=True,
+        extra_uniforms=(*SHADOW_UNIFORMS, "opacity", "perspectiveGround", "groundShadowRadius", "tileSize", "tilesPerSide"))
+
+
 class EnemyShadowBatch:
-    def __init__(self, resource):
+    def __init__(self, resource, *, reserve=True):
         self.resource = resource
         self.shadow = resource.shadow_map
-        fragment = GROUND_FRAGMENT.replace(b"texture2D(lightDepth,", b"lookupDepth(")
-        fragment = fragment.replace(b"float visibilityAtCoordinates(", SHADOW_TILE_LOOKUP + b"float visibilityAtCoordinates(")
-        self.sampler = InstancedQuads(resource.pico, fragment_shader=fragment, tile_placements=True,
-            extra_uniforms=(*SHADOW_UNIFORMS, "opacity", "perspectiveGround", "groundShadowRadius", "tileSize", "tilesPerSide"))
+        self.sampler = create_shadow_batch_sampler(resource.pico)
         self.tiles_per_side = min(TILES_PER_SIDE, self.sampler.max_texture_size // self.shadow.ground_size)
         self.texture = ct.c_uint()
         self.slots = OrderedDict()
         self.submits = 0
-        try:
+        if reserve:
+            try:
+                self.reserve()
+            except BaseException:
+                self.close()
+                raise
+
+    def reserve(self):
+        if not self.texture.value:
             self._allocate()
-        except BaseException:
-            self.close()
-            raise
 
     def _allocate(self):
         shadow = self.shadow
