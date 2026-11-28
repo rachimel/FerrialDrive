@@ -544,6 +544,7 @@ class HudPreview:
         enemy["health"] = health
         if overkill and health.current == 0:
             enemy["defeat_deferred"] = True
+        self.target_activity_changed(target_id)
         hud = self.state.hud
         if target_id == self.selected_target_id and hud.target is not None:
             changes["target"] = replace(hud.target, health=health)
@@ -559,6 +560,9 @@ class HudPreview:
             self.absorb(target_id=target_id, carriers=carriers)
         return int(applied)
 
+    def target_activity_changed(self, target_id):
+        """체력·처치 보류 변경 알림. 활성 여부를 따로 보관하는 화면이 재정의한다."""
+
     @staticmethod
     def target_is_active(entry):
         return entry["health"].current > 0 or entry.get("defeat_deferred", False)
@@ -566,7 +570,10 @@ class HudPreview:
     def resolve_ultimate_defeats(self, target_ids):
         for target_id in target_ids:
             entry = self.enemies.get(target_id)
-            if entry is None or not entry.pop("defeat_deferred", False) or entry["health"].current > 0:
+            if entry is None or not entry.pop("defeat_deferred", False):
+                continue
+            self.target_activity_changed(target_id)
+            if entry["health"].current > 0:
                 continue
             if target_id == self.selected_target_id:
                 self.defeated_targets.trigger(target_id, self.state.target_body, self.target_health.trailing_ratio)

@@ -12,9 +12,12 @@ from .break_feedback import BREAK_COLOR, BreakFeedback, BreakVisual
 from .preview import HudPreview
 from .hud_state import DialogueInfo
 from .radar import RadarMotion
+from .target_columns import create_target_columns
 
 
 class MovementHud(HudPreview):
+    target_columns = None  # FDRIVE_TARGET_BACKEND=columns에서만 인스턴스에 만든다.
+
     def __init__(self, config_path, preset_path, *, camera_motion_blur=None, settings_store=None, theme_file=None, overdrive_settings=None, energy_settings=None, targeting=None, player=None, initial_scene="combat", continuation=None):
         if (targeting or {}).get("acquisition", "visible") != "visible":
             raise ValueError("훈련장 록온 획득은 화면 가시성을 사용한다.")
@@ -77,6 +80,7 @@ class MovementHud(HudPreview):
         if getattr(self, "world_camera", None) is not None:
             self.camera = self.world_camera
         self.enemies = {}
+        self.target_columns = create_target_columns()
         self._tracks_encounter_geometry = False
         self._visible_geometry = None
         self.auto_target.reset()
@@ -246,6 +250,8 @@ class MovementHud(HudPreview):
 
     def bind_target(self, target, projection):
         self._visible_geometry = None
+        if self.target_columns is not None:
+            self.target_columns.invalidate()
         position = (target.center.x, target.center.y)
         if target.target_id not in self.enemies:
             maximum = self.preset["enemies"][0]["health"]["maximum"]
@@ -273,6 +279,10 @@ class MovementHud(HudPreview):
     def visible_candidate_ids(self):
         return self._world_contacts(False)[0]
 
+    def target_activity_changed(self, target_id):
+        if self.target_columns is not None:
+            self.target_columns.set_active(target_id, self.target_is_active(self.enemies[target_id]))
+
     def _world_contacts(self, with_radar):
         cx, cy = self.camera.position
         px, py = self.player_world
@@ -289,6 +299,11 @@ class MovementHud(HudPreview):
             extent = limit * max(1, self.config.data["radar"]["range_units"], self.radar_motion.max_minimap_range)
             ox, oy = self.camera.feedback_offset_pixels
             radar_view = limit, extent, ox, oy
+        columns = self.target_columns
+        if columns is not None and columns.matches(self.enemies):
+            visible = columns.visible_ids(near_x, near_y, far_x, far_y, hw, hh, zoom)
+            contacts = columns.radar_contacts(px, py, cx, cy, hw, hh, zoom, *radar_view) if with_radar else ()
+            return visible, contacts
         cached = self._visible_geometry
         if cached is not None and cached[0] == view and (not with_radar or cached[2] == radar_view):
             visible = {key for key in cached[1] if self.target_is_active(self.enemies[key])}

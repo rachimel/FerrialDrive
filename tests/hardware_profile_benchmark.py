@@ -159,6 +159,7 @@ def run_worker(args, applied, profile):
               "demo": app.demo, "render_driver": args.render_driver,
               "combat_cycle": args.combat_cycle, "player_pipeline": app.player_pipeline, "audio_muted": args.mute,
               "upscale_aa": initial_settings.upscale_aa,
+              "target_backend": os.environ.get("FDRIVE_TARGET_BACKEND", "dict"),
               "instrumentation": {"detailed": args.detail, "call_profile": args.call_profile, "gpu_passes": args.gpu_passes,
                                   "ground_effects_detail": args.ground_effects_detail,
                                   "replay_slow_frames": args.replay_slow_frames,

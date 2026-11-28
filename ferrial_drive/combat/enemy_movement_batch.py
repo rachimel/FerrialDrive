@@ -409,6 +409,10 @@ class EnemyMovementBatch:
         drawable = (bodies["health"] > 0) | bodies["defeat_deferred"] | (bodies["death_remaining"] > 0)
         return np.flatnonzero(drawable & (x >= left) & (x <= right) & (y >= top) & (y <= bottom))
 
+    def bodies(self, storage):
+        """저장소 행 순서의 적 레코드 배열. 복사하지 않는다."""
+        return self._bodies(storage)
+
     def living_positions(self, storage, pixels_per_meter, y_scale):
         bodies = self._bodies(storage)
         rows = np.flatnonzero((bodies["health"] > 0) | bodies["defeat_deferred"])

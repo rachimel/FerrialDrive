@@ -230,3 +230,7 @@ JSON의 `benchmark.frames[].memory_paths`에 빠른 프레임을 포함한 보�
 
 `--detail`은 `world.enemies.cull`, `world.enemies.prepare_bodies`, `world.enemies.draw_near_shadows`, `world.enemies.draw_bodies`와 그 아래 군집 본체 제출을 구분한다. `update.enemies.compiled_step`은 공간 버킷 구축·이동·근접 탐색을 포함하는 컴파일된 커널이며 연속 레코드의 네이티브 투사체 이동과 Python 피격 이벤트 전달은 `update.enemies.projectiles`로 기록한다. `player.mesh.sample`, `player.mesh.world_pose`, `player.mesh.palette`는 요청한 포즈의 시간 보간, 골격 계층 계산, 스키닝 행렬 생성을 나타낸다. 포함 시간과 자체 시간을 따로 읽는다.
 - 군집 이동 배치의 공격 대기·회수 중 타이머 감소만 필요한 적은 `update.enemies.compiled_step` 안에서 처리한다. 새 공격, 단계 전환 및 아직 명중 판정이 필요한 활성 근접 공격은 출현 순서대로 Python 전투 이벤트 경로에서 처리한다. 전후 비교는 이 두 경로를 포함하는 `update.enemies.movement_step`으로 확인한다.
+
+## 표적 배열 경로 선택
+
+`FDRIVE_TARGET_BACKEND=dict|columns`로 교전 HUD의 시야·레이더 접촉 판정 경로를 선택한다. 기본은 `dict`다. `columns`는 NumPy 배열로 판정하며 적 64기 미만·훈련 표적은 `dict` 경로를 쓴다. 보고서의 `target_backend`에 기록하고, 값이 다른 실행은 반복 편차 판정에 섞지 않는다.

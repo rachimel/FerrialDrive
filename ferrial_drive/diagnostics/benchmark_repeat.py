@@ -13,7 +13,7 @@ MAX_MEAN_DEVIATION_PERCENT = 5.0
 CONDITION_PATHS = (
     "scenario", "input_mode", "demo", "resolution", "render_driver", "audio_muted", "upscale_aa",
     "settings", "profile", "auto_input", "combat_cycle", "config_snapshot", "player_health_initial",
-    "crowd_backend", "report_replay.input_sha256", "draw_breakdown.combat_activity.initial_enemies",
+    "crowd_backend", "target_backend", "report_replay.input_sha256", "draw_breakdown.combat_activity.initial_enemies",
     "benchmark.target_fps", "benchmark.warmup_frames", "benchmark.measured_frames", "benchmark.paced",
     "actual_gl.renderer",
 )

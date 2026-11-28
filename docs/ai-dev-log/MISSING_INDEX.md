@@ -1406,3 +1406,7 @@
 ## FDLOG-20261128-profiler-reliability
 
 - [벤치마크 측정 신뢰도 보강](2026-11-28-profiler-reliability.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-profiler-reliability:scope]]. 개별 발언 시각. 검색 단서: `프로파일러부터 고쳐야할거임`, `60fps는 최소보장사양`, `응, 고쳐`.
+
+## FDLOG-20261128-target-columns
+
+- [표적 좌표 배열 경로 후보](2026-11-28-target-columns.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-target-columns:scope]]. 개별 발언 시각. 검색 단서: `Python -> C++로 Hotpath`, `응, 배열 구조로`.

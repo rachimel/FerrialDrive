@@ -343,7 +343,7 @@ class EncounterApplication(MovementApplication):
         self.target_geometry_context = geometry_context
         targets = self.targets_by_id
         hud_enemies = hud.enemies if hud else None
-        membership_changed = False
+        membership_changed = profiles_changed = False
         geometry_changed = not same_geometry
         live_count = 0
         enemies = self.encounter.enemies
@@ -366,6 +366,7 @@ class EncounterApplication(MovementApplication):
                 target = targets[enemy_id] = EncounterTarget(enemy_id, enemy.eid)
                 membership_changed = True
             profile_changed = target.profile is not profile
+            profiles_changed |= profile_changed
             if profile_changed or not same_geometry:
                 bounds = sprite_bounds.get(profile.kind)
                 if bounds is not None:
@@ -409,6 +410,14 @@ class EncounterApplication(MovementApplication):
             # 부활·동일 ID 교체·제거 때도 접촉 동률의 기존 출현 순서를 유지한다.
             self.targets_by_id = {key: targets[key] for key, enemy in enemies.items() if enemy.alive}
             self.sword_targets = list(self.targets_by_id.values())
+        columns = hud.target_columns if hud else None
+        if columns is not None:
+            if batch is not None and len(enemies) >= 64:
+                columns.sync(hud_enemies, enemies.storage, batch.bodies(enemies.storage), self.targets_by_id,
+                             hud.target_is_active, pixels_per_meter, y_scale,
+                             rebuild=membership_changed or profiles_changed or not same_geometry)
+            else:
+                columns.invalidate()
 
     def find_sword_target(self, target_id):
         target = self.targets_by_id.get(target_id)
@@ -424,6 +433,7 @@ class EncounterApplication(MovementApplication):
                 enemy = self.encounter.enemies[enemy_id]
                 if entry is not None and entry["health"].current != enemy.health:
                     health = entry["health"] = Health(enemy.health, enemy.profile.health)
+                    self.hud.target_activity_changed(enemy_id)
                     if enemy_id == self.hud.selected_target_id:
                         self.hud.set_hud(target=replace(self.hud.state.hud.target, health=health))
                         self.hud.target_health.set_ratio(health.ratio)
