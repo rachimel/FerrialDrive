@@ -34,6 +34,22 @@ RADAR_RING_INDICES = tuple(index for inner in range(RADAR_SEGMENTS)
                                          2 * outer, 2 * inner + 1, 2 * outer + 1))
 
 
+class FilterShape:
+    """마스크 캐시 키로 쓰는 지역 좌표 도형. 큰 튜플의 해시를 한 번만 계산한다."""
+    __slots__ = ("polygons", "_hash")
+
+    def __init__(self, polygons):
+        self.polygons = polygons
+        self._hash = hash(polygons)
+
+    def __hash__(self):
+        return self._hash
+
+    def __eq__(self, other):
+        return self is other or (type(other) is FilterShape and self._hash == other._hash
+                                 and self.polygons == other.polygons)
+
+
 def _filtered_geometry(polygons):
     left = floor(min(x for polygon in polygons for x, _ in polygon)) - 1
     top = floor(min(y for polygon in polygons for _, y in polygon)) - 1
@@ -41,7 +57,12 @@ def _filtered_geometry(polygons):
     height = ceil(max(y for polygon in polygons for _, y in polygon)) - top + 1
     local = tuple(tuple((round(x - left, 6), round(y - top, 6)) for x, y in polygon)
                   for polygon in polygons)
-    return left, top, width, height, local
+    return left, top, width, height, FilterShape(local)
+
+
+def filter_geometry(polygons):
+    """위치가 고정된 반복 도형의 필터 배치를 호출자가 미리 계산해 둘 때 사용한다."""
+    return _filtered_geometry(polygons)
 
 
 class PicoV2Renderer(PicoRenderer):
@@ -568,13 +589,15 @@ class PicoV2Renderer(PicoRenderer):
         # 직접 OpenGL은 정수 뷰포트에 논리 좌표를 투영한다.
         return (int(width * sx) / width, int(height * sy) / height), (int(vx * sx), int(vy * sy))
 
-    def filtered_polygons(self, polygons, color, opacity=1, samples=2, *, grain=None):
+    def filtered_polygons(self, polygons, color, opacity=1, samples=2, *, grain=None, geometry=None):
         """확대 렌더를 선형 축소하고 이동·투명도와 무관한 도형 텍스처를 재사용한다."""
         if opacity <= 0:
             return
         if type(samples) is not int or not 2 <= samples <= 4:
             raise ValueError("도형 필터 배율은 2~4의 정수여야 한다.")
-        if self.filtered_polygons_batch_enabled:
+        if geometry is not None:
+            left, top, width, height, local = geometry
+        elif self.filtered_polygons_batch_enabled:
             try:
                 left, top, width, height, local = self._filtered_geometry_cache(polygons)
             except TypeError:
@@ -588,10 +611,10 @@ class PicoV2Renderer(PicoRenderer):
         p = self.pico
         if key not in self.filtered_textures:
             if paired:
-                base = self._filtered_texture(local, "#FFFFFF", width, height, samples, grain=grain, grain_color="#000000")
+                base = self._filtered_texture(local.polygons, "#FFFFFF", width, height, samples, grain=grain, grain_color="#000000")
                 base = self._pack_panel_mask(base, width * samples, height * samples, p.SDL_BLENDMODE_BLEND)
                 try:
-                    noise = self._filtered_texture(local, "#000000", width, height, samples, grain=grain)
+                    noise = self._filtered_texture(local.polygons, "#000000", width, height, samples, grain=grain)
                     if p.SDL_SetTextureBlendMode(noise, p.SDL_BLENDMODE_ADD) != 0:
                         p.SDL_DestroyTexture(noise)
                         raise RuntimeError("패널 노이즈 마스크 합성 설정 실패")
@@ -601,7 +624,7 @@ class PicoV2Renderer(PicoRenderer):
                     raise
                 self.filtered_textures[key] = base, noise
             else:
-                mask = self._filtered_texture(local, mask_color, width, height, samples, grain=grain)
+                mask = self._filtered_texture(local.polygons, mask_color, width, height, samples, grain=grain)
                 self.filtered_textures[key] = self._pack_panel_mask(mask, width * samples, height * samples, p.SDL_BLENDMODE_BLEND)
             self._account_filtered_mask(key, width * samples * height * samples * 4)
         self.filtered_textures.move_to_end(key)
