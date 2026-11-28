@@ -1422,3 +1422,23 @@
 ## FDLOG-20261128-crowd-array-render
 
 - [군집 배열 렌더 경로의 선택형 연결](2026-11-28-crowd-array-render.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-crowd-array-render:scope]]. 개별 발언 시각. 검색 단서: `응, 연결해`, `백그라운드에서 실행해서`.
+
+## FDLOG-20261128-runner-extra-options
+
+- [Unit Test Runner의 추가 옵션 입력](2026-11-28-runner-extra-options.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-runner-extra-options:scope]]. 개별 발언 시각. 검색 단서: `직접 벤치마크에서도`, `따로 옵션 파라미터`.
+
+## FDLOG-20261128-base-frame-cost
+
+- [적 소수 장면의 프레임 비용 확인](2026-11-28-base-frame-cost.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-base-frame-cost:scope]]. 개별 발언 시각. 검색 단서: `원거리 1기만 있어도`, `적 없을 때도 재고`.
+
+## FDLOG-20261128-hud-hit-cost
+
+- [명중 장면의 HUD 비용 분해](2026-11-28-hud-hit-cost.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-hud-hit-cost:scope]]. 개별 발언 시각. 검색 단서: `응, HUD 분해`.
+
+## FDLOG-20261128-pacing-cost
+
+- [프레임 대기와 상세·메모리 계측의 영향](2026-11-28-pacing-instrumentation-cost.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-pacing-cost:scope]]. 개별 발언 시각. 검색 단서: `응, 그거 재줘`.
+
+## FDLOG-20261128-enemy-retirement
+
+- [사망 적의 활성 버퍼 퇴장](2026-11-28-enemy-retirement.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-enemy-retirement:scope]]. 개별 발언 시각. 검색 단서: `1000기 죽이고`, `죽으면 버퍼에서 사라지게`.
