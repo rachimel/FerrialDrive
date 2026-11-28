@@ -118,6 +118,11 @@ def run_worker(args, applied, profile):
     from ferrial_drive.diagnostics.texture_metrics import ProcessGpuMemory, bind_gl, process_memory, texture_cache_counter_status
     from ferrial_drive.rendering import PicoCanvas
     from ferrial_drive.settings import GameSettingsStore
+    from ferrial_drive.ui.target_columns import DEFAULT_BACKEND as TARGET_DEFAULT_BACKEND
+    gpu_pass_fallback = args.gpu_passes and "FDRIVE_CROWD_BACKEND" not in os.environ
+    if gpu_pass_fallback:
+        # GPU 패스 계측은 Python의 CrowdComputeFrame._dispatch를 감싼다.
+        os.environ["FDRIVE_CROWD_BACKEND"] = "python"
     from ferrial_drive.diagnostics.report_replay import ReportReplay
     replay = ReportReplay(args.report_replay) if args.report_replay else None
     if replay:
@@ -159,7 +164,7 @@ def run_worker(args, applied, profile):
               "demo": app.demo, "render_driver": args.render_driver,
               "combat_cycle": args.combat_cycle, "player_pipeline": app.player_pipeline, "audio_muted": args.mute,
               "upscale_aa": initial_settings.upscale_aa,
-              "target_backend": os.environ.get("FDRIVE_TARGET_BACKEND", "dict"),
+              "target_backend": os.environ.get("FDRIVE_TARGET_BACKEND", TARGET_DEFAULT_BACKEND),
               "instrumentation": {"detailed": args.detail, "call_profile": args.call_profile, "gpu_passes": args.gpu_passes,
                                   "ground_effects_detail": args.ground_effects_detail,
                                   "replay_slow_frames": args.replay_slow_frames,
@@ -468,6 +473,10 @@ def run_worker(args, applied, profile):
                         crowd = app.encounter_view.crowd_atlas
                         frame = crowd.compute_frame if crowd is not None else None
                         result["crowd_backend"] = getattr(frame, "backend", "python")
+                        result["crowd_backend_reason"] = (
+                            "--gpu-passes는 Python 내부 단계를 계측한다." if gpu_pass_fallback
+                            else getattr(frame, "backend_reason", None))
+                        result["crowd_array_path_last"] = render_stats.get("crowd_array_path", 0)
                     result["settings_final"] = asdict(app.game_settings)
                     if canvas.pico.SDL_GetRendererOutputSize(canvas.pico.renderer, ct.byref(width), ct.byref(height)) != 0:
                         raise RuntimeError("최종 출력 해상도 조회 실패")

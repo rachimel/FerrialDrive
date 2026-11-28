@@ -81,13 +81,13 @@ python Tools/unit_test_runner/run.py samples/unit_test_runner/basic_flow.py
 선택창이 열리는 테스트는 `추가 옵션` 칸(클릭 또는 Tab)에 한 줄을 입력할 수 있다. 앞쪽의 대문자 `이름=값`은 자식 프로세스의 환경 변수, 그 뒤 `-`로 시작하는 부분은 명령 인자다. 인자는 선택지 인자 뒤에 붙는다. 공백이 있는 값은 따옴표로 묶고 Windows 역슬래시는 그대로 쓴다. 셸은 거치지 않는다.
 
 ```text
-FDRIVE_CROWD_BACKEND=arrays FDRIVE_TARGET_BACKEND=columns
+FDRIVE_CROWD_BACKEND=python FDRIVE_TARGET_BACKEND=dict
 ```
 
 Combat Test의 하드웨어 벤치마크는 기본으로 상세 함수·메모리 계측을 켠다. 계측 없이 직접 조작을 재려면 `--no-instrumentation`을 넣는다. 상세·메모리 계측을 끄므로 함수별 원인 분석에는 쓸 수 없다. 프레임 시간, 생존·그린 적 수와 프레임당 GPU 질의 하나는 기록한다. GPU 질의도 끄려면 `--no-gpu-timer`를 더한다. 환경 변수와 함께 쓸 때는 `이름=값` 뒤에 둔다. 30기·180기 선택지의 자원 제한은 그대로이며, 제한 없이 재려면 `--no-resource-limits`를 더한다.
 
 ```text
-FDRIVE_CROWD_BACKEND=arrays --no-instrumentation --no-resource-limits
+FDRIVE_CROWD_BACKEND=python --no-instrumentation --no-resource-limits
 ```
 
 - Ctrl+V 붙여넣기, Ctrl+Backspace 전체 삭제, Tab·Esc 입력 종료, Enter 실행. 커서는 끝에 고정한다.

@@ -17,7 +17,7 @@ from .target_entries import TargetEntries
 
 
 class MovementHud(HudPreview):
-    target_columns = None  # FDRIVE_TARGET_BACKEND=columns에서만 인스턴스에 만든다.
+    target_columns = None  # 기본은 columns다. FDRIVE_TARGET_BACKEND=dict이면 만들지 않는다.
 
     def __init__(self, config_path, preset_path, *, camera_motion_blur=None, settings_store=None, theme_file=None, overdrive_settings=None, energy_settings=None, targeting=None, player=None, initial_scene="combat", continuation=None):
         if (targeting or {}).get("acquisition", "visible") != "visible":

@@ -3,12 +3,12 @@
 from array import array
 from contextlib import contextmanager
 import ctypes as ct
-import os
 from struct import Struct
 
 from OpenGL import GL
 
 from ferrial_drive.diagnostics.gpu_profile import bind_gl
+from .crowd_backend import resolve_crowd_backend
 from .crowd_instance_frame import CrowdInstanceFrame
 from .gl_program import COMPUTE_STAGE, ShaderProgram
 
@@ -168,11 +168,8 @@ class CrowdComputeFrame(CrowdInstanceFrame):
             self.draw_indirect = bind_gl(pico, "glDrawArraysIndirect", None, [uint, ct.c_void_p])
             self.compute_buffers = tuple(GL.glGenBuffers(4))
             self._upload(self.compute_buffers[1], atlas_data, GL.GL_STATIC_DRAW)
-            backend = os.environ.get("FDRIVE_CROWD_BACKEND", "python")
-            if backend not in ("python", "cpp", "arrays"):
-                raise ValueError("FDRIVE_CROWD_BACKEND는 python, cpp 또는 arrays다.")
-            self.backend = backend
-            if backend != "python":
+            self.backend, self.backend_reason = resolve_crowd_backend()
+            if self.backend != "python":
                 from .native_crowd_batch import NativeCrowdBatch
                 self.cpp_batch = NativeCrowdBatch(self)
         except BaseException:

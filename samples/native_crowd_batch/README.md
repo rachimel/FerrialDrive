@@ -19,4 +19,4 @@ python samples/native_crowd_batch/demo.py
 
 ## 렌더에 선택형 연결
 
-`FDRIVE_CROWD_BACKEND=arrays`는 계층·Compute 교전 렌더에서 선별부터 패킹까지 배열 경로를 쓴다. 기본은 `python`이다. 지원하지 않는 조건은 기존 행 경로와 `cpp` 패커를 쓴다. 비교에는 `--gpu-profile none`을 사용한다. 위의 '렌더 미연결' 설명 중 선별·정렬·패킹과 재생 자세는 이 선택에서 연결된다.
+기본 경로인 `arrays`는 계층·Compute 교전 렌더에서 선별부터 패킹까지 배열 경로를 쓴다. `FDRIVE_CROWD_BACKEND=python`으로 대조한다. 지원하지 않는 조건은 기존 행 경로와 `cpp` 패커를 쓴다. 비교에는 `--gpu-profile none`을 사용한다. 위의 '렌더 미연결' 설명 중 선별·정렬·패킹과 재생 자세는 이 선택에서 연결된다.
