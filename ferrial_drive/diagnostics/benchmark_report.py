@@ -225,6 +225,8 @@ def render_report(result, limits=None, *, flamegraph=False, ground_flamegraph=Fa
         ("자원 제한 요청", profile.get("resource_limits", "미확인")),
         ("GPU 기능 가드", profile.get("gpu_profile", "미확인")),
         ("기능 위반", result.get("gpu_profile", {}).get("violations", "미확인 / 가드 비활성")),
+        ("군집 backend / 표적 backend",
+         f"{result.get('crowd_backend', '미확인')} / {result.get('target_backend', '미확인')}"),
         ("계측 옵션", result.get("instrumentation", "미확인")),
         ("로딩 시간(초)", number(result.get("load_seconds"))),
     ):

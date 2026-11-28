@@ -1,7 +1,7 @@
 """Combat Test v1.5 · 소형·중형·인간형 교전
 기존 이동·검·기관단총·록온·HUD에 소형 22기·중형 6기·인간형 2기의 전투를 연결한다.
 WASD 이동, Shift 대시, Space 부스트, 좌클릭 공격, E/F 무기/로드아웃, V 필살기, F5 재시작.
-하드웨어 벤치마크를 선택하면 상세 함수·메모리 보고서를 저장한다.
+하드웨어 벤치마크를 선택하면 상세 함수·메모리 보고서를 저장한다. 추가 옵션 --no-instrumentation은 계측을 끈다.
 """
 
 from pathlib import Path
@@ -27,7 +27,15 @@ def launch_hardware_benchmark():
     options.remove("--hardware-benchmark")
     count_index = options.index("--enemy-count") + 1 if "--enemy-count" in options else None
     enemy_count = options[count_index] if count_index is not None and count_index < len(options) else None
-    defaults = ["--scenario", "combat", "--detail", "--memory-paths"]
+    defaults = ["--scenario", "combat"]
+    if "--no-instrumentation" in options:
+        # 프레임 시간만 남긴다. 상세 함수·메모리 계측과 GPU 시간 질의를 켜지 않는다.
+        options = [option for option in options if option != "--no-instrumentation"]
+        if {"--detail", "--memory-paths"} & set(options):
+            raise SystemExit("--no-instrumentation은 --detail·--memory-paths와 함께 사용할 수 없다.")
+        defaults.append("--no-gpu-timer")
+    else:
+        defaults.extend(("--detail", "--memory-paths"))
     if enemy_count == "180":
         if "--quality" not in options:
             defaults.extend(("--quality", "medium"))
