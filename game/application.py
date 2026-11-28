@@ -1,6 +1,7 @@
 """본편 타이틀, ADV 스크립트와 훈련 교전을 실행한다."""
 
-from dataclasses import replace
+from contextlib import ExitStack
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from math import sin, tau
 from pathlib import Path
@@ -11,12 +12,12 @@ from ferrial_drive.adv_storage import AdvStorage
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.continuation import ContinueSession
 from ferrial_drive.ui.components import Button, Rect
-from ferrial_drive.animation import smooth_step
+from ferrial_drive.animation import exponential_out, smooth_step
 from ferrial_drive.runtime import poll_events
 from ferrial_drive.ui.adv_application import AdvApplication, SAVE_DIR
 from ferrial_drive.ui.loading import LoadingCancelled
-from ferrial_drive.ui_v2.movement_hud import MovementHud
-from ferrial_drive.ui_v2.title_menu import submenu_buttons
+from ferrial_drive.ui.movement_hud import MovementHud
+from ferrial_drive.ui.title_menu import advance_menu_hover, submenu_buttons
 from .settings_menu import GameSettingsMenu, GameUiView
 from .title_background import TitleBackground
 from .title_music import TitleMusic
@@ -34,6 +35,18 @@ NEW_GAME_TREMBLE_HZ = 17
 CAMPAIGN_PATH = GAME_DIRECTORY.parent / "docs/tutorial/campaign.json"
 CAMPAIGN_SAVE_DIR = GAME_DIRECTORY.parent / "data/local/adv/campaign"
 ENCOUNTER_RESULT_SECONDS = 0.65
+
+
+@dataclass
+class GameRenderSession:
+    combat_driver: str
+    driver: str = ""
+    adv_scene_id: str | None = None
+    encounter_scene_id: str | None = None
+    intro_pending: bool = False
+
+    def __post_init__(self):
+        self.driver = self.combat_driver
 
 
 class GameHud(MovementHud):
@@ -64,7 +77,8 @@ class GameHud(MovementHud):
         layout["language_selection"] = True
         layout.setdefault("upscale_aa_row_y_pixels", 385)
         layout.setdefault("effects_volume_row_y_pixels", 516)
-        for key, label in (("upscale_aa", "기체 확대 안티앨리어싱"), ("smaa", "SMAA"), ("effects_volume", "효과음 음량")):
+        layout["labels"]["upscale_aa"] = "월드 안티앨리어싱"
+        for key, label in (("smaa", "SMAA"), ("effects_volume", "효과음 음량")):
             layout["labels"].setdefault(key, label)
         self.korean_settings_labels = layout["labels"].copy()
         self.graphics_settings = GameSettingsMenu(self.graphics_settings.store)
@@ -128,7 +142,10 @@ class GameApplication(EncounterApplication):
         from .splash import GameSplash
         return GameSplash(pico, self.window_size, draw_title=self._draw_splash_title)
 
-    def __init__(self, *, adv_script=CAMPAIGN_PATH, adv_save_dir=None, **options):
+    def __init__(self, *, adv_script=CAMPAIGN_PATH, adv_save_dir=None, render_session=None, **options):
+        self.render_session = render_session
+        if render_session is not None:
+            self.render_driver = render_session.driver
         super().__init__(TRAINING_MOVEMENT_CONFIG,
                          encounter_path=GAME_DIRECTORY / "training_encounter.json", **options)
         self.config["hud"]["preset"] = str(GAME_DIRECTORY / "player_hud.json")
@@ -167,6 +184,45 @@ class GameApplication(EncounterApplication):
     def on_reload(self):
         self.skip_splash = True
 
+    def enter(self):
+        super().enter()
+        session = self.render_session
+        if session is None or not self.running:
+            return
+        if session.adv_scene_id is not None:
+            scene_id, intro = session.adv_scene_id, session.intro_pending
+            session.adv_scene_id = None
+            session.intro_pending = False
+            self._play_adv(scene_id)
+            if intro:
+                self.adv.menu_progress = 1.0
+                self.new_game_started_at = perf_counter() - NEW_GAME_FADE_SECONDS
+                self.new_game_black_at = perf_counter()
+        elif session.encounter_scene_id is not None:
+            scene_id = session.encounter_scene_id
+            session.encounter_scene_id = None
+            self._start_encounter(self.campaign.routes[scene_id])
+
+    def _switch_renderer(self, driver, *, adv_scene_id=None, encounter_scene_id=None, intro=False):
+        session = self.render_session
+        if session is None:
+            raise RuntimeError("본편 렌더러 전환에는 세션이 필요하다.")
+        session.driver = driver
+        session.adv_scene_id = adv_scene_id
+        session.encounter_scene_id = encounter_scene_id
+        session.intro_pending = intro
+        self.reload_on_exit = True
+        self.running = False
+
+    def _enter_adv(self, scene_id, *, intro=False):
+        if self.render_session is not None and self.render_driver != "opengl":
+            self._switch_renderer("opengl", adv_scene_id=scene_id, intro=intro)
+            return
+        self._play_adv(scene_id)
+        if intro:
+            self.new_game_started_at = perf_counter() - NEW_GAME_FADE_SECONDS
+            self.new_game_black_at = perf_counter()
+
     def _enter_resources(self):
         self._enter_ui_resources()
         if not self.mute:
@@ -185,6 +241,7 @@ class GameApplication(EncounterApplication):
         screen = Rect(0, 0, *self.window_size)
         start = perf_counter()
         while True:
+            frame_start = perf_counter()
             for _ in poll_events(self.pico):
                 pass
             opacity = smooth_step((perf_counter() - start) / EXIT_FADE_SECONDS)
@@ -196,7 +253,9 @@ class GameApplication(EncounterApplication):
             self.pico.SDL_RenderPresent(self.pico.renderer)
             if opacity >= 1:
                 return
-            sleep(1 / 60)
+            remaining = 1 / self.frame_rate_limit - (perf_counter() - frame_start)
+            if remaining > 0:
+                sleep(remaining)
 
     def loading_progress(self, progress, label):
         try:
@@ -213,17 +272,16 @@ class GameApplication(EncounterApplication):
                 if not self.running and not self.exit_fade_started and self.renderer:
                     self._fade_to_black(self.draw, self.renderer)
         finally:
-            try:
-                self._close_adv()
-                self.title_music.close()
-                if self.hud:
-                    self.hud.graphics_settings.close_preview()
-                if self.hud and self.hud.menu_audio:
-                    self.hud.menu_audio.close()
+            with ExitStack() as cleanup:
+                cleanup.callback(super().exit)
                 if self.title_background.shade:
-                    self.title_background.close(self.pico)
-            finally:
-                super().exit()
+                    cleanup.callback(self.title_background.close, self.pico)
+                if self.hud and self.hud.menu_audio:
+                    cleanup.callback(self.hud.menu_audio.close)
+                if self.hud:
+                    cleanup.callback(self.hud.graphics_settings.close_preview)
+                cleanup.callback(self.title_music.close)
+                cleanup.callback(self._close_adv)
 
     def _prepare_encounter(self):
         if self.encounter_view is not None:
@@ -261,6 +319,12 @@ class GameApplication(EncounterApplication):
             self.adv = None
 
     def _return_to_title(self):
+        self.hud.pause.reset()
+        self.hud.inputs.reset()
+        session = self.render_session
+        if session is not None and self.render_driver != session.combat_driver:
+            self._switch_renderer(session.combat_driver)
+            return
         self._close_adv()
         self.encounter_route = None
         self.paused = False
@@ -279,12 +343,25 @@ class GameApplication(EncounterApplication):
         if self.hud.graphics_settings.opened:
             self.hud.graphics_settings.update(delta_seconds)
             return
+        pause = self.hud.pause
+        pause.update(delta_seconds)
+        self.hud.scanline_motion.update(delta_seconds)
+        if pause.blocking:
+            advance_menu_hover(self.hud.pause_hover_phases, self.hud.config.buttons["pause"],
+                               self.hud.inputs.hovered_id, delta_seconds,
+                               self.hud.config.data["title_menu"].get("hover_seconds", .18))
+            return
+        self.hud.pause_hover_phases.clear()
         self.adv.update(delta_seconds)
         if self.adv.leave_requested:
             self._return_to_title()
         elif self.adv.finished:
             route = self.campaign.routes[self.adv.playback.scene.scene_id]
             if route.encounter:
+                session = self.render_session
+                if session is not None and self.render_driver != session.combat_driver:
+                    self._switch_renderer(session.combat_driver, encounter_scene_id=route.scene.scene_id)
+                    return
                 self._close_adv()
                 self._start_encounter(route)
             elif route.next_scene:
@@ -302,6 +379,8 @@ class GameApplication(EncounterApplication):
         self.hud.entry_sound_pending = True
         self.encounter_route = route
         self.result_seconds = 0.0
+        if self.combat_collection:
+            self.combat_collection.set_combat(True)
 
     def update(self, delta_seconds):
         if self.new_game_started_at is not None:
@@ -314,9 +393,12 @@ class GameApplication(EncounterApplication):
                 self.title_music.close()
                 if self.hud.menu_audio:
                     self.hud.menu_audio.stop()
-                self._play_adv(self.campaign.start)
-                self.adv.menu_progress = 1.0
-                self.new_game_black_at = perf_counter()
+                if self.render_session is not None and self.render_driver != "opengl":
+                    self._enter_adv(self.campaign.start, intro=True)
+                else:
+                    self._play_adv(self.campaign.start)
+                    self.adv.menu_progress = 1.0
+                    self.new_game_black_at = perf_counter()
                 return
         if self.adv is not None:
             self._update_adv(delta_seconds)
@@ -348,7 +430,7 @@ class GameApplication(EncounterApplication):
                 if target:
                     if self.combat_collection:
                         self.combat_collection.set_combat(False)
-                    self._play_adv(target)
+                    self._enter_adv(target)
                 else:
                     self._return_to_title()
 
@@ -366,7 +448,14 @@ class GameApplication(EncounterApplication):
             return
         if self.adv is not None:
             self.adv.draw()
+            pause = self.hud.pause
             menu = self.hud.graphics_settings
+            pause_opacity = pause.opacity * (1 - menu.motion.opacity)
+            if pause_opacity > 0:
+                self.hud.view.pause(pause_opacity, self.hud.inputs,
+                                    scanline_visual=self.hud.scanline_motion.visual,
+                                    hover_amounts={key: exponential_out(phase)
+                                                   for key, phase in self.hud.pause_hover_phases.items()})
             if menu.opened:
                 self.hud.view.graphics_settings(menu)
             return
@@ -401,6 +490,39 @@ class GameApplication(EncounterApplication):
                     self.adv.set_language(menu.saved.language)
             return
         if self.adv is not None:
+            pause = self.hud.pause
+            if (event.type == self.pico.SDL_KEYDOWN and event.key == self.pico.SDLK_ESCAPE
+                    and not getattr(event, "repeat", False) and not self.adv.overlay
+                    and self.adv.playback is not None):
+                if not pause.transitioning:
+                    self.hud.inputs.reset()
+                    pause.request(not pause.opened)
+                    self.paused = pause.opened
+                    if pause.opened:
+                        self.adv.ctrl_keys.clear()
+                        self.adv._stop_beep()
+                return
+            if pause.blocking:
+                if (pause.opened and not pause.transitioning and event.type in
+                        (self.pico.SDL_MOUSEMOTION, self.pico.SDL_MOUSEBUTTONDOWN, self.pico.SDL_MOUSEBUTTONUP)):
+                    if event.type == self.pico.SDL_MOUSEMOTION:
+                        kind = "move"
+                    elif event.button == self.pico.SDL_BUTTON_LEFT:
+                        kind = "down" if event.type == self.pico.SDL_MOUSEBUTTONDOWN else "up"
+                    else:
+                        return
+                    result = self.hud.inputs.handle(kind, event.x, event.y, self.hud.config.buttons["pause"])
+                    if result.action == "resume":
+                        pause.request(False)
+                        self.paused = False
+                        self.hud.inputs.reset()
+                    elif result.action == "settings":
+                        menu.open("adv")
+                    elif result.action == "show_menu":
+                        self._return_to_title()
+                    elif result.action == "quit":
+                        self.running = False
+                return
             self.adv.handle_event(event)
             return
         was_in_combat = self.hud.scene == "combat"

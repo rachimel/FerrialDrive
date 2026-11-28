@@ -1,0 +1,52 @@
+"""본편 ADV의 ESC 일시 정지 메뉴가 SDL 화면에 합성되는지 확인한다."""
+
+import ctypes as ct
+from types import SimpleNamespace
+import unittest
+
+from ferrial_drive.runtime import run_application
+from game.application import GameApplication, GameRenderSession
+
+
+class GameAdvPauseRenderTests(unittest.TestCase):
+    def test_pause_dims_adv_and_resume_releases_playback(self):
+        pixels = []
+        states = []
+
+        class ProbeGame(GameApplication):
+            def enter(self):
+                super().enter()
+                self._play_adv("scene_05")
+                self.adv.menu_progress = 1.0
+                self.adv.opening_elapsed_seconds = 100.0
+                self._capture()
+                self.handle_event(SimpleNamespace(type=self.pico.SDL_KEYDOWN,
+                                                  key=self.pico.SDLK_ESCAPE, repeat=False))
+                self._update_adv(.2)
+                states.append((self.hud.pause.opened, self.hud.pause.blocking))
+                self._capture()
+                self.handle_event(SimpleNamespace(type=self.pico.SDL_KEYDOWN,
+                                                  key=self.pico.SDLK_ESCAPE, repeat=False))
+                self._update_adv(.2)
+                states.append((self.hud.pause.opened, self.hud.pause.blocking))
+
+            def _capture(self):
+                self.draw()
+                sample = (ct.c_ubyte * 4)()
+                rect = self.pico.SDL_Rect(20, 20, 1, 1)
+                result = self.pico.SDL_RenderReadPixels(self.pico.renderer, ct.byref(rect),
+                                                         self.pico.SDL_PIXELFORMAT_RGBA32, sample, 4)
+                if result:
+                    raise RuntimeError("ADV 화면 픽셀 읽기 실패")
+                pixels.append(tuple(sample))
+
+        run_application(lambda: ProbeGame(demo=True, mute=True,
+                                          render_session=GameRenderSession("opengl")),
+                        title="ADV 일시 정지 화면 검사", frame_limit=1)
+        self.assertEqual(states, [(True, True), (False, False)])
+        self.assertNotEqual(pixels[0], pixels[1])
+        self.assertLess(sum(pixels[1][:3]), sum(pixels[0][:3]))
+
+
+if __name__ == "__main__":
+    unittest.main()

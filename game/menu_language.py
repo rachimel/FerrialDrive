@@ -15,7 +15,8 @@ MENU_LABELS = {
 
 ENGLISH_SETTINGS = {
     "title": "SETTINGS", "texture_quality": "Texture quality", "screen_resolution": "Screen resolution",
-    "upscale_aa": "Mech upscale anti-aliasing", "key_hints": "Show key hints", "effects_volume": "Effects volume",
+    "upscale_aa": "World anti-aliasing", "key_hints": "Show key hints", "effects_volume": "Effects volume",
+    "fps_limit": "FPS limit", "vsync": "VSync",
     "on": "On", "off": "Off", "high": "High · 100%", "medium": "Medium · 75%", "low": "Low · 50%",
     "restart": "Applies after restart", "applying": "Applying settings", "cancel": "Back", "save": "Save",
     "damage": "Ultimate damage display", "damage_sum": "Combined", "damage_split": "Up to 96 numbers",
