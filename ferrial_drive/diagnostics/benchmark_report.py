@@ -68,6 +68,39 @@ def alive_bucket_details(benchmark):
     return lines
 
 
+DRAWN_BUCKETS = (("0기", 0, 0), ("1~50기", 1, 50), ("51~150기", 51, 150), ("151~300기", 151, 300),
+                 ("301~500기", 301, 500), ("501~700기", 501, 700), ("701기 이상", 701, None))
+
+
+def drawn_bucket_details(benchmark):
+    """교전 중 프레임을 그리기 대상 적 수로 나눠 CPU 단계와 GPU 경과를 나란히 둔다."""
+    frames = [row for row in benchmark.get("frames", ())
+              if "drawn_enemies" in row and row.get("combat_result") == "running"]
+    if not frames:
+        return []
+    budget = 1000 / benchmark["target_fps"] if benchmark.get("target_fps") else None
+    lines = ["", "### 그린 적 수별 구간", "",
+             f"교전 중 {len(frames)}프레임 전체를 나눈다. 그린 적 수는 화면과 여유 200px 안의 그리기 대상이며 겹침에 가려진 적을 포함한다.",
+             "draw 전체는 CPU 경과이고 GPU는 같은 프레임의 draw+flush 질의 값이다. GPU 값에는 제출 간격이 포함될 수 있어 GPU 병목을 확정하지 않는다.",
+             "", "| 그린 적 | 프레임 | 작업 평균 ms | p95 | update 평균 | draw 전체 평균 | GPU 평균 ms | GPU p95 | GPU 표본 | 평균 간격 FPS | 예산 초과 % | 생존 적 평균 |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for label, low, high in DRAWN_BUCKETS:
+        rows = [row for row in frames if row["drawn_enemies"] >= low and (high is None or row["drawn_enemies"] <= high)]
+        if not rows:
+            continue
+        mean = lambda key: sum(row.get(key, 0) for row in rows) / len(rows)
+        work = [row["work_ms"] for row in rows]
+        gpu = [row["gpu_draw_ms"] for row in rows if "gpu_draw_ms" in row]
+        interval = mean("interval_ms")
+        missed = None if budget is None else 100 * sum(value > budget for value in work) / len(work)
+        lines.append(f"| {label} | {len(rows)} | {number(mean('work_ms'))} | {number(nearest_rank(work, .95))} | "
+                     f"{number(mean('update_ms'))} | {number(mean('draw_submit_ms'))} | "
+                     f"{number(sum(gpu) / len(gpu) if gpu else None)} | {number(nearest_rank(gpu, .95) if gpu else None)} | "
+                     f"{len(gpu)} | {number(1000 / interval if interval else None)} | {number(missed)} | "
+                     f"{number(mean('alive_enemies'))} |")
+    return lines
+
+
 def worst_frame_details(benchmark, limit=5):
     """계측 옵션과 무관하게 급등 프레임을 드러낸다. 평균에는 이 프레임들이 포함돼 있다."""
     frames = [row for row in benchmark.get("frames", ()) if "work_ms" in row]
@@ -313,6 +346,7 @@ def render_report(result, limits=None, *, flamegraph=False, ground_flamegraph=Fa
             lines.append("| " + label + " | " + " | ".join(number(values.get(key)) for key in ("mean", "p50", "p95", "p99", "max")) + " |")
         lines += budget_tier_details(benchmark)
         lines += alive_bucket_details(benchmark)
+        lines += drawn_bucket_details(benchmark)
         lines += worst_frame_details(benchmark)
         if excluded := benchmark.get("excluded_capture_seconds"):
             lines += ["", f"화면 캡처 {number(excluded)}초는 구간·작업 시간과 실측 FPS에서 제외했다. "

@@ -89,6 +89,39 @@ class AliveBucketTests(unittest.TestCase):
         self.assertNotIn("교전 중 · 0기", text)
         self.assertIn("| 2 | 20.00 | 0.00 | 20.00 | 0.00 | 0.00 | 1 | running |", text)
 
+    def test_gpu_results_follow_their_frame_and_drawn_buckets(self):
+        from ferrial_drive.diagnostics.texture_metrics import GpuFrameTimer
+        timer = GpuFrameTimer.__new__(GpuFrameTimer)
+        timer.available, timer.pending, timer.samples_ms, timer.active, timer.sinks = True, [], [], None, {}
+        issued, ready = [], set()
+
+        def generate(count, pointer):
+            issued.append(len(issued) + 1)
+            pointer._obj.value = issued[-1]
+
+        def availability(query, name, pointer):
+            pointer._obj.value = query in ready
+
+        def result(query, name, pointer):
+            pointer._obj.value = query * 1_000_000
+
+        timer.glGenQueries, timer.glGetQueryObjectiv, timer.glGetQueryObjectui64v = generate, availability, result
+        timer.glBeginQuery = timer.glEndQuery = timer.glDeleteQueries = lambda *args: None
+        sinks = [{}, {}, {}]
+        for sink in sinks:
+            timer.begin(sink)
+            timer.end()
+        ready.update((2, 3))  # 첫 결과가 늦어도 다른 프레임에 섞이지 않는다.
+        timer.collect()
+        self.assertEqual(sinks, [{}, {"gpu_draw_ms": 2.0}, {"gpu_draw_ms": 3.0}])
+        rows = [dict(work_ms=w, update_ms=1, draw_submit_ms=2, events_ms=0, present_ms=0, interval_ms=w,
+                     alive_enemies=900, enemy_projectiles=0, combat_result="running", drawn_enemies=n, **gpu)
+                for w, n, gpu in ((10, 40, {"gpu_draw_ms": 4}), (22, 600, {"gpu_draw_ms": 18}), (24, 650, {}))]
+        summary = summarize_frames(rows, target_fps=60, expected_frames=3, elapsed_seconds=1)
+        text = render_report({"benchmark": {**summary, "frames": rows}})
+        self.assertIn("| 1~50기 | 1 | 10.00 | 10.00 | 1.00 | 2.00 | 4.00 | 4.00 | 1 |", text)
+        self.assertIn("| 501~700기 | 2 | 23.00 | 24.00 | 1.00 | 2.00 | 18.00 | 18.00 | 1 |", text)
+
     def test_reports_without_combat_state_omit_section(self):
         rows = [dict.fromkeys(("work_ms", "events_ms", "update_ms", "draw_submit_ms", "present_ms",
                                "interval_ms"), 5)]

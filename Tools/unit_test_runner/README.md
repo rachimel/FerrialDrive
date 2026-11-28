@@ -84,7 +84,7 @@ python Tools/unit_test_runner/run.py samples/unit_test_runner/basic_flow.py
 FDRIVE_CROWD_BACKEND=arrays FDRIVE_TARGET_BACKEND=columns
 ```
 
-Combat Test의 하드웨어 벤치마크는 기본으로 상세 함수·메모리 계측을 켠다. 계측 없이 직접 조작을 재려면 `--no-instrumentation`을 넣는다. 상세·메모리 계측과 GPU 시간 질의를 끄고 프레임 시간만 기록하므로 함수별 원인 분석에는 쓸 수 없다. 환경 변수와 함께 쓸 때는 `이름=값` 뒤에 둔다. 30기·180기 선택지의 자원 제한은 그대로이며, 제한 없이 재려면 `--no-resource-limits`를 더한다.
+Combat Test의 하드웨어 벤치마크는 기본으로 상세 함수·메모리 계측을 켠다. 계측 없이 직접 조작을 재려면 `--no-instrumentation`을 넣는다. 상세·메모리 계측을 끄므로 함수별 원인 분석에는 쓸 수 없다. 프레임 시간, 생존·그린 적 수와 프레임당 GPU 질의 하나는 기록한다. GPU 질의도 끄려면 `--no-gpu-timer`를 더한다. 환경 변수와 함께 쓸 때는 `이름=값` 뒤에 둔다. 30기·180기 선택지의 자원 제한은 그대로이며, 제한 없이 재려면 `--no-resource-limits`를 더한다.
 
 ```text
 FDRIVE_CROWD_BACKEND=arrays --no-instrumentation --no-resource-limits

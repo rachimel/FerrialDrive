@@ -135,6 +135,7 @@ class GpuFrameTimer:
     def __init__(self, pico):
         self.available, self.pending, self.samples_ms = False, [], []
         self.active = None
+        self.sinks = {}  # 질의 번호별로 결과를 받을 프레임 사전
         try:
             for name, result, args in (
                 ("glGenQueries", None, [ct.c_int, ct.c_void_p]),
@@ -147,10 +148,13 @@ class GpuFrameTimer:
         except RuntimeError:
             pass
 
-    def begin(self):
+    def begin(self, sink=None):
+        """sink를 주면 늦게 도착하는 결과를 그 프레임의 gpu_draw_ms에 넣는다."""
         if self.available:
             query = ct.c_uint()
             self.glGenQueries(1, ct.byref(query))
+            if sink is not None:
+                self.sinks[query.value] = sink
             self.active = query
             self.glBeginQuery(0x88BF, query.value)
 
@@ -170,6 +174,9 @@ class GpuFrameTimer:
                 value = ct.c_uint64()
                 self.glGetQueryObjectui64v(query.value, 0x8866, ct.byref(value))
                 self.samples_ms.append(value.value / 1e6)
+                sink = self.sinks.pop(query.value, None)
+                if sink is not None:
+                    sink["gpu_draw_ms"] = value.value / 1e6
                 self.glDeleteQueries(1, ct.byref(query))
             else:
                 remaining.append(query)
@@ -180,6 +187,7 @@ class GpuFrameTimer:
         for query in self.pending:
             self.glDeleteQueries(1, ct.byref(query))
         self.pending.clear()
+        self.sinks.clear()
 
 
 def image_quality(reference, candidate):

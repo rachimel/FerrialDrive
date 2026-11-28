@@ -29,11 +29,10 @@ def launch_hardware_benchmark():
     enemy_count = options[count_index] if count_index is not None and count_index < len(options) else None
     defaults = ["--scenario", "combat"]
     if "--no-instrumentation" in options:
-        # 프레임 시간만 남긴다. 상세 함수·메모리 계측과 GPU 시간 질의를 켜지 않는다.
+        # 상세 함수·메모리 계측을 끈다. CPU·GPU를 나눠 보도록 프레임당 GPU 질의 하나는 유지한다.
         options = [option for option in options if option != "--no-instrumentation"]
         if {"--detail", "--memory-paths"} & set(options):
             raise SystemExit("--no-instrumentation은 --detail·--memory-paths와 함께 사용할 수 없다.")
-        defaults.append("--no-gpu-timer")
     else:
         defaults.extend(("--detail", "--memory-paths"))
     if enemy_count == "180":

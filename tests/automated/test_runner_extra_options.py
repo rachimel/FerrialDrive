@@ -122,7 +122,7 @@ class ExtraOptionTests(unittest.TestCase):
         launch = runpy.run_path(str(ROOT / "tests/combat_test_v1_5.py"))["launch_hardware_benchmark"]
         benchmark = SimpleNamespace(main=lambda: tuple(sys.argv[1:]))
         instrumented = {"--detail", "--memory-paths"}
-        for extra, expected in (((), instrumented), (("--no-instrumentation",), {"--no-gpu-timer"})):
+        for extra, expected in (((), instrumented), (("--no-instrumentation",), set())):
             argv = ["combat", "--enemy-count", "1000", "--hardware-benchmark", *extra]
             with patch.object(sys, "argv", argv), patch.dict(sys.modules, hardware_profile_benchmark=benchmark):
                 command = launch()
