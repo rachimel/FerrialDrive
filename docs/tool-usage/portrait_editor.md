@@ -21,6 +21,20 @@
 `Tools/capability_test`의 데모·진단·이전 생성기와 옛 실행 스크립트는 제거했다.
 원본·생성 입력은 `data/source/portrait_editor/`, 저장 프로젝트·레이아웃·영역 작업은 툴 내부 `Tools/portrait_editor/workspace/`에 보관한다. 작업 폴더는 실행 시 생성하며 Git에서 제외한다. `output/`은 재생성 가능한 캐시·검증 결과에만 사용한다.
 
+## 로제 머리 물리 미리보기
+
+표정 스튜디오와 별개인 독립 테스트다. 같은 모델을 왼쪽은 물리 참조 없이, 오른쪽은 `physics3.json`을 연결해 재생하며 같은 `ParamAngleZ` 입력을 준다. 재사용 부분은 `Tools/portrait_editor/physics_preview.py`, 실행부는 `tests/rose_physics_preview_test.py`다.
+
+```powershell
+.\.venv-capability-test\Scripts\python.exe tests\rose_physics_preview_test.py
+```
+
+- 필요 환경: `live2d-py`, pygame, PyOpenGL, numpy가 있는 Python. 기본 모델은 Git에서 제외한 로컬 로제 v023 후보(`cubism_sample_20261128_v023_strands`, 2배 캔버스·4096 아틀라스)이며 `--model`로 다른 `model3.json`을 지정한다. 창 제목과 왼쪽 위에 불러온 모델의 폴더 이름을 표시한다. 새 후보를 기본으로 쓰려면 실행부의 `DEFAULT_MODEL`을 바꾼다. `ParamAngleZ`와 물리 참조가 필요하고, 흔들림 값은 이름에 `Swing`이 든 파라미터를 표시한다.
+- 조작: 아래 슬라이더로 각도 지정, Space 자동 흔들기/중앙 정지, 위·아래 진폭, 좌·우 속도, E 표정, F 얼굴/전신, V 흔들림 값 목록(7개 이상이면 기본은 요약), 휠 확대, 우클릭 드래그 이동, R 초기화, S 캡처.
+- 설정의 모션 참조는 불러오지 않는다. 원본 모델 파일은 수정하지 않는다.
+- `--verify`는 고정 입력으로 물리 끔의 `Swing` 값이 0이고 켬의 각 값이 반응하는지 확인하며 `output/rose_physics_preview/`에 캡처와 `verification.json`을 저장한다. 외관 품질은 판정하지 않는다.
+- 현재 Python에 `live2d-py`가 없으면 실행 명령을 안내하고 종료한다. Unit Test Runner를 통한 실행은 확인하지 않았다. 사용자의 직접 조작·외관 승인은 별도다.
+
 ## Layout 02
 
 - 로고와 상단 개별 작업 버튼을 제거하고 **파일 / 편집 / 보기** 메뉴로 정리했다. 곡선 복사·붙여넣기, 기준점 추가·삭제, 초기화는 **곡선 영역 우클릭 메뉴**에서 실행한다. 우클릭한 기준점이 삭제 대상으로 선택되고, 빈 곳의 [기준점 추가]는 우클릭한 가로 위치를 사용한다. 상단 편집 메뉴에는 곡선 전용 작업을 넣지 않는다.
