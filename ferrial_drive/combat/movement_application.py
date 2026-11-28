@@ -5,7 +5,7 @@ from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import asdict, replace
 from functools import lru_cache
 import json
-from math import atan2, cos, degrees, floor, isfinite, radians, sin, tau
+from math import atan2, cos, degrees, floor, isfinite, radians, sin
 from pathlib import Path
 from time import perf_counter
 
@@ -29,6 +29,7 @@ from ferrial_drive.combat.swap_actions import MISSILE_BLAST_HIT_COUNT, MISSILE_B
 from ferrial_drive.combat.missile_flight import MissileFlight
 from ferrial_drive.combat.gun_loadout import GunSettings, ShotgunSettings
 from ferrial_drive.combat.ultimate_visuals import UltimateVisuals
+from ferrial_drive.combat.world_painter import draw_demo_mech, draw_training_targets, paint_sword_echoes
 from ferrial_drive.combat.tonfa_strikes import resolve_tonfa_strikes, tonfa_hand_path
 from ferrial_drive.combat.muzzle_tracks import MuzzleTracks
 from ferrial_drive.combat.settings_session import SettingsSession
@@ -1962,44 +1963,23 @@ class MovementApplication:
             self.sound_player.play("lock_on")
 
     def draw_demo(self, x, y):
-        r = self.renderer
-        zoom = self.camera.zoom
-        r.rect(Rect(x - 24 * zoom, y - 95 * zoom, 48 * zoom, 62 * zoom), "#83969D")
-        r.rect(Rect(x - 12 * zoom, y - 80 * zoom, 24 * zoom, 4 * zoom), self.current_energy_color())
-        for side in (-1, 1):
-            r.rect(Rect(x + (side * 14 - 6) * zoom, y - 34 * zoom, 12 * zoom, 32 * zoom), "#566D76")
-        direction = self.controller.facing
-        length = max(1e-8, (direction[0] ** 2 + direction[1] ** 2) ** 0.5)
-        dx, dy = direction[0] / length, direction[1] / length
         selection = self.current_weapon_motion()
+        gun_point = sweep = None
         if selection and selection.name.startswith("gun_"):
-            root = Vec2(*self.projection.project(self.controller.position_m))
-            muzzle = self.muzzle_position(selection, root)
-            point = self.camera.world_to_screen((muzzle.x, muzzle.y))
-            r.line(x + dx * 18 * zoom, y + (-48 + dy * 18) * zoom, *point, "#E4E9EC")
-            return
-        if self.combat and self.combat.active:
-            from math import atan2, cos
+            muzzle = self.muzzle_position(selection, Vec2(*self.projection.project(self.controller.position_m)))
+            gun_point = self.camera.world_to_screen((muzzle.x, muzzle.y))
+        elif self.combat and self.combat.active:
             clip = self.combat.combo.clips[self.combat.combo.clip_name]
-            phase = self.combat.combo.elapsed_seconds / (clip.duration_ms / 1000)
-            phase = target_phase(phase, easing=self.config.get("combat", {}).get("easing", "accelerate"))
-            angle = atan2(dy, dx) - tau / 4 + phase * tau * 0.6
-            dx, dy = cos(angle), sin(angle)
-        r.line(x + 27 * zoom, y - 48 * zoom, x + (27 + dx * 75) * zoom,
-               y + (-48 + dy * 40) * zoom, "#80D6F0")
+            sweep = target_phase(self.combat.combo.elapsed_seconds / (clip.duration_ms / 1000),
+                                 easing=self.config.get("combat", {}).get("easing", "accelerate"))
+        draw_demo_mech(self.renderer, x, y, self.camera.zoom, self.current_energy_color(), self.controller.facing,
+                       gun_point=gun_point, sweep_phase=sweep)
 
     def draw_targets(self):
-        r, zoom = self.renderer, self.camera.zoom
-        for target in self.sword_targets:
-            if self.hud and target.target_id in self.hud.enemies and self.hud.enemies[target.target_id]["health"].current <= 0:
-                continue
-            tx, ty = self.camera.world_to_screen((target.center.x, target.center.y))
-            color = "#FFFFFF" if self.target_flash.get(target.target_id, 0) > 0 else "#D6AD76"
-            r.circle(tx, ty, target.radius_pixels * zoom, color, 0.8)
-            r.line(tx - 7 * zoom, ty, tx + 7 * zoom, ty, color, 0.8)
-            r.line(tx, ty - 7 * zoom, tx, ty + 7 * zoom, color, 0.8)
-            r.text(f"{target.target_id} · {self.target_hits[target.target_id]}", tx, ty - (target.radius_pixels + 16) * zoom,
-                   "small", color, align="center")
+        enemies = self.hud.enemies if self.hud else {}
+        draw_training_targets(self.renderer, self.camera, self.sword_targets, flash=self.target_flash,
+                              hits=self.target_hits,
+                              defeated=lambda key: key in enemies and enemies[key]["health"].current <= 0)
 
     def draw_movement_effects(self, direction, *, foreground=False):
         if self.ground_effect_renderer:
@@ -2059,28 +2039,10 @@ class MovementApplication:
         return name, elapsed, loop, self.mesh_angles(angles), lower
 
     def draw_mesh_echoes(self, scale, color):
-        easing = self.config["combat"].get("easing", "accelerate")
-        self.player_mesh.prune_echo_cache(self.sword_effects.echoes)
-        for echo in self.sword_effects.echoes:
-            remaining = self.sword_effects.opacity(echo)
-            opacity = echo.opacity * remaining ** 1.1
-            if opacity <= 0:
-                continue
-            name, direction = echo.clip_name.split("/")
-            duration = self.combat.combo.clips[echo.clip_name].duration_ms / 1000
-            seconds = duration * target_phase(min(1, echo.elapsed_seconds / duration), easing=easing)
-            if echo.pose_clip_name:
-                pair = echo.pose_clip_name.rsplit("/", 1)[1]
-                angles = int(pair[1]) * 45, int(pair[3]) * 45
-            else:
-                yaw = SCREEN_DIRECTIONS.index(direction) * 45
-                angles = yaw, yaw
-            x, y = self.camera.world_to_screen(self.projection.project(echo.position_m))
-            self.player_mesh.paint_cached_echo(echo, name, seconds, angles, x, y, scale,
-                                               back=self.swap_actions.back.phase if self.swap_actions else None,
-                                               group_visibility=self.player_mesh_groups,
-                                               energy_color=color, opacity=opacity, tint=echo.tint,
-                                               tint_mix=echo.tint_mix, brightness=.16 + .84 * remaining)
+        paint_sword_echoes(self.player_mesh, self.sword_effects, self.combat.combo.clips,
+                           self.config["combat"].get("easing", "accelerate"), self.camera, self.projection,
+                           scale, color, back=self.swap_actions.back.phase if self.swap_actions else None,
+                           groups=self.player_mesh_groups)
 
     def draw_mesh_player(self, weapon_motion, x, y, scale):
         fade = self.action_fade_opacity()
