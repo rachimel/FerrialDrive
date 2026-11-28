@@ -1471,3 +1471,7 @@
 
 - [본편 Core 전환](2026-11-28-core-main-migration.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-core-main:scope]]. 개별 발언 시각. 검색 단서: `그러면 본편을 Core로 바꿔줘`.
 - ACCEPTANCE(A1) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261128-core-main:A1]]. 단계 순서 제안에 대한 별도 응답.
+
+## FDLOG-20261129-rose-live2d-cleanup
+
+- [로제 Live2D 정리·물리 미리보기](2026-11-29-rose-live2d-cleanup-physics-preview.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261129-rose-live2d-cleanup:scope]], TIME(acceptance) [[FDLOG_MISSING_TIME:FDLOG-20261129-rose-live2d-cleanup:acceptance]]. 개별 발언·선택 시각. 검색 단서: `앞머리만 잘게`, `v023 적용`.
