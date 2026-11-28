@@ -11,7 +11,6 @@ sys.path.insert(0, str(ROOT / "Tools"))
 
 from unit_test_runner.browser import FileBrowser
 from unit_test_runner.gui import BROWSER_TOP, handle_browser_event
-from unit_test_runner.loader import load_test
 from unit_test_runner.processes import prepare_test
 
 
@@ -48,7 +47,7 @@ class BrowserTests(unittest.TestCase):
                          ["..", "a_folder", "z_folder", "a.py", "b.PY", "helper.py"])
         self.assertTrue(browser.entries[0].is_parent)
         self.assertEqual(browser.entries[0].path, self.directory.parent)
-        self.assertEqual([entry.mode for entry in browser.entries[3:]], ["legacy", "standalone", ""])
+        self.assertEqual([entry.mode for entry in browser.entries[3:]], ["", "standalone", ""])
         self.assertFalse(marker.exists())
         self.assertIn("진입점 없음", browser.entries[-1].reason)
         self.assertEqual((browser.entries[4].title, browser.entries[4].description),
@@ -59,11 +58,11 @@ class BrowserTests(unittest.TestCase):
         for name, text, reason in (
                 ("syntax.py", "def broken(:\n", "문법 오류"),
                 ("return.py", "return 1\n", "문법 오류"),
-                ("mode.py", 'UNIT_TEST_ENTRYPOINT = "other"\n', "standalone 또는 legacy"),
+                ("mode.py", 'UNIT_TEST_ENTRYPOINT = "other"\n', "standalone 문자열"),
                 ("dynamic.py", 'UNIT_TEST_ENTRYPOINT = pick_mode()\n', "리터럴"),
                 ("async.py", "async def create_test():\n    pass\n", "진입점 없음"),
-                ("args.py", "def create_test(required):\n    pass\n", "필수 인자"),
-                ("keyword.py", "def create_test(*, required):\n    pass\n", "필수 인자")):
+                ("args.py", "def create_test(required):\n    pass\n", "진입점 없음"),
+                ("keyword.py", "def create_test(*, required):\n    pass\n", "진입점 없음")):
             path = self.source(name, text)
             with self.subTest(name=name):
                 with self.assertRaises((SyntaxError, ValueError)):
@@ -91,14 +90,6 @@ class BrowserTests(unittest.TestCase):
         path.write_text("VALUE = 2\n", encoding="utf-8")
         with self.assertRaises(ValueError):
             prepare_test(path)
-
-    def test_uppercase_extension_legacy_file_loads_through_the_same_contract(self):
-        path = self.source("legacy.PY", 'from unit_test_runner import TestProgram\n'
-                           'class Sample(TestProgram):\n    def draw(self):\n        pass\n'
-                           'def create_test():\n    return Sample()\n')
-        self.assertIn("worker.py", " ".join(prepare_test(path).command))
-        program, window = load_test(path)
-        self.assertEqual(type(program).__name__, "Sample")
 
     def test_double_click_navigation_parent_and_failed_navigation(self):
         folder = self.directory / "folder"

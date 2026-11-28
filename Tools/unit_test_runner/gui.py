@@ -43,6 +43,8 @@ def handle_preset_event(session, event, pico, width, height):
             session.preset_index = (session.preset_index + direction) % count
         elif plan.supports_mute and event.key == pico.SDLK_SPACE:
             session.muted = not session.muted
+        elif plan.supports_hardware_benchmark and event.key == pico.SDLK_b:
+            session.hardware_benchmark = not session.hardware_benchmark
         elif event.key in (pico.SDLK_RETURN, pico.SDLK_KP_ENTER):
             session.launch_selected()
     elif event.type == pico.SDL_MOUSEBUTTONDOWN and event.button == pico.SDL_BUTTON_LEFT:
@@ -52,9 +54,14 @@ def handle_preset_event(session, event, pico, width, height):
             session.preset_index = row
             session.launch_selected()
         options_y = y + PRESET_ROW_TOP + count * PRESET_ROW_HEIGHT + PRESET_OPTIONS_OFFSET
-        if plan.supports_mute and options_y <= event.y < options_y + 34:
+        if (plan.supports_mute or plan.supports_hardware_benchmark) and options_y <= event.y < options_y + 34:
             if x + 20 <= event.x < x + 140:
-                session.muted = not session.muted
+                if plan.supports_mute:
+                    session.muted = not session.muted
+                else:
+                    session.hardware_benchmark = not session.hardware_benchmark
+            elif plan.supports_hardware_benchmark and x + 166 <= event.x < x + 480:
+                session.hardware_benchmark = not session.hardware_benchmark
             elif x + panel_width - 130 <= event.x < x + panel_width - 20:
                 session.launch_selected()
     return True
@@ -117,8 +124,9 @@ class DropSession:
         self.pending_plan = None
         self.preset_index = 0
         self.muted = False
+        self.hardware_benchmark = False
 
-    def drop(self, paths, *, preset=None, mute=None):
+    def drop(self, paths, *, preset=None, mute=None, hardware_benchmark=None):
         self.pending_plan = None
         if len(paths) != 1:
             self.error = "테스트 .py 파일 하나만 드롭한다."
@@ -129,15 +137,19 @@ class DropSession:
                 options["preset"] = preset
             if mute:
                 options["mute"] = True
+            if hardware_benchmark:
+                options["hardware_benchmark"] = True
             plan = self.prepare(Path(paths[0]), **options)
         except Exception as error:
             self.error = f"불러오기 실패: {error}"
             traceback.print_exc()
             return
-        if (plan.presets or plan.supports_mute) and preset is None and mute is None:
+        if ((plan.presets or plan.supports_mute or plan.supports_hardware_benchmark)
+                and preset is None and mute is None and hardware_benchmark is None):
             self.pending_plan = plan
             self.preset_index = 0
             self.muted = False
+            self.hardware_benchmark = False
             self.error = self.error_detail = ""
             return
         try:
@@ -155,7 +167,8 @@ class DropSession:
         plan = self.pending_plan
         if plan is not None:
             preset = plan.presets[self.preset_index].preset_id if plan.presets else None
-            self.drop((plan.path,), preset=preset, mute=self.muted if plan.supports_mute else None)
+            self.drop((plan.path,), preset=preset, mute=self.muted if plan.supports_mute else None,
+                      hardware_benchmark=self.hardware_benchmark if plan.supports_hardware_benchmark else None)
 
     def poll(self):
         if self.child is None:
@@ -296,7 +309,7 @@ class DropView:
                                         byref(width), byref(height))
         return width.value if result == 0 else len(text) * RUNNER_FONTS[role][1]
 
-    def presets(self, plan, selected_index, *, muted=False):
+    def presets(self, plan, selected_index, *, muted=False, hardware_benchmark=False):
         width, height = self.backend.spec.width, self.backend.spec.height
         x, y, panel_width, panel_height = preset_layout(width, height, len(plan.presets))
         colors = RUNNER_COLORS
@@ -310,15 +323,25 @@ class DropView:
                        colors["selected"] if index == selected_index else colors["panel"])
             self._label(preset.label, x + 36, top + 20, colors["text"], panel_width - 72)
         hint = "클릭 / ↑↓·Enter 실행  |  Esc 취소"
-        if plan.supports_mute:
+        if plan.supports_mute or plan.supports_hardware_benchmark:
             options_y = y + PRESET_ROW_TOP + len(plan.presets) * PRESET_ROW_HEIGHT + PRESET_OPTIONS_OFFSET
-            self._section(x + 24, options_y + 8, 18, 18, colors["panel"])
-            if muted:
-                self._fill(x + 28, options_y + 12, 10, 10, colors["accent"])
-            self._label("무음", x + 52, options_y + 17, colors["text"], 88)
+            if plan.supports_mute:
+                self._section(x + 24, options_y + 8, 18, 18, colors["panel"])
+                if muted:
+                    self._fill(x + 28, options_y + 12, 10, 10, colors["accent"])
+                self._label("무음", x + 52, options_y + 17, colors["text"], 88)
+            if plan.supports_hardware_benchmark:
+                benchmark_x = x + (170 if plan.supports_mute else 24)
+                self._section(benchmark_x, options_y + 8, 18, 18, colors["panel"])
+                if hardware_benchmark:
+                    self._fill(benchmark_x + 4, options_y + 12, 10, 10, colors["accent"])
+                self._label("하드웨어 벤치마크", benchmark_x + 28, options_y + 17, colors["text"], 250)
             self._section(x + panel_width - 130, options_y, 110, 34, colors["selected"])
             self._label("실행", x + panel_width - 108, options_y + 17, colors["text"], 78)
-            hint = "Space 무음  |  Enter 실행  |  Esc 취소"
+            hint = ("Space 무음  |  B 벤치마크  |  Enter 실행  |  Esc 취소"
+                    if plan.supports_mute and plan.supports_hardware_benchmark else
+                    "B 벤치마크  |  Enter 실행  |  Esc 취소" if plan.supports_hardware_benchmark else
+                    "Space 무음  |  Enter 실행  |  Esc 취소")
         self._label(hint, x + 24, y + panel_height - 18, colors["muted"], panel_width - 48)
 
     def _wrap_error(self, message, max_width, max_lines):
@@ -398,7 +421,8 @@ def run_gui(*, frame_limit=None, backend=None, view_factory=DropView, browser=No
             view.browser(browser, session.path)
             view.error(session.error or browser.error)
             if session.pending_plan is not None:
-                view.presets(session.pending_plan, session.preset_index, muted=session.muted)
+                view.presets(session.pending_plan, session.preset_index, muted=session.muted,
+                             hardware_benchmark=session.hardware_benchmark)
             backend.present()
             frames += 1
             if frame_limit is not None and frames >= frame_limit:

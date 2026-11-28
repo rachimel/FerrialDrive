@@ -39,9 +39,10 @@ class ProcessTests(unittest.TestCase):
         with self.assertRaises(SyntaxError):
             prepare_test(path)
 
-    def test_existing_factory_uses_compatibility_worker(self):
+    def test_factory_without_standalone_is_rejected(self):
         path = self.source("factory.py", "def create_test():\n    pass\n")
-        self.assertTrue(any(Path(part).name == "worker.py" for part in prepare_test(path).command))
+        with self.assertRaisesRegex(ValueError, "진입점 없음"):
+            prepare_test(path)
 
     def test_each_launch_ignores_stale_helper_bytecode(self):
         helper = self.source("helper.py", 'VALUE = "OLD"\n')

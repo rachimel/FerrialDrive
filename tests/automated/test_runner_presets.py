@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import runpy
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -33,7 +34,7 @@ class PresetTests(unittest.TestCase):
         self.source = 'UNIT_TEST_ENTRYPOINT = "standalone"\nUNIT_TEST_PRESETS = ' + repr(PRESETS) + "\n"
         self.path.write_text(self.source + 'raise RuntimeError("부모 실행 금지")\n', encoding="utf-8")
         keys = ("SDL_KEYDOWN", "SDL_MOUSEBUTTONDOWN", "SDL_BUTTON_LEFT", "SDLK_ESCAPE",
-                "SDLK_UP", "SDLK_DOWN", "SDLK_RETURN", "SDLK_KP_ENTER", "SDLK_SPACE")
+                "SDLK_UP", "SDLK_DOWN", "SDLK_RETURN", "SDLK_KP_ENTER", "SDLK_SPACE", "SDLK_b")
         self.pico = SimpleNamespace(**{name: index for index, name in enumerate(keys)})
 
     def test_prepare_and_browser_read_choices_without_executing_source(self):
@@ -45,7 +46,8 @@ class PresetTests(unittest.TestCase):
 
     def test_invalid_or_dynamic_metadata_is_disabled_consistently(self):
         for metadata in ("make_choices()", "[]", "[{'id': 'a'}]", repr((PRESETS[0], PRESETS[0])),
-                         "[{'id':'a','label':'A','args':[123]}]"):
+                         "[{'id':'a','label':'A','args':[123]}]",
+                         "[{'id':'a','label':'A','args':[],'cli_only':1}]"):
             self.path.write_text('UNIT_TEST_ENTRYPOINT="standalone"\nUNIT_TEST_PRESETS=' + metadata, encoding="utf-8")
             with self.subTest(metadata=metadata), self.assertRaises(ValueError):
                 prepare_test(self.path)
@@ -142,35 +144,96 @@ class PresetTests(unittest.TestCase):
                          ["--scenario", "combat", "--detail", "--frames", "3"])
 
     def test_benchmark_choices_are_interactive_and_unlimited(self):
-        for preset in ("combat", "movement"):
+        for preset in ("combat", "movement", "combat_native", "mesh_full_180", "combat_180"):
             plan = prepare_test(ROOT / "tests/hardware_profile_benchmark.py", preset=preset)
             self.assertNotIn("--auto", plan.command)
             self.assertNotIn("--frames", plan.command)
             self.assertIn("--detail", plan.command)
 
+    def test_benchmark_dialog_shows_180_and_1000(self):
+        path = ROOT / "tests/combat_test_v1_5.py"
+        session, previous, start = self.session()
+        session.drop((path,))
+        self.assertEqual([preset.preset_id for preset in session.pending_plan.presets],
+                         ["standard", "combat_180", "crowd_1000"])
+        self.assertTrue(session.pending_plan.supports_hardware_benchmark)
+        self.key(session, self.pico.SDLK_DOWN)
+        self.key(session, self.pico.SDLK_b)
+        self.key(session, self.pico.SDLK_RETURN)
+        previous.close.assert_called_once()
+        command = start.call_args.args[0].command
+        self.assertEqual(command[5:], prepare_test(path, preset="combat_180", hardware_benchmark=True).command[5:])
+        self.assertIn("--hardware-benchmark", command)
+        self.assertNotIn("--hardware-benchmark", prepare_test(path, preset="combat_180").command)
+        browser = FileBrowser(ROOT / "tests")
+        self.assertNotIn(ROOT / "tests/hardware_profile_benchmark.py", [entry.path for entry in browser.entries])
+
+    def test_combat_benchmark_checkbox_keeps_mute_independent(self):
+        path = ROOT / "tests/combat_test_v1_5.py"
+        session, _, start = self.session()
+        session.drop((path,))
+        x, y, _, _ = preset_layout(1280, 720, 3)
+        options_y = y + PRESET_ROW_TOP + 3 * PRESET_ROW_HEIGHT + PRESET_OPTIONS_OFFSET + 15
+        event = lambda px: SimpleNamespace(type=self.pico.SDL_MOUSEBUTTONDOWN,
+                                           button=self.pico.SDL_BUTTON_LEFT, x=px, y=options_y)
+        handle_preset_event(session, event(x + 190), self.pico, 1280, 720)
+        self.assertTrue(session.hardware_benchmark)
+        self.assertFalse(session.muted)
+        handle_preset_event(session, event(x + 34), self.pico, 1280, 720)
+        self.assertTrue(session.muted)
+        self.key(session, self.pico.SDLK_RETURN)
+        command = start.call_args.args[0].command
+        self.assertIn("--hardware-benchmark", command)
+        self.assertIn("--mute", command)
+        session.drop((path,))
+        self.assertFalse(session.hardware_benchmark)
+        self.assertFalse(session.muted)
+
+    def test_combat_benchmark_flag_routes_each_count(self):
+        path = ROOT / "tests/combat_test_v1_5.py"
+        launch = runpy.run_path(str(path))["launch_hardware_benchmark"]
+        benchmark = SimpleNamespace(main=lambda: tuple(sys.argv))
+        for count, expected in ((None, ()), ("180", ("--quality", "medium", "--upscale-aa", "off")),
+                                ("1000", ("--no-resource-limits", "--gpu-profile", "none"))):
+            options = ["--hardware-benchmark", "--mute"]
+            if count is not None:
+                options.extend(("--enemy-count", count))
+            with self.subTest(count=count), patch.dict(sys.modules, {"hardware_profile_benchmark": benchmark}), \
+                    patch.object(sys, "argv", [str(path), *options]):
+                command = launch()
+            self.assertEqual(command[1:5], ("--scenario", "combat", "--detail", "--memory-paths"))
+            self.assertIn("--mute", command)
+            for value in expected:
+                self.assertIn(value, command)
+
     def test_crowd_presets_launch_the_same_formation_with_optional_mute(self):
         for name in ("combat_test_v1_5.py", "hardware_profile_benchmark.py"):
-            counts = (1000,) if name == "hardware_profile_benchmark.py" else (900, 1000)
-            for count in counts:
-                with self.subTest(name=name, count=count):
-                    path = ROOT / "tests" / name
-                    plan = prepare_test(path, preset=f"crowd_{count}")
-                    self.assertTrue(plan.supports_mute)
-                    self.assertNotIn("--mute", plan.command)
-                    command = prepare_test(path, preset=f"crowd_{count}", mute=True).command
-                    self.assertEqual(command[command.index("--enemy-count") + 1], str(count))
-                    self.assertEqual(command[command.index("--enemy-spacing-m") + 1], "24")
-                    self.assertIn("--mute", command)
-                    self.assertNotIn("--auto", command)
-                    if count == 1000:
-                        self.assertEqual(command[command.index("--player-hp") + 1], "100000")
+            with self.subTest(name=name):
+                path = ROOT / "tests" / name
+                plan = prepare_test(path, preset="crowd_1000")
+                self.assertTrue(plan.supports_mute)
+                self.assertNotIn("--mute", plan.command)
+                command = prepare_test(path, preset="crowd_1000", mute=True).command
+                self.assertEqual(command[command.index("--enemy-count") + 1], "1000")
+                self.assertEqual(command[command.index("--enemy-spacing-m") + 1], "24")
+                self.assertIn("--mute", command)
+                self.assertNotIn("--auto", command)
+                self.assertEqual(command[command.index("--player-hp") + 1], "100000")
 
     def test_combat_1000_preset_starts_with_high_hp(self):
         path = ROOT / "tests/combat_test_v1_5.py"
         plan = prepare_test(path, preset="crowd_1000")
-        self.assertEqual([preset.preset_id for preset in plan.presets], ["standard", "crowd_900", "crowd_1000"])
+        self.assertEqual([preset.preset_id for preset in plan.presets],
+                         ["standard", "combat_180", "crowd_1000"])
         self.assertEqual(plan.command[plan.command.index("--player-hp") + 1], "100000")
-        self.assertNotIn("--player-hp", prepare_test(path, preset="crowd_900").command)
+
+    def test_sword_balance_preset_keeps_csv_and_mute(self):
+        path = ROOT / "tests/sword_movement_test.py"
+        command = prepare_test(path, preset="balance").command
+        self.assertIn("--balance-csv", command)
+        self.assertNotIn("--mute", command)
+        self.assertEqual(prepare_test(path, preset="balance", mute=True).command[-2:], ("--balance-csv", "--mute"))
+
 
 if __name__ == "__main__":
     unittest.main()

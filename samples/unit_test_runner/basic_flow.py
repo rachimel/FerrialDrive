@@ -4,16 +4,27 @@
 게임 에셋 없이 도형과 문구만으로 구성한 실행기 샘플이다.
 """
 
+import argparse
 from importlib.resources import files
+from pathlib import Path
+import sys
 
-from unit_test_runner import Stop, SwitchTo, TestProgram, WindowSpec
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from ferrial_drive.runtime import run_application
+
+UNIT_TEST_ENTRYPOINT = "standalone"
+WIDTH, HEIGHT = 1280, 720
+TITLE = "Unit Test Runner | Basic Flow"
 
 
-WINDOW = WindowSpec(1280, 720, "Unit Test Runner | Basic Flow")
+class FlowDemo:
+    render_driver = "software"
 
-
-class FlowDemo(TestProgram):
     def __init__(self, page=0):
+        self.running = True
         self.page = page
         self.elapsed_seconds = 0.0
         self.pico = None
@@ -33,10 +44,11 @@ class FlowDemo(TestProgram):
     def handle_event(self, event):
         pico = self.pico
         if event.type == pico.SDL_KEYDOWN and event.key == pico.SDLK_ESCAPE:
-            return SwitchTo(FlowDemo(1 - self.page))
+            self.switch_page()
+            return
         if event.type not in (pico.SDL_MOUSEMOTION, pico.SDL_MOUSEBUTTONDOWN, pico.SDL_MOUSEBUTTONUP):
             return None
-        x, y = event.x, WINDOW.height - 1 - event.y
+        x, y = event.x, HEIGHT - 1 - event.y
         self.hovered = next((index for index, (left, bottom, right, top) in enumerate(self.buttons)
                              if left <= x <= right and bottom <= y <= top), None)
         if event.type == pico.SDL_MOUSEBUTTONDOWN and event.button == pico.SDL_BUTTON_LEFT:
@@ -44,8 +56,16 @@ class FlowDemo(TestProgram):
         elif event.type == pico.SDL_MOUSEBUTTONUP and event.button == pico.SDL_BUTTON_LEFT:
             pressed, self.pressed = self.pressed, None
             if pressed is not None and pressed == self.hovered:
-                return SwitchTo(FlowDemo(1 - self.page)) if pressed == 0 else Stop()
-        return None
+                if pressed == 0:
+                    self.switch_page()
+                else:
+                    self.running = False
+
+    def switch_page(self):
+        self.page = 1 - self.page
+        self.elapsed_seconds = 0.0
+        self.hovered = None
+        self.pressed = None
 
     def update(self, delta_seconds):
         self.elapsed_seconds += delta_seconds
@@ -75,5 +95,12 @@ class FlowDemo(TestProgram):
             self.font = None
 
 
-def create_test():
-    return FlowDemo()
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--frames", type=int)
+    args = parser.parse_args()
+    run_application(FlowDemo(), width=WIDTH, height=HEIGHT, title=TITLE, frame_limit=args.frames)
+
+
+if __name__ == "__main__":
+    main()
