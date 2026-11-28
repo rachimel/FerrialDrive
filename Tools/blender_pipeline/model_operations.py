@@ -45,6 +45,14 @@ def apply_operations(operations):
         elif kind == 'freeze_evaluated_meshes':
             from model_geometry import freeze_evaluated_meshes
             freeze_evaluated_meshes(operation['objects'])
+        elif kind == 'extract_static_parts':
+            from model_geometry import extract_static_parts
+            extract_static_parts(operation)
+        elif kind == 'clean_surface_triangles':
+            from model_geometry import clean_surface_triangles
+            clean_surface_triangles(bpy.data.objects[operation['object']],
+                                    operation.get('minimum_area', 1e-10),
+                                    operation.get('uv_patch_size', .001))
         elif kind in ('partition_mesh_faces', 'partition_mesh_planes'):
             from model_geometry import partition_mesh_faces
             partition_mesh_faces(bpy.data.objects[operation['object']], operation['groups'],
@@ -64,50 +72,6 @@ def apply_operations(operations):
             obj = bpy.data.objects[operation['object']]
             owner = obj.pose.bones[operation['bone']] if operation.get('bone') else obj
             owner.constraints[operation['constraint']].mute = bool(operation['muted'])
-        elif kind == 'aim_bone':
-            from mathutils import Matrix
-            obj = bpy.data.objects[operation['object']]
-            bone = obj.pose.bones[operation['bone']]
-            desired = Vector(vector(operation['world_direction']))
-            if desired.length < 1e-8:
-                raise ValueError('본 방향은 영벡터일 수 없다.')
-            world = obj.matrix_world @ bone.matrix
-            delta = world.to_3x3().col[1].normalized().rotation_difference(desired.normalized())
-            world = Matrix.Translation(world.translation) @ delta.to_matrix().to_4x4() @ Matrix.Translation(-world.translation) @ world
-            bone.matrix = obj.matrix_world.inverted() @ world
-        elif kind == 'pose_limb':
-            from mathutils import Matrix, Quaternion
-            obj = bpy.data.objects[operation['object']]
-            upper, lower, end = [obj.pose.bones[operation[k]] for k in ('upper', 'lower', 'end')]
-            root = obj.matrix_world @ upper.head
-            target = Vector(vector(operation['target_world']))
-            delta = target - root
-            distance = delta.length
-            length_a = (obj.matrix_world.to_3x3() @ (upper.tail - upper.head)).length
-            length_b = (obj.matrix_world.to_3x3() @ (lower.tail - lower.head)).length
-            if not abs(length_a - length_b) + 1e-6 < distance < length_a + length_b - 1e-6:
-                raise ValueError('두 관절의 도달 범위 밖이다.')
-            axis = delta.normalized()
-            bend = Vector(vector(operation['bend_world'])) - root
-            bend -= axis * bend.dot(axis)
-            if bend.length < 1e-6:
-                raise ValueError('굽힘 기준이 목표축과 겹친다.')
-            along = (length_a**2 - length_b**2 + distance**2) / (2 * distance)
-            elbow = root + axis * along + bend.normalized() * math.sqrt(max(0, length_a**2 - along**2))
-            for bone, direction in ((upper, elbow - root), (lower, target - elbow)):
-                apply_operations([{'op': 'aim_bone', 'object': obj.name, 'bone': bone.name,
-                                   'world_direction': list(direction)}])
-            if 'end_rotation_world' in operation:
-                values = operation['end_rotation_world']
-                if len(values) != 4 or not all(math.isfinite(v) for v in values) or sum(v*v for v in values) < 1e-12:
-                    raise ValueError('유한한 비영 쿼터니언이 필요하다.')
-                world = obj.matrix_world @ end.matrix
-                rotation = Quaternion(values).normalized().to_matrix().to_4x4()
-                world = Matrix.Translation(world.translation) @ rotation @ Matrix.Diagonal((*world.to_scale(), 1))
-                end.matrix = obj.matrix_world.inverted() @ world
-                bpy.context.view_layer.update()
-            if (obj.matrix_world @ end.head - target).length > 1e-4:
-                raise ValueError('연결 체인 또는 제약 때문에 말단이 목표에 도달하지 못했다.')
         elif kind == 'attach_world':
             from mathutils import Matrix
             from model_geometry import set_world_matrix_from_parent_frame
@@ -122,22 +86,6 @@ def apply_operations(operations):
                 raise ValueError('장착 대상 본이 없다.')
             bpy.context.view_layer.update()
             set_world_matrix_from_parent_frame(obj, Matrix(rows))
-        elif kind == 'attachment_switch':
-            obj = bpy.data.objects[operation['object']]
-            control = bpy.data.objects[operation['control']]
-            key = operation['property']
-            if key not in control:
-                raise ValueError('전환 제어 속성이 없다.')
-            for target, driven in ((operation['stowed_target'], False), (operation['held_target'], True)):
-                constraint = obj.constraints.new('COPY_TRANSFORMS')
-                constraint.target = bpy.data.objects[target]
-                if driven:
-                    driver = constraint.driver_add('influence').driver
-                    variable = driver.variables.new()
-                    variable.name = 'stowed'
-                    variable.targets[0].id = control
-                    variable.targets[0].data_path = f'["{key}"]'
-                    driver.expression = '1-min(max(stowed,0),1)'
         elif kind == 'create_material':
             name = operation['name']
             if name in bpy.data.materials:
@@ -146,6 +94,15 @@ def apply_operations(operations):
             material.use_nodes = True
             node = material.node_tree.nodes.get('Principled BSDF')
             node.inputs['Base Color'].default_value = (*vector(operation.get('color', [.3, .3, .3])), 1)
+            if operation.get('base_color_texture'):
+                image = bpy.data.images.load(operation['base_color_texture'], check_existing=True)
+                image.pack()
+                texture = material.node_tree.nodes.new('ShaderNodeTexImage')
+                texture.image = image
+                material.node_tree.links.new(texture.outputs['Color'], node.inputs['Base Color'])
+            if operation.get('emission_strength'):
+                node.inputs['Emission Color'].default_value = (*vector(operation['emission_color']), 1)
+                node.inputs['Emission Strength'].default_value = operation['emission_strength']
             for field, socket, default in [('roughness', 'Roughness', .5), ('metallic', 'Metallic', 0),
                                            ('transmission', 'Transmission Weight', 0), ('coat', 'Coat Weight', 0)]:
                 value = operation.get(field, default)
@@ -211,11 +168,6 @@ def apply_operations(operations):
         elif kind == 'set_boundary_enabled':
             from boundary_detail import set_boundary_enabled
             set_boundary_enabled(operation)
-        elif kind == 'repair_unweighted':
-            from model_weights import repair_unweighted
-            if operation.get('enabled') is not True:
-                raise ValueError('가중치 보완에는 enabled=true가 필요하다.')
-            repair_unweighted(bpy.data.objects[operation['source']], bpy.data.objects[operation['object']])
         elif kind == 'set_surface_finish':
             from material_surface import set_surface_finish
             set_surface_finish(operation)

@@ -43,6 +43,132 @@ def freeze_evaluated_meshes(names):
         obj.modifiers.clear()
 
 
+def extract_static_parts(operation):
+    """Rest 형상과 UV를 복제하고 공간상 분리된 섬을 새 강체 부품으로 묶는다."""
+    import bpy
+    import bmesh
+    from mathutils import Matrix, Vector
+
+    scene = bpy.context.scene
+    root = bpy.data.objects[operation['root']]
+    # 변형 이전 표면을 평가하되 원본 데이터의 포즈 설정은 되돌린다.
+    armatures = {obj.data: obj.data.pose_position for obj in scene.objects if obj.type == 'ARMATURE'}
+    view_layer = bpy.context.view_layer
+    for armature in armatures:
+        armature.pose_position = 'REST'
+    view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    transform = (Matrix.Diagonal((*operation.get('scale', [1, 1, 1]), 1))
+                 @ Matrix.Translation(Vector(operation.get('offset', [0, 0, 0]))))
+    try:
+        for row in operation['sources']:
+            source = bpy.data.objects[row['object']].evaluated_get(graph)
+            mesh = bpy.data.meshes.new_from_object(source, preserve_all_data_layers=True, depsgraph=graph)
+            mesh.transform(transform @ source.matrix_world)
+            groups = row['parts']
+            if len(groups) == 1:
+                parts = [(groups[0]['name'], mesh)]
+            else:
+                parts = _separate_static_islands(mesh, groups, bmesh)
+                bpy.data.meshes.remove(mesh)
+            for name, part in parts:
+                if name in bpy.data.objects or not len(part.polygons):
+                    raise ValueError(f'중복되거나 빈 정적 부품: {name}')
+                obj = bpy.data.objects.new(name, part)
+                scene.collection.objects.link(obj)
+                obj.parent = root
+                obj.vertex_groups.clear()
+    finally:
+        for armature, pose in armatures.items():
+            armature.pose_position = pose
+
+
+def _separate_static_islands(mesh, groups, bmesh):
+    """공간 범위는 섬의 중심에 적용하며 원래 분리된 UV 면을 유지한다."""
+    from mathutils import Vector
+
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(mesh)
+        # UV 경계에서 겹치는 정점은 섬 탐색에서만 연결한다.
+        corners = {}
+        for vertex in bm.verts:
+            key = tuple(round(value, 5) for value in vertex.co)
+            corners.setdefault(key, []).append(vertex)
+        seen = set()
+        memberships = {group['name']: set() for group in groups}
+        for vertex in bm.verts:
+            if vertex in seen:
+                continue
+            seen.add(vertex)
+            stack = [vertex]
+            positions, faces = set(), set()
+            while stack:
+                current = stack.pop()
+                key = tuple(round(value, 5) for value in current.co)
+                positions.add(key)
+                faces.update(face.index for face in current.link_faces)
+                neighbors = [edge.other_vert(current) for edge in current.link_edges]
+                for neighbor in [*neighbors, *corners[key]]:
+                    if neighbor not in seen:
+                        seen.add(neighbor)
+                        stack.append(neighbor)
+            if not faces:
+                continue
+            center = sum(map(Vector, sorted(positions)), Vector()) / len(positions)
+            matches = [group['name'] for group in groups if all(
+                lower <= value < upper for lower, value, upper in zip(group['min'], center, group['max']))]
+            if len(matches) != 1:
+                raise ValueError(f'섬의 부품을 하나로 결정할 수 없다: {tuple(center)}, {matches}')
+            memberships[matches[0]].update(faces)
+        parts = []
+        for name, faces in memberships.items():
+            part = mesh.copy()
+            bm.clear()
+            bm.from_mesh(part)
+            bmesh.ops.delete(bm, geom=[face for face in bm.faces if face.index not in faces], context='FACES')
+            bmesh.ops.delete(bm, geom=[vert for vert in bm.verts if not vert.link_faces], context='VERTS')
+            bm.to_mesh(part)
+            parts.append((name, part))
+        return parts
+    finally:
+        bm.free()
+
+
+def clean_surface_triangles(obj, minimum_area, uv_patch_size):
+    """면적 없는 삼각형을 정리하고 붕괴한 UV만 원래 색 영역 근처에서 복구한다."""
+    import bmesh
+    from mathutils import Vector
+
+    if obj.type != 'MESH' or obj.modifiers or obj.data.shape_keys:
+        raise ValueError('정리할 표면은 모디파이어·Shape Key가 없는 메시여야 한다.')
+    if not 0 < minimum_area < 1 or not 0 < uv_patch_size < .01:
+        raise ValueError('면적·UV 보정 범위가 유효하지 않다.')
+    mesh = obj.data
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(mesh)
+        bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-5)
+        bmesh.ops.triangulate(bm, faces=list(bm.faces), quad_method='BEAUTY', ngon_method='BEAUTY')
+        bmesh.ops.delete(bm, geom=[face for face in bm.faces if face.calc_area() < minimum_area], context='FACES')
+        bmesh.ops.delete(bm, geom=[vertex for vertex in bm.verts if not vertex.link_faces], context='VERTS')
+        for layer in bm.loops.layers.uv.values():
+            for face in bm.faces:
+                loops = list(face.loops)
+                a, b, c = [loop[layer].uv.copy() for loop in loops]
+                if abs((b - a).cross(c - a)) >= 1e-12:
+                    continue
+                center = [(a[i] + b[i] + c[i]) / 3 for i in range(2)]
+                u, v = [min(1 - uv_patch_size, max(uv_patch_size, value)) for value in center]
+                for loop, uv in zip(loops, ((u, v), (u + uv_patch_size, v), (u, v + uv_patch_size))):
+                    loop[layer].uv = Vector(uv)
+        bm.normal_update()
+        bm.to_mesh(mesh)
+        mesh.update()
+    finally:
+        bm.free()
+
+
 def partition_mesh_faces(obj, groups, cap_material=None, *, planes=False):
     """원래 면·UV·코너 노멀을 보존해 강체 패널로 분리한다. 선택적으로 절단면을 막는다."""
     import bpy
