@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from ferrial_drive.combat.enemy_encounter import EnemyEncounter, EnemyProjectile
+from ferrial_drive.combat.enemy_encounter import EnemyEncounter, EnemyHit, EnemyProjectile
 from ferrial_drive.combat.enemy_sprites import EnemySprite
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.combat.camera import LookAheadCamera
@@ -16,6 +16,8 @@ from ferrial_drive.combat.encounter_view import EncounterView, use_shared_frame
 from ferrial_drive.combat.training_ground import GroundProjection
 from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.rendering.canvas import PicoCanvas
+from ferrial_drive.ui.components import Rect
+from ferrial_drive.ui.break_feedback import BreakFeedback
 from Tools.unit_test_runner.entrypoints import inspect_entrypoint
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,6 +32,34 @@ def world(kind="small", position=(510, 500)):
 
 
 class EnemyRulesTests(unittest.TestCase):
+    def test_cleared_running_encounter_skips_empty_substeps(self):
+        encounter = world()
+        enemy = encounter.enemies["test"]
+        enemy.health = 0
+        enemy.death_remaining_seconds = 0
+        enemy.knockback_remaining_seconds = 0
+        with patch.object(encounter, "_advance_enemies", side_effect=AssertionError("빈 적 서브스텝")):
+            self.assertEqual(encounter.advance(.04, (500, 500), (501, 500)), ())
+        self.assertAlmostEqual(encounter.elapsed_seconds, .04)
+
+    def test_projectile_batch_matches_scalar_after_swap_removal(self):
+        from ferrial_drive.combat.enemy_encounter import _movement_batch
+
+        scalar, native = world(), world()
+        native.movement_batch = _movement_batch(8)
+        if native.movement_batch is None:
+            self.skipTest("Numba 배치 미사용")
+        for step in range(6):
+            for encounter in (scalar, native):
+                for name, x, y, remaining in (("expire", 5, 5, .1), ("hit", 499, 500, 100),
+                                               ("fly", 400, 501, 300), ("edge", 999, 80, 80)):
+                    origin = Vec2(x, y)
+                    encounter.projectiles.append(EnemyProjectile(name + str(step), origin, origin,
+                                                                 Vec2(1, 0), remaining, 120, 17))
+                encounter._advance_projectiles(.05, Vec2(500, 498), Vec2(500, 502))
+            self.assertEqual(scalar.hit_events, native.hit_events)
+            self.assertEqual(list(scalar.projectiles), list(native.projectiles))
+
     def test_alive_break_uses_its_own_motion_and_death_keeps_the_original(self):
         encounter = world("humanoid")
         enemy = encounter.enemies["test"]
@@ -40,7 +70,7 @@ class EnemyRulesTests(unittest.TestCase):
                             break_action_motion="knockdown")
         motion, direction, seconds = sprite.playback(enemy)
         self.assertEqual((motion, direction), ("knockdown", "w"))
-        self.assertAlmostEqual(seconds, .5)
+        self.assertAlmostEqual(seconds, .525)
         enemy.health, enemy.death_remaining_seconds = 0, .25
         self.assertEqual(sprite.playback(enemy), ("break", "w", .75))
 
@@ -58,6 +88,64 @@ class EnemyRulesTests(unittest.TestCase):
                 encounter.advance(.1, (500, 500), (500, 500))
                 self.assertEqual(enemy.phase, "break")
                 self.assertAlmostEqual(enemy.remaining_seconds, .6)
+
+    def test_break_keeps_partial_charge_then_drains_for_three_seconds(self):
+        encounter = world("humanoid")
+        player = (480, 500)
+        enemy = encounter.enemies["test"]
+        self.assertFalse(encounter.add_break_impact("test", 56))
+        self.assertAlmostEqual(encounter.break_ratio("test"), .56)
+        encounter.advance(2, player, player)
+        self.assertAlmostEqual(encounter.break_ratio("test"), .56)
+        self.assertTrue(encounter.add_break_impact("test", 44))
+        self.assertEqual(encounter.break_ratio("test"), 1)
+        self.assertEqual(enemy.phase, "break")
+        before = enemy.position_m
+        encounter.advance(2, player, player)
+        self.assertEqual(enemy.position_m, before)
+        self.assertAlmostEqual(encounter.break_ratio("test"), 1 / 3)
+        self.assertFalse(encounter.add_break_impact("test", 100))
+        self.assertFalse(encounter.counter_break("test", Vec2(1, 0)))
+        self.assertAlmostEqual(enemy.remaining_seconds, 1)
+        encounter.advance(1, player, player)
+        self.assertEqual(enemy.phase, "move")
+        self.assertEqual(encounter.break_ratio("test"), 0)
+        self.assertFalse(encounter.add_break_impact("test", 100))
+        encounter.advance(1, player, player)
+        self.assertTrue(encounter.counter_break("test", Vec2(1, 0)))
+        self.assertEqual(enemy.remaining_seconds, 3)
+        self.assertEqual(encounter.break_ratio("test"), 1)
+
+    def test_lethal_hit_clears_break_and_broken_pose_holds_last_frame(self):
+        encounter = world("humanoid")
+        enemy = encounter.enemies["test"]
+        encounter.add_break_impact("test", 100)
+        enemy.remaining_seconds = 1.5
+        sprite = EnemySprite(None, 1, 18, (5, 7), {}, {"break": 12, "knockdown": 8},
+                            break_action_motion="knockdown")
+        self.assertAlmostEqual(sprite.playback(enemy)[-1], 8 / 12)
+        encounter.damage_enemy("test", enemy.health)
+        self.assertEqual(encounter.break_ratio("test"), 0)
+        self.assertFalse(encounter.add_break_impact("test", 100))
+
+    def test_break_display_animates_fill_and_follows_the_remaining_time(self):
+        feedback = BreakFeedback()
+        body = Rect(10, 20, 52, 52)
+        feedback.update("test", body, .5, False, .11, {})
+        self.assertGreater(feedback.animation.value, 0)
+        self.assertLess(feedback.animation.value, .5)
+        feedback.update("test", body, 1, True, .7, {})
+        self.assertEqual(feedback.animation.value, 1)
+        self.assertEqual(feedback.marker.visuals[0].body, body)
+        self.assertEqual(feedback.marker.visuals[0].label_progress, 1)
+        feedback.update("test", body, .5, True, .01, {})
+        self.assertEqual(feedback.animation.value, .5)
+        feedback.update("test", body, .0625, True, .01, {})
+        self.assertEqual(feedback.opacity, .5)
+        feedback.update("test", body, 0, False, .01, {})
+        self.assertIsNone(feedback.marker)
+        self.assertEqual(feedback.animation.value, 0)
+        self.assertEqual(feedback.opacity, 0)
 
     def test_view_culling_preserves_edges_shake_and_dying_enemies(self):
         camera = LookAheadCamera(640, 480)
@@ -111,6 +199,8 @@ class EnemyRulesTests(unittest.TestCase):
         self.assertTrue(use_shared_frame(enemy, (500, 500), None, 16))
         self.assertFalse(use_shared_frame(enemy, (500, 500), "test", 16))
         self.assertFalse(use_shared_frame(enemy, (500, 500), None, None))
+        self.assertTrue(use_shared_frame(enemy, (500, 500), None, 0))
+        self.assertFalse(use_shared_frame(enemy, (500, 500), "test", 0))
 
     def test_configured_attack_motion_uses_its_own_phase_frames(self):
         enemy = world("humanoid").enemies["test"]
@@ -232,6 +322,22 @@ class EnemyRulesTests(unittest.TestCase):
         self.assertAlmostEqual(enemy.death_remaining_seconds, encounter.death_seconds - elapsed)
         self.assertEqual(encounter.result, "victory")
 
+    def test_ultimate_holds_defeat_until_finisher_ends(self):
+        encounter = world()
+        enemy = encounter.enemies["test"]
+        maximum = enemy.health
+        self.assertEqual(encounter.damage_enemy("test", 1, defer_defeat=True), (maximum, maximum - 1))
+        self.assertFalse(enemy.defeat_deferred)
+        self.assertEqual(encounter.damage_enemy("test", maximum, defer_defeat=True), (maximum - 1, 0))
+        self.assertTrue(enemy.alive)
+        self.assertEqual(encounter.damage_enemy("test", 1, defer_defeat=True), (0, 0))
+        encounter.advance(.5, (500, 500), (500, 500))
+        self.assertEqual(encounter.result, "running")
+        self.assertTrue(enemy.alive)
+        encounter.resolve_deferred_defeats(("test",))
+        self.assertFalse(enemy.alive)
+        self.assertEqual(encounter.result, "victory")
+
     def test_small_closes_distance_and_hits_once_per_attack(self):
         encounter = world(position=(520, 500))
         encounter.advance(.2, (500, 500), (500, 500))
@@ -322,6 +428,23 @@ class EnemyRulesTests(unittest.TestCase):
 
 
 class EncounterIntegrationTests(unittest.TestCase):
+    def test_enemy_melee_contact_requires_player_health_loss(self):
+        from ferrial_drive.ui.movement_hud import MovementHud
+
+        app = EncounterApplication(CONFIG, encounter_path=ENCOUNTER, demo=True, mute=True)
+        app.hud = MovementHud(ROOT / "samples/ui_unit_test_v2/ui_config.json",
+                              ROOT / "samples/ui_unit_test_v2/hud_sample.json")
+        hit = EnemyHit("S1", "melee", 10, Vec2(1, 0))
+        app.on_enemy_hit(replace(hit, damage=0))
+        app.on_enemy_hit(replace(hit, attack_kind="ranged"))
+        self.assertFalse(app.gun_contact.melee_impacts)
+        with patch.object(app, "resolve_swap_counter", return_value=True):
+            app.on_enemy_hit(replace(hit, attacker_id="removed"))
+        self.assertFalse(app.gun_contact.melee_impacts)
+        app.on_enemy_hit(hit)
+        self.assertEqual(len(app.gun_contact.melee_impacts), 1)
+        self.assertEqual(app.gun_contact.melee_impacts[0].direction, Vec2(1, 0))
+
     def test_title_continue_preserves_test_world_and_timers(self):
         from types import SimpleNamespace
         import pico2d.pico2d as pico
@@ -391,6 +514,7 @@ class EncounterIntegrationTests(unittest.TestCase):
                 program.request_primary_attack()
                 program.update_guns(.1, program.projection.project(program.controller.position_m))
                 self.assertEqual(program.target_hits['S1'], 1)
+                self.assertAlmostEqual(program.encounter.break_ratio("S1"), .08)
                 self.assertFalse(enemy.knockback_interrupts)
                 self.assertAlmostEqual(enemy.knockback_remaining_seconds, .06)
                 impact = program.gun.hit_details[1]

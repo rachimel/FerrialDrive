@@ -1,17 +1,21 @@
 """교전 상태를 기존 메카 번들과 독립 PBR 파츠의 재생 시각으로 변환한다."""
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 import json
-from math import isfinite
+from math import hypot, isfinite
 
 from ferrial_drive.assets.catalog import AssetCatalog, read_document
 from ferrial_drive.assets.directional import SCREEN_DIRECTIONS
 from ferrial_drive.assets.pico_assets import PicoAssetBackend
 from .enemy_encounter import ENEMY_KINDS
+from .enemy_storage import EnemyView
 from .locomotion import direction_name
 
 
 ATTACK_PHASES = ("windup", "active", "recovery")
+ATTACK_PHASE_INDEX = {phase: index for index, phase in enumerate(ATTACK_PHASES)}
+ATTACK_PHASE_SECONDS = tuple(f"{phase}_seconds" for phase in ATTACK_PHASES)
 MOTIONS = ("move", "attack", "hit")
 PART_DIRECTIONS = ("s", "sw", "w", "nw", "n", "ne", "e", "se")
 PRELOAD_DIRECTION_ORDER = ("0", "4", "2", "6", "1", "5", "3", "7")
@@ -28,6 +32,9 @@ class EnemySprite:
     attack_motions: dict = field(default_factory=dict)
     part_body_bounds: tuple | None = None
     break_action_motion: str | None = None
+    _attack_spans: dict = field(default_factory=dict, init=False, repr=False)
+    _move_cycle: float | None = field(default=None, init=False, repr=False)
+    _death_cycle: float | None = field(default=None, init=False, repr=False)
     pose_cache: object = field(default=None, init=False, repr=False)
     body_batch: object = field(default=None, init=False, repr=False)
     shadow_batch: object = field(default=None, init=False, repr=False)
@@ -115,6 +122,17 @@ class EnemySprite:
                     for frame in frames for point in frame):
                 raise ValueError("포구 좌표가 프레임과 일치하지 않는다.")
 
+        self._move_cycle = self.duration("move")
+        self._death_cycle = self.death_seconds
+        self._attack_spans = {None: self._build_attack_spans("attack", self.attack_frames)}
+        self._attack_spans.update((kind, self._build_attack_spans(spec["motion"], spec["attack_frames"]))
+                                  for kind, spec in self.attack_motions.items())
+
+    def _build_attack_spans(self, motion, cuts):
+        end = self.part_counts[motion] if self.part_counts else self.frame_count(motion)
+        first, last = cuts
+        return motion, ((0, first), (first, last - first), (last, end - last))
+
     @property
     def death_seconds(self):
         return self.duration(self.break_motion)
@@ -138,39 +156,54 @@ class EnemySprite:
         return tuple(value * self.scale for value in (left, top, right - left, bottom - top))
 
     def playback(self, enemy):
-        direction = direction_name((enemy.facing.x, enemy.facing.y))
+        row_backed = isinstance(enemy, EnemyView)
+        if row_backed:
+            facing = enemy.facing_xy
+        else:
+            vector = enemy.facing
+            facing = vector.x, vector.y
         if not enemy.alive:
-            return self.break_motion, direction, max(0, self.death_seconds - enemy.death_remaining_seconds)
-        if enemy.phase == "break":
+            cycle = self._death_cycle if self._death_cycle is not None else self.death_seconds
+            return self.break_motion, direction_name(facing), max(0, cycle - enemy.death_remaining_seconds)
+        phase_name = enemy.phase
+        if phase_name == "break":
             motion = self.break_action_motion or self.break_motion
             duration = self.duration(motion)
             break_seconds = getattr(enemy, "break_duration_seconds", 0) or duration
-            phase = 1 - enemy.remaining_seconds / max(.001, break_seconds)
-            return motion, direction, max(0, phase) * duration
+            elapsed = max(0, break_seconds - enemy.remaining_seconds)
+            return motion, direction_name(facing), min(elapsed, duration - 1e-8)
         if enemy.knockback_remaining_seconds > 0:
             fraction = 1 - enemy.knockback_remaining_seconds / enemy.knockback_duration_seconds
-            return "hit", direction, max(0, fraction) * self.duration("hit")
-        movement = enemy.locomotion_step_m
+            return "hit", direction_name(facing), max(0, fraction) * self.duration("hit")
+        if row_backed:
+            mx, my = enemy.locomotion_xy
+        else:
+            movement = enemy.locomotion_step_m
+            mx, my = movement.x, movement.y
         walking_recovery = (
-            enemy.phase == "recovery" and enemy.attack_kind == "ranged"
+            phase_name == "recovery" and enemy.attack_kind == "ranged"
             and enemy.profile.recovery_seconds - enemy.remaining_seconds >= .12
-            and movement.length > 1e-6
+            and hypot(mx, my) > 1e-6
         )
-        if enemy.phase in ATTACK_PHASES and not walking_recovery:
-            spec = self.attack_motions.get(enemy.attack_kind)
-            motion = spec["motion"] if spec else "attack"
-            end_frame = self.part_counts[motion] if self.part_counts else self.frame_count(motion)
-            cuts = (0, *(spec["attack_frames"] if spec else self.attack_frames), end_frame)
-            phase = ATTACK_PHASES.index(enemy.phase)
-            duration = getattr(enemy.profile, f"{enemy.phase}_seconds")
-            first, end = cuts[phase:phase + 2]
+        phase_index = ATTACK_PHASE_INDEX.get(phase_name)
+        if phase_index is not None and not walking_recovery:
+            kind = enemy.attack_kind
+            span = self._attack_spans.get(kind, self._attack_spans.get(None))
+            if span is None:
+                spec = self.attack_motions.get(kind)
+                span = (self._build_attack_spans(spec["motion"], spec["attack_frames"]) if spec else
+                        self._build_attack_spans("attack", self.attack_frames))
+                self._attack_spans[kind] = span
+            motion, ranges = span
+            first, length = ranges[phase_index]
+            duration = getattr(enemy.profile, ATTACK_PHASE_SECONDS[phase_index])
             fraction = min(.999999, max(0, 1 - enemy.remaining_seconds / duration))
-            return motion, direction, (first + fraction * (end - first)) / 12
-        backwards = movement.x * enemy.facing.x + movement.y * enemy.facing.y < -1e-6
+            return motion, direction_name(facing), (first + length * fraction) / 12
+        backwards = mx * facing[0] + my * facing[1] < -1e-6
         distance = -enemy.locomotion_m if backwards else enemy.locomotion_m
-        if not backwards and movement.length > 1e-6:
-            direction = direction_name((movement.x, movement.y))
-        return "move", direction, (distance / self.stride_m % 1) * self.duration("move")
+        direction = direction_name((mx, my) if not backwards and hypot(mx, my) > 1e-6 else facing)
+        cycle = self._move_cycle if self._move_cycle is not None else self.duration("move")
+        return "move", direction, (distance / self.stride_m % 1) * cycle
 
     def frame(self, enemy):
         motion, direction, seconds = self.playback(enemy)
@@ -187,6 +220,7 @@ class EnemySprite:
         return min(round(self.duration(motion) * fps), index)
 
     @staticmethod
+    @lru_cache(maxsize=256)
     def part_clip(motion, direction):
         index = PART_DIRECTIONS.index(direction)
         return f"{motion}/u{index}l{index}"
@@ -228,23 +262,45 @@ class EnemySprite:
         return self.resource.draw_ground_shadows(clip, seconds, placements, self.scale * zoom,
                                                  opacity, softness_pixels=softness_pixels, cache_geometry=True)
 
-    def prepare_bodies(self, requests, zoom, *, scratch=None, direct_sheet=False):
+    def _ensure_body_batch(self, scratch):
         if self.body_batch is None:
             from ferrial_drive.rendering.enemy_part_batch import EnemyPartBatch
             self.body_batch = EnemyPartBatch(self.resource, scratch=scratch)
+
+    def prepare_batch_programs(self, scratch, *, bodies, shadows):
+        if bodies and not self.resource.paged and self.resource.pbr_lighting:
+            self._ensure_body_batch(scratch)
+            self.body_batch.prepare_programs()
+        shadow = self.resource.shadow_map
+        if shadows and shadow is not None and shadow.enabled:
+            self._ensure_shadow_batch()
+
+    def prepare_bodies(self, requests, zoom, *, scratch=None, direct_sheet=False):
+        self._ensure_body_batch(scratch)
         return self.body_batch.prepare(requests, self.scale * zoom, direct_sheet=direct_sheet)
+
+    def _ensure_shadow_batch(self):
+        if self.shadow_batch is None and not self.shadow_batch_unavailable:
+            from ferrial_drive.rendering.enemy_shadow_batch import EnemyShadowBatch
+            try:
+                self.shadow_batch = EnemyShadowBatch(self.resource, reserve=False)
+            except RuntimeError as exc:
+                self.shadow_batch_unavailable = str(exc)
 
     def draw_near_shadows(self, groups, zoom, opacity, softness):
         shadow = self.resource.shadow_map
         if shadow is None or not shadow.enabled or opacity <= 0:
             return 0, 0
-        if len(groups) >= 2 and self.shadow_batch is None and not self.shadow_batch_unavailable:
-            from ferrial_drive.rendering.enemy_shadow_batch import EnemyShadowBatch
-            try:
-                self.shadow_batch = EnemyShadowBatch(self.resource)
-            except RuntimeError as exc:
-                self.shadow_batch_unavailable = str(exc)
-        if self.shadow_batch is not None:
+        if len(groups) >= 2:
+            self._ensure_shadow_batch()
+            if self.shadow_batch is not None and not self.shadow_batch.texture.value:
+                try:
+                    self.shadow_batch.reserve()
+                except RuntimeError as exc:
+                    self.shadow_batch.close()
+                    self.shadow_batch = None
+                    self.shadow_batch_unavailable = str(exc)
+        if self.shadow_batch is not None and self.shadow_batch.texture.value:
             count = self.shadow_batch.draw(groups, self.scale * zoom, opacity, softness)
             return count, self.shadow_batch.submits
         return sum(self.draw_ground_shadows(pose, positions, zoom, opacity, softness)
@@ -279,7 +335,7 @@ class EnemySprite:
 
 
 def load_enemy_part_sprites(path, pico, lighting, settings, timings, stream_budget=None, *, preload=True,
-                            cache_mib=None, preload_mib=None):
+                            cache_mib=None, preload_mib=None, exclude_kinds=()):
     """전투의 적도 플레이어와 동일한 PBR 아틀라스 로더에 올린다."""
     from ferrial_drive.rendering.pico_part_motion import PicoPartMotion
 
@@ -298,6 +354,8 @@ def load_enemy_part_sprites(path, pico, lighting, settings, timings, stream_budg
         for kind, row in config["profiles"].items():
             if kind not in ENEMY_KINDS:
                 raise ValueError(f"교전 프로필에서 지원하지 않는 적 유형이다: {kind}")
+            if kind in exclude_kinds:
+                continue
             source = path.parent / row["qualities"][settings.texture_quality]
             bounds = tuple(row["body_bounds"]) if "body_bounds" in row else None
             resource = PicoPartMotion(pico, source, timings=timings, direction_warp=False,

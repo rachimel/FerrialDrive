@@ -1,7 +1,8 @@
 """소형 근접·중형 사격·인간형 복합 교전. 거리 m·시간 초이며 창을 소유하지 않는다."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import ceil, hypot, isfinite, isqrt
+from os import environ
 
 from .geometry import Vec2, _segment_circle_fraction, moving_circle_touches_polygon
 from .enemy_spacing import EnemySpacing
@@ -29,7 +30,7 @@ def _movement_batch(count):
     if config.DISABLE_JIT:
         return None
     from .enemy_movement_batch import EnemyMovementBatch
-    return EnemyMovementBatch(count)
+    return EnemyMovementBatch(count, broadphase=environ.get("FDRIVE_ENEMY_BROADPHASE", "grid_incremental"))
 
 
 def crowd_spawns(source, count, spacing_m, center_m, map_size_m):
@@ -92,10 +93,29 @@ class EnemyHit:
     attack_kind: str
     damage: int
     direction: Vec2
+    attack_start: Vec2 | None = field(default=None, compare=False)
+    attack_end: Vec2 | None = field(default=None, compare=False)
+
+
+@dataclass(frozen=True, slots=True)
+class BreakSettings:
+    capacity: float = 100
+    duration_seconds: float = 3
+    recovery_immunity_seconds: float = 1
+    pdw_impact: float = 8
+    shotgun_pellet_impact: float = 3
+    missile_impact: float = 18
+
+    def __post_init__(self):
+        for name in self.__dataclass_fields__:
+            value = getattr(self, name)
+            if not isfinite(value) or value < 0 or (value == 0 and name in ("capacity", "duration_seconds")):
+                raise ValueError(f"Break 설정 {name}의 값이 범위를 벗어났다.")
 
 
 class EnemyEncounter:
-    def __init__(self, settings, *, map_size_m, player_radius_m, registry=None, projectiles=None):
+    def __init__(self, settings, *, map_size_m, player_radius_m, registry=None, projectiles=None,
+                 break_settings=None):
         self.settings = settings
         self.map_size_m, self.player_radius_m = map_size_m, player_radius_m
         if not all(isfinite(v) and v > 0 for v in (map_size_m, player_radius_m)):
@@ -116,7 +136,10 @@ class EnemyEncounter:
                     self.gun_knockback_seconds, *self.gun_knockback_distances.values())):
             raise ValueError("넉백 거리·시간과 사망 표시 시간은 양수 유한값이다.")
         self.registry = registry if registry is not None else EntityRegistry()
+        self.break_settings = break_settings if break_settings is not None else BreakSettings()
+        self.broken_ids = set()
         self.enemies = EnemyActors(self.registry, len(settings["spawns"]))
+        self.pursuit_flow = None
         storage = projectile_storage(self.registry) if projectiles is None else projectiles
         self._projectiles = ProjectileGroup(storage, EnemyProjectileView)
         self.reset()
@@ -132,6 +155,15 @@ class EnemyEncounter:
         for bullet in bullets:
             owner = self.enemies.get(bullet.owner)
             self._projectiles.append(bullet, owner_eid=owner.eid if owner is not None else None)
+
+    def enable_pursuit_flow(self):
+        if self.movement_batch is None:
+            raise ValueError("방향장 비교에는 군집 이동 경로가 필요하다.")
+        from .enemy_movement_batch import open_ground_flow
+        flow = open_ground_flow(self.map_size_m)
+        if not len(flow):
+            raise ValueError("방향장 비교 격자 크기 초과")
+        self.pursuit_flow = self.movement_batch.flow = flow
 
     def reset(self):
         spawns = {}
@@ -149,13 +181,19 @@ class EnemyEncounter:
         self.enemies.clear()
         self.enemies.update(spawns)
         self.movement_batch = _movement_batch(len(spawns))
+        if self.pursuit_flow is not None and self.movement_batch is not None:
+            self.movement_batch.flow = self.pursuit_flow
         self._spacing = None
         if self.movement_batch is None:
             self._sync_spacing()
         self.changed_health_ids = set()
+        self.break_gauges = {}
+        self.broken_ids.clear()
+        self.break_immune_until = {}
         self.projectiles.clear()
         self.hit_events = []
         self.elapsed_seconds = 0
+        self.reaction_elapsed_seconds = 0.
         self.result = "running"
         self.shots_fired = 0
 
@@ -185,20 +223,37 @@ class EnemyEncounter:
         if enemy.health != before:
             self.changed_health_ids.add(enemy.enemy_id)
             if not enemy.alive:
-                duration = self.sprite_death_seconds.get(enemy.profile.kind)
-                if duration is not None or enemy.knockback_remaining_seconds > 0:
-                    enemy.death_remaining_seconds = self.death_seconds if duration is None else duration
+                self._begin_death(enemy)
         return before, enemy.health
 
-    def damage_enemy(self, enemy_id, amount):
+    def _begin_death(self, enemy):
+        self.break_gauges.pop(enemy.enemy_id, None)
+        self.broken_ids.discard(enemy.enemy_id)
+        self.break_immune_until.pop(enemy.enemy_id, None)
+        duration = self.sprite_death_seconds.get(enemy.profile.kind)
+        if duration is not None or enemy.knockback_remaining_seconds > 0:
+            enemy.death_remaining_seconds = self.death_seconds if duration is None else duration
+
+    def damage_enemy(self, enemy_id, amount, *, defer_defeat=False):
         """교전에서 피해를 확정하고 피격 직전·직후 HP를 반환한다."""
         if type(amount) is not int or amount < 0:
             raise ValueError("피해량은 0 이상의 정수여야 한다.")
         enemy = self.enemies[enemy_id]
+        if defer_defeat and 0 < enemy.health <= amount:
+            enemy.defeat_deferred = True
         before, after = self._set_enemy_health(enemy, enemy.health - amount)
-        if before > 0 and after == 0:
+        if before > 0 and not enemy.alive:
             self.update_result()
         return before, after
+
+    def resolve_deferred_defeats(self, target_ids):
+        for enemy_id in target_ids:
+            enemy = self.enemies.get(enemy_id)
+            if enemy is not None and enemy.defeat_deferred:
+                enemy.defeat_deferred = False
+                if not enemy.alive:
+                    self._begin_death(enemy)
+        self.update_result()
 
     def sync_health(self, health_by_id, player_health):
         for enemy_id, health in health_by_id.items():
@@ -234,13 +289,51 @@ class EnemyEncounter:
         if interrupts and enemy.phase != "break":
             enemy.phase, enemy.remaining_seconds = "stagger", 0
 
-    def counter_break(self, enemy_id, direction, duration_seconds):
-        enemy = self.enemies.get(enemy_id)
-        if enemy is None or not enemy.alive:
-            return
-        self.knock_back(enemy_id, direction)
+    def break_ratio(self, enemy_id):
+        if enemy_id in self.broken_ids:
+            enemy = self.enemies[enemy_id]
+            return enemy.remaining_seconds / enemy.break_duration_seconds
+        return self.break_gauges.get(enemy_id, 0) / self.break_settings.capacity
+
+    def _can_break(self, enemy):
+        return (enemy is not None and enemy.health > 0 and enemy.phase != "break"
+                and self.elapsed_seconds + 1e-9 >= self.break_immune_until.get(enemy.enemy_id, 0))
+
+    def _start_break(self, enemy, duration_seconds):
+        enemy_id = enemy.enemy_id
+        self.break_gauges.pop(enemy_id, None)
+        self.broken_ids.add(enemy_id)
+        self.break_immune_until[enemy_id] = (
+            self.elapsed_seconds + duration_seconds + self.break_settings.recovery_immunity_seconds)
         enemy.phase = "break"
         enemy.remaining_seconds = enemy.break_duration_seconds = duration_seconds
+
+    def add_break_impact(self, enemy_id, amount):
+        """실제 명중한 적의 제압치를 더하고 새로 제압됐는지 반환한다."""
+        enemy = self.enemies.get(enemy_id)
+        if amount <= 0 or not self._can_break(enemy):
+            return False
+        points = self.break_gauges.get(enemy_id, 0) + amount
+        if points < self.break_settings.capacity:
+            self.break_gauges[enemy_id] = points
+            return False
+        self._start_break(enemy, self.break_settings.duration_seconds)
+        return True
+
+    def release_break(self, enemy_id):
+        enemy = self.enemies[enemy_id]
+        if enemy.phase == "break" and enemy.alive:
+            enemy.phase, enemy.remaining_seconds = "move", 0
+            self.broken_ids.discard(enemy_id)
+            self.break_immune_until[enemy_id] = self.elapsed_seconds + self.break_settings.recovery_immunity_seconds
+
+    def counter_break(self, enemy_id, direction, duration_seconds=None):
+        enemy = self.enemies.get(enemy_id)
+        if not self._can_break(enemy):
+            return False
+        self.knock_back(enemy_id, direction)
+        self._start_break(enemy, self.break_settings.duration_seconds if duration_seconds is None else duration_seconds)
+        return True
 
     def _take_reaction_movement(self, enemy, seconds):
         remaining = enemy.knockback_remaining_seconds
@@ -268,6 +361,7 @@ class EnemyEncounter:
         """교전 종료 뒤에도 잔여 밀림·사망 표시만 진행한다. 공격·게임 시간은 멈춘다."""
         if not isfinite(seconds) or seconds < 0:
             raise ValueError("피격 표현 갱신은 0 이상의 유한한 초다.")
+        self.reaction_elapsed_seconds += seconds
         if self.movement_batch is not None:
             self.movement_batch.advance(self, seconds, Vec2(), Vec2(), reactions_only=True)
         else:
@@ -314,6 +408,8 @@ class EnemyEncounter:
             self._move(enemy, Vec2(mx, my), locomotion=True)
 
     def _advance_enemy(self, enemy, seconds, start, end):
+        if enemy.defeat_deferred:
+            return
         interrupts = enemy.knockback_interrupts and enemy.knockback_remaining_seconds > 0
         if enemy.knockback_remaining_seconds > 0 or not enemy.alive:
             self._advance_reaction(enemy, seconds)
@@ -338,8 +434,19 @@ class EnemyEncounter:
     def _advance_attack(self, enemy, seconds, start, end):
         profile = enemy.profile
         if enemy.phase == "active" and enemy.attack_kind == "melee" and not enemy.hit_player:
-            if moving_circle_touches_polygon(start, end, self.player_radius_m, enemy.attack_polygon):
-                self.hit_events.append(EnemyHit(enemy.enemy_id, "melee", profile.melee_damage, enemy.facing))
+            x, y = enemy.position_xy
+            fx, fy = enemy.facing_xy
+            reach = profile.melee_reach_m
+            tip_x, tip_y = x + fx * reach, y + fy * reach
+            side_x, side_y = abs(fy) * reach * .3, abs(fx) * reach * .3
+            radius = self.player_radius_m
+            close = (max(start.x, end.x) >= min(x, tip_x) - side_x - radius
+                     and min(start.x, end.x) <= max(x, tip_x) + side_x + radius
+                     and max(start.y, end.y) >= min(y, tip_y) - side_y - radius
+                     and min(start.y, end.y) <= max(y, tip_y) + side_y + radius)
+            if close and moving_circle_touches_polygon(start, end, radius, enemy.attack_polygon):
+                self.hit_events.append(EnemyHit(enemy.enemy_id, "melee", profile.melee_damage, enemy.facing,
+                                                enemy.position_m, end))
                 enemy.hit_player = True
         if enemy.phase == "move":
             return
@@ -361,9 +468,9 @@ class EnemyEncounter:
         else:
             enemy.phase, enemy.remaining_seconds = "move", 0
 
-    def _advance_enemies(self, step, start, end):
+    def _advance_enemies(self, step, start, end, cell_size):
         if self.movement_batch is not None:
-            self.movement_batch.advance(self, step, start, end)
+            return self.movement_batch.advance(self, step, start, end, cell_size=cell_size)
         else:
             for enemy in self.enemies.values():
                 self._advance_enemy(enemy, step, start, end)
@@ -383,21 +490,48 @@ class EnemyEncounter:
         start, end = Vec2(*previous_player_m), Vec2(*player_m)
         if not all(isfinite(v) for v in (start.x, start.y, end.x, end.y)):
             raise ValueError("플레이어 위치는 유한한 미터 좌표다.")
+        if (not self.projectiles and not self.broken_ids
+                and not any(enemy.alive or enemy.death_remaining_seconds > 0
+                            or enemy.knockback_remaining_seconds > 0 for enemy in self.enemies.values())):
+            self.elapsed_seconds += seconds
+            return ()
         count = max(1, ceil(seconds * 120))
         step = seconds / count
         if self.movement_batch is None:
             self._sync_spacing()
+        displacement = end - start
+        first = start
+        # 이동할 때 공간 탐색 자료를 갱신하므로 같은 교전 갱신의 서브스텝끼리 공유한다.
+        cell_size = None
         for index in range(count):
-            first = start + (end - start) * (index / count)
-            last = start + (end - start) * ((index + 1) / count)
+            last = start + displacement * ((index + 1) / count)
             # 새 탄환은 다음 구간부터 이동시켜 발사 전 시간을 소비하지 않는다.
             self._advance_projectiles(step, first, last)
-            self._advance_enemies(step, first, last)
+            cell_size = self._advance_enemies(step, first, last, cell_size)
+            first = last
             self.elapsed_seconds += step
+        if self.broken_ids:
+            self.broken_ids.difference_update(enemy_id for enemy_id in tuple(self.broken_ids)
+                if (enemy := self.enemies.get(enemy_id)) is None or not enemy.alive or enemy.phase != "break")
         return tuple(self.hits)
 
 
     def _advance_projectiles(self, seconds, start, end):
+        if not self.projectiles:
+            return
+        if self.movement_batch is not None:
+            expired = self.movement_batch.advance_projectiles(self.projectiles, seconds, start, end,
+                                                            self.player_radius_m + .35, self.map_size_m)
+            for bullet, hit in expired:
+                if hit:
+                    row = bullet._record
+                    origin = Vec2(row.x, row.y)
+                    direction = bullet.direction
+                    endpoint = origin + direction * min(row.remaining, row.speed * seconds)
+                    self.hit_events.append(EnemyHit(bullet.owner, "ranged", bullet.damage, direction,
+                                                    origin - direction * 8, endpoint))
+                self.projectiles.discard(bullet)
+            return
         expired = []
         move_x, move_y = end.x - start.x, end.y - start.y
         radius = self.player_radius_m + .35
@@ -412,7 +546,8 @@ class EnemyEncounter:
             ray_x = dx - (start.x + move_x * fraction) - from_x
             ray_y = dy - (start.y + move_y * fraction) - from_y
             if _segment_circle_fraction(ray_x, ray_y, ray_x * ray_x + ray_y * ray_y, from_x, from_y, radius) >= 0:
-                self.hit_events.append(EnemyHit(bullet.owner, "ranged", bullet.damage, bullet.direction))
+                self.hit_events.append(EnemyHit(bullet.owner, "ranged", bullet.damage, bullet.direction,
+                                                Vec2(x, y) - bullet.direction * 8, Vec2(dx, dy)))
                 expired.append(bullet)
                 continue
             row.previous_x, row.previous_y, row.x, row.y = x, y, dx, dy

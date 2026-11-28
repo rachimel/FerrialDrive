@@ -60,7 +60,11 @@ class ProjectileContacts:
             return
         self._reserve(len(targets))
         for index, target in enumerate(targets):
-            self.circles[index] = (target.center.x, target.center.y, target.radius_pixels + bullet_radius)
+            xy = getattr(target, "center_xy", None)
+            if xy is None:
+                xy = target.center.x, target.center.y
+            x, y = xy
+            self.circles[index] = (x, y, target.radius_pixels + bullet_radius)
         self.count = len(targets)
 
     def find(self, start, end, targets, bullet_radius):

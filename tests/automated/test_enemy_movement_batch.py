@@ -50,6 +50,13 @@ class EnemyMovementBatchTests(unittest.TestCase):
         self.assertEqual(a.elapsed_seconds, b.elapsed_seconds)
         self.assertEqual(a.result, b.result)
 
+    def test_living_count_excludes_defeat_but_includes_deferred_defeat(self):
+        world = self.batch
+        a, b, *_ = world.enemies.values()
+        a.health, b.health = 0, 0
+        b.defeat_deferred = True
+        self.assertEqual(world.movement_batch.living_count(world.enemies.storage), len(world.enemies) - 1)
+
     def test_mixed_combat_matches_every_tick(self):
         for world in self.worlds:
             # 같은 좌표·벽·연쇄 밀림 및 근접/사격을 한 교전에 섞는다.
@@ -90,3 +97,18 @@ class EnemyMovementBatchTests(unittest.TestCase):
         with patch.object(enemy_encounter, "_movement_batch", return_value=None):
             self.reference.reset()
         self.assert_same_world()
+
+    def test_shared_flow_retains_contact_rules_and_survives_reset(self):
+        self.batch.enable_pursuit_flow()
+        flow = self.batch.pursuit_flow
+        self.batch.reset()
+        self.assertIs(self.batch.movement_batch.flow, flow)
+        with patch.object(enemy_encounter, "_movement_batch", return_value=None):
+            self.reference.reset()
+        for world in self.worlds:
+            world.advance(1 / 60, (500, 500), (500, 500))
+        self.assert_same_world()
+        for world in self.worlds:
+            world.advance(1 / 60, (903, 686), (903, 686))
+        self.assertNotEqual(self.batch.enemies["crowd0001"].position_xy,
+                            self.reference.enemies["crowd0001"].position_xy)

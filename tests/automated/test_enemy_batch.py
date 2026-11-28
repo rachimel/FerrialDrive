@@ -14,6 +14,8 @@ from ferrial_drive.combat.camera import LookAheadCamera
 from ferrial_drive.combat.encounter_view import EncounterView
 from ferrial_drive.combat.enemy_encounter import EnemyEncounter
 from ferrial_drive.combat.enemy_sprites import load_enemy_part_sprites
+from ferrial_drive.combat.geometry import Vec2
+from ferrial_drive.combat.projectile_storage import EnemyProjectile
 from ferrial_drive.combat.training_ground import GroundProjection
 from ferrial_drive.diagnostics.timing import TimingRecorder
 from ferrial_drive.rendering.canvas import PicoCanvas
@@ -41,7 +43,8 @@ class EnemyBatchGpuTests(unittest.TestCase):
         if not catalog.is_file() or not light.is_file():
             raise unittest.SkipTest("로컬 적 파츠와 조명 에셋이 필요하다.")
         cls.catalog, cls.light = catalog, light
-        canvas = cls.enterClassContext(PicoCanvas(512, 512, "기체 묶음 픽셀 검사", vsync=False))
+        canvas = cls.enterClassContext(PicoCanvas(512, 512, "기체 묶음 픽셀 검사",
+                                                 driver=getattr(cls, "driver", "opengl"), vsync=False))
         cls.pico = canvas.pico
         cls.sprites = load_enemy_part_sprites(catalog, cls.pico, light, GameSettings(texture_quality="medium"), TimingRecorder())
         if not cls.sprites:
@@ -457,6 +460,67 @@ class EnemyBatchGpuTests(unittest.TestCase):
         self.assertEqual(submits.call_count, 9)
         np.testing.assert_array_equal(split, batched)
 
+        if getattr(self.pico, "fdrive_native_gl", None):
+            view.upload_crowd_frame = True
+            streamed = self.capture(draw)
+            stats = view.primitives.stats
+            self.assertEqual(stats["crowd_frame_uploads"], 1)
+            self.assertEqual(stats["crowd_frame_instances"], 46)
+            self.assertGreater(stats["crowd_frame_submits"], 1)
+            self.assertLessEqual(np.abs(streamed - batched).max(), 1)
+
+            view.upload_crowd_frame = False
+            view.compute_crowd_frame = True
+            computed = self.capture(draw)
+            stats = view.primitives.stats
+            self.assertEqual(stats["crowd_compute_dispatches"], 1)
+            self.assertGreater(stats["crowd_compute_input_bytes"], 0)
+            self.assertGreater(stats["crowd_frame_submits"], 1)
+            self.assertLessEqual(np.abs(computed - batched).max(), 1)
+
+            view.force_crowd_layers = True
+            stages = []
+            config["spawns"].append({"id": "human", "profile": "humanoid", "position_m": [501, 503]})
+            encounter = EnemyEncounter(config, map_size_m=1000, player_radius_m=2.5)
+            for owner, x in (("human", 503), ("12", 502), ("7", 501)):
+                point = Vec2(x, 501)
+                encounter.projectiles.append(EnemyProjectile(owner, point, point, Vec2(1, 0), 100, 5, 1))
+
+            draw_bodies = view._draw_bodies
+            prepare_compute = atlas.prepare_compute
+            compute_kinds = set()
+            owners = {view.point(bullet.position_m, 48)[0]: encounter.enemies[bullet.owner].profile.kind
+                      for bullet in encounter.projectiles}
+
+            def record_bodies(rows, *args, **kwargs):
+                stages.append((rows[0][2].profile.kind, "body"))
+                draw_bodies(rows, *args, **kwargs)
+
+            def record_projectiles(segments, flush):
+                self.assertEqual(len(segments), 1)
+                stages.append((owners[segments[0][2]], "attack"))
+
+            def record_compute(scope, runs, *args, **kwargs):
+                runs = [tuple(run) for run in runs]
+                compute_kinds.update(row[2].profile.kind for run in runs for row in run)
+                return prepare_compute(scope, runs, *args, **kwargs)
+
+            expected = [(kind, part) for kind in ("small", "medium", "humanoid") for part in ("body", "attack")]
+            with (patch.object(view, "_draw_bodies", side_effect=record_bodies),
+                  patch.object(atlas, "prepare_compute", side_effect=record_compute),
+                  patch.object(view, "draw_projectiles", side_effect=record_projectiles)):
+                self.capture(draw)
+                self.assertEqual(stages, expected)
+                self.assertIn("medium", compute_kinds)
+                self.assertGreaterEqual(view.primitives.stats["crowd_layered_body_submits"], 2)
+                self.assertEqual(view.primitives.stats["crowd_frame_submits"],
+                                 1 + view.primitives.stats["crowd_layered_body_submits"])
+                stages.clear()
+                view.compute_crowd_frame = False
+                self.capture(draw)
+                self.assertEqual(stages, expected)
+                self.assertEqual(view.primitives.stats["crowd_layered_body_submits"], 0)
+
     def test_tall_crowd_atlas_draws_body_and_shadow_below_square_extent(self):
         width, height = 1024, 1088
         pixels = bytearray(width * height * 4)
@@ -689,3 +753,264 @@ class EnemyBatchGpuTests(unittest.TestCase):
 
         self.assertTrue((baseline != [140, 170, 200]).any())
         self.assertTrue((baseline == self.capture(batched)).all())
+
+
+@unittest.skipUnless(os.environ.get("FDRIVE_GPU_TESTS") == "1", "실제 GPU 검사는 선택 실행한다.")
+class NativeCrowdUploadTests(unittest.TestCase):
+    driver = "native_gl"
+    setUpClass = classmethod(EnemyBatchGpuTests.setUpClass.__func__)
+    capture = EnemyBatchGpuTests.capture
+    test_frame_upload_preserves_order = EnemyBatchGpuTests.test_fixed_atlas_batches_preserve_overlap_locks_and_attack_effects
+
+    def test_world_smaa_resolves_once_before_the_hud_and_restores_transforms(self):
+        from ferrial_drive.rendering.smaa import WorldSmaa
+        from ferrial_drive.ui.components import Rect
+
+        p = self.pico
+        renderer = PicoRenderer({}, {})
+        self.addCleanup(renderer.close)
+        world = WorldSmaa(p, TimingRecorder())
+        self.addCleanup(world.close)
+        target = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGBA32, p.SDL_TEXTUREACCESS_TARGET, 192, 128)
+        self.assertTrue(target)
+        self.addCleanup(p.SDL_DestroyTexture, target)
+        self.assertEqual(p.SDL_SetRenderTarget(p.renderer, target), 0)
+        self.addCleanup(p.SDL_SetRenderTarget, p.renderer, None)
+        p.SDL_RenderSetScale(p.renderer, 2, 2)
+        p.SDL_RenderSetViewport(p.renderer, ct.byref(p.SDL_Rect(5, 4, 90, 60)))
+        p.SDL_RenderSetClipRect(p.renderer, ct.byref(p.SDL_Rect(0, 0, 60, 50)))
+        transform = renderer.draw_transform()
+        with world.frame(renderer):
+            self.assertEqual(renderer.draw_transform(), transform)
+            renderer.clear("#182838")
+            renderer.rect(Rect(4, 4, 32, 24), "#B0C0D0")
+            renderer.rect(Rect(22, 10, 24, 18), "#406080")
+        self.assertEqual(world.report()["draws"], 1)
+        self.assertEqual(world.report()["size"], (192, 128))
+        self.assertEqual(renderer.draw_transform(), transform)
+        renderer.rect(Rect(36, 36, 7, 7), "#11E755")
+        pixels = (ct.c_ubyte * (192 * 128 * 4))()
+        self.assertEqual(p.SDL_RenderReadPixels(p.renderer, None, p.SDL_PIXELFORMAT_RGBA32, pixels, 192 * 4), 0)
+        for x, y, expected in ((30, 28, (176, 192, 208)), (74, 48, (64, 96, 128)),
+                               (87, 85, (17, 231, 85))):
+            pixel = (y * 192 + x) * 4
+            self.assertEqual(tuple(pixels[pixel:pixel + 3]), expected)
+        self.assertEqual(p.SDL_SetRenderTarget(p.renderer, None), 0)
+        with world.frame(renderer):
+            renderer.clear("#182838")
+        self.assertEqual(world.report()["draws"], 2)
+        self.assertEqual(world.report()["size"], renderer.draw_transform()[2])
+
+    def test_program_binary_reuses_disk_and_rebuilds_changed_or_invalid_entries(self):
+        from ferrial_drive.rendering.gl_program import FRAGMENT_STAGE, VERTEX_STAGE, ShaderProgram
+        from ferrial_drive.rendering.program_binary_cache import ProgramBinaryCache
+
+        stages = ((VERTEX_STAGE, b"#version 120\nvoid main(){gl_Position=gl_Vertex;}"),
+                  (FRAGMENT_STAGE, b"#version 120\nvoid main(){gl_FragColor=vec4(0.25);}"))
+        changed = (stages[0], (FRAGMENT_STAGE, stages[1][1].replace(b"0.25", b"0.50")))
+        with TemporaryDirectory() as folder:
+            try:
+                cold = ProgramBinaryCache(self.pico, folder)
+                warm = ProgramBinaryCache(self.pico, folder)
+            except RuntimeError as error:
+                self.skipTest(str(error))
+            with patch.object(self.pico, "fdrive_program_cache", cold, create=True):
+                ShaderProgram(self.pico, stages).close()
+                ShaderProgram(self.pico, stages).close()
+            self.assertEqual((cold.stats["source_links"], cold.stats["memory_hits"]), (1, 1))
+            key = warm.key(stages)
+            self.assertNotEqual(key, warm.key(changed))
+            with patch.object(self.pico, "fdrive_program_cache", warm, create=True):
+                ShaderProgram(self.pico, stages).close()
+                self.assertEqual(warm.stats["disk_hits"], 1)
+                ShaderProgram(self.pico, changed).close()
+                self.assertEqual(warm.stats["source_links"], 1)
+                warm.memory.pop(key)
+                (Path(folder) / f"{key}.bin").write_bytes(b"incomplete")
+                ShaderProgram(self.pico, stages).close()
+            self.assertEqual((warm.stats["rejected"], warm.stats["source_links"]), (1, 2))
+
+    def test_humanoid_instanced_tiles_preserve_overlap_and_pose_shadows(self):
+        import numpy as np
+
+        from ferrial_drive.combat.humanoid_mesh import HumanoidMesh
+
+        path = ROOT / "game/training_encounter.json"
+        config = json.loads(path.read_bytes())
+        catalog = path.parent / config["rendering"]["humanoid_runtime_mesh"]
+        if not catalog.is_file():
+            self.skipTest("로컬 인간형 glTF 패키지가 필요하다.")
+        config["spawns"] = [{"id": f"human-{i}", "profile": "humanoid",
+                             "position_m": [484 + i * 3, 496 + (i % 3) * 3]} for i in range(11)]
+        encounter = EnemyEncounter(config, map_size_m=1000, player_radius_m=2.5)
+        for i, enemy in enumerate(encounter.enemies.values()):
+            enemy.phase = "active"
+            enemy.attack_kind = "ranged" if i % 2 else "melee"
+            enemy.remaining_seconds = enemy.profile.active_seconds * (i+1) / 12
+            enemy.facing = Vec2(1 if i % 2 else -1, .4)
+        projection = GroundProjection(10, .5)
+        camera = LookAheadCamera(512, 512)
+        camera.reset(projection.project((500, 500)))
+        renderer = PicoRenderer({"small": ROOT / "data/fonts/SUITE-otf/SUITE-Bold.otf"}, {"small": 12})
+        self.addCleanup(renderer.close)
+        for aa, bicubic in (("off", False), ("smaa", False), ("off", True)):
+            with self.subTest(aa=aa, bicubic=bicubic):
+                view = EncounterView(renderer, camera, projection, backend="immediate")
+                self.addCleanup(view.close)
+                view.show_test_status = False
+                view.force_crowd_layers = True
+                mesh = view.humanoid_mesh = HumanoidMesh(self.pico, catalog, self.light,
+                    GameSettings(texture_quality="high", upscale_aa=aa), TimingRecorder(), 1.25,
+                    bicubic_upscale=bicubic)
+
+                def draw():
+                    view.draw(encounter, {}, (512, 512), shadow_opacity=.54, shadow_softness_pixels=2)
+
+                reference = self.capture(draw)
+                mesh.use_instances = True
+                result = self.capture(draw)
+                report = mesh.mesh.instance_batch.report()
+                self.assertEqual((report["body_instances"], report["shadow_instances"]), (11, 11))
+                self.assertLess(report["body_submits"], 11)
+                self.assertEqual(report["shadow_submits"], 1 if bicubic else 2)
+                if bicubic:
+                    self.assertEqual(report["body_submits"], 1)
+                self.assertEqual(view.primitives.stats["humanoid_mesh_draws"], 11)
+                delta = np.abs(reference - result)
+                changed = np.any(delta > 6, axis=2)
+                self.assertLess(float(delta.mean()), .03)
+                self.assertLess(np.count_nonzero(changed), 160 if aa == "off" else 80,
+                                (int(delta.max()), float(delta.mean())))
+
+    def test_humanoid_mesh_uses_animated_pose_and_transition_without_atlas(self):
+        import numpy as np
+
+        from ferrial_drive.combat.humanoid_mesh import HumanoidMesh
+
+        path = ROOT / "game/training_encounter.json"
+        config = json.loads(path.read_bytes())
+        catalog = path.parent / config["rendering"]["humanoid_runtime_mesh"]
+        if not catalog.is_file():
+            self.skipTest("로컬 인간형 glTF 패키지가 필요하다.")
+        config["spawns"] = [{"id": "human", "profile": "humanoid", "position_m": [500, 500]}]
+        encounter = EnemyEncounter(config, map_size_m=1000, player_radius_m=2.5)
+        enemy = encounter.enemies["human"]
+        projection = GroundProjection(10, .5)
+        camera = LookAheadCamera(512, 512)
+        camera.reset(projection.project((500, 500)))
+        renderer = PicoRenderer({"small": ROOT / "data/fonts/SUITE-otf/SUITE-Bold.otf"}, {"small": 12})
+        self.addCleanup(renderer.close)
+        view = EncounterView(renderer, camera, projection, backend="immediate")
+        self.addCleanup(view.close)
+        view.show_test_status = False
+        view.force_crowd_layers = True
+        mesh = view.humanoid_mesh = HumanoidMesh(self.pico, catalog, self.light,
+            GameSettings(texture_quality="high", upscale_aa="off"), TimingRecorder(), 1.25)
+        self.assertEqual(mesh.mesh.texture_size, 256)
+
+        def draw():
+            view.draw(encounter, {}, (512, 512), shadow_opacity=.54)
+
+        a = self.capture(draw)
+        first = mesh.poses[enemy.eid][2]
+        enemy.phase, enemy.attack_kind = "active", "ranged"
+        enemy.remaining_seconds = enemy.profile.active_seconds
+        encounter.elapsed_seconds += 1 / 60
+        self.capture(draw)
+        found = mesh.poses[enemy.eid][2]
+        self.assertEqual(mesh.poses[enemy.eid][1], "fire")
+        np.testing.assert_allclose(first.joint_matrices, found.joint_matrices, atol=1e-6)
+        encounter.elapsed_seconds += 1 / 60
+        enemy.remaining_seconds -= 1 / 60
+        b = self.capture(draw)
+        self.assertFalse(np.allclose(mesh.poses[enemy.eid][2].joint_matrices, found.joint_matrices))
+        self.assertGreater(int(np.any(a != b, axis=2).sum()), 100)
+        self.assertEqual(view.primitives.stats["humanoid_mesh_draws"], 1)
+        self.assertEqual(view.primitives.stats["shadow_draws"], 1)
+
+    def test_humanoid_batched_poses_match_single_pose(self):
+        import numpy as np
+
+        from ferrial_drive.combat.humanoid_mesh import HumanoidMesh
+
+        path = ROOT / "game/training_encounter.json"
+        config = json.loads(path.read_bytes())
+        catalog = path.parent / config["rendering"]["humanoid_runtime_mesh"]
+        if not catalog.is_file():
+            self.skipTest("로컬 인간형 glTF 패키지가 필요하다.")
+        mesh = HumanoidMesh(self.pico, catalog, self.light,
+                            GameSettings(texture_quality="high", upscale_aa="off"), TimingRecorder(), 1.25)
+        self.addCleanup(mesh.close)
+        runtime = mesh.mesh
+        previous = runtime.enemy_body("move", .037, True, 0).local_transforms
+        requests = []
+        for name, duration in mesh.durations.items():
+            for t, yaw, source, weight in ((-.31, -185, None, 1), (0., 48, previous, 0),
+                                           (duration * .67, 128, previous, .455), (duration + .1, 215, None, 1)):
+                requests.append((name, t, yaw, source, weight))
+        expected = [runtime.enemy_body(name, t, name == "move", yaw, blend_from=source, weight=weight)
+                    for name, t, yaw, source, weight in requests]
+        for one, batched in zip(expected, runtime.enemy_bodies(requests), strict=True):
+            for key, values in one.local_transforms.items():
+                np.testing.assert_allclose(batched.local_transforms[key], values, rtol=1e-6, atol=1e-6)
+            np.testing.assert_allclose(batched.joint_matrices, one.joint_matrices, rtol=1e-6, atol=1e-6)
+            np.testing.assert_allclose(batched.palettes[0][1], one.palettes[0][1], rtol=1e-6, atol=1e-6)
+            np.testing.assert_allclose(runtime.enemy_anchor(batched, mesh.muzzle_bone, mesh.muzzle_offset_m),
+                                       runtime.enemy_anchor(one, mesh.muzzle_bone, mesh.muzzle_offset_m), atol=1e-4)
+
+    def test_compute_keeps_depth_order_across_workgroups_and_compacts_culled_rows(self):
+        from contextlib import ExitStack
+
+        import numpy as np
+
+        from ferrial_drive.diagnostics.gpu_profile import Uhd630Profile
+
+        width = 1024
+        pixels = bytearray(width * width * 4)
+        for y in range(4, 20):
+            start = (y * width + 4) * 4
+            pixels[start:start + 32 * 4] = bytes((128, 0, 0, 128)) * 16 + bytes((0, 0, 128, 128)) * 16
+        poses = [[4, 4, 16, 16, -8, -16, 16, 16], [20, 4, 16, 16, -8, -16, 16, 16]]
+        document = {"version": 2, "size": width, "profiles": {
+            "small": {"move": {"starts": [0, .5], "directions": {"s": poses}}}},
+            "shadow_clips": {"small": {"move": {"starts": [0, .5], "directions": {"s": poses[::-1]}}}}}
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "crowd_atlas.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            path.with_suffix(".rgba.zlib").write_bytes(zlib.compress(pixels))
+            atlas = EnemyCrowdAtlas(self.pico, path)
+        self.addCleanup(atlas.close)
+
+        profile = SimpleNamespace(kind="small", hit_radius_pixels=16)
+        enemy = SimpleNamespace(profile=profile, alive=True)
+        fallen = SimpleNamespace(profile=profile, alive=False)
+        sprite = SimpleNamespace(scale=1.)
+        runs = [[(140.5 + index // 12, 380.5 if index % 7 == 0 else 120.5 + index % 12,
+                  enemy if index % 9 else fallen, sprite, ("move", "s", .5 if index % 2 else .4999999999), None)
+                 for index in range(135)],
+                [(140, 380, enemy, sprite, ("move", "s", 0), None),
+                 (141, 122, enemy, sprite, ("move", "s", .5), None)]]
+        placed = sorted((row for run in runs for row in run), key=lambda row: row[0])
+
+        def baseline():
+            atlas.draw_shadows([("small", "s", x, foot, 1., 7.2, playback)
+                                for foot, x, actor, _, playback, _ in placed if actor.alive and x <= 320],
+                               .54, batched=True)
+            for rows in runs:
+                atlas.draw_bodies(("small", row[4], row[1], row[0], 1.) for row in rows if row[1] <= 320)
+
+        def compute():
+            with ExitStack() as scope:
+                frame, start = atlas.prepare_compute(scope, runs, 1., True, (0, 0, 320, 512), sort_shadows=True)
+                self.assertEqual(frame.upload_bytes, len(placed) * 64 + (len(runs) + 1 + start) * 8)
+                frame.draw(atlas.texture, 0, start, round(.54 * 255))
+                for rows in runs:
+                    frame.draw(atlas.texture, start, len(rows), 255)
+                    start += len(rows)
+
+        expected = self.capture(baseline)
+        with Uhd630Profile(self.pico) as guard:
+            actual = self.capture(compute)
+        self.assertFalse(guard.violations)
+        self.assertTrue(np.any(expected != [140, 170, 200]))
+        self.assertLessEqual(np.abs(expected - actual).max(), 1)
