@@ -6,6 +6,7 @@ import test_directional_blur as blur_tests
 
 
 class SoftLineTests(unittest.TestCase):
+    driver = "opengl"
     setUp = blur_tests.DirectionalBlurTests.setUp
     tearDown = blur_tests.DirectionalBlurTests.tearDown
     pixels = blur_tests.DirectionalBlurTests.pixels
@@ -39,6 +40,10 @@ class SoftLineTests(unittest.TestCase):
         self.assertEqual(len(r.soft_line_textures), 1)
         r.close()
         self.assertFalse(r.soft_line_textures)
+
+
+class NativeSoftLineTests(SoftLineTests):
+    driver = "native_gl"
 
 
 if __name__ == '__main__':

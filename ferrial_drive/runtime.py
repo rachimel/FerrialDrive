@@ -46,8 +46,8 @@ def poll_events(pico, *, accept_text=False):
 
 
 def run_application(program, *, width=None, height=None, title, frames_per_second=60, frame_limit=None,
-                    timings=None, vsync=False, render_driver=None):
-    """앱 팩터리를 받으면 종료 로딩 전에 앱을 놓고 같은 창에서 새 앱을 만들 수 있다."""
+                    timings=None, vsync=None, render_driver=None, record_phase=None):
+    """앱 재시작 때 드라이버가 같으면 창을 재사용하고 다르면 캔버스를 다시 연다."""
     if not isfinite(frames_per_second) or frames_per_second <= 0:
         raise ValueError("초당 프레임 수는 양수여야 한다.")
     if frame_limit is not None and (not isinstance(frame_limit, int) or frame_limit <= 0):
@@ -57,47 +57,62 @@ def run_application(program, *, width=None, height=None, title, frames_per_secon
     factory = program if callable(program) else None
     if factory is not None:
         program = factory()
-        width = program.window_size[0] if width is None else width
-        height = program.window_size[1] if height is None else height
-    driver = render_driver if render_driver is not None else getattr(program, 'render_driver', 'opengl')
-    with PicoCanvas(width, height, title, driver=driver, vsync=vsync) as canvas:
-        if getattr(program, "preview_hidden", False):
-            pico.SDL_HideWindow(pico.window)
-        for event_type in (pico.SDL_DROPBEGIN, pico.SDL_DROPFILE,
-                           pico.SDL_DROPTEXT, pico.SDL_DROPCOMPLETE):
-            pico.SDL_EventState(event_type, pico.SDL_DISABLE)
-        while True:
-            prepare_collection = getattr(program, "prepare_combat_collection", None) if factory is not None else None
-            collection = prepare_collection() if prepare_collection else None
-            del prepare_collection
-            try:
+    requested_width, requested_height = width, height
+    while True:
+        driver = render_driver if render_driver is not None else getattr(program, 'render_driver', 'opengl')
+        sync = getattr(program, "vsync_enabled", False) if vsync is None else vsync
+        canvas_width = program.window_size[0] if requested_width is None else requested_width
+        canvas_height = program.window_size[1] if requested_height is None else requested_height
+        with PicoCanvas(canvas_width, canvas_height, title, driver=driver, vsync=sync) as canvas:
+            if getattr(program, "preview_hidden", False):
+                pico.SDL_HideWindow(pico.window)
+            for event_type in (pico.SDL_DROPBEGIN, pico.SDL_DROPFILE,
+                               pico.SDL_DROPTEXT, pico.SDL_DROPCOMPLETE):
+                pico.SDL_EventState(event_type, pico.SDL_DISABLE)
+            while True:
+                prepare_collection = getattr(program, "prepare_combat_collection", None) if factory is not None else None
+                collection = prepare_collection() if prepare_collection else None
+                del prepare_collection
                 try:
-                    program.enter()
-                    recorder = getattr(program, "timings", None) if factory is not None and timings is None else timings
-                    frames = _run_frames(program, canvas, frames_per_second, frame_limit, recorder)
-                    reload_requested = factory is not None and getattr(program, "reload_on_exit", False)
+                    try:
+                        if record_phase is not None:
+                            record_phase("enter")
+                        program.enter()
+                        recorder = getattr(program, "timings", None) if factory is not None and timings is None else timings
+                        frames = _run_frames(program, canvas, frames_per_second, frame_limit, recorder,
+                                             record_phase=record_phase)
+                        reload_requested = factory is not None and getattr(program, "reload_on_exit", False)
+                    finally:
+                        try:
+                            if record_phase is not None:
+                                record_phase("exit")
+                        finally:
+                            try:
+                                program.exit()
+                            finally:
+                                program = None
+                    if collection:
+                        reload_requested = collection.finish() and reload_requested
                 finally:
-                    program.exit()
-                    program = None
-                if collection:
-                    reload_requested = collection.finish() and reload_requested
-            finally:
-                if collection:
-                    collection.restore()
-            if not reload_requested:
-                break
-            if frame_limit is not None:
-                frame_limit -= frames
-                if frame_limit <= 0:
+                    if collection:
+                        collection.restore()
+                if not reload_requested:
+                    return
+                if frame_limit is not None:
+                    frame_limit -= frames
+                    if frame_limit <= 0:
+                        return
+                program = factory()
+                on_reload = getattr(program, "on_reload", None)
+                if on_reload:
+                    on_reload()
+                del on_reload
+                next_driver = render_driver if render_driver is not None else getattr(program, 'render_driver', 'opengl')
+                if next_driver != driver:
                     break
-            program = factory()
-            on_reload = getattr(program, "on_reload", None)
-            if on_reload:
-                on_reload()
-            del on_reload
 
 
-def _run_frames(program, canvas, frames_per_second, frame_limit, timings):
+def _run_frames(program, canvas, frames_per_second, frame_limit, timings, *, record_phase=None):
     pico = canvas.pico
     present, frame_wait = canvas.present, sleep
     if timings is not None and timings.enabled:
@@ -110,6 +125,8 @@ def _run_frames(program, canvas, frames_per_second, frame_limit, timings):
         frame_start = perf_counter()
         delta_seconds = frame_start - previous_seconds
         previous_seconds = frame_start
+        if record_phase is not None:
+            record_phase("events", frames + 1)
         for event in poll_events(pico, accept_text=getattr(program, "accept_text", False)):
             if event.type == pico.SDL_QUIT:
                 program.running = False
@@ -119,17 +136,28 @@ def _run_frames(program, canvas, frames_per_second, frame_limit, timings):
                 break
         if not program.running:
             break
+        if record_phase is not None:
+            record_phase("update", frames + 1)
         program.update(delta_seconds)
         if not program.running:
             break
+        if record_phase is not None:
+            record_phase("draw", frames + 1)
         program.draw()
+        if record_phase is not None:
+            record_phase("present", frames + 1)
         present()
+        if record_phase is not None:
+            record_phase("after_present", frames + 1)
         if after_present is not None:
             after_present()
         frames += 1
         if frame_limit is not None and frames >= frame_limit:
             break
-        remaining = 1 / frames_per_second - (perf_counter() - frame_start)
+        frame_rate = getattr(program, 'frame_rate_limit', frames_per_second)
+        remaining = 1 / frame_rate - (perf_counter() - frame_start)
         if remaining > 0:
+            if record_phase is not None:
+                record_phase("frame_wait", frames)
             frame_wait(remaining)
     return frames

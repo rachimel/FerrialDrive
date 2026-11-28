@@ -6,21 +6,54 @@
 | --- | --- |
 | `ferrial_drive.runtime` | 프로그램 생명주기·입력 전달·초 단위 시간·표시 루프·프레임 제한·선택적 계측 |
 | `ferrial_drive.rendering.canvas` | Pico2D 캔버스 생성/종료·OpenGL 요청·드라이버 정보 |
-| `ferrial_drive.rendering.bicubic` | SDL 텍스처의 GPU Bicubic 표시·GL 상태 저장/복원 |
+| `ferrial_drive.rendering.gl_program` | GLSL 컴파일·링크·uniform 위치와 프로그램 수명 |
+| `ferrial_drive.rendering.gl_pass` | Pico2D와 공유하는 GL 드로우 상태·텍스처 사각형 제출 |
+| `ferrial_drive.rendering.bicubic` | 4×4 Bicubic 필터·렌더러별 공유 |
 | `ferrial_drive.assets` | 에셋 검증·공유·핫 로드·스프라이트 표시 |
-| `ferrial_drive.ui.pico_renderer` | 글자·도형·HUD 표현 |
+| `ferrial_drive.ui.pico_renderer` | 공통 글자·도형·텍스처 표현 |
+| `ferrial_drive.ui.hud_renderer` | 전투 HUD 투영·필터·텍스트 아틀라스 |
 
-공통 실행부는 `Tools`·테스트·특정 게임 장면을 참조하지 않는다. 본편 진입점과 전투/ADV 장면 관리는 아직 별도로 구성해야 한다.
+공통 실행부는 `Tools`·테스트·특정 게임 장면을 참조하지 않는다. 본편 진입점 `main.py`와 첫 훈련 교전은 `game/`의 애플리케이션을 연결한다.
+
+## 플레이어 메시와 적 아틀라스
+
+인간형 적의 인스턴스 그림자는 위치·본 웨이트·광원 투영·타일 클립만 계산하는 깊이 전용 프로그램을 사용한다. 이 배치는 모든 그룹을 표시하며 본체와 같은 스킨 행렬·깊이 형식·해상도를 유지한다. 재사용하는 인간형 색상 시트는 clear 뒤 `glFlush`로 제출해 이전 배치의 색이 남는 현상을 방지한다. 완료 대기인 `glFinish`를 프레임 루프에 추가하지 않는다. [검증과 프레임 시간](ai-dev-log/2026-11-27-human-depth-frame-fix.md).
+
+본편과 훈련장은 Unreal에서 내보낸 플레이어 glTF 스킨 메시·동작을 `native_gl`에서 직접 렌더링한다. 적은 아틀라스로 표시한다. 플레이어의 지면·자체 그림자는 본체와 동일한 스킨 포즈의 광원 깊이에서 계산한다. 미사일은 메시로 그린다. 검 잔상은 생성 시 메시 포즈와 PBR 출력을 아틀라스 셀에 기록하고 수명 동안 같은 셀을 합성한다. 검날·총구·접지와 동작 시간은 프리렌더 프레임 경로를 포함하지 않는 전투 메타데이터에서 읽는다.
+
+CPU가 평가한 상·하체와 무장의 본 행렬을 올리고 GPU가 스키닝한다. 전신·백웨폰·아킴보의 정점, 인덱스와 재질 배열을 공유해 본체를 한 번 제출한다. 그림자 투영과 반투명 합성은 별도 패스를 사용한다. 낮음·보통·높음의 메시 텍스처는 256²·256²·512², 광원 깊이 맵은 192²·320²·512²다. 본체 확대에는 Bicubic을 사용한다.
+
+직접 OpenGL 교전에서 그래픽 설정의 **월드 안티앨리어싱**이 `SMAA`이면 지면·기체·그림자·월드 이펙트와 모션 블러를 합성한 뒤 화면 해상도에서 SMAA 1×를 한 번 실행한다. 에지 검출·가중치 계산·이웃 픽셀 혼합의 세 GPU 패스가 한 번씩 실행된다. HUD와 HUD 앞의 흡수 오브는 그 뒤에 그린다. `끔`은 월드 타깃과 세 패스를 우회한다. 두 설정에서 기체 확대용 Bicubic과 에셋은 공유한다.
+
+통합 VBO는 정점의 위치·노멀·UV·웨이트를 원래 float32로 저장하고 관절·재질·가시성 그룹 번호를 16비트 정수로 저장한다. 65,536정점 이하의 통합 메시에는 16비트 요소 인덱스를 쓴다. 모든 키에서 값이 같은 동작 트랙은 한 키만 메모리에 보관한다. 역바인드 행렬은 필요한 바이트만 소유한다.
+
+직접 OpenGL 창에는 색상 합성용 버퍼를 요청한다. 본체 깊이와 그림자는 각 패스가 생성하는 FBO에 보관한다. [저장 형식·캔버스 대조](ai-dev-log/2026-11-23-render-memory-candidates.md)
+
+검·총·칼집·아킴보·백웨폰의 가시성은 같은 메시의 그룹 마스크로 결정한다. 로드아웃 상태가 기본값이며 고정 입력 검증에서는 `{"frame": 20, "player_mesh_groups": {"sword": false, "back_weapon": false}}`처럼 바꿀 수 있다. 본체·그림자·잔상은 같은 그룹 설정을 사용한다.
+
+검 잔상 캐시는 4×2셀, 최대 8개의 활성 잔상을 보관한다. 셀 크기는 메시 출력 크기이며 현재 456×456에서 RGBA 6.65MB를 사용한다. 무장 단계·그룹 가시성·에너지 색이 바뀌면 해당 잔상을 다시 렌더링하고, 재시작 때 항목을 비우며 창 종료 때 텍스처를 해제한다. 투명도와 밝기 변화는 합성 시 적용한다. 교전 HUD의 백웨폰·카운터·빈 슬롯 이미지는 시작할 때 GPU 텍스처까지 준비한다.
+
+본편과 훈련장은 `samples/sword_movement/movement_config.json`을 공유한다. `upper_lower.runtime_mesh`는 `data/runtime/player_mesh/r01/catalog.json`, `upper_lower.mesh_gameplay`는 `data/runtime/player_mesh/gameplay_r02/`를 가리킨다. 메시 카탈로그는 `version: 1`, `meshes`(전신 `player`, 양손 무장 `akimbo`, 백웨폰 `back`, 투사체 `missile`의 glTF 배열), `motions`(게임 동작과 glTF 경로)로 구성한다. 같은 배열의 골격·바인드 행렬은 일치해야 하며 호출 가능한 동작은 시작 때 검증한다.
+
+기본 실행은 원본 형상의 메시를 사용한다. 저폴리 후보는 `python main.py --mesh-catalog data/runtime/player_mesh/lod_r02_256/catalog.json --mesh-texture-size 256 --mute` 또는 `tests/part_composition_test.py`에서 확인한다. 게임 에셋 없이 실행하는 `--demo`는 공개 도형을 사용한다. [제작 절차](ai-asset-pipeline/unreal_pipeline.md#플레이어-gltf-출력과-연결) · [비교 기록](ai-dev-log/2026-11-23-player-mesh-lod.md)
 
 ## 검 Trail 정점 생성
 
 훈련장의 기본 Trail은 `compute_sword_trail.ComputeSwordTrail`을 사용한다. CPU는 실제 궤적·판정과 표시 구간 분류를 유지하고, 작은 제어점 배열만 전송한다. GPU Compute가 곡선 보간·띠 정점·UV·색/알파를 생성하고 같은 SSBO를 vertex shader에서 바로 읽어 Instancing으로 표시한다. 런타임에서 정점을 CPU로 다시 읽지 않는다.
+
+훈련장 설정의 `sword_effects.trail_render_subdivisions`는 CPU·Compute의 일반 곡선 표시를 구간당 2등분한다. 검 접촉과 피격 베임선은 240Hz 검날 표본을 계속 쓰고, 찌르기 윤곽은 기존 표시 경로를 사용한다. 설정값이 없는 경우 표시 분할은 3이다.
 
 생성 다음의 shader storage 접근은 `glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT)`로 연결한다. 검사에서만 사용하는 CPU readback에는 별도 buffer update barrier를 사용한다. 메모리 가시성은 [Khronos 공식 설명](https://wikis.khronos.org/opengl/GLAPI/glMemoryBarrier)을 따른다.
 
 OpenGL 4.3 기능이 없는 경로는 CPU 표시로 돌아간다. Compute 컴파일·실행 오류를 정상 CPU 성공으로 숨기지 않는다. CPU 기준 구현은 `PicoSwordEffects(..., trail_backend="cpu")`, 훈련장 설정은 `sword_effects.trail_renderer`로 선택한다. 기본 프로그램은 Compute를 요청하며 첫 Trail 표시 때 프로그램을 준비한다.
 
 검 궤적·충돌·타격당 중복 명중 방지는 CPU 전투 모듈의 책임이다. GPU 정점과 CPU 원본의 좌표·UV·알파 및 실제 화면은 별도 검사한다. 실측과 미검증 범위는 [최신 기록](ai-dev-log/2026-11-15-compute-trail-shadow-quality.md)을 따른다.
+
+## 미사일 연기 띠
+
+`PicoMissileEffects`는 OpenGL 4.3 이상이고 정점 셰이더에서 SSBO를 읽을 수 있으면 `ComputeMissileSmoke`를 기본으로 사용한다. CPU는 비행·충돌·연기 제어점의 상태를 갱신한다. Compute Shader는 연기 띠의 폭, 방향, 투명도와 반복 UV의 경계를 계산한다. 정점 셰이더가 출력 SSBO를 직접 읽어 한 번에 그린다. 출력은 CPU로 읽어 오지 않는다.
+
+셰이더와 일반 6발 분량의 버퍼는 로딩에서 준비한다. Compute 쓰기와 그리기 읽기 사이에는 SSBO 메모리 배리어를 둔다. SDL에 돌아가기 전에 뷰포트·프로그램·텍스처·SSBO 바인딩을 복원한다. 지원 기능이 없으면 기존 SDL 메시를 그리며, CPU 대조는 `PicoMissileEffects(..., smoke_backend="cpu")`로 선택한다. 폭발 불꽃과 연기는 기존 폭발 렌더러가 그린다. [전후 검증](ai-dev-log/2026-11-23-missile-smoke-compute.md) · [OpenGL 4.3 사양](https://registry.khronos.org/OpenGL/specs/gl/glspec43.core.pdf)
 
 ## 본편 연결
 
@@ -39,21 +72,29 @@ OpenGL 4.3 기능이 없는 경로는 CPU 표시로 돌아간다. Compute 컴파
 
 `accept_text = True`이면 UTF-8 입력·IME 조합·반복 키를 전달한다. `render_driver` 속성으로 기본 OpenGL 요청을 바꿀 수 있다. `None`이면 SDL이 선택한다. 실제 드라이버가 OpenGL이 아니면 에셋 Bicubic은 Linear로 대체된다. GLSL 컴파일 실패는 오류로 보고한다.
 
-SDL 종료 입력은 루프가 처리한다. 시작·입력·갱신·그리기에서 예외가 발생해도 `exit()` 다음에 캔버스를 닫는다. 한 프로세스의 렌더 스레드에서 캔버스 하나만 사용한다. 멀티 윈도우·멀티 렌더 스레드 구조가 아니다. 경과 시간 전달은 가변 주기이며 고정 주기 게임 시뮬레이션은 아직 포함하지 않는다.
+SDL 종료 입력은 루프가 처리한다. 시작·입력·갱신·그리기와 단계 계측에서 예외가 발생해도 `exit()` 다음에 캔버스를 닫는다. 본편은 ADV·음악·HUD·배경 정리 중 하나가 실패해도 나머지 자원과 교전 자원의 종료를 시도한다. 한 프로세스의 렌더 스레드에서 캔버스 하나만 사용한다. 멀티 윈도우·멀티 렌더 스레드 구조가 아니다. 경과 시간 전달은 가변 주기이며 고정 주기 게임 시뮬레이션은 아직 포함하지 않는다.
 
 ## 별도 루프와 자원 수명
 
 자체 게임 루프가 필요하면 `with PicoCanvas(width, height, title) as canvas:`를 사용한다. `canvas.pico`에서 기존 Pico2D/SDL API를 사용하고 `canvas.present()`로 표시한다. `canvas.info`는 실제 드라이버 이름과 SDL이 보고한 가속·VSync 플래그·렌더 타깃 지원 정보다.
 
-본편·이동 훈련·전투 테스트와 하드웨어 벤치마크의 기본 렌더러는 `native_gl`이다. 창·입력·이미지 해석·오디오는 Pico2D와 SDL을 사용한다. 텍스처·렌더 타깃·뷰포트·클립·블렌드와 화면 표시는 FDrive의 OpenGL 코드가 관리하며 SDL 렌더러 생성과 큐 제출은 생략한다. OpenGL 4.3 호환 프로필이 필요하다. 비교용 `--render-driver opengl`과 SDL dummy 자동 검사 경로를 지원한다. 독립 도구의 `PicoCanvas()` 기본 드라이버는 `opengl`이다. [그림자·성능 비교](ai-dev-log/2026-11-23-native-gl-direct-optimization.md)
+본편의 타이틀·교전, 이동 훈련·전투 테스트와 하드웨어 벤치마크의 기본 렌더러는 `native_gl`이다. 창·입력·이미지 해석·오디오는 Pico2D와 SDL을 사용한다. 텍스처·렌더 타깃·뷰포트·클립·블렌드와 화면 표시는 FDrive의 OpenGL 코드가 관리하며 SDL 렌더러 생성과 큐 제출은 생략한다. OpenGL 4.3 호환 프로필이 필요하다. 비교용 `--render-driver opengl`과 SDL dummy 자동 검사 경로를 지원한다. 독립 도구의 `PicoCanvas()` 기본 드라이버는 `opengl`이다. [그림자·성능 비교](ai-dev-log/2026-11-23-native-gl-direct-optimization.md)
+
+본편 ADV와 독립 ADV는 Pico2D의 실제 SDL `opengl` 렌더러에서 실행한다. 본편의 타이틀·교전에서 ADV로 들어가거나 ADV에서 교전·타이틀로 돌아갈 때 `GameRenderSession`이 다음 장면을 보관한다. `run_application()`은 현재 앱의 `exit()`로 렌더 자원을 해제한 뒤 캔버스를 닫고, 다음 드라이버의 캔버스와 앱 자원을 새로 만든다. 같은 드라이버로 재시작하면 캔버스를 유지한다. 장면 전환에는 창과 텍스처를 다시 만드는 로딩 비용이 든다. 전환 검사는 `python -m unittest discover -s tests/rendering -p test_game_render_handoff.py -q`로 실행한다.
 
 직접 경로에서 연속 바닥 타일은 순서를 유지한 채 한 번 제출한다. 공통 셰이더 패스는 직접 경로가 설정한 상태를 재사용하고, 별도 GL 패스에서 이어지는 경계는 실제 상태를 확인한다. 아틀라스 텍스처는 빈 RGBA 저장소를 만들지 않고 원래 채널 및 압축 형식으로 올린다.
 
-훈련장 격자선과 미터 눈금은 직접 OpenGL의 단위 배율·알파 합성 조건에서 전용 512×512 아틀라스를 사용해 순서를 유지한 채 함께 제출한다. 일반 정점 제출과 VBO 모두에 적용된다. 비교용으로 `FDRIVE_GROUND_GRID_SUBMISSION=legacy`를 지정할 수 있다. [교전 검증](ai-dev-log/2026-11-23-ground-grid-batch.md)
+훈련장 바닥은 보이는 열과 행의 반올림한 경계로 타일 정점을 채운 뒤 한 번 제출한다. 격자선과 미터 눈금은 직접 OpenGL의 단위 배율·알파 합성 조건에서 전용 512×512 아틀라스로 함께 제출한다. 눈금마다 문자열과 색을 재사용한다. 일반 정점 제출과 VBO 모두에 적용된다. 비교용으로 `FDRIVE_GROUND_GRID_SUBMISSION=legacy`를 지정할 수 있다. [교전 검증](ai-dev-log/2026-11-23-ground-grid-batch.md)
+
+직접 OpenGL의 HUD 배율·이동은 뷰포트와 배율을 함께 적용한다. 같은 타깃과 투영 크기에서 뷰포트 원점이나 클립이 변하면 고정 파이프라인의 정점 포인터를 유지한다. 타깃 전환과 외부 셰이더 진입 시에는 제출을 마치고 상태를 복원한다.
+
+플레이어의 3D 포즈는 표시 프레임마다 샘플링하고 같은 프레임의 본체·그림자가 본 팔레트를 공유한다. 인간형 적은 전투 시간의 1/60초 구간마다 표시 포즈를 갱신한다. 샘플 사이에는 본 팔레트를 재사용하고 표시 프레임마다 현재 월드 좌표·카메라·줌을 화면 배치에 적용한다. 색상 패스는 메시 타깃의 고유 크기를 프로그램에 전달한다. 인간형의 사망 반응은 교전 종료 뒤 별도의 표시 경과 시간으로 진행한다.
 
 PowerShell에서 `$env:FDRIVE_NATIVE_VERTEX_SUBMISSION = 'vbo'`로 정점 스트리밍 후보를 선택한다. 월드와 HUD의 일반 정점·인덱스를 최대 512KiB씩 모아 2MiB VBO의 새 범위에 한 번에 올린다. 렌더 타깃·클립·텍스처 변경과 직접 셰이더 패스 사이에서 기존 그리기 순서를 보존한다. 범위를 모두 쓰면 저장소를 교체하고 단일 제출이 512KiB를 넘으면 클라이언트 배열을 사용한다. 기본값은 `client`다. [성능·그림자 비교](ai-dev-log/2026-11-23-native-vbo-stream.md)
 
 생성 순서는 **캔버스 → 에셋 관리자·UI → 장면**이다. 종료는 **장면·에셋 관리자·폰트/텍스처 → 캔버스** 순서다. 렌더러가 닫힌 뒤 GPU 자원을 그리거나 해제하지 않는다. `run_application()`의 `exit()`는 이 순서를 보장하는 연결 지점이다. 캔버스가 게임의 에셋 관리자를 대신 소유하지는 않는다.
+
+`native_gl`의 HUD는 Pico2D와 같은 이름의 `SDL_RenderGeometry`·`SDL_RenderDrawLine` 등을 호출하지만, 활성 캔버스에서는 FDrive의 직접 OpenGL 구현으로 연결된다. 함수 이름이나 호출 횟수만으로 실제 SDL 렌더러 사용량을 판단하지 않는다.
 
 OpenGL 요청을 위해 바꾼 SDL 드라이버 힌트는 초기화 후 원래 값으로 돌린다. 생성에 실패한 경우 소프트웨어 렌더러를 시도하며 SDL dummy는 OpenGL을 요청하지 않는다. 적용 여부는 요청값 대신 실제 드라이버와 `resource.filtering`으로 확인한다. Pico2D 라이브러리 원본은 수정하지 않는다.
 
@@ -63,7 +104,38 @@ OpenGL 요청을 위해 바꾼 SDL 드라이버 힌트는 초기화 후 원래 �
 
 여러 에셋은 `with resource.render_batch():` 안에서 연속으로 그릴 수 있다. 이 문맥은 GL 상태 변경과 복원을 묶는다. GPU 인스턴싱이나 여러 스프라이트를 한 번의 GPU 그리기 명령으로 합치는 기능은 아니다. 문맥 안에서 SDL UI 그리기·뷰포트/배율·렌더 타깃 변경을 섞지 않는다. 배치가 끝난 뒤 기존 SDL 도형·글자·HUD를 그린다.
 
-이전 `ferrial_drive.ui.standalone.run_preview`와 `ferrial_drive.assets.bicubic` import는 호환 어댑터다. 새 실행부는 `runtime`, 새 렌더링 구현은 `rendering`을 사용한다.
+공통 실행부는 `runtime`, 렌더링은 `rendering`을 사용한다.
+
+## 독립 PBR 파츠 아틀라스
+
+근거리 적의 PBR 파츠와 독립 파츠 시험은 `part_motion_gpu` 카탈로그에서 모션·방향 별칭, 프레임별 타일 좌표와 흐름 범위, 깊이·노멀·발광·재질·코팅을 읽는다.
+
+| 구성 요소 | 책임 |
+| --- | --- |
+| `PartMotionCatalog` | 방향 레코드와 코팅 해석. 모션 별칭은 파싱 결과를 공유한다. |
+| `PartAtlasResidency` | 방향과 GPU 페이지 참조 수명, 디코드 작업자, 선행 요청과 축출. |
+| `AtlasTextureCache`·`PartPageCache` | 디코드 결과의 GL 전송. 텍스처 적재는 자체 바인딩 구간을 사용한다. |
+| `PartPainter` | 파츠 보간·깊이·PBR 채널의 GLSL 조합과 제출. |
+| `PicoPartMotion` | 활성 포즈 선택과 파츠·그림자·확대 호출 순서. |
+
+Combat v1.5는 소형·중형 적의 지면 사영을 해당 동작·방향의 박스 프록시로 계산한다. 그림자 포즈는 아틀라스의 표본 주기를 따르며, 같은 기종·동작·방향·프레임의 그림자 형상과 깊이 패스를 공유한다. 배경 위에 적 지면 그림자를 먼저 제출한 뒤 적 본체를 발 위치 순으로 그린다. 훈련장 그림자 토글은 플레이어와 적에 적용한다.
+
+아틀라스 워커는 크기에 관계없이 페이지의 파일 읽기·무결성 검사·디코드를 처리한다. 렌더 스레드는 완료된 작업을 확인해 최대 4회·6MiB의 프레임 예산 안에서 업로드한다. 이보다 큰 단일 페이지는 첫 업로드로 허용한다. 압축 적 카탈로그의 근거리 PBR 페이지가 준비되는 동안에는 같은 기종·동작·방향의 군집 포즈를 표시한다. [적 카탈로그와 적재 제한](tool-usage/atlas_memory_options.md#적의-방향별-아틀라스-제한)
+
+독립 PBR 방향 메타데이터를 준비할 때 페이지의 정규화된 경로와 SHA-256을 캐시 키로 확정한다. 전투 중에는 방향 워커가 이 키를 준비하고, 페이지 디코드·상주 조회·GL 업로드가 같은 키를 사용한다.
+
+### 후속 적재·제출 정책
+
+| 단계 | 목표 구조 | 확인할 결과 |
+| --- | --- | --- |
+| 전투 중 적 적재 | 방향과 상태 전이를 기준으로 다음 페이지를 준비한다. 개별 업로드가 길 경우 페이로드 분할을 검토한다. | 근거리 진입·록온·이동/공격 상태 변경의 대체 포즈 표시 시간과 프레임 지연을 확인한다. |
+| 적 제출 | 프레임별 타일 정보와 인스턴스별 위치·재생 위상·효과를 분리한다. 겹침 순서를 보존할 수 있는 범위에서 같은 프로그램과 페이지를 쓰는 적의 상태 변경을 묶는다. 확대용 중간 타깃의 공유를 비교한다. | 적 30기 전투에서 타깃 설정·flush 횟수, CPU 제출·GPU 시간 및 픽셀 차이를 비교한다. |
+
+적재 스케줄러는 현재 요청 중 상주한 방향과 기본 자세를 축출에서 보호한다. 품질이나 장면 전환에서 이전 작업의 결과는 새 캐시에 이어 붙이지 않는다. 상세 Flame Graph의 `atlas.stream.ready_uploads`는 렌더 스레드에서 완료 확인·축출·GPU 업로드에 걸린 시간을 포함한다.
+
+플레이어 아틀라스의 과거 적재·그림자 검증은 전환 전 개발 기록에서 확인한다. [방향별 적재 계측](ai-dev-log/2026-11-20-combat-frame-bottlenecks.md) · [백웨폰 선적재](ai-dev-log/2026-11-22-back-deploy-preload.md) · [메시 전환 후 교전 메모리](ai-dev-log/2026-11-23-combat-memory-after-player-mesh.md)
+
+셰이더 프로그램을 공유할 경우 GL 컨텍스트와 실제 셰이더 변형을 공유 키에 포함한다. 진입 계측에서 컴파일·링크·uniform 조회를 분리해 방향 보간 및 PBR 합성 프로그램의 첫 생성 비용을 확인한다.
 
 ## 파츠 픽셀별 깊이 순서
 
@@ -73,7 +145,9 @@ CPU 대조는 PowerShell에서 `$env:FDRIVE_PART_DEPTH_ORDER = 'cpu'`를 지정�
 
 ## 근거리 적 시트의 GL 상태
 
-교전 뷰의 `EnemyUpscaleScratch`는 기종 간에 `EnemyGlSheet`, 네이티브 확대 입력, SMAA 중간 타깃과 필터를 공유한다. 준비된 페이지를 사용하는 근거리 PBR 배치는 기종에 관계없이 이 경로를 쓴다. 확대가 필요한 시트는 합성부터 Bicubic·SMAA까지 같은 GL 구간에서 그린다.
+교전 앱이 시작되면 전투 리소스 로딩 전에 적의 묶음 본체·그림자, 시트 확대, 군집 Compute, 인간형 인스턴스와 화면 방향성 블러의 프로그램 바이너리를 준비한다. 컴파일 결과는 `output/shader_cache/`에 저장하고 같은 소스·GPU·드라이버의 다음 실행에서 재사용한다. 소스나 GL 드라이버 식별자가 바뀌거나 저장된 바이너리가 손상되면 해당 항목을 새로 만든다. 바이너리 형식을 제공하지 않는 컨텍스트는 기존 GLSL 경로를 사용한다. 적 그림자 텍스처 시트는 묶음이 처음 필요할 때 할당한다.
+
+교전 뷰의 `EnemyUpscaleScratch`는 기종 간에 `EnemyGlSheet`, 네이티브 확대 입력과 필터를 공유한다. 직접 OpenGL 교전에서 근거리 PBR 시트는 같은 GL 구간에서 Bicubic으로 확대해 월드에 합성한다. SDL OpenGL 대조 경로는 SDL 타깃 전환으로 시트를 확대하며 개별 시트 SMAA를 지원한다.
 
 상태 관리자는 각 시트의 SDL 경계에서 상태를 확보하고 복구한다. 한 구간에서는 프로그램, FBO, 뷰포트, 블렌드와 텍스처 유닛의 바인딩을 기억한다. 크기가 바뀐 타깃의 FBO만 교체한다. 최종 출력 시트는 기종별로 보관해서 SDL의 발 위치 순 합성에 사용한다. [그래픽스 작업 가이드라인](graphics_guidelines.md)
 
@@ -94,3 +168,30 @@ python -m unittest tests.automated.test_rendering_runtime -q
 표시 확인은 `tests/asset_loader_test.py`의 공개 도형 샘플 또는 `tests/sword_movement_test.py --demo`로 수행한다.
 
 실제 GPU 검사는 `FDRIVE_GPU_TESTS=1`을 지정하고 `python -m unittest tests.automated.test_asset_bicubic_gpu -q`로 실행한다. Windows에서는 숨긴 실제 OpenGL 창을 사용한다. 자동 검사는 import 부작용·자원 종료 순서·예외 정리·재시작·힌트 복원과 Bicubic 픽셀/클립/SDL 합성을 구분한다. 대상 내장 그래픽 기기의 FHD 165FPS·수백 기·이펙트·HUD 동시 성능은 별도 실측 대상이다.
+## 군집 선별과 포즈 계산
+
+군집 입력 패킹·업로드·Compute 제출의 C++ 비교 후보는 `FDRIVE_CROWD_BACKEND=cpp`로 선택한다. 기본은 `python`이다. `python automate/run.py render-batch`로 현재 Python용 확장 모듈을 먼저 빌드한다. C++은 재사용 CPU 저장소를 소유하며 기존 Python 패스가 GL 버퍼·프로그램·컨텍스트의 생성과 해제를 담당한다. 셰이더, 타일 선택, 가림 순서와 전투 규칙은 공통 경로를 사용한다.
+
+C++ 선택 시 바이너리가 없거나 ABI가 맞지 않으면 오류를 보고하며 조용히 Python으로 대체하지 않는다. Python GL 인자 가드와 내부 `FDRIVE_GPU_STAGE_PROBE`는 C++ 호출 내부를 추적하지 못하므로 동시 사용을 거절한다. 비교 실행은 `--gpu-profile none`을 사용한다. 외곽 GPU 시간과 Python 호출 추적은 가능하지만 C++·드라이버 내부 함수 분해를 뜻하지 않는다. [수치 시연](../samples/native_crowd_batch/README.md)
+
+교전 렌더러는 Numba 군집 저장소가 있는 64기 이상 장면에서 연속 레코드의 위치·생존·사망 연출 시간을 배열로 검사한다. 화면 경계의 최종 투영과 발밑 깊이 정렬은 개별 경로와 같다. HUD는 현재 카메라와 플레이어 중심 시야 양쪽에 걸치는 표적을 매 갱신 시점의 좌표로 선별한다.
+
+교전과 훈련장의 `enemy_type_layers` 설정은 근거리 → 원거리 → 인간형 순서를 적용한다. 각 유형에서 발밑 깊이로 정렬한 본체를 먼저 그리고 총구 섬광·근접 궤적·발사한 탄환을 그린다. 유형이 겹치는 픽셀은 뒤쪽 패스가 위에 합성된다.
+
+Combat Test의 `crowd_compute` 설정은 직접 OpenGL의 군집 아틀라스에 적용한다. CPU가 넘긴 근거리·원거리 아틀라스 후보에서 가시 행과 포즈 타일을 구하고, 순서대로 압축한 인스턴스와 간접 그리기 명령을 GPU에 작성한다. Compute 뒤의 SSBO·간접 명령 barrier로 그리기에 필요한 가시성을 확보하고, `glFlush`로 작업을 넘긴다. 그림자와 본체는 같은 컨텍스트에서 CPU 완료 대기나 되읽기 없이 제출한다. 근접·록온으로 선택된 상세 PBR 파츠는 기존 패스를 사용한다. 유형 안에서 연속된 아틀라스 본체를 묶고 공격 이펙트를 본체 뒤에 그린다. [비교 실행과 계측](tool-usage/hardware_profile_benchmark.md#combat-test-연결과-보고서)
+
+군집 입력은 기체마다 한 행을 작성한다. 그림자 패스는 발밑 깊이로 정렬한 인덱스로 본체의 위치·스케일·시각을 읽고, 포즈별 그림자 타일이나 대체 스케일을 적용한다. 입력 두 범위와 출력 버퍼를 한 GL 바인딩 구간에서 준비한다.
+
+### 인간형 런타임 메시
+
+`humanoid_runtime_mesh`는 `data/runtime/enemy_mesh/shock_bot_r02_10k/catalog.json`을 가리킨다. 직접 OpenGL에서 삼각형 10,012개의 메시와 이동·근접·사격·피격·격파·Knockdown glTF를 읽는다. `material_texture_size`는 재질 텍스처 업로드 크기를 256×256으로 고정한다. Clip의 실제 끝 시간과 Unreal에서 정한 공격 구간을 사용한다. 이동 방향은 연속 각도로 평가한다. 키 사이의 이동·스케일은 선형, 회전은 쿼터니언 구면 보간을 사용한다. 동작 전환은 최대 80ms 동안 직전 자세에서 새 동작으로 보간한다. 총구는 오른팔 발광부의 본 로컬 좌표를 사용하고, 지면 그림자는 본체와 같은 자세의 메시에서 구한다.
+
+`humanoid_mesh_instanced`는 기종별 합성에서 인간형이 두 기 이상일 때 스킨 메시와 광원 깊이 인스턴싱을 사용한다. 직접 OpenGL의 월드 SMAA 경로는 최대 16기의 골격 행렬을 한 버퍼에 올려 `glDrawElementsInstanced`로 색상·광원 깊이를 각각 그린다. 확대 타일이 GPU 텍스처 크기 한도를 넘는 경우와 개별 확대 대조 경로는 8기씩 묶는다. 기체별 타일에 깊이와 클립을 분리하고 Bicubic으로 확대해 발밑 순서로 월드에 합성한다. 그림자 합성도 인스턴스 쿼드를 사용한다. 한 기체와 기종을 섞어 깊이 정렬하는 모드는 개별 경로를 사용한다.
+
+프레임 안에서 같은 포즈가 같은 순서로 들어간 본체·그림자 묶음은 업로드한 골격 행렬 버퍼를 공유한다. 다음 프레임에 다시 작성하며, 프레임별 재사용 묶음은 최대 32개까지 보관한다.
+
+화면에 들어온 인간형의 포즈는 동작별로 모아 각 기체의 재생 시각과 전환 가중치로 보간한다. 관절 계층 행렬은 Numba가 있으면 로딩 중 준비한 수치 커널에서 계산하고, 사용할 수 없으면 NumPy 경로를 쓴다. 스킨 팔레트를 여러 기체에 대해 한 번에 계산하고 각 결과를 해당 기체의 본체·그림자·총구 위치에 사용한다.
+
+새 동작은 Unreal의 같은 Skeleton으로 제작한 뒤 `runtime_mesh_export`로 출력하고 메시와 상대 참조 파일을 런타임 패키지에 둔다. 카탈로그의 `motions`와 교전 상태의 연결을 갱신한다. 공격 동작 교체 시 `attack_cuts_seconds`를 새 동작의 준비·공격·회수 경계에 맞춘다. 로컬 메시 패키지를 불러올 수 없는 환경에는 스프라이트 호환 경로가 있다.
+
+플레이어는 같은 깊이의 관절을 묶어 부모 월드 행렬과 곱한다. 본체·무장·잔상은 각자 요청한 클립 시각과 방향을 사용한다. 지면 입자 표현은 설정의 발생량·수명·상한을 적용하고 동일한 인스턴스 순서로 제출한다.

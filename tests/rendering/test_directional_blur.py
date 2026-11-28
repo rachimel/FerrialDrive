@@ -11,10 +11,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from ferrial_drive.rendering import PicoCanvas
 from ferrial_drive.ui.components import Rect
-from ferrial_drive.ui_v2.pico_renderer import PicoV2Renderer
+from ferrial_drive.ui.hud_renderer import PicoV2Renderer
 
 
 class DirectionalBlurTests(unittest.TestCase):
+    driver = "opengl"
+
     def setUp(self):
         self.environment = patch.dict(os.environ)
         self.environment.start()
@@ -25,7 +27,7 @@ class DirectionalBlurTests(unittest.TestCase):
         def hidden(title, x, y, width, height, flags):
             return create_window(title, x, y, width, height, (flags & ~p.SDL_WINDOW_SHOWN) | p.SDL_WINDOW_HIDDEN)
         with patch.object(p, 'SDL_CreateWindow', side_effect=hidden):
-            self.canvas = PicoCanvas(96, 64, 'Directional blur tests').open()
+            self.canvas = PicoCanvas(96, 64, 'Directional blur tests', driver=self.driver).open()
         self.renderer = PicoV2Renderer({}, {})
         self.assertEqual(self.canvas.info.name, 'opengl')
         self.renderer.clear('#000000')
@@ -137,6 +139,45 @@ class DirectionalBlurTests(unittest.TestCase):
         self.renderer.close()
         self.assertEqual(sampler.program, 0)
         self.assertIsNone(self.renderer.motion_texture)
+
+
+class NativeDirectionalBlurTests(DirectionalBlurTests):
+    driver = "native_gl"
+
+    def test_composite_keeps_the_outer_target_and_its_transform(self):
+        p, renderer = self.p, self.renderer
+        native = p.fdrive_native_gl
+        outer = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGBA8888,
+                                    p.SDL_TEXTUREACCESS_TARGET, 96, 64)
+        self.assertTrue(outer)
+        self.assertEqual(p.SDL_SetRenderTarget(p.renderer, outer), 0)
+        try:
+            bounds = Rect(35, 21, 16, 12)
+            with renderer.directional_blur(bounds, (10, 0), 0.8, 49, resolution_scale=0.5):
+                pass
+            renderer.clear("#000000")
+            with renderer.scaled(0.8, (48, 32)), renderer.clip(Rect(25, 14, 42, 25)), renderer.hud_batch():
+                before = renderer.draw_transform()
+                with (patch.object(native, "BindFramebuffer", wraps=native.BindFramebuffer) as bind,
+                      patch.object(renderer, "flush_batch", wraps=renderer.flush_batch) as flush):
+                    with renderer.directional_blur(bounds, (10, 0), 0.8, 49, resolution_scale=0.5):
+                        renderer.rect(bounds, "#FFFFFF")
+                    self.assertEqual(bind.call_count, 2)
+                    self.assertEqual(flush.call_count, 1)
+                self.assertIs(p.SDL_GetRenderTarget(p.renderer), outer)
+                self.assertEqual(renderer.draw_transform(), before)
+                self.assertEqual(native.state.scale, before[0])
+                with self.assertRaisesRegex(RuntimeError, "그리기 실패"):
+                    with renderer.directional_blur(bounds, (10, 0), 0.8, 49, resolution_scale=0.5):
+                        raise RuntimeError("그리기 실패")
+                self.assertIs(p.SDL_GetRenderTarget(p.renderer), outer)
+                self.assertEqual(renderer.draw_transform(), before)
+            pixels = self.pixels()
+            self.assertGreater(pixels[(27 * 96 + 43) * 4], 100)
+            self.assertEqual(pixels[(27 * 96 + 80) * 4], 0)
+        finally:
+            p.SDL_SetRenderTarget(p.renderer, None)
+            p.SDL_DestroyTexture(outer)
 
 
 if __name__ == '__main__':

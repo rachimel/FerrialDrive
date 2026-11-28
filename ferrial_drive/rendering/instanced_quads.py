@@ -187,18 +187,7 @@ class InstancedQuads(SdlOpenGLPass):
         if self.direct_target:
             self.glUniform4f(self.uniforms["screenTransform"], 0, 0, 1, 1)
             return
-        p = self.pico
-        vx, vy, vw, vh = self.viewport
-        sx, sy = ct.c_float(), ct.c_float()
-        p.SDL_RenderGetScale(p.renderer, ct.byref(sx), ct.byref(sy))
-        self.glUniform4f(self.uniforms["screenTransform"], vx, vy, sx.value, sy.value)
-        if p.SDL_RenderIsClipEnabled(p.renderer):
-            clip = p.SDL_Rect()
-            p.SDL_RenderGetClipRect(p.renderer, ct.byref(clip))
-            vx, vy = vx + int(clip.x * sx.value), vy + int(clip.y * sy.value)
-            vw, vh = int(clip.w * sx.value), int(clip.h * sy.value)
-        self.glEnable(0x0C11)
-        self.glScissor(vx, self.output_size[1] - vy - vh if self.target_flip > 0 else vy, vw, vh)
+        self.set_canvas_transform()
 
     def draw_tile_placements(self, groups, pivot, scale):
         """포즈당 원본 영역 하나와 기체별 발 위치·깊이 타일만 보낸다."""

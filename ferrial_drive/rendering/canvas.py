@@ -41,6 +41,28 @@ def apply_output_resolution(resolution, logical_size):
         commit()
 
 
+@contextmanager
+def prepare_vsync(enabled):
+    """VSync를 적용하고 저장에 실패하면 실제 창의 적용값을 복원한다."""
+    canvas = _active_canvas
+    if canvas is None:
+        yield lambda: None
+        return
+    previous = canvas.info.vsync_flag
+    committed = False
+
+    def commit():
+        nonlocal committed
+        committed = True
+
+    try:
+        canvas.set_vsync(enabled)
+        yield commit
+    finally:
+        if not committed and canvas.info.vsync_flag != previous:
+            canvas.set_vsync(previous)
+
+
 @dataclass(frozen=True)
 class RendererInfo:
     name: str
@@ -109,6 +131,11 @@ class PicoCanvas:
             elif driver:
                 pico.SDL_SetHint(pico.SDL_HINT_RENDER_DRIVER, driver.encode('utf-8'))
             pico.open_canvas(self.width, self.height, sync=self.vsync)
+            # Pico2D가 창과 함께 연 기본 믹서를 정리한다. 전투 출력 장치는 miniaudio가 소유한다.
+            if pico.audio_on:
+                pico.Mix_CloseAudio()
+                pico.audio_on = False
+            pico.Mix_Quit()
             # Pico2D의 일부 버전은 null 포인터의 None 검사로 fallback을 놓친다.
             if self._native_gl is None and not pico.renderer and pico.window:
                 pico.SDL_ResetHint(pico.SDL_HINT_RENDER_DRIVER)
@@ -141,6 +168,28 @@ class PicoCanvas:
             raise RuntimeError('닫힌 캔버스다.')
         self.pico.update_canvas()
 
+    def set_vsync(self, enabled):
+        if not self.opened:
+            raise RuntimeError("닫힌 캔버스다.")
+        if type(enabled) is not bool:
+            raise ValueError("수직동기화는 bool이어야 한다.")
+        if enabled == self.info.vsync_flag:
+            return
+        p = self.pico
+        native = getattr(p, "fdrive_native_gl", None)
+        if native is not None:
+            result = p.SDL_GL_SetSwapInterval(int(enabled))
+            native.vsync = p.SDL_GL_GetSwapInterval() != 0
+        else:
+            set_renderer_vsync = getattr(p, "SDL_RenderSetVSync", None)
+            if set_renderer_vsync is None:
+                raise RuntimeError("현재 SDL 버전에서 수직동기화를 적용할 수 없다.")
+            result = set_renderer_vsync(p.renderer, int(enabled))
+        self.info = renderer_info(p)
+        if result != 0 or self.info.vsync_flag != enabled:
+            raise RuntimeError("현재 렌더러에서 수직동기화를 적용할 수 없다.")
+        self.vsync = enabled
+
     def resize_output(self, width, height, *, logical_size):
         """UI·월드 논리 좌표를 유지하며 실제 출력 픽셀 수와 창 크기를 바꾼다."""
         if not self.opened:
@@ -167,6 +216,8 @@ class PicoCanvas:
             try:
                 self.pico.close_canvas()
             finally:
+                if hasattr(self.pico, "fdrive_program_cache"):
+                    del self.pico.fdrive_program_cache
                 self.pico.renderer = self.pico.window = None
                 self.opened = False
                 _active_canvas = None

@@ -96,6 +96,19 @@ class RenderingRuntimeTests(unittest.TestCase):
         self.assertTrue(program.manager.closed)
         self.assertIsNone(program.pico.renderer)
 
+    def test_phase_recording_failure_still_closes_resources_and_canvas(self):
+        program = SampleProgram()
+
+        def record_phase(phase, *_):
+            if phase == 'exit':
+                raise RuntimeError('phase recording failed')
+
+        with self.assertRaisesRegex(RuntimeError, 'phase recording failed'):
+            self.run_program(program, record_phase=record_phase)
+        self.assertEqual(program.actions[-1], 'exit')
+        self.assertTrue(program.manager.closed)
+        self.assertIsNone(program.pico.renderer)
+
     def test_quit_event_stops_before_update_and_draw(self):
         from ctypes import byref
         program = SampleProgram()
