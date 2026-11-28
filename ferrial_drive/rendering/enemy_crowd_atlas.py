@@ -120,13 +120,16 @@ class EnemyCrowdAtlas:
         return shadow_count
 
     def prepare_compute(self, scope, body_runs, zoom, shadows_enabled, screen_bounds, *, sort_shadows=False):
-        if self.compute_frame is None:
-            from .crowd_compute_frame import CrowdComputeFrame
-            self.compute_frame = CrowdComputeFrame(self.pico, self)
-        frame = self.compute_frame
+        frame = self.ensure_compute_frame()
         shadow_count = frame.prepare(body_runs, zoom, shadows_enabled, screen_bounds, sort_shadows=sort_shadows)
         scope.enter_context(frame.bindings())
         return frame, shadow_count
+
+    def ensure_compute_frame(self):
+        if self.compute_frame is None:
+            from .crowd_compute_frame import CrowdComputeFrame
+            self.compute_frame = CrowdComputeFrame(self.pico, self)
+        return self.compute_frame
 
     def active_frame(self):
         frame = self.compute_frame

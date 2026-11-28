@@ -9,12 +9,16 @@
 #include <limits>
 #include <new>
 #include <vector>
+#include "crowd_buffers.h"
 
 #ifdef _WIN32
 #define GL_CALL __stdcall
 #else
 #define GL_CALL
 #endif
+
+PyObject* crowd_playback(PyObject*, PyObject* args);
+PyObject* crowd_select(PyObject*, PyObject* args);
 
 namespace {
 struct PythonError {};
@@ -63,6 +67,15 @@ PyObject* create(PyObject*, PyObject*) {
     PyObject* result = PyCapsule_New(p, "FDrive.CrowdBatch", destroy);
     if (!result) delete p;
     return result;
+}
+void finish(Batch& out, bool sort) {
+    if (sort) std::sort(out.shadows.begin(), out.shadows.end());
+    out.shadow_count = checked_size(out.shadows.size());
+    checked_size(out.seeds.size() + out.shadow_count);
+    if (out.shadow_count) out.ranges.push_back({0, out.shadow_count});
+    for (auto span : out.bodies) out.ranges.push_back({out.shadow_count + span[0], span[1]});
+    out.span_count = checked_size(out.ranges.size());
+    for (auto shadow : out.shadows) out.ranges.push_back({shadow.second, 0});
 }
 void prepare(Batch& out, PyObject* runs, PyObject* streams, double zoom, bool shadows, bool sort) {
     out.seeds.clear(); out.shadows.clear(); out.bodies.clear(); out.ranges.clear();
@@ -119,13 +132,7 @@ void prepare(Batch& out, PyObject* runs, PyObject* streams, double zoom, bool sh
         if (count) out.bodies.push_back({first, count});
     }
     if (PyErr_Occurred()) throw PythonError{};
-    if (sort) std::sort(out.shadows.begin(), out.shadows.end());
-    out.shadow_count = checked_size(out.shadows.size());
-    checked_size(out.seeds.size() + out.shadow_count);
-    if (out.shadow_count) out.ranges.push_back({0, out.shadow_count});
-    for (auto span : out.bodies) out.ranges.push_back({out.shadow_count + span[0], span[1]});
-    out.span_count = checked_size(out.ranges.size());
-    for (auto shadow : out.shadows) out.ranges.push_back({shadow.second, 0});
+    finish(out, sort);
 }
 
 // 바인딩한 컨텍스트의 함수 포인터만 사용한다. GL 객체 수명은 Python 소유자에게 남긴다.
@@ -183,6 +190,89 @@ void dispatch(const Batch& b, PyObject* functions, PyObject* config, PyObject* b
     }
     bind(STORAGE, old_storage); flush();
 }
+// 결과 구간 표를 만들고, 함수 포인터가 있으면 제출한다.
+PyObject* publish(Batch& b, PyObject* functions, PyObject* config, PyObject* bounds) {
+    Ref slots(PyDict_New());
+    for (std::uint32_t i = 0; i < b.span_count; ++i) {
+        Ref key(PyLong_FromUnsignedLong(b.ranges[i][0])), value(PyLong_FromUnsignedLong(i));
+        if (PyDict_SetItem(slots.value, key.value, value.value) < 0) throw PythonError{};
+    }
+    // 결과 객체까지 준비한 뒤 GL을 변경하여 Python 오류가 반쪽 제출을 남기지 않게 한다.
+    Ref result(Py_BuildValue("IIOK", b.shadow_count, checked_size(b.seeds.size()), slots.value,
+                            static_cast<unsigned long long>(b.seeds.size() * 64 + b.ranges.size() * 8)));
+    if (b.span_count && functions != Py_None) dispatch(b, functions, config, bounds);
+    return Py_NewRef(result.value);
+}
+// 정렬된 배열 입력에서 prepare와 같은 Seed를 만든다. 구간은 계층 렌더처럼 종류와 개별 렌더 적에서 끊는다.
+void pack(Batch& b, PyObject* args, PyObject*& functions, PyObject*& config, PyObject*& bounds) {
+    Buffer records, rows, slots, layers, xs, foots, motions, directions, seconds, flags, streams, scales, radii;
+    PyObject* capsule = nullptr;
+    Py_ssize_t stride = 0, health = 0, deferred = 0;
+    int motion_count = 0, shadows = 0, sort = 0;
+    if (!PyArg_ParseTuple(args, "Oy*nnny*y*y*y*y*y*y*y*y*y*iy*y*ppOOO", &capsule, &records.view, &stride, &health,
+            &deferred, &rows.view, &slots.view, &layers.view, &xs.view, &foots.view, &motions.view,
+            &directions.view, &seconds.view, &flags.view, &streams.view, &motion_count, &scales.view, &radii.view,
+            &shadows, &sort, &functions, &config, &bounds)) throw PythonError{};
+    const auto fail = [](const char* message) { PyErr_SetString(PyExc_ValueError, message); throw PythonError{}; };
+    const Py_ssize_t count = rows.view.len / 8, slot_count = scales.view.len / 8;
+    if (stride <= 0 || motion_count <= 0 || health < 0 || health + 8 > stride || deferred < 0 || deferred >= stride
+            || slots.view.len != count * 4 || layers.view.len != count * 4 || xs.view.len != count * 8
+            || foots.view.len != count * 8 || motions.view.len != count || directions.view.len != count
+            || seconds.view.len != count * 8 || flags.view.len != count || radii.view.len != slot_count * 8
+            || streams.view.len != slot_count * motion_count * 8 * 16)
+        fail("군집 배열 패킹 버퍼 크기가 일치하지 않는다.");
+    b.seeds.clear(); b.shadows.clear(); b.bodies.clear(); b.ranges.clear();
+    b.shadow_count = b.span_count = 0;
+    const Py_ssize_t record_count = records.view.len / stride;
+    std::uint32_t first = 0;
+    std::int32_t run_layer = 0;
+    const auto close_run = [&]() {
+        const auto length = checked_size(b.seeds.size()) - first;
+        if (length) b.bodies.push_back({first, length});
+        first = checked_size(b.seeds.size());
+    };
+    for (Py_ssize_t i = 0; i < count; ++i) {
+        if (!data<std::uint8_t>(flags)[i]) { close_run(); continue; }
+        const auto row = data<std::int64_t>(rows)[i];
+        const auto slot = data<std::int32_t>(slots)[i];
+        const auto layer = data<std::int32_t>(layers)[i];
+        const int motion = data<std::int8_t>(motions)[i], direction = data<std::int8_t>(directions)[i];
+        if (row < 0 || row >= record_count || slot < 0 || slot >= slot_count || motion < 0 || motion >= motion_count
+                || direction < 0 || direction >= 8) fail("군집 행의 번호가 범위를 벗어났다.");
+        if (b.seeds.size() != first && layer != run_layer) close_run();
+        run_layer = layer;
+        const auto* stream = data<std::int32_t>(streams) + ((slot * motion_count + motion) * 8 + direction) * 4;
+        if (stream[1] <= 0) fail("군집 아틀라스에 없는 자세다.");
+        Seed seed{};
+        seed.x = data<double>(xs)[i]; seed.foot = data<double>(foots)[i];
+        seed.scale = data<double>(scales)[slot]; seed.seconds = data<double>(seconds)[i];
+        seed.shadow_scale = seed.scale;
+        if (!std::isfinite(seed.x) || !std::isfinite(seed.foot) || !std::isfinite(seed.scale)
+                || !std::isfinite(seed.seconds)) fail("군집 입력은 유한 수여야 한다.");
+        std::copy(stream, stream + 4, seed.pose);
+        const char* record = data<const char>(records) + row * stride;
+        std::int64_t hp;
+        std::memcpy(&hp, record + health, 8);
+        if (shadows && (hp > 0 || record[deferred])) {
+            b.shadows.emplace_back(seed.foot, checked_size(b.seeds.size()));
+            if (seed.pose[3] < 0) seed.shadow_scale = data<double>(radii)[slot];
+        }
+        b.seeds.push_back(seed);
+    }
+    close_run();
+    finish(b, sort != 0);
+}
+PyObject* pack_submit(PyObject*, PyObject* args) {
+    try {
+        if (PyTuple_GET_SIZE(args) < 1) { PyErr_SetString(PyExc_TypeError, "배치 저장소가 필요하다."); return nullptr; }
+        Batch& b = batch(PyTuple_GET_ITEM(args, 0));
+        PyObject *functions = nullptr, *config = nullptr, *bounds = nullptr;
+        pack(b, args, functions, config, bounds);
+        return publish(b, functions, config, bounds);
+    } catch (const PythonError&) { return nullptr; }
+      catch (const std::bad_alloc&) { return PyErr_NoMemory(); }
+      catch (...) { PyErr_SetString(PyExc_RuntimeError, "C++ 군집 배열 배치 실패"); return nullptr; }
+}
 PyObject* prepare_submit(PyObject*, PyObject* args) {
     PyObject *capsule, *runs, *streams, *functions, *config, *bounds;
     double zoom; int shadows, sort;
@@ -191,16 +281,7 @@ PyObject* prepare_submit(PyObject*, PyObject* args) {
         if (!std::isfinite(zoom)) { PyErr_SetString(PyExc_ValueError, "zoom은 유한 수여야 한다."); throw PythonError{}; }
         Batch& b = batch(capsule);
         prepare(b, runs, streams, zoom, shadows != 0, sort != 0);
-        Ref slots(PyDict_New());
-        for (std::uint32_t i = 0; i < b.span_count; ++i) {
-            Ref key(PyLong_FromUnsignedLong(b.ranges[i][0])), value(PyLong_FromUnsignedLong(i));
-            if (PyDict_SetItem(slots.value, key.value, value.value) < 0) throw PythonError{};
-        }
-        // 결과 객체까지 준비한 뒤 GL을 변경하여 Python 오류가 반쪽 제출을 남기지 않게 한다.
-        Ref result(Py_BuildValue("IIOK", b.shadow_count, checked_size(b.seeds.size()), slots.value,
-                                static_cast<unsigned long long>(b.seeds.size() * 64 + b.ranges.size() * 8)));
-        if (b.span_count && functions != Py_None) dispatch(b, functions, config, bounds);
-        return Py_NewRef(result.value);
+        return publish(b, functions, config, bounds);
     } catch (const PythonError&) { return nullptr; }
       catch (const std::bad_alloc&) { return PyErr_NoMemory(); }
       catch (...) { PyErr_SetString(PyExc_RuntimeError, "C++ 군집 배치 실패"); return nullptr; }
@@ -218,6 +299,9 @@ PyMethodDef methods[] = {
     {"create", create, METH_NOARGS, "재사용 CPU 배치 저장소 생성"},
     {"prepare_submit", prepare_submit, METH_VARARGS, "군집 패킹·업로드·Compute 제출"},
     {"snapshot", snapshot, METH_O, "검증용 패킹 바이트 복사"},
+    {"playback", crowd_playback, METH_VARARGS, "적 레코드의 재생 자세 계산"},
+    {"select", crowd_select, METH_VARARGS, "군집 후보 선별·정렬"},
+    {"pack_submit", pack_submit, METH_VARARGS, "배열 입력 패킹·제출"},
     {nullptr, nullptr, 0, nullptr}
 };
 PyModuleDef module = {PyModuleDef_HEAD_INIT, "_fdrive_render_batch", nullptr, -1, methods};

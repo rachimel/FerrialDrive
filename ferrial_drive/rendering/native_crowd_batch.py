@@ -39,9 +39,20 @@ class NativeCrowdBatch:
     def prepare(self, frame, runs, zoom, shadows, bounds, sort_shadows):
         # 이전 VBO 큐를 먼저 비운다. 객체 속성은 읽지만 GL 객체의 생성·해제는 기존 소유자에게 남긴다.
         frame.native._submit_vertices()
-        shadow_count, body_count, slots, upload_bytes = self.module.prepare_submit(
+        return self._applied(frame, self.module.prepare_submit(
             self.storage, runs, frame.body_streams, zoom, shadows, sort_shadows,
-            self.functions, self.config, tuple(bounds))
+            self.functions, self.config, tuple(bounds)))
+
+    def submit_arrays(self, frame, layout, selection, flags, zoom, shadows, bounds, sort_shadows):
+        frame.native._submit_vertices()
+        return self._applied(frame, layout.pack_submit(
+            self.storage, selection.storage.records, selection.rows, selection.slots, selection.layers,
+            selection.xs, selection.foots, selection.motions, selection.directions, selection.seconds, flags,
+            zoom, shadows, sort_shadows, self.functions, self.config, tuple(bounds)))
+
+    @staticmethod
+    def _applied(frame, result):
+        shadow_count, body_count, slots, upload_bytes = result
         frame.uploads = 2 if slots else 0
         frame.dispatches = int(bool(slots))
         frame.submits = 0

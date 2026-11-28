@@ -467,7 +467,7 @@ def run_worker(args, applied, profile):
                         }
                         crowd = app.encounter_view.crowd_atlas
                         frame = crowd.compute_frame if crowd is not None else None
-                        result["crowd_backend"] = ("cpp" if frame is not None and frame.cpp_batch is not None else "python")
+                        result["crowd_backend"] = getattr(frame, "backend", "python")
                     result["settings_final"] = asdict(app.game_settings)
                     if canvas.pico.SDL_GetRendererOutputSize(canvas.pico.renderer, ct.byref(width), ct.byref(height)) != 0:
                         raise RuntimeError("최종 출력 해상도 조회 실패")

@@ -168,14 +168,21 @@ class CrowdComputeFrame(CrowdInstanceFrame):
             self.compute_buffers = tuple(GL.glGenBuffers(4))
             self._upload(self.compute_buffers[1], atlas_data, GL.GL_STATIC_DRAW)
             backend = os.environ.get("FDRIVE_CROWD_BACKEND", "python")
-            if backend not in ("python", "cpp"):
-                raise ValueError("FDRIVE_CROWD_BACKEND는 python 또는 cpp다.")
-            if backend == "cpp":
+            if backend not in ("python", "cpp", "arrays"):
+                raise ValueError("FDRIVE_CROWD_BACKEND는 python, cpp 또는 arrays다.")
+            self.backend = backend
+            if backend != "python":
                 from .native_crowd_batch import NativeCrowdBatch
                 self.cpp_batch = NativeCrowdBatch(self)
         except BaseException:
             self.close()
             raise
+
+    def submit_arrays(self, layout, selection, flags, zoom, shadows_enabled, screen_bounds, *, sort_shadows):
+        if getattr(self, "diagnostic_stage", None) is not None:
+            raise RuntimeError("C++ 후보의 내부 단계는 Python GPU_STAGE_PROBE와 함께 계측할 수 없다.")
+        return self.cpp_batch.submit_arrays(self, layout, selection, flags, zoom, shadows_enabled,
+                                            screen_bounds, sort_shadows)
 
     def prepare(self, body_runs, zoom, shadows_enabled, screen_bounds, *, sort_shadows=False):
         if self.cpp_batch is not None:

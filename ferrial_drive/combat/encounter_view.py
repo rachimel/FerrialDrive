@@ -1,5 +1,6 @@
 """교전용 스프라이트·기본 도형·공격 표현. 판정은 EnemyEncounter가 소유한다."""
 
+import os
 from collections import Counter
 from contextlib import ExitStack
 from itertools import groupby
@@ -46,6 +47,10 @@ class EncounterView:
         self.sprites = {}
         self.humanoid_mesh = None
         self.crowd_atlas = None
+        self.crowd_arrays = None
+        if os.environ.get("FDRIVE_CROWD_BACKEND") == "arrays":
+            from .crowd_array_view import CrowdArrayPath
+            self.crowd_arrays = CrowdArrayPath()
         self.batch_crowd_atlas = True
         self.upload_crowd_frame = False
         self.compute_crowd_frame = False
@@ -194,27 +199,36 @@ class EncounterView:
         bounds = (-margin, -margin, width + margin, height + margin)
         if probe:
             probe.mark("initialize")
-        for enemy, x, foot in self.visible_enemies(encounter.enemies.values(), window_size, encounter=encounter,
-                                                   candidate_margin=1 if compute else 0):
-            kind = enemy.profile.kind
-            if kind == "humanoid" and mesh is not None:
-                sprite, playback, shared = None, None, HUMANOID_MESH
-            else:
-                sprite = self.sprites.get(kind)
-                playback = sprite.playback(enemy) if sprite else None
-                shared = bool(sprite and sprite.part_counts and
-                              use_shared_frame(enemy, player_position_m, locked_id, shared_radius))
-                if shared and self.crowd_atlas and self.crowd_atlas.supports(kind, playback):
-                    shared = CROWD_ATLAS
-            if compute and (shared != CROWD_ATLAS or self.show_enemy_labels or enemy.phase == "active"):
-                if not (bounds[0] <= x <= bounds[2] and bounds[1] <= foot <= bounds[3]):
-                    continue
-            if shared == HUMANOID_MESH:
-                humanoids.append(enemy)
-            placed.append((foot, x, enemy, sprite, playback, shared))
+        selection = None
+        if compute and layered and self.crowd_arrays is not None and self.crowd_arrays.supports(self, encounter):
+            frame_owner = self.crowd_atlas.ensure_compute_frame()
+            selection = self.crowd_arrays.select(self, encounter, frame_owner, window_size, margin,
+                player_position_m, locked_id, shared_radius, use_shared_frame, HUMANOID_MESH, CROWD_ATLAS)
+            # 개별 렌더 적만 행으로 만들었다. 이미 그리기 순서다.
+            placed, humanoids = selection.individual, selection.humanoids
+        else:
+            for enemy, x, foot in self.visible_enemies(encounter.enemies.values(), window_size, encounter=encounter,
+                                                       candidate_margin=1 if compute else 0):
+                kind = enemy.profile.kind
+                if kind == "humanoid" and mesh is not None:
+                    sprite, playback, shared = None, None, HUMANOID_MESH
+                else:
+                    sprite = self.sprites.get(kind)
+                    playback = sprite.playback(enemy) if sprite else None
+                    shared = bool(sprite and sprite.part_counts and
+                                  use_shared_frame(enemy, player_position_m, locked_id, shared_radius))
+                    if shared and self.crowd_atlas and self.crowd_atlas.supports(kind, playback):
+                        shared = CROWD_ATLAS
+                if compute and (shared != CROWD_ATLAS or self.show_enemy_labels or enemy.phase == "active"):
+                    if not (bounds[0] <= x <= bounds[2] and bounds[1] <= foot <= bounds[3]):
+                        continue
+                if shared == HUMANOID_MESH:
+                    humanoids.append(enemy)
+                placed.append((foot, x, enemy, sprite, playback, shared))
         if probe:
             probe.mark("visible_playback_classify")
-        if not placed and not encounter.projectiles and encounter.result == "running":
+        if (not placed and not (selection is not None and len(selection))
+                and not encounter.projectiles and encounter.result == "running"):
             r.stats["placed_enemies"] = 0
             r.stats.update(crowd_frame_uploads=0, crowd_frame_instances=0, crowd_frame_submits=0,
                            crowd_compute_dispatches=0, crowd_compute_input_bytes=0, crowd_layered_body_submits=0,
@@ -226,11 +240,13 @@ class EncounterView:
             mesh.prepare_all(humanoids)
         if probe:
             probe.mark("humanoid_poses")
-        if layered:
-            placed.sort(key=lambda row: (ENEMY_LAYER_ORDER[row[2].profile.kind], row[0]))
-        else:
-            placed.sort(key=lambda row: row[0])
-        r.stats["placed_enemies"] = len(placed)
+        if selection is None:
+            if layered:
+                placed.sort(key=lambda row: (ENEMY_LAYER_ORDER[row[2].profile.kind], row[0]))
+            else:
+                placed.sort(key=lambda row: row[0])
+        r.stats["placed_enemies"] = len(placed if selection is None else selection)
+        r.stats["crowd_array_path"] = int(selection is not None)
         if probe:
             probe.mark("sort")
         requests = {}
@@ -259,7 +275,14 @@ class EncounterView:
         r.stats.update(crowd_frame_uploads=0, crowd_frame_instances=0, crowd_frame_submits=0,
                        crowd_compute_dispatches=0, crowd_compute_input_bytes=0, crowd_layered_body_submits=0,
                        humanoid_mesh_draws=0)
-        if compute and any(row[-1] == CROWD_ATLAS for row in placed):
+        if selection is not None:
+            frame, shadow_count, placed = self.crowd_arrays.submit(selection, placed, self.crowd_atlas,
+                frame_owner, scope, zoom, shadow_opacity > 0, bounds)
+            if frame is not None:
+                r.stats.update(crowd_frame_uploads=frame.uploads, crowd_frame_instances=frame.instances,
+                               crowd_compute_dispatches=frame.dispatches,
+                               crowd_compute_input_bytes=frame.upload_bytes)
+        elif compute and any(row[-1] == CROWD_ATLAS for row in placed):
             if layered and not self.show_enemy_labels:
                 runs = (rows for kind, rows in groupby(
                     placed, lambda row: row[2].profile.kind if row[-1] == CROWD_ATLAS else None) if kind is not None)
@@ -527,6 +550,19 @@ class EncounterView:
         motions = r.stats["enemy_motions"]
         streamed = self.crowd_atlas.active_frame() is not None
         count = 0
+        rows = list(rows)
+        if rows and type(rows[0][2]).__name__ == "CrowdSegment":
+            # 배열 경로는 구간 통계를 한 번에 더하고 공격 중인 적만 행으로 받는다.
+            for row in rows:
+                segment = row[2]
+                count += segment.count
+                for key, amount in segment.motions.items():
+                    motions[key] = motions.get(key, 0) + amount
+                if ranged_effects is not None:
+                    for foot, x, enemy, sprite, playback, _ in segment.active:
+                        muzzles = self._crowd_muzzles(enemy, sprite, playback, x, foot, zoom)
+                        self._draw_active_attack(enemy, zoom, muzzles, None, ranged_effects)
+            rows = ()
         for foot, x, enemy, sprite, playback, _ in rows:
             kind = enemy.profile.kind
             count += 1
@@ -593,6 +629,8 @@ class EncounterView:
 
     def _shared_body_key(self, row, *, separate_effects=False):
         _, _, enemy, sprite, playback, shared = row
+        if type(enemy).__name__ == "CrowdSegment":
+            return CROWD_ATLAS
         # 공격 효과·디버그 표시·개별 기체를 경계로 원래의 가림 순서를 보존한다.
         if self.show_enemy_labels or sprite is None:
             return None

@@ -1410,3 +1410,15 @@
 ## FDLOG-20261128-target-columns
 
 - [표적 좌표 배열 경로 후보](2026-11-28-target-columns.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-target-columns:scope]]. 개별 발언 시각. 검색 단서: `Python -> C++로 Hotpath`, `응, 배열 구조로`.
+
+## FDLOG-20261128-crowd-playback
+
+- [군집 재생 자세의 C++ 계산부](2026-11-28-crowd-playback.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-crowd-playback:scope]]. 개별 발언 시각. 검색 단서: `응, 넘어가`, `응, 군집 전체`.
+
+## FDLOG-20261128-crowd-layout
+
+- [군집 선별·정렬·GPU 입력의 C++ 생성](2026-11-28-crowd-layout.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-crowd-layout:scope]]. 개별 발언 시각. 검색 단서: `응, 이어서`.
+
+## FDLOG-20261128-crowd-array-render
+
+- [군집 배열 렌더 경로의 선택형 연결](2026-11-28-crowd-array-render.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-crowd-array-render:scope]]. 개별 발언 시각. 검색 단서: `응, 연결해`, `백그라운드에서 실행해서`.
