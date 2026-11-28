@@ -15,7 +15,6 @@ JRPG식 3/4 Top-Down 화면과 사전 렌더링한 2D 에셋을 사용한다.
 - [전투 테스트](samples/combat_test_v1_5/README.md): 다수 적 교전 실행·조작·검증 범위
 - [전투 밸런스 CSV](combat_balance.csv): 무기·필살기·Break 등의 훈련장 시험값
 - [검 이동 Unit Test](docs/unit-tests/sword_movement.md): 검 장착 기체·1km 흙바닥·눈금·달리기/대시/부스트·그림자
-- [UI 작업 정리](docs/unit-tests/ui_checkpoint.md): 완료 범위·모듈 책임·미완료·다음 작업·검증 상태
 - [UI Unit Test 명세](docs/unit-tests/ui_unit_test.md): 현재 우선 검증할 두 장면·입력·HUD·애니메이션
 - [독립 Unit Test 실행기](Tools/unit_test_runner/README.md): 공통 실행 규약과 테스트 `.py` 실행 방법
 - [대화 기록](Tools/conversation_log_viewer/README.md): 루트 `대화 기록.lnk`로 요약 검색·누락 보완·되돌리기
