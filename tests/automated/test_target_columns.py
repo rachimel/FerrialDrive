@@ -47,6 +47,11 @@ class TargetColumnTests(unittest.TestCase):
             counts.append((len(found[0]), len(found[1])))
         return counts[1]
 
+    def test_default_backend_is_columns(self):
+        with patch.dict(os.environ):
+            os.environ.pop("FDRIVE_TARGET_BACKEND", None)
+            self.assertIsNotNone(create_target_columns())
+
     def test_backend_selection(self):
         for value, expected in (("dict", False), ("columns", True)):
             with patch.dict(os.environ, {"FDRIVE_TARGET_BACKEND": value}):

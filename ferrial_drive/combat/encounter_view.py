@@ -1,12 +1,12 @@
 """교전용 스프라이트·기본 도형·공격 표현. 판정은 EnemyEncounter가 소유한다."""
 
-import os
 from collections import Counter
 from contextlib import ExitStack
 from itertools import groupby
 from math import sin
 
 from ferrial_drive.ui.components import Rect
+from ferrial_drive.rendering.crowd_backend import resolve_crowd_backend
 from ferrial_drive.rendering.enemy_part_batch import EnemyUpscaleScratch
 from ferrial_drive.rendering.primitive_batch import PrimitiveBatch
 from .geometry import Vec2
@@ -48,7 +48,7 @@ class EncounterView:
         self.humanoid_mesh = None
         self.crowd_atlas = None
         self.crowd_arrays = None
-        if os.environ.get("FDRIVE_CROWD_BACKEND") == "arrays":
+        if resolve_crowd_backend()[0] == "arrays":
             from .crowd_array_view import CrowdArrayPath
             self.crowd_arrays = CrowdArrayPath()
         self.batch_crowd_atlas = True

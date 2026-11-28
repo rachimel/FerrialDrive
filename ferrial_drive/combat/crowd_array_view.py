@@ -1,6 +1,7 @@
-"""군집 적을 Python 행으로 만들지 않고 교전 렌더에 넘기는 선택형 경로.
+"""군집 적을 Python 행으로 만들지 않고 교전 렌더에 넘기는 경로.
 
-FDRIVE_CROWD_BACKEND=arrays에서만 사용한다. 개별 렌더 적은 기존 행 형식을 유지하고,
+군집 backend가 arrays일 때 사용한다. 기본값이며 rendering/crowd_backend.py가 정한다.
+개별 렌더 적은 기존 행 형식을 유지하고,
 연속 군집은 CrowdSegment 행 하나로 대신해 기존 계층·가림 순서를 따른다.
 """
 

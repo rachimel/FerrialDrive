@@ -11,8 +11,11 @@ import numpy as np
 from .state import RadarContact
 
 
+DEFAULT_BACKEND = "columns"
+
+
 def create_target_columns():
-    backend = os.environ.get("FDRIVE_TARGET_BACKEND", "dict")
+    backend = os.environ.get("FDRIVE_TARGET_BACKEND", DEFAULT_BACKEND)
     if backend not in ("dict", "columns"):
         raise ValueError("FDRIVE_TARGET_BACKEND는 dict 또는 columns다.")
     return TargetColumns() if backend == "columns" else None
