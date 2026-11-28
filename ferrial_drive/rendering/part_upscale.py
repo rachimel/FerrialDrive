@@ -180,7 +180,7 @@ class PartSheetUpscaler:
         self.pico = pico
         fragment = FRAGMENT_SHADER.replace(b"uniform vec4 frameBounds;",
                                            b"flat in vec4 sourceBounds;\n#define frameBounds sourceBounds", 1)
-        fragment = fragment.replace(b"varying vec2 texel;", b"in vec2 texel;", 1)
+        fragment = fragment.replace(b"in vec2 texel;", b"in vec2 texel;", 1)
         self.sampler = InstancedQuads(pico, fragment_shader=fragment, per_instance_source=True,
                                       extra_uniforms=("artwork", "atlasSize", "modulation", "premultipliedSource"))
         self.aa = None

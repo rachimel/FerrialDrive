@@ -22,7 +22,7 @@ COAT_SAMPLE_FIELDS = (("coatA", "coat", "a", "coat"), ("coatB", "coat", "b", "co
 POSE_UNIFORM_CACHE_SIZE = 64
 
 
-PART_SHADER = '''#version 120
+PART_SHADER = '''#version 330 core
 #define PARTS PART_LIMIT
 #ifdef ANGULAR
 #define VIEWS (PARTS*2)
@@ -54,9 +54,11 @@ uniform vec4 colorPlacementA[VIEWS], colorPlacementB[VIEWS], depthPlacementA[VIE
 uniform vec4 energyTint, rimLight, modulation;
 #ifdef DEFERRED_SURFACE
 uniform float deferredProfile;
-#define PART_OUTPUT gl_FragData[0]
+layout(location = 0) out vec4 surfaceOut[4];
+#define PART_OUTPUT surfaceOut[0]
 #else
-#define PART_OUTPUT gl_FragColor
+out vec4 outColor;
+#define PART_OUTPUT outColor
 #endif
 #ifdef PART_INSTANCES
 in float localPhase;
@@ -76,7 +78,7 @@ uniform float effectOpacity, brightness;
 #endif
 uniform vec4 weaponIndices, weaponTint;
 uniform float weaponAlpha, hiddenParts;
-varying vec2 texel;
+in vec2 texel;
 #ifdef CACHE_KEYPOSE_SAMPLES
 flat in ivec4 sampleTile;
 flat in int sampleBase;
@@ -490,10 +492,10 @@ PART_DEPTH_ORDER
         vec3 normal=normalize(field.rgb/base.a*2.0-1.0+vec3(0.00001));
         float emission=clamp(field.a*max(1.0,energyTint.a)/base.a,0.0,1.0);
         vec2 coat=clamp(coatProperties[first]/base.a,0.0,1.0);
-        gl_FragData[0]=vec4(clamp(base.rgb/base.a,0.0,1.0),base.a);
-        gl_FragData[1]=vec4(normal,emission);
-        gl_FragData[2]=vec4(clamp(materialProperties[first]/base.a,0.0,1.0),coat.x);
-        gl_FragData[3]=vec4(worldAt(texel,depths[first]),2.0*(deferredProfile+1.0)+coat.y);
+        surfaceOut[0]=vec4(clamp(base.rgb/base.a,0.0,1.0),base.a);
+        surfaceOut[1]=vec4(normal,emission);
+        surfaceOut[2]=vec4(clamp(materialProperties[first]/base.a,0.0,1.0),coat.x);
+        surfaceOut[3]=vec4(worldAt(texel,depths[first]),2.0*(deferredProfile+1.0)+coat.y);
         return;
     }
 #endif
@@ -527,9 +529,9 @@ PART_DEPTH_ORDER
     }
     PART_OUTPUT=vec4(rgb*modulation.rgb*brightness,c.a*modulation.a*effectOpacity);
 #ifdef DEFERRED_SURFACE
-    gl_FragData[1]=vec4(0.0);
-    gl_FragData[2]=vec4(0.0);
-    gl_FragData[3]=vec4(0.0);
+    surfaceOut[1]=vec4(0.0);
+    surfaceOut[2]=vec4(0.0);
+    surfaceOut[3]=vec4(0.0);
 #endif
 }
 #endif
@@ -589,9 +591,9 @@ class PartPainter:
                 declarations.extend((f"uniform sampler2D {name};", f"uniform vec2 {size};"))
                 uniforms.extend((name, size))
                 condition = f"if(bank<{index + .5}) " if index < texture_banks - 1 else ""
-                samples.append(f"{condition}return texture2D({name},coord(p,rect,{size}));")
+                samples.append(f"{condition}return texture({name},coord(p,rect,{size}));")
             declarations.append(f"vec4 read_{kind}(vec2 p,vec4 rect,float bank) {{ {' '.join(samples)} }}")
-        defines = f"#version 120\n#define BANKS {banks}" + ("\n#define ANGULAR" if angular else "")
+        defines = f"#version 330 core\n#define BANKS {banks}" + ("\n#define ANGULAR" if angular else "")
         if paged:
             defines += "\n#define PART_PAGES"
         if frame_crop:
@@ -621,7 +623,7 @@ class PartPainter:
                 defines += "\n#define KEYPOSE_SAMPLES_FP16"
                 if keypose_samples_offsets:
                     defines += "\n#define KEYPOSE_SAMPLES_OFFSETS"
-        shader = PART_SHADER.replace(b"#version 120", defines.encode(), 1)
+        shader = PART_SHADER.replace(b"#version 330 core", defines.encode(), 1)
         shader = shader.replace(b"PART_LIMIT", str(part_count).encode())
         shader = shader.replace(b"PART_DEPTH_ORDER", depth_order_shader(part_count))
         shader = shader.replace(b"PAGE_SAMPLERS", "\n".join(declarations).encode())
@@ -652,8 +654,8 @@ class PartPainter:
         if array_pages:
             if instanced or paged:
                 raise ValueError("방향 배열은 독립 PBR 파츠 사각형을 사용한다.")
-            shader = shader.replace(b"#version 120", b"#version 130", 1)
-            sampler_options["vertex_shader"] = QUAD_VERTEX_SHADER.replace(b"#version 120", b"#version 130", 1)
+            shader = shader.replace(b"#version 330 core", b"#version 330 core", 1)
+            sampler_options["vertex_shader"] = QUAD_VERTEX_SHADER.replace(b"#version 330 core", b"#version 330 core", 1)
         if instance_table:
             sampler_options.update(instance_table=True, coverage_instances=depth_coverage)
         if cache_keypose_samples:

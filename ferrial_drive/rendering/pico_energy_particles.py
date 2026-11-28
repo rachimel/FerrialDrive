@@ -9,7 +9,7 @@ from .gl_pass import SdlOpenGLPass
 from .primitive_batch import PrimitiveInstances
 
 
-ORB_VERTEX = b"""#version 330
+ORB_VERTEX = b"""#version 330 core
 uniform vec2 outputSize;
 uniform float targetFlip;
 uniform vec4 transform;
@@ -28,7 +28,7 @@ void main() {
     ink = vec4(color, 1.-smoothstep(.24, 1., t));
 }
 """
-ORB_FRAGMENT = b"""#version 330
+ORB_FRAGMENT = b"""#version 330 core
 in vec2 disc;
 in vec4 ink;
 out vec4 result;

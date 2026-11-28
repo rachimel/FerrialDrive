@@ -13,7 +13,8 @@ from .gl_pass import TexturedQuadPass
 from .motion_vectors import EASING_CODES, MotionClip, MotionPair, premultiply_rgba, validate_phase
 
 
-MOTION_SHADER = b'''#version 120
+MOTION_SHADER = b'''#version 330 core
+out vec4 outColor;
 uniform sampler2D artwork;
 uniform sampler2D nextImage;
 uniform sampler2D forwardMap;
@@ -31,18 +32,18 @@ uniform float blurBias;
 uniform float playbackDirection;
 uniform int easing;
 uniform int mode;
-varying vec2 texel;
+in vec2 texel;
 vec2 uvAt(vec2 p, float index) {
     p=clamp(p,vec2(0.5),atlasSize-0.5);
     return vec2(p.x/atlasSize.x,(p.y/atlasSize.y+index)/pairCount);
 }
 vec2 flow(sampler2D field, vec2 p, float index) {
-    vec4 v=texture2D(field,uvAt(p,index))*255.0;
+    vec4 v=texture(field,uvAt(p,index))*255.0;
     return (vec2(v.r*256.0+v.g,v.b*256.0+v.a)-32768.0)/64.0;
 }
 vec4 colorAt(sampler2D image, vec2 p, float index) {
     if (p.x<0.0 || p.y<0.0 || p.x>atlasSize.x || p.y>atlasSize.y) return vec4(0.0);
-    return texture2D(image,uvAt(p,index));
+    return texture(image,uvAt(p,index));
 }
 vec4 evaluate(float clockPhase) {
     float goal=clamp(clockPhase,0.0,1.0);
@@ -82,7 +83,7 @@ void main() {
         float directional=0.3+0.7*max(0.0,dot(normalize(gradient+vec2(0.00001)),normalize(vec2(0.6,-0.8))));
         rgb=mix(rgb,rimLight.rgb,edge*directional*rimLight.a);
     }
-    gl_FragColor=vec4(rgb*modulation.rgb*brightness,c.a*modulation.a);
+    outColor=vec4(rgb*modulation.rgb*brightness,c.a*modulation.a);
 }
 '''
 

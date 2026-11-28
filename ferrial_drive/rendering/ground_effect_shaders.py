@@ -1,21 +1,23 @@
 """지면 효과의 공통 음영 계산과 개별·인스턴스 입력 선언."""
 
-VERTEX_SHADER = b'''#version 120
+VERTEX_SHADER = b'''#version 330 core
+layout(location = 0) in vec2 position;
+layout(location = 1) in vec2 texCoord;
 uniform vec2 outputSize;
 uniform float targetFlip;
 uniform vec2 quadCenter;
 uniform vec2 rotation;
 uniform float mirrorX;
-varying vec2 texel;
-varying vec2 screenPoint;
+out vec2 texel;
+out vec2 screenPoint;
 void main() {
-    vec2 p=gl_Vertex.xy-quadCenter;
+    vec2 p=position-quadCenter;
     p.x*=mirrorX;
     p=quadCenter+vec2(rotation.x*p.x-rotation.y*p.y,rotation.y*p.x+rotation.x*p.y);
     p/=outputSize;
     gl_Position=vec4(p.x*2.0-1.0,(1.0-p.y*2.0)*targetFlip,0.0,1.0);
     screenPoint=p*outputSize;
-    texel=gl_MultiTexCoord0.xy;
+    texel=texCoord;
 }
 '''
 
@@ -66,15 +68,11 @@ FRAGMENT_BODY = b'''void main() {
 '''
 
 def fragment_shader(*, instanced=False):
-    version = "#version 330\n" if instanced else "#version 120\n"
     qualifier = "flat in" if instanced else "uniform"
     declarations = "\n".join(f"{qualifier} {kind} {name};" for kind, name in PARTICLE_FIELDS)
-    varying = "in" if instanced else "varying"
-    output = "out vec4 fragmentColor;" if instanced else "#define fragmentColor gl_FragColor"
-    sample = "texture" if instanced else "texture2D"
-    header = (version + "uniform sampler2D artwork;\nuniform vec2 atlasSize;\n" + declarations
-              + f"\n{varying} vec2 texel;\n{varying} vec2 screenPoint;\n{output}\n"
-              + f"vec4 sample_artwork(vec2 uv) {{ return {sample}(artwork, uv); }}\n")
+    header = ("#version 330 core\nuniform sampler2D artwork;\nuniform vec2 atlasSize;\n" + declarations
+              + "\nin vec2 texel;\nin vec2 screenPoint;\nout vec4 fragmentColor;\n"
+              + "vec4 sample_artwork(vec2 uv) { return texture(artwork, uv); }\n")
     return header.encode() + FRAGMENT_BODY
 
 

@@ -899,7 +899,7 @@ class PicoNativeGl:
                               (p.SDL_GL_DEPTH_SIZE, 0), (p.SDL_GL_STENCIL_SIZE, 0),
                               (p.SDL_GL_CONTEXT_MAJOR_VERSION, 4),
                               (p.SDL_GL_CONTEXT_MINOR_VERSION, 3),
-                              (p.SDL_GL_CONTEXT_PROFILE_MASK, p.SDL_GL_CONTEXT_PROFILE_COMPATIBILITY)):
+                              (p.SDL_GL_CONTEXT_PROFILE_MASK, p.SDL_GL_CONTEXT_PROFILE_CORE)):
             if p.SDL_GL_SetAttribute(option, value):
                 raise RuntimeError("직접 OpenGL 컨텍스트 조건을 설정할 수 없다.")
         return self.originals["SDL_CreateWindow"](title, x, y, width, height, flags | p.SDL_WINDOW_OPENGL)

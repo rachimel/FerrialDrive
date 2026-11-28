@@ -3,7 +3,8 @@
 from .gl_pass import COLOR_AND_SCISSOR_STATE, TexturedQuadPass
 
 
-FRAGMENT_SHADER = b'''#version 120
+FRAGMENT_SHADER = b'''#version 330 core
+out vec4 outColor;
 uniform sampler2D artwork;
 uniform vec2 atlasSize;
 uniform vec4 modulation;
@@ -13,11 +14,11 @@ uniform float forwardBias;
 uniform vec2 warpCenter;
 uniform float warpAmount;
 uniform int sampleCount;
-varying vec2 texel;
+in vec2 texel;
 vec4 sampleLayer(vec2 pixel) {
     if (pixel.x < 0.0 || pixel.y < 0.0 || pixel.x >= atlasSize.x || pixel.y >= atlasSize.y)
         return vec4(0.0);
-    return texture2D(artwork, pixel / atlasSize);
+    return texture(artwork, pixel / atlasSize);
 }
 void main() {
     vec2 pixel = texel;
@@ -43,7 +44,7 @@ void main() {
     }
     vec4 result = mix(sampleLayer(pixel), blurred / total, blurStrength);
     vec3 rgb = result.a > 0.00001 ? result.rgb / result.a : vec3(0.0);
-    gl_FragColor = vec4(rgb * modulation.rgb, result.a * modulation.a);
+    outColor = vec4(rgb * modulation.rgb, result.a * modulation.a);
 }
 '''
 

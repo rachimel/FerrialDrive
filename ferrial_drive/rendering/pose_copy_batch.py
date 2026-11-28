@@ -14,7 +14,7 @@ except ModuleNotFoundError as error:
 
 
 MIN_POSE_COPIES = 4
-POSE_COPY_FRAGMENT = b"""#version 140
+POSE_COPY_FRAGMENT = b"""#version 330 core
 uniform sampler2D artwork;
 in vec2 texel;
 out vec4 color;

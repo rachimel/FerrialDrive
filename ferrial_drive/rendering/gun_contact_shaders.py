@@ -1,6 +1,6 @@
 """총기 명중·폭발·불똥의 고정 토폴로지를 효과 인스턴스에서 전개한다."""
 
-VERTEX_SHADER = b'''#version 330
+VERTEX_SHADER = b'''#version 330 core
 uniform vec2 outputSize;
 uniform float targetFlip;
 uniform sampler2D instances;
@@ -114,7 +114,7 @@ void main() {
 }
 '''
 
-FRAGMENT_SHADER = b'''#version 330
+FRAGMENT_SHADER = b'''#version 330 core
 in vec4 ink;
 out vec4 result;
 void main() { result = ink; }

@@ -17,7 +17,7 @@ SEED = Struct("=4d4id8x")
 COMMAND_BYTES = 16
 INSTANCE_BYTES = 32
 
-VERTEX = b"""#version 430 compatibility
+VERTEX = b"""#version 430 core
 layout(std430, binding=6) readonly buffer Tiles { vec4 areas[]; };
 layout(std430, binding=7) readonly buffer Instances { vec4 rows[]; };
 uniform int firstRow;

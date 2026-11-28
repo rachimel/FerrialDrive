@@ -10,7 +10,7 @@ from .ground_effect_shaders import INSTANCED_FRAGMENT_SHADER
 
 INSTANCE_FLOATS = 28
 INSTANCE_PACKER = Struct("=28f")
-VERTEX_SHADER = b'''#version 330
+VERTEX_SHADER = b'''#version 330 core
 uniform vec2 outputSize;
 uniform float targetFlip;
 uniform sampler2D instances;

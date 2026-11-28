@@ -16,7 +16,7 @@ from .hud_text_atlas import HudTextAtlas
 INSTANCE_ROW = Struct("=9f12x")
 
 
-VERTEX_SHADER = b'''#version 330
+VERTEX_SHADER = b'''#version 330 core
 uniform vec2 outputSize;
 uniform float targetFlip;
 uniform sampler2D instances;
@@ -44,7 +44,7 @@ void main() {
 }
 '''
 
-FRAGMENT_SHADER = b'''#version 330
+FRAGMENT_SHADER = b'''#version 330 core
 in vec4 ink;
 out vec4 result;
 void main() { result = ink; }
@@ -87,21 +87,24 @@ class PrimitiveInstances(SdlOpenGLPass):
             'glTexSubImage2D': (None, [uint, integer, integer, integer, integer, integer, uint, uint, pointer]),
             'glDrawArraysInstanced': (None, [uint, integer, integer, integer]),
             'glPixelStorei': (None, [uint, integer]), 'glBindBuffer': (None, [uint, uint]),
-            'glPushClientAttrib': (None, [uint]), 'glPopClientAttrib': (None, []),
         }
         for name, (result, arguments) in signatures.items():
             setattr(self, name, bind_gl(self.pico, name, result, arguments))
 
     @contextmanager
     def _packed_float_rows(self):
-        self.glPushClientAttrib(0x00000001)  # GL_CLIENT_PIXEL_STORE_BIT
+        values = ((0x0CF5, 4), (0x0CF2, 0), (0x0CF3, 0), (0x0CF4, 0), (0x0CF0, 0))
+        previous = tuple((key, self.integer(key)) for key, _ in values)
+        buffer = self.integer(0x88EF)
         try:
             self.glBindBuffer(0x88EC, 0)
-            for key, value in ((0x0CF5, 4), (0x0CF2, 0), (0x0CF3, 0), (0x0CF4, 0), (0x0CF0, 0)):
+            for key, value in values:
                 self.glPixelStorei(key, value)
             yield
         finally:
-            self.glPopClientAttrib()
+            for key, value in previous:
+                self.glPixelStorei(key, value)
+            self.glBindBuffer(0x88EC, buffer)
 
     def render(self, data, count, capacity, *, vertices=4, primitive=0x0005, instances_per_row=1):
         if not count:

@@ -11,13 +11,14 @@ from .instanced_quads import InstancedQuads
 
 SOURCE = Path(__file__).parent / "vendor/smaa"
 LOOKUP_FORMATS = (("area.rg8", 160, 560, 2, 0x822B, 0x8227), ("search.r8", 64, 16, 1, 0x8229, 0x1903))
-HEADER = b"""#version 130
+HEADER = b"""#version 330 core
+out vec4 outColor;
 #define SMAA_GLSL_3
 #define SMAA_PRESET_HIGH
 #define SMAA_RT_METRICS metrics
 uniform vec4 metrics;
 uniform sampler2D artwork;
-varying vec2 texel;
+in vec2 texel;
 """
 EDGE_SHADER = b"""
 float rgbaDelta(vec4 a, vec4 b) {
@@ -37,7 +38,7 @@ void main() {
     local=max(local,max(rgbaDelta(left,texture(artwork,offset[2].xy)),
                         rgbaDelta(top,texture(artwork,offset[2].zw))));
     vec2 edges=step(vec2(SMAA_THRESHOLD),delta)*step(vec2(local),SMAA_LOCAL_CONTRAST_ADAPTATION_FACTOR*delta);
-    gl_FragColor=vec4(edges,0.0,0.0);
+    outColor=vec4(edges,0.0,0.0);
 }
 """
 WEIGHT_SHADER = b"""
@@ -46,7 +47,7 @@ void main() {
     vec2 uv=texel*metrics.xy, pixel;
     vec4 offset[3];
     SMAABlendingWeightCalculationVS(uv,pixel,offset);
-    gl_FragColor=SMAABlendingWeightCalculationPS(uv,pixel,offset,artwork,areaLookup,searchLookup,vec4(0.0));
+    outColor=SMAABlendingWeightCalculationPS(uv,pixel,offset,artwork,areaLookup,searchLookup,vec4(0.0));
 }
 """
 NEIGHBORHOOD_SHADER = b"""
@@ -56,7 +57,7 @@ void main() {
     vec4 offset;
     SMAANeighborhoodBlendingVS(uv,offset);
     vec4 color=SMAANeighborhoodBlendingPS(uv,offset,artwork,blendWeights);
-    gl_FragColor=vec4(color.a>0.0 ? clamp(color.rgb/color.a,0.0,1.0) : vec3(0.0),color.a);
+    outColor=vec4(color.a>0.0 ? clamp(color.rgb/color.a,0.0,1.0) : vec3(0.0),color.a);
 }
 """
 
@@ -77,12 +78,12 @@ class Smaa1x:
         self.bind_buffer = bind_gl(pico, "glBindBuffer", None, [u, u])
         try:
             source = HEADER + (SOURCE / "SMAA.hlsl").read_bytes() + b"\n"
-            vertex = QUAD_VERTEX_SHADER.replace(b"#version 120", b"#version 130", 1)
+            vertex = QUAD_VERTEX_SHADER
             for fragment, uniforms in ((EDGE_SHADER, ()), (WEIGHT_SHADER, ("areaLookup", "searchLookup")),
                                        (NEIGHBORHOOD_SHADER, ("blendWeights",))):
                 shader = source + fragment
                 if sheet:
-                    shader = shader.replace(b"#version 130", b"#version 140", 1).replace(b"varying vec2 texel;", b"in vec2 texel;", 1)
+                    shader = shader.replace(b"#version 330 core", b"#version 330 core", 1).replace(b"in vec2 texel;", b"in vec2 texel;", 1)
                     sampler = InstancedQuads(pico, fragment_shader=shader, per_instance_source=True,
                                              extra_uniforms=("artwork", "metrics", *uniforms))
                 else:

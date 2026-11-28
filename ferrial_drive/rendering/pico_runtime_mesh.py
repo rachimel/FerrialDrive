@@ -22,7 +22,7 @@ from .part_shadow_map import SHADOW_FUNCTIONS, SHADOW_UNIFORMS, SURFACE_PROJECTI
 from .runtime_mesh import GltfAsset, MeshSkeleton, SkinMotion, blend_skin_pose, yaw_matrix
 
 
-VERTEX = b"""#version 430 compatibility
+VERTEX = b"""#version 430 core
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec4 tangent;
@@ -78,7 +78,7 @@ void main() {
 }
 """
 
-FRAGMENT = b"""#version 430 compatibility
+FRAGMENT = b"""#version 430 core
 #define COAT
 uniform sampler2DArray colorMaps, dataMaps;
 uniform vec3 forwardAxis, energyColor;
@@ -151,11 +151,12 @@ vec4 groundShadow(vec2 local) {
     return vec4(0.0,0.0,0.0,opacity*shadow/16.0);
 }
 """
-GROUND_FRAGMENT = b"""#version 120
-varying vec2 texel;
+GROUND_FRAGMENT = b"""#version 330 core
+out vec4 outColor;
+in vec2 texel;
 """ + SHADOW_FUNCTIONS + GROUND_SHADING + b"""
-float readShadow(vec2 uv) { return texture2D(lightDepth, uv).r; }
-void main() { gl_FragColor=groundShadow(texel); }
+float readShadow(vec2 uv) { return texture(lightDepth, uv).r; }
+void main() { outColor=groundShadow(texel); }
 """
 
 QUALITY_SIZE = {"low": 256, "medium": 256, "high": 512}
@@ -229,7 +230,7 @@ class MeshMaterials:
         ))
         return index
 
-    def upload(self, names, size):
+    def upload(self, names, size, storage_3d):
         bytes_used = 0
         levels = size.bit_length()
         for name, layers, fmt in zip(names, self.paths, (gl.GL_SRGB8_ALPHA8, gl.GL_RGBA8), strict=True):
@@ -237,7 +238,7 @@ class MeshMaterials:
             if depth > gl.glGetIntegerv(gl.GL_MAX_ARRAY_TEXTURE_LAYERS):
                 raise ValueError("GPU가 플레이어 텍스처 배열의 레이어 수를 지원하지 않는다.")
             gl.glBindTexture(gl.GL_TEXTURE_2D_ARRAY, name)
-            gl.glTexStorage3D(gl.GL_TEXTURE_2D_ARRAY, levels, fmt, size, size, depth)
+            storage_3d(gl.GL_TEXTURE_2D_ARRAY, levels, fmt, size, size, depth)
             for layer, path in layers.values():
                 gl.glTexSubImage3D(gl.GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, size, size, 1,
                                    gl.GL_RGBA, gl.GL_UNSIGNED_BYTE, _texture(path, size))
@@ -280,6 +281,46 @@ def _geometry(asset, materials, skeleton, group):
     return np.concatenate(vertices), np.concatenate(indices)
 
 
+MESH_TEXTURE_UNITS = 4  # 색·재질 배열 0~1, 환경 2, 광원 깊이 3
+
+
+def _save_mesh_raster_state(get_integer):
+    """메시 패스가 바꾸는 텍스처 유닛·깊이·컬링 상태를 저장하고 복원 함수를 반환한다."""
+    def read(name):
+        value = ct.c_int()
+        get_integer(name, ct.byref(value))
+        return value.value
+
+    active = read(gl.GL_ACTIVE_TEXTURE)
+    textures = []
+    for unit in range(MESH_TEXTURE_UNITS):
+        gl.glActiveTexture(gl.GL_TEXTURE0 + unit)
+        textures.append((read(gl.GL_TEXTURE_BINDING_2D), read(gl.GL_TEXTURE_BINDING_2D_ARRAY)))
+    gl.glActiveTexture(active)
+    enabled = [(flag, bool(gl.glIsEnabled(flag)))
+               for flag in (gl.GL_DEPTH_TEST, gl.GL_CULL_FACE, gl.GL_POLYGON_OFFSET_FILL)]
+    depth_func, depth_mask = read(gl.GL_DEPTH_FUNC), read(gl.GL_DEPTH_WRITEMASK)
+    cull_mode, front_face = read(gl.GL_CULL_FACE_MODE), read(gl.GL_FRONT_FACE)
+    clear_depth = (ct.c_float * 1)()
+    gl.glGetFloatv(gl.GL_DEPTH_CLEAR_VALUE, clear_depth)
+
+    def restore():
+        for unit, (texture, array) in enumerate(textures):
+            gl.glActiveTexture(gl.GL_TEXTURE0 + unit)
+            gl.glBindTexture(gl.GL_TEXTURE_2D, texture)
+            gl.glBindTexture(gl.GL_TEXTURE_2D_ARRAY, array)
+        gl.glActiveTexture(active)
+        for flag, value in enabled:
+            (gl.glEnable if value else gl.glDisable)(flag)
+        gl.glDepthFunc(depth_func)
+        gl.glDepthMask(bool(depth_mask))
+        gl.glCullFace(cull_mode)
+        gl.glFrontFace(front_face)
+        gl.glClearDepth(clear_depth[0])
+
+    return restore
+
+
 @contextmanager
 def _mesh_bindings(get_integer, get_indexed, *, initializing=False):
     vao, fbo, ssbo = ct.c_int(), ct.c_int(), ct.c_int()
@@ -293,7 +334,7 @@ def _mesh_bindings(get_integer, get_indexed, *, initializing=False):
         array, rbo = ct.c_int(), ct.c_int()
         get_integer(gl.GL_ARRAY_BUFFER_BINDING, ct.byref(array))
         get_integer(gl.GL_RENDERBUFFER_BINDING, ct.byref(rbo))
-    gl.glPushAttrib(gl.GL_TEXTURE_BIT | gl.GL_DEPTH_BUFFER_BIT | gl.GL_POLYGON_BIT)
+    restore_raster = _save_mesh_raster_state(get_integer)
     try:
         yield
     finally:
@@ -305,7 +346,7 @@ def _mesh_bindings(get_integer, get_indexed, *, initializing=False):
         if initializing:
             gl.glBindBuffer(gl.GL_ARRAY_BUFFER, array.value)
             gl.glBindRenderbuffer(gl.GL_RENDERBUFFER, rbo.value)
-        gl.glPopAttrib()
+        restore_raster()
 
 
 class RuntimeMeshDraw:
@@ -457,6 +498,10 @@ class PicoRuntimeMesh:
                                           [ct.c_uint, ct.c_ssize_t, ct.c_ssize_t, ct.c_void_p])
             self.allocate_buffer = bind_gl(pico, "glBufferData", None,
                                             [ct.c_uint, ct.c_ssize_t, ct.c_void_p, ct.c_uint])
+            # PyOpenGL이 이 함수들을 찾을 때 쓰는 확장 문자열 조회는 Core에서 오류다.
+            self.storage_2d = bind_gl(pico, "glTexStorage2D", None, [ct.c_uint, ct.c_int, ct.c_uint, ct.c_int, ct.c_int])
+            self.storage_3d = bind_gl(pico, "glTexStorage3D", None,
+                                       [ct.c_uint, ct.c_int, ct.c_uint, ct.c_int, ct.c_int, ct.c_int])
             self.environment_cache = AtlasTextureCache(pico, timings=timings, synchronize_upload=False)
             self.environment_key, environment = self.environment_cache.acquire(self.light["environment"], lighting.parent)
             self.pass_ = SdlOpenGLPass(pico, vertex_shader=VERTEX, fragment_shader=FRAGMENT, extra_uniforms=UNIFORMS)
@@ -472,7 +517,7 @@ class PicoRuntimeMesh:
                           for name in group_names}
                 self.geometry = RuntimeMeshDraw(groups, self.materials)
                 self.maps = tuple(gl.glGenTextures(2))
-                self.storage_bytes = self.materials.upload(self.maps, self.texture_size)
+                self.storage_bytes = self.materials.upload(self.maps, self.texture_size, self.storage_3d)
                 self.storage_bytes += self.geometry.storage_bytes
                 self.buffers = tuple(gl.glGenBuffers(2))
                 matrix, material = self.buffers
@@ -530,7 +575,7 @@ class PicoRuntimeMesh:
     def _shadow_target(self):
         self.light_depth = gl.glGenTextures(1)
         gl.glBindTexture(gl.GL_TEXTURE_2D, self.light_depth)
-        gl.glTexStorage2D(gl.GL_TEXTURE_2D, 1, gl.GL_DEPTH_COMPONENT24, self.shadow_size, self.shadow_size)
+        self.storage_2d(gl.GL_TEXTURE_2D, 1, gl.GL_DEPTH_COMPONENT24, self.shadow_size, self.shadow_size)
         for option, value in ((gl.GL_TEXTURE_MIN_FILTER, gl.GL_NEAREST), (gl.GL_TEXTURE_MAG_FILTER, gl.GL_NEAREST),
                               (gl.GL_TEXTURE_WRAP_S, gl.GL_CLAMP_TO_EDGE), (gl.GL_TEXTURE_WRAP_T, gl.GL_CLAMP_TO_EDGE)):
             gl.glTexParameteri(gl.GL_TEXTURE_2D, option, value)

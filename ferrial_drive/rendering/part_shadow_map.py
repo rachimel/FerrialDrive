@@ -53,10 +53,10 @@ float visibilityAtCoordinates(vec3 s) {
     if(any(lessThan(s,vec3(0.0)))||any(greaterThan(s,vec3(1.0)))) return 1.0;
     s.z-=0.004;
     return 0.25*(
-        step(s.z,texture2D(lightDepth,s.xy+vec2(-0.5,-0.5)*shadowTexel).r)+
-        step(s.z,texture2D(lightDepth,s.xy+vec2( 0.5,-0.5)*shadowTexel).r)+
-        step(s.z,texture2D(lightDepth,s.xy+vec2(-0.5, 0.5)*shadowTexel).r)+
-        step(s.z,texture2D(lightDepth,s.xy+vec2( 0.5, 0.5)*shadowTexel).r));
+        step(s.z,texture(lightDepth,s.xy+vec2(-0.5,-0.5)*shadowTexel).r)+
+        step(s.z,texture(lightDepth,s.xy+vec2( 0.5,-0.5)*shadowTexel).r)+
+        step(s.z,texture(lightDepth,s.xy+vec2(-0.5, 0.5)*shadowTexel).r)+
+        step(s.z,texture(lightDepth,s.xy+vec2( 0.5, 0.5)*shadowTexel).r));
 }
 float visibilityAt(vec3 point) {
     return visibilityAtCoordinates(lightCoordinates(point));
@@ -65,19 +65,20 @@ float surfaceVisibilityAt(vec3 point) {
     return visibilityAtCoordinates(surfaceLightCoordinates(point));
 }
 """
-DEPTH_VERTEX = b"""#version 120
-attribute vec3 shadowVertex;
+DEPTH_VERTEX = b"""#version 330 core
+in vec3 shadowVertex;
 void main() { gl_Position=vec4(shadowVertex,1.0); }
 """
-PERSPECTIVE_BOX_VERTEX = b"""#version 120
-attribute vec3 shadowVertex;
+PERSPECTIVE_BOX_VERTEX = b"""#version 330 core
+in vec3 shadowVertex;
 """ + SURFACE_PROJECTION + b"""
 void main() { gl_Position=surfaceLightClip(shadowVertex); }
 """
-DEPTH_FRAGMENT = b"""#version 120
-void main() { gl_FragColor=vec4(1.0); }
+DEPTH_FRAGMENT = b"""#version 330 core
+out vec4 outColor;
+void main() { outColor=vec4(1.0); }
 """
-SURFACE_CASTER_VERTEX = b"""#version 130
+SURFACE_CASTER_VERTEX = b"""#version 330 core
 uniform sampler2D casterSurface;
 uniform vec4 casterGrid;
 uniform vec2 casterOrigin;
@@ -98,12 +99,14 @@ void main() {
     gl_Position=surfaceLightClip(point);
 }
 """
-SURFACE_CASTER_FRAGMENT = b"""#version 130
-void main() { gl_FragColor=vec4(1.0); }
+SURFACE_CASTER_FRAGMENT = b"""#version 330 core
+out vec4 outColor;
+void main() { outColor=vec4(1.0); }
 """
-GROUND_FRAGMENT = b"""#version 120
+GROUND_FRAGMENT = b"""#version 330 core
+out vec4 outColor;
 uniform float opacity, perspectiveGround, groundShadowRadius;
-varying vec2 texel;
+in vec2 texel;
 """ + SHADOW_FUNCTIONS + b"""
 float projectedVisibility(vec3 point) {
     vec3 s=surfaceLightCoordinates(point);
@@ -114,7 +117,7 @@ float projectedVisibility(vec3 point) {
         for(int x=-1;x<=1;++x) {
             vec2 offset=vec2(float(x),float(y));
             float weight=(2.0-abs(offset.x))*(2.0-abs(offset.y));
-            sum+=weight*step(s.z,texture2D(lightDepth,s.xy+offset*groundShadowRadius).r);
+            sum+=weight*step(s.z,texture(lightDepth,s.xy+offset*groundShadowRadius).r);
         }
     }
     return sum/16.0;
@@ -123,7 +126,7 @@ void main() {
     vec3 point=worldAt(texel,0.0);
     point-=cameraForward.xyz*(point.z/cameraForward.z);
     float visibility=perspectiveGround>0.5 ? projectedVisibility(point) : visibilityAt(point);
-    gl_FragColor=vec4(0.0,0.0,0.0,opacity*(1.0-visibility));
+    outColor=vec4(0.0,0.0,0.0,opacity*(1.0-visibility));
 }
 """
 

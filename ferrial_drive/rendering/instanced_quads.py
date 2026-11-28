@@ -7,7 +7,7 @@ from .gl_pass import SdlOpenGLPass
 
 
 QUAD_LIMIT = 64
-VERTEX = b"""#version 140
+VERTEX = b"""#version 330 core
 uniform vec2 outputSize;
 uniform float targetFlip;
 uniform vec4 destinations[QUAD_LIMIT], sourceRect, screenTransform;
@@ -108,8 +108,8 @@ class InstancedQuads(SdlOpenGLPass):
     def __init__(self, pico, *, fragment_shader, extra_uniforms, per_instance_source=False, tile_placements=False,
                  screen_depth=False, instance_table=False, coverage_instances=False, cache_keypose_samples=False,
                  echo_instances=False):
-        version = b"#version 430 compatibility" if cache_keypose_samples else b"#version 140"
-        fragment = fragment_shader.replace(b"#version 120", version, 1)
+        version = b"#version 430 core" if cache_keypose_samples else b"#version 330 core"
+        fragment = fragment_shader.replace(b"#version 330 core", version, 1)
         defines = b""
         if per_instance_source or tile_placements:
             defines += b"\n#define SOURCE_PER_INSTANCE"
@@ -128,7 +128,7 @@ class InstancedQuads(SdlOpenGLPass):
         if echo_instances:
             defines += b"\n#define ECHO_INSTANCES"
             extra_uniforms = (*extra_uniforms, "echoTints[0]")
-        vertex = VERTEX.replace(b"#version 140", version + defines, 1)
+        vertex = VERTEX.replace(b"#version 330 core", version + defines, 1)
         super().__init__(pico, vertex_shader=vertex, fragment_shader=fragment,
                          extra_uniforms=(*extra_uniforms, "destinations[0]", "poseTimes[0]", "sources[0]",
                                          "sourceRect", "screenTransform", "anchorScale"))

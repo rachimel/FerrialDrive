@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import zlib
@@ -37,6 +38,7 @@ class AtlasBindingTests(unittest.TestCase):
             with self.subTest(covered_units=covered):
                 sampler = SdlOpenGLPass.__new__(SdlOpenGLPass)
                 sampler._texture_stack_units = None
+                sampler.pico = SimpleNamespace()  # 속성 스택을 쓰는 SDL 경로
                 bound, active, stack, probes = [41, 42, 43, 44], 0, [], []
 
                 def activate(texture):
