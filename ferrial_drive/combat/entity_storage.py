@@ -52,6 +52,7 @@ class DenseStorage:
         self.records = (record_type * capacity)()
         self.eids, self.views = [], []
         self._sparse = []
+        self.revision = 0
         self.on_remove = on_remove
         registry._stores.append(self)
 
@@ -93,6 +94,7 @@ class DenseStorage:
         self.eids.append(eid)
         self.views.append(view)
         self._sparse[slot] = row
+        self.revision += 1
 
     def replace(self, previous_eid, eid, view, record):
         row = self.index(previous_eid)
@@ -103,6 +105,7 @@ class DenseStorage:
         self.eids[row], self.views[row] = eid, view
         view._record = self.records[row]
         self._sparse[slot] = row
+        self.revision += 1
 
     def _remove(self, eid):
         try:
@@ -110,6 +113,7 @@ class DenseStorage:
         except KeyError:
             return
         last = len(self.views) - 1
+        self.revision += 1
         # 보관 중인 공개 뷰는 삭제 시점의 값을 읽을 수 있다.
         view = self.views[row]
         view._record = self.record_type.from_buffer_copy(self.records[row])

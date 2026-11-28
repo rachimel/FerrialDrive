@@ -23,7 +23,7 @@ class EnemyRecord(Structure):
         ("push_x", c_double), ("push_y", c_double), ("push_remaining", c_double), ("push_duration", c_double),
         ("death_remaining", c_double), ("remaining", c_double), ("break_duration", c_double),
         ("health", c_int64), ("interrupts", c_bool), ("hit_player", c_bool),
-        ("phase", c_byte), ("attack_kind", c_byte),
+        ("phase", c_byte), ("attack_kind", c_byte), ("defeat_deferred", c_bool),
     ]
 
 
@@ -47,10 +47,11 @@ class EncounterEnemy:
     knockback_interrupts: bool = False
     death_remaining_seconds: float = 0
     break_duration_seconds: float = 0
+    defeat_deferred: bool = False
 
     @property
     def alive(self):
-        return self.health > 0
+        return self.health > 0 or self.defeat_deferred
 
     @property
     def attack_polygon(self):
@@ -78,11 +79,12 @@ class EnemyView(EncounterEnemy):
     knockback_interrupts = scalar_field("interrupts")
     death_remaining_seconds = scalar_field("death_remaining")
     break_duration_seconds = scalar_field("break_duration")
+    defeat_deferred = scalar_field("defeat_deferred")
     health = integer_field("health")
 
     @property
     def alive(self):
-        return self._record.health > 0
+        return self._record.health > 0 or self._record.defeat_deferred
 
     def __init__(self, eid=None, enemy=None, **values):
         self.eid = eid
@@ -96,6 +98,16 @@ class EnemyView(EncounterEnemy):
     def position_xy(self):
         record = self._record
         return record.x, record.y
+
+    @property
+    def facing_xy(self):
+        record = self._record
+        return record.fx, record.fy
+
+    @property
+    def locomotion_xy(self):
+        record = self._record
+        return record.walk_x, record.walk_y
 
     @property
     def profile(self):
