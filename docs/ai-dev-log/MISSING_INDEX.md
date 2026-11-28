@@ -1442,3 +1442,7 @@
 ## FDLOG-20261128-enemy-retirement
 
 - [사망 적의 활성 버퍼 퇴장](2026-11-28-enemy-retirement.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-enemy-retirement:scope]]. 개별 발언 시각. 검색 단서: `1000기 죽이고`, `죽으면 버퍼에서 사라지게`.
+
+## FDLOG-20261128-alive-buckets
+
+- [벤치마크의 생존 적 수별 구간](2026-11-28-alive-count-buckets.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-alive-buckets:scope]]. 개별 발언 시각. 검색 단서: `보고서가 잘 적혀있는지`, `벤치마크가 이상한거`.

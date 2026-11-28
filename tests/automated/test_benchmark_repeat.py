@@ -52,6 +52,50 @@ class CaptureExclusionTests(unittest.TestCase):
         self.assertIn("화면 캡처 3.00초", render_report({"benchmark": result}))
 
 
+class AliveBucketTests(unittest.TestCase):
+    def test_frames_record_combat_state_and_report_buckets(self):
+        clock = Clock()
+        enemy = SimpleNamespace(alive=True)
+        enemies = {"a": enemy, "b": SimpleNamespace(alive=True)}
+        encounter = SimpleNamespace(result="running", enemies=enemies, projectiles=[1, 2], movement_batch=None)
+        steps = []
+
+        def update(dt):
+            steps.append(dt)
+            if len(steps) == 2:
+                enemy.alive = False
+            if len(steps) == 3:
+                encounter.result = "victory"
+                enemies["b"].alive = False
+            clock.advance(.02 if len(steps) == 2 else .001)
+
+        app = SimpleNamespace(running=True, update=update, draw=lambda: None, encounter=encounter)
+        canvas = SimpleNamespace(pico=SimpleNamespace(), present=lambda: None)
+        module = "ferrial_drive.diagnostics.frame_benchmark."
+        with patch("ferrial_drive.runtime.poll_events", return_value=[]), \
+             patch(module + "bind_gl", return_value=lambda: None), \
+             patch(module + "flush_sdl_renderer"), patch(module + "perf_counter", clock), \
+             patch(module + "process_memory", return_value={}):
+            result = benchmark_program(app, canvas, frames=3, warmup=0, paced=False, measure_gpu_draw=False,
+                                       target_fps=60)
+        self.assertEqual([(row["alive_enemies"], row["combat_result"], row["enemy_projectiles"])
+                          for row in result["frames"]],
+                         [(2, "running", 2), (1, "running", 2), (0, "victory", 2)])
+        self.assertAlmostEqual(result["frames"][1]["work_ms"], 20)
+        text = render_report({"benchmark": result})
+        self.assertIn("| 교전 중 · 1기 | 1 | 20.00 | 20.00 | 20.00 |", text)
+        self.assertIn("| 교전 중 · 2~10기 | 1 | 1.00 |", text)
+        self.assertIn("| 교전 종료 뒤 · 승리 | 1 |", text)
+        self.assertNotIn("교전 중 · 0기", text)
+        self.assertIn("| 2 | 20.00 | 0.00 | 20.00 | 0.00 | 0.00 | 1 | running |", text)
+
+    def test_reports_without_combat_state_omit_section(self):
+        rows = [dict.fromkeys(("work_ms", "events_ms", "update_ms", "draw_submit_ms", "present_ms",
+                               "interval_ms"), 5)]
+        result = summarize_frames(rows, target_fps=60, expected_frames=1, elapsed_seconds=1)
+        self.assertNotIn("생존 적 수별 구간", render_report({"benchmark": {**result, "frames": rows}}))
+
+
 class BudgetTierTests(unittest.TestCase):
     def test_both_budgets_are_reported_regardless_of_selected_target(self):
         rows = [dict.fromkeys(("work_ms", "events_ms", "update_ms", "draw_submit_ms", "present_ms",
