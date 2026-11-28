@@ -23,6 +23,9 @@ from ferrial_drive.rendering.hud_text_atlas import HudTextAtlas
 PARTICLE_VERTEX = Struct("=ff4Bff")
 FULL_TEXTURE_UV = ((0, 0), (1, 0), (1, 1), (0, 1))
 RADAR_SEGMENTS = 128
+# 확대 마스크는 패널 크기×배율² RGBA 렌더 타깃이다. 전환 중 한 번 쓰는 형상이 개수 상한까지 쌓이지 않게 한다.
+FILTERED_MASK_LIMIT = 128
+FILTERED_MASK_CACHE_BYTES = 16 * 1024**2
 RADAR_CIRCLE = tuple((cos(tau * index / RADAR_SEGMENTS), sin(tau * index / RADAR_SEGMENTS))
                      for index in range(RADAR_SEGMENTS))
 RADAR_RING_INDICES = tuple(index for inner in range(RADAR_SEGMENTS)
@@ -46,6 +49,7 @@ class PicoV2Renderer(PicoRenderer):
         self.ink_bottoms = {}
         self.counter_metrics = {}
         self.filtered_textures = OrderedDict()
+        self.filtered_texture_bytes = {}
         self.filtered_polygons_batch_enabled = True
         self._filtered_geometry_cache = lru_cache(maxsize=128)(_filtered_geometry)
         self.scanline_textures = OrderedDict()
@@ -599,11 +603,7 @@ class PicoV2Renderer(PicoRenderer):
             else:
                 mask = self._filtered_texture(local, mask_color, width, height, samples, grain=grain)
                 self.filtered_textures[key] = self._pack_panel_mask(mask, width * samples, height * samples, p.SDL_BLENDMODE_BLEND)
-            if len(self.filtered_textures) > 128:
-                self.flush_batch()
-                _, old = self.filtered_textures.popitem(last=False)
-                for texture in old if isinstance(old, tuple) else (old,):
-                    self._release_panel_mask(texture, pooled=True)
+            self._account_filtered_mask(key, width * samples * height * samples * 4)
         self.filtered_textures.move_to_end(key)
         entry = self.filtered_textures[key]
         texture = entry[0] if paired else entry
@@ -636,6 +636,25 @@ class PicoV2Renderer(PicoRenderer):
             p.SDL_SetTextureAlphaMod(noise, rgba[3])
             if p.SDL_RenderCopyF(p.renderer, noise, source, byref(destination)) != 0:
                 raise RuntimeError("패널 노이즈 마스크 표시 실패")
+
+    def _account_filtered_mask(self, key, texel_bytes):
+        """개별 렌더 타깃의 바이트를 세고 오래된 마스크부터 반납한다. 공용 아틀라스 영역은 따로 세지 않는다."""
+        entry = self.filtered_textures[key]
+        cost = sum(texel_bytes for texture in (entry if isinstance(entry, tuple) else (entry,))
+                   if not isinstance(texture, PanelRegion))
+        sizes = self.filtered_texture_bytes
+        sizes[key] = cost
+        # 삽입은 새 마스크를 그릴 때만 일어난다. 외부에서 비운 캐시와도 어긋나지 않게 현재 항목으로 합산한다.
+        total = sum(sizes.get(name, 0) for name in self.filtered_textures)
+        while len(self.filtered_textures) > 1 and (len(self.filtered_textures) > FILTERED_MASK_LIMIT
+                                                   or total > FILTERED_MASK_CACHE_BYTES):
+            self.flush_batch()
+            old_key, old = self.filtered_textures.popitem(last=False)
+            total -= sizes.pop(old_key, 0)
+            for texture in old if isinstance(old, tuple) else (old,):
+                self._release_panel_mask(texture, pooled=True)
+        for name in [name for name in sizes if name not in self.filtered_textures]:
+            del sizes[name]
 
     def _pack_panel_mask(self, texture, width, height, blend):
         if not self.panel_atlas_enabled or getattr(self.pico, 'fdrive_native_gl', None) is None:
@@ -973,6 +992,7 @@ class PicoV2Renderer(PicoRenderer):
             for texture in entry if isinstance(entry, tuple) else (entry,):
                 self._release_panel_mask(texture)
         self.filtered_textures.clear()
+        self.filtered_texture_bytes.clear()
         self.panel_atlas.close()
         self.mask_pool.close()
         self._filtered_geometry_cache.cache_clear()
