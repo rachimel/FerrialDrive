@@ -1,6 +1,6 @@
 """열린 Pico2D 렌더러에 이미지·시트·번들을 올리는 공통 백엔드."""
 
-from ctypes import byref, c_int, c_void_p, cast
+from ctypes import byref, c_int, c_ubyte, c_void_p, cast
 from contextlib import ExitStack, contextmanager, nullcontext
 
 from .sprites import SpriteClip, SpriteFrame
@@ -127,7 +127,8 @@ class PicoAssetResource:
             yield
 
     def draw(self, clip_name, frame_index, x, y, *, scale=1.0, body=True, shadow=True,
-             shadow_opacity=DEFAULT_SHADOW_OPACITY, layer_order=None, part_states=None, part_visibility=None):
+             shadow_opacity=DEFAULT_SHADOW_OPACITY, layer_order=None, part_states=None, part_visibility=None,
+             weapon_effect=None):
         if self.closed:
             raise RuntimeError("해제한 에셋이다.")
         if self.map_bundle:
@@ -137,14 +138,35 @@ class PicoAssetResource:
             if body and scale > 0:
                 order = self.mech.order(clip_name, frame_index) if layer_order is None else layer_order
                 selection = self.mech.selection(clip_name, part_states, part_visibility)
+                weapon_parts = (weapon_effect[3] if weapon_effect and len(weapon_effect) == 4
+                                else ("sword", "gun", "shotgun_l", "shotgun_r"))
                 with self.render_batch():
                     for layer in order:
                         if layer in selection:
                             key, source = selection[layer]
-                            self._draw_sheet(key, self.mech.sheets[key].clips[source].frames[frame_index], x, y, scale)
+                            frame = self.mech.sheets[key].clips[source].frames[frame_index]
+                            if weapon_effect and layer in weapon_parts:
+                                with self.weapon_modulation(self.textures[key], weapon_effect[:3]):
+                                    self._draw_sheet(key, frame, x, y, scale)
+                            else:
+                                self._draw_sheet(key, frame, x, y, scale)
             return
         self.draw_frame(self.clips[clip_name].frames[frame_index], x, y,
                         scale=scale, body=body, shadow=shadow, shadow_opacity=shadow_opacity)
+
+    @contextmanager
+    def weapon_modulation(self, texture, effect):
+        color, mix, opacity = effect
+        saved = (c_ubyte(), c_ubyte(), c_ubyte())
+        self.pico.SDL_GetTextureColorMod(texture, *(byref(value) for value in saved))
+        before = tuple(value.value for value in saved)
+        self.pico.SDL_SetTextureColorMod(texture, *(round(channel * (1 - mix + tint * mix))
+                                                   for channel, tint in zip(before, color)))
+        try:
+            with modulate_shadow(self.pico, texture, opacity):
+                yield
+        finally:
+            self.pico.SDL_SetTextureColorMod(texture, *before)
 
     def draw_map(self, view, x, y, scale, *, background=True, ground=True):
         if scale <= 0:

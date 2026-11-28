@@ -53,18 +53,22 @@ class UpperLowerRuntimeTest(unittest.TestCase):
         self.assertEqual(blade.echo_clip_name("combo_01/w",.2),"combo_01/u2l6")
         self.assertIsInstance(tracks.ground_offsets("combo_01",.2,1)["sole_l"],tuple)
 
-    def test_source_frame_and_both_directions_ignore_locked_attack_heading(self):
+    def test_mesh_attack_uses_current_upper_and_lower_aim(self):
         app = MovementApplication.__new__(MovementApplication)
-        app.pose_catalog = self.catalog
-        app.current_weapon_motion = lambda:None
-        app.combat = SimpleNamespace(active=True,combo=SimpleNamespace(clip_name="combo_01/w",elapsed_seconds=.25,waiting_for_input=False))
+        app.break_assault = None
+        combo = SimpleNamespace(clip_name="combo_01/w", elapsed_seconds=.25, waiting_for_input=False,
+                                clips={"combo_01/w": SimpleNamespace(duration_ms=500)})
+        app.combat = SimpleNamespace(active=True, combo=combo)
         app.aim_follow = AimFollow(AimFollowSettings(.12,.24),yaw_degrees=0)
         app.aim_follow.upper_yaw_degrees = 90
+        app.mesh_data = None
+        app.part_angles = None
+        app.interpolation_enabled = True
+        app.mesh_angles = lambda angles: angles
         app.config = {"combat":{"easing":"linear"}}
-        pose = app.current_pose()
-        self.assertEqual((pose.clip_name,pose.frame_index),("combo_01/u2l0",3))
-        app.combat.combo.waiting_for_input = True
-        self.assertEqual(app.current_pose().frame_index,0)
+        self.assertEqual(app.mesh_motion_pose(None)[:4], ("combo_01", .25, False, (90, 0)))
+        combo.waiting_for_input = True
+        self.assertEqual(app.mesh_motion_pose(None)[1], 0)
 
     def test_turn_between_frames_sweeps_effects_without_old_fixed_trajectory(self):
         tracks = PoseAttachments(self.catalog)
@@ -105,6 +109,7 @@ class PoseCacheTest(unittest.TestCase):
         sprite = PicoPartMotion.__new__(PicoPartMotion)
         sprite.data = {"quality": "high", "motions": {"idle_loop": "0", "sword_sheath": "01", "unwarmed": "2"}}
         sprite.enabled, sprite.paged, sprite.mixed_directions = True, False, True
+        sprite.pbr_lighting = sprite.angular_painter = None
         resources = {}
 
         def require(keys, **options):
@@ -118,7 +123,7 @@ class PoseCacheTest(unittest.TestCase):
         sprite.pin_streaming_motions(("sword_sheath",))
         self.assertEqual(sprite.residency.max_directions, 4)
         sprite.residency.require.assert_called_with((("sword_sheath", "0"), ("sword_sheath", "1")),
-                                                   preload_limit_bytes=120)
+                                                   preload_limit_bytes=120, direction_arrays=False)
         sprite.prepare_frame(["unwarmed/u2l2"])
         sprite.residency.stream.assert_called_once_with((("unwarmed", "2"),),
             (("idle_loop", "0"), ("sword_sheath", "0"), ("sword_sheath", "1")), budget, lookahead=None)

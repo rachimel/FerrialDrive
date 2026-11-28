@@ -10,8 +10,8 @@ class StandbyRimTests(unittest.TestCase):
     def test_standby_trail_is_redder_without_changing_energy_color(self):
         from dataclasses import replace
         from unittest.mock import Mock
-        from ferrial_drive.ui_v2.movement_hud import MovementHud
-        from ferrial_drive.ui_v2.view import UiV2View
+        from ferrial_drive.ui.movement_hud import MovementHud
+        from ferrial_drive.ui.hud_view import UiV2View
 
         root = Path(__file__).resolve().parents[2]
         app = MovementApplication(root / "samples/sword_movement/movement_config.json", demo=True)
@@ -40,7 +40,7 @@ class StandbyRimTests(unittest.TestCase):
         self.assertEqual(standby_rim({}, 0, False)[3], 0)
 
     def test_pause_freezes_breath_and_leaving_standby_resets(self):
-        from ferrial_drive.ui_v2.movement_hud import MovementHud
+        from ferrial_drive.ui.movement_hud import MovementHud
         root = Path(__file__).resolve().parents[2]
         app = MovementApplication(root / 'samples/sword_movement/movement_config.json', demo=True)
         app.hud = MovementHud(root / 'samples/ui_unit_test_v2/ui_config.json',
@@ -54,4 +54,7 @@ class StandbyRimTests(unittest.TestCase):
         self.assertEqual(app.rim_elapsed_seconds, before)
         app.hud.perform('overdrive')
         app.update_hud(0)
+        app.paused = False
+        app.hud.pause.reset()
+        app.update_hud(0.55)
         self.assertEqual(app.rim_elapsed_seconds, 0)

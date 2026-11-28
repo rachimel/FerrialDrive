@@ -14,11 +14,11 @@ ALPHA_HEADER = struct.Struct("<8sII32s32s")
 ALPHA_SCALES = (1.0, 0.5, 0.25, 0.125)
 
 
-def alpha_data_path(source, *, scale=None):
+def alpha_data_path(source, *, scale=1.0):
     source = Path(source)
-    if scale is not None and scale not in ALPHA_SCALES:
+    if scale not in ALPHA_SCALES:
         raise ValueError("그림자 배율은 1, 0.5, 0.25, 0.125 중 하나다.")
-    suffix = "" if scale is None else f".x{int(1/scale)}"
+    suffix = f".x{int(1 / scale)}"
     return source.with_suffix(source.suffix + ".alpha8" + suffix)
 
 
@@ -37,7 +37,7 @@ def png_dimensions(source):
     return struct.unpack(">II", header[16:24])
 
 
-def read_alpha_data(source, *, scale=None):
+def read_alpha_data(source, *, scale=1.0):
     """파일 부재·원본 변경은 None, 손상된 제작 데이터는 오류로 구분한다."""
     source = Path(source)
     try:
@@ -56,7 +56,7 @@ def read_alpha_data(source, *, scale=None):
             raise ValueError("알파 전용 데이터 크기 불일치")
         if sha256(source.read_bytes()).digest() != source_hash:
             return None
-        if scale is not None and (width,height) != alpha_dimensions(png_dimensions(source),scale):
+        if (width, height) != alpha_dimensions(png_dimensions(source), scale):
             raise ValueError("그림자 데이터와 요청한 배율이 다르다.")
         alpha = stream.read(expected_size)
     if len(alpha) != expected_size or sha256(alpha).digest() != alpha_hash:
@@ -64,8 +64,8 @@ def read_alpha_data(source, *, scale=None):
     return width, height, alpha
 
 
-def prepare_alpha_data(source, *, scale=1.0, scaled_path=False):
-    """PNG 원본을 보존하고 같은 폴더의 호환/배율 알파 파일을 원자적으로 갱신한다."""
+def prepare_alpha_data(source, *, scale=1.0):
+    """PNG 원본을 보존하고 같은 폴더의 배율별 알파 파일을 원자적으로 갱신한다."""
     from PIL import Image
 
     if scale not in ALPHA_SCALES:
@@ -79,7 +79,7 @@ def prepare_alpha_data(source, *, scale=1.0, scaled_path=False):
         if scale != 1:
             channel = channel.resize((width, height), Image.Resampling.BOX)
         alpha = channel.tobytes()
-    destination = alpha_data_path(source,scale=scale if scaled_path else None)
+    destination = alpha_data_path(source,scale=scale)
     header = ALPHA_HEADER.pack(ALPHA_MAGIC, width, height,
                                sha256(source_bytes).digest(), sha256(alpha).digest())
     temporary = None

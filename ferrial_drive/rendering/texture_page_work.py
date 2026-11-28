@@ -15,6 +15,22 @@ from .texture_codecs import KtxDecoder, unpack_payload
 DEFAULT_DECODE_WORKERS = 4
 
 
+class ResolvedTexturePage(dict):
+    """페이지 메타데이터에 워커가 준비한 캐시 키를 연결한다."""
+
+    __slots__ = ("key",)
+
+    def __init__(self, page, key):
+        super().__init__(page)
+        self.key = key
+
+
+def texture_page_key(page, directory):
+    if isinstance(page, ResolvedTexturePage):
+        return page.key
+    return (Path(directory) / page["file"]).resolve(), page["sha256"]
+
+
 class TexturePageArchive:
     """완성된 페이지 묶음에서 독립적으로 압축된 바이트 범위를 읽는다."""
 
@@ -50,8 +66,8 @@ class TexturePageWork:
     """한 페이지의 읽기·검증·해제를 소유한다. lock은 상태·결과 교환에만 사용한다."""
 
     def __init__(self, page, directory, *, timings=None, ktx_library=None, archive=None):
-        self.path = (Path(directory) / page["file"]).resolve()
-        self.key = (self.path, page["sha256"])
+        self.key = texture_page_key(page, directory)
+        self.path = self.key[0]
         self.size = (page["width"], page["height"])
         self.codec = page["codec"]
         self.timings = timings or TimingRecorder(enabled=False)

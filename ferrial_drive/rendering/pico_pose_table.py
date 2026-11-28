@@ -90,6 +90,9 @@ class PicoPoseTable:
         # 살아 있는 잔상의 자세를 프레임 도중 축출해 다시 올리지 않는다.
         names = [name for name in clip_names if name is not None]
         if self.parts_only:
+            if part_only_pose is None:
+                self.parts.prepare_frame(names, self.quality)
+                return
             name, angles = part_only_pose
             parts, span = self.select_parts(name, angles)
             active = (name, span) if span is not None else None

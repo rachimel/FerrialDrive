@@ -2,6 +2,7 @@
 
 from collections import Counter
 from contextlib import nullcontext
+from typing import NamedTuple
 import ctypes as ct
 import json
 from math import cos, radians, sin
@@ -13,7 +14,7 @@ from ferrial_drive.diagnostics.texture_metrics import bind_gl
 from .atlas_texture_cache import AtlasTextureCache
 from .direction_reprojection import direction_banks, direction_frame, direction_span
 from .part_atlas_residency import PartAtlasResidency
-from .part_motion_atlas import COMPACT_DEPTH_ENCODING, frame_interval, frame_state
+from .part_motion_atlas import COMPACT_DEPTH_ENCODING, frame_interval, frame_phase, frame_state
 from .part_motion_catalog import PartMotionCatalog
 from .part_metadata_archive import metadata_mode
 from .part_pbr import COAT_CHANNELS
@@ -23,13 +24,22 @@ from .part_upscale import PART_UPSCALE_BORDER, PartEchoTarget, PartUpscaler
 from .texture_codecs import find_ktx_library
 
 
+class PartDrawPose(NamedTuple):
+    motion: str
+    angular: bool
+    painter: PartPainter
+    resources: tuple
+    state: dict
+    pose_key: tuple | None
+
+
 class PicoPartMotion:
     def __init__(self, pico, source, *, timings=None, mixed_directions=False, max_directions=2, direction_warp=True,
                  cache_budget_bytes=None, pbr_lighting=None, part_spaces=None, upscale_aa="off"):
         self.pico = pico
         packed, archive = metadata_mode()
         self.catalog = PartMotionCatalog(source, part_spaces=part_spaces, max_records=max_directions,
-                                         packed=packed, metadata_archive=archive)
+                                         packed=packed, metadata_archive=archive, resolve_pages=True)
         self.source, self.data = self.catalog.source, self.catalog.data
         self.texture_scale, self.paged = self.catalog.texture_scale, self.catalog.paged
         surface, pbr = self.catalog.surface, self.catalog.pbr
@@ -113,6 +123,7 @@ class PicoPartMotion:
         self.direction_enabled = direction_warp
         self.energy_color, self.energy_mask_gain, self.rim_light = None, 1, (0, 0, 0, 0)
         self.realtime_light = 0
+        self.hidden_parts = ()
         self.draws = self.angular_draws = 0
         self.stream_budget = None
         self.stream_fallbacks = ()
@@ -156,6 +167,44 @@ class PicoPartMotion:
             return None
         available = self.data["motions"][motion]
         return spans if all(str(direction) in available for direction in direction_banks(spans)) else None
+
+    def anchor_offset(self, clip_name, seconds, anchor, *, angular_span=None, group=0):
+        """재생 중인 파츠와 같은 표본으로 조립 기준점의 화면 오프셋을 구한다."""
+        from .direction_reprojection import dot, view_rotation
+        pose = self.display_pose(clip_name, seconds, angular_span)
+        if pose is None:
+            return None
+        clip_name, seconds, angular_span = pose
+        motion, pair = clip_name.rsplit("/", 1)
+        direction = pair[group * 2 + 1]
+        if angular_span is not None:
+            direction, _, phase = angular_span[group]
+        _, payload = self.catalog.direction(motion, str(direction))
+        clip = payload["clip"]
+        first, weight = frame_phase(clip, seconds, dense_anchors=True)
+        left, right = clip["anchors"][first:first + 2]
+        if anchor not in left or anchor not in right:
+            return None
+        point = [a + (b - a) * weight for a, b in zip(left[anchor], right[anchor])]
+        pivot = self.data["pivot_top_left"]
+        if angular_span is not None:
+            correspondence = self.correspondence[motion]
+            origin = correspondence["origin"]
+            matrix = view_rotation(correspondence, 45 * phase)
+            xyz = (point[0] - origin[0], point[1] - origin[1],
+                   (point[2] + correspondence["calibrated_depth_offset_cm"] - origin[2]) *
+                   correspondence["pixels_per_cm"])
+            point = [dot(matrix[i:i + 3], xyz) + origin[i // 3] for i in (0, 3)]
+        return tuple((value - center) * self.data["pixel_scale"] for value, center in zip(point, pivot))
+
+    def clip_bounds(self, motion, direction):
+        _, payload = self.catalog.direction(motion, str(direction))
+        crops = [part["crop"] for part in payload["clip"]["parts"].values()]
+        left, top = min(c[0] for c in crops), min(c[1] for c in crops)
+        right, bottom = max(c[0] + c[2] for c in crops), max(c[1] + c[3] for c in crops)
+        px, py = self.data["pivot_top_left"]
+        scale = self.data["pixel_scale"]
+        return (left - px) * scale, (top - py) * scale, (right - left) * scale, (bottom - top) * scale
 
     def get(self, motion, direction):
         if self.stream_budget is not None:
@@ -334,19 +383,29 @@ class PicoPartMotion:
                 requests.update(self._page_requests(future_resources, next_state, lookahead=True))
         return requests
 
-    def prepare_shadow(self, clip_name, elapsed_seconds, angular_span=None, *, cache_geometry=False):
+    def shadow_frame(self, clip_name, elapsed_seconds, angular_span=None):
+        if self.shadow_map is None:
+            return None
         pose = self.display_pose(clip_name, elapsed_seconds, angular_span)
         if pose is None:
-            return False
+            return None
         clip_name, elapsed_seconds, angular_span = pose
         motion, pair = clip_name.rsplit("/", 1)
         yaw = (int(pair[1]) * 45, int(pair[3]) * 45) if angular_span is None else tuple(
             (first + phase) * 45 for first, _, phase in angular_span)
         direction = int(pair[3]) if angular_span is None else angular_span[1][0]
         clip = self.get(motion, direction)["data"]["clip"]
+        return motion, elapsed_seconds, yaw, clip["loop"], clip["duration_seconds"]
+
+    def prepare_shadow(self, clip_name, elapsed_seconds, angular_span=None, *, cache_geometry=False,
+                       lower_pose=None):
+        frame = self.shadow_frame(clip_name, elapsed_seconds, angular_span)
+        if frame is None:
+            return False
+        hidden_bones = ("scabbard",) if "scabbard" in self.hidden_parts else ()
         with self.timings.scope("parts.shadow_depth"):
-            self.shadow_map.prepare(motion, elapsed_seconds, yaw, clip["loop"], clip["duration_seconds"],
-                                    cache_geometry=cache_geometry)
+            self.shadow_map.prepare(*frame, cache_geometry=cache_geometry, lower_pose=lower_pose,
+                                    hidden_bones=hidden_bones)
         return True
 
     def draw_ground_shadow(self, clip_name, seconds, x, y, scale, opacity, *,
@@ -364,8 +423,7 @@ class PicoPartMotion:
         with self.timings.scope("parts.shadow_ground"):
             return shadow.draw_ground_many(placements, scale, opacity, softness_pixels=softness_pixels)
 
-    def draw(self, clip_name, elapsed_seconds, x, y, *, scale=1, opacity=1, tint=(1, 1, 1), tint_mix=0, brightness=1,
-             angular_span=None, sample_shadow=True, before_body=None, allow_fallback=True, half_resolution_echo=False):
+    def prepare_draw(self, clip_name, elapsed_seconds, angular_span=None, *, allow_fallback=True):
         pose = self.display_pose(clip_name, elapsed_seconds, angular_span, allow_fallback=allow_fallback)
         if pose is None:
             return None
@@ -382,8 +440,6 @@ class PicoPartMotion:
             self.residency.resources.move_to_end(key)
         resources = tuple(self.residency.resources[key] for key in keys)
         clips = tuple(resource["data"]["clip"] for resource in resources)
-        if self.shadow_map and sample_shadow and self.pbr_lighting is None:
-            self.prepare_shadow(clip_name, elapsed_seconds, angular_span)
         painter = self.painter
         with self.timings.scope("parts.select_state"):
             select_state = frame_state if angular_span is None else frame_interval
@@ -404,30 +460,51 @@ class PicoPartMotion:
                     if group is not None and all(resource.get("array_group") is group for resource in resources):
                         painter = self.array_painter
                 self.angular_draws += 1
+        if self.paged:
+            with self.timings.scope("parts.page_prepare"):
+                self.cache.ensure(self._page_requests(resources, state),
+                                  self._page_lookahead(resources, clips, motion, directions, angular_span, elapsed_seconds))
+        return PartDrawPose(motion, angular_span is not None, painter, resources, state, pose_key)
+
+    def prepare_surface(self, pose, visible_parts):
+        _, _, painter, resources, state, pose_key = pose
+        _, _, width, height = state["bounds"]
+        border = PART_UPSCALE_BORDER
+        native = self.pico.SDL_Rect(border, border, width, height)
+        with self.timings.scope("parts.shadow_caster"):
+            with self.upscaler.native_target(width + 2 * border, height + 2 * border):
+                painter.paint(self.cache, resources, state, native, depth_output=True,
+                              pbr_lighting=self.pbr_lighting, pose_key=pose_key, hidden_parts=self.hidden_parts,
+                              visible_parts=visible_parts)
+        return self.upscaler.texture, state["bounds"], border
+
+    def draw(self, clip_name, elapsed_seconds, x, y, *, scale=1, opacity=1, tint=(1, 1, 1), tint_mix=0, brightness=1,
+             angular_span=None, sample_shadow=True, before_body=None, allow_fallback=True, half_resolution_echo=False,
+             weapon_effect=None, visible_parts=None, prepared_pose=None, surface_ready=False):
+        pose = prepared_pose if prepared_pose is not None else self.prepare_draw(
+            clip_name, elapsed_seconds, angular_span, allow_fallback=allow_fallback)
+        if pose is None:
+            return None
+        motion, angular, painter, resources, state, pose_key = pose
+        if self.shadow_map and sample_shadow and self.pbr_lighting is None:
+            self.prepare_shadow(clip_name, elapsed_seconds, angular_span)
         left, top, width, height = state["bounds"]
         factor = scale * self.data["pixel_scale"]
         pivot = self.data["pivot_top_left"]
         destination = self.pico.SDL_Rect(round(x - (pivot[0] - left) * factor), round(y - (pivot[1] - top) * factor),
                                          max(1, round(width * factor)), max(1, round(height * factor)))
-        with self.timings.scope("parts.draw_angle" if angular_span is not None else "parts.draw"):
-            if self.paged:
-                with self.timings.scope("parts.page_prepare"):
-                    self.cache.ensure(self._page_requests(resources, state),
-                                      self._page_lookahead(resources, clips, motion, directions, angular_span, elapsed_seconds))
+        with self.timings.scope("parts.draw_angle" if angular else "parts.draw"):
             options = dict(energy_color=self.energy_color, energy_gain=self.energy_mask_gain, rim=self.rim_light,
                            opacity=opacity, tint=tint, tint_mix=tint_mix, brightness=brightness,
                            realtime_light=self.realtime_light, shadow_map=self.shadow_map, pbr_lighting=self.pbr_lighting,
-                           sample_shadow=sample_shadow, pose_key=pose_key)
+                           sample_shadow=sample_shadow, pose_key=pose_key, weapon_effect=weapon_effect,
+                           hidden_parts=self.hidden_parts, visible_parts=visible_parts)
             border = PART_UPSCALE_BORDER
             buffer_size = width + 2 * border, height + 2 * border
             native = self.pico.SDL_Rect(border, border, width, height)
-            if self.pbr_lighting and self.shadow_map.enabled and sample_shadow:
+            if self.pbr_lighting and self.shadow_map.enabled and sample_shadow and not surface_ready:
                 with self.timings.scope("parts.shadow_surface"):
-                    with self.upscaler.native_target(*buffer_size):
-                        painter.paint(self.cache, resources, state, native, depth_output=True,
-                                      pbr_lighting=self.pbr_lighting, shadow_map=self.shadow_map,
-                                      sample_shadow=False, pose_key=pose_key)
-                    self.shadow_map.render_surface(self.upscaler.texture, state["bounds"], border)
+                    self.shadow_map.render_surface(*self.prepare_surface(pose, visible_parts))
             if before_body is not None:
                 before_body()
             if half_resolution_echo and self.pbr_lighting:
@@ -469,7 +546,8 @@ class PicoPartMotion:
         with self.timings.scope("parts.echo_instanced"):
             return self.echo_instances.draw(requests, scale,
                 energy_color=self.energy_color, energy_gain=self.energy_mask_gain, rim=self.rim_light,
-                realtime_light=self.realtime_light, shadow_map=self.shadow_map, pbr_lighting=self.pbr_lighting)
+                realtime_light=self.realtime_light, shadow_map=self.shadow_map, pbr_lighting=self.pbr_lighting,
+                hidden_parts=self.hidden_parts)
 
     def report(self):
         return {**self.cache.report(), "draws": self.draws, "angular_draws": self.angular_draws, "direction_loads": self.residency.loads,

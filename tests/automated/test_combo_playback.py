@@ -5,7 +5,7 @@ import unittest
 from ferrial_drive.assets.combo import ComboPlayback
 from ferrial_drive.assets.directional import DirectionalPlayback, SCREEN_DIRECTIONS
 from ferrial_drive.assets.sprites import SpriteClip, SpriteFrame
-from ferrial_drive.ui_v2.preview import HudPreview
+from ferrial_drive.ui.preview import HudPreview
 
 
 def combo_clips():

@@ -97,7 +97,7 @@ class MaskGpuTests(unittest.TestCase):
             with PicoCanvas(192, 192, 'Energy Mask Contract', driver='opengl'):
                 import pico2d.pico2d as pico
                 painter = AtlasPainter(pico)
-                cache = AtlasTextureCache(pico, painter.sampler)
+                cache = AtlasTextureCache(pico)
                 resource = PicoMotionAtlas(pico, root/'atlas/atlas.json', cache)
                 target = pico.SDL_CreateTexture(pico.renderer, pico.SDL_PIXELFORMAT_RGBA32,
                                                 pico.SDL_TEXTUREACCESS_TARGET, 192, 192)

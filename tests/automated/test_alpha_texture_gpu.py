@@ -40,7 +40,7 @@ class AlphaTextureGpuTests(unittest.TestCase):
             document = next(document for document in documents if "shadow" in document.sheets)
             path = document.sheets["shadow"].image_path
             for scale in (.5,.25,.125):
-                prepare_alpha_data(path,scale=scale,scaled_path=True)
+                prepare_alpha_data(path,scale=scale)
             with PicoCanvas(64,64,"Shadow quality transaction"):
                 resource = PicoAssetBackend(layers=("shadow",),alpha_layers=("shadow",),alpha_scale=.5).load(document)
                 try:

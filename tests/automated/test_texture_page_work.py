@@ -44,6 +44,32 @@ class TexturePageWorkTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             work.run()
 
+    def test_catalog_resolved_page_is_reused_for_decode_and_cache_lookup(self):
+        from ferrial_drive.rendering.atlas_texture_cache import AtlasTextureCache
+        from ferrial_drive.rendering.part_motion_catalog import PartMotionCatalog
+
+        source = self.root / "catalog.json"
+        source.write_text(json.dumps({"type": "part_motion_gpu", "version": 1, "parts": ["body"],
+                                      "motions": {"idle": {"0": "direction.json"}}}), encoding="utf-8")
+        page = self.page(7)
+        (self.root / "direction.json").write_text(json.dumps({"pages": {"color": [page]}}), encoding="utf-8")
+        catalog = PartMotionCatalog(source, resolve_pages=True)
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            data = executor.submit(catalog.read_direction, "idle", "0").result()
+        spec, = data["pages"]["color"]
+        key = ((self.root / page["file"]).resolve(), page["sha256"])
+        cache = AtlasTextureCache.__new__(AtlasTextureCache)
+        cache.owner_thread_id, cache.hits = get_ident(), 0
+        cache.entries = {key: {"references": 1}}
+        with patch.object(Path, "resolve", side_effect=AssertionError("준비한 경로를 다시 조회했다.")):
+            work = TexturePageWork(spec, self.root)
+            work.run()
+            payload = work.take_result()
+            found, entry = cache.acquire(spec, self.root, prepared=payload)
+        self.assertEqual((work.key, payload.key, found), (key, key, key))
+        self.assertEqual(payload.pixels, bytes([7]) * 64)
+        self.assertEqual(entry["references"], 2)
+
     def test_same_work_is_claimed_only_once_under_competing_threads(self):
         work = TexturePageWork(self.page(), self.root)
         gate = Barrier(2)
