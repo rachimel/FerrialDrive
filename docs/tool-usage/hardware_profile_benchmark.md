@@ -44,7 +44,7 @@ Combat Test 기본 교전의 `crowd_compute`는 직접 OpenGL 군집 아틀라�
 
 직접 렌더러는 항상 VBO로 제출하며 `native_vertex_submission`에 `vbo`를 저장한다. 이전 보고서의 `client` 값은 제거된 클라이언트 배열 경로다. 상세계측은 `NativeGlRenderer._draw`, `NativeVertexStream.submit`, `NativeVertexStream.draw_direct`, `NativeVertexStream.upload`를 구분한다. VBO에서는 클립 변경·셰이더 진입 등 큐를 비우는 지점에 제출 시간이 나타난다.
 
-C++ 군집 준비·제출 후보는 프로세스 시작 전에 `FDRIVE_CROWD_BACKEND=cpp`로 지정한다. 기본 대조군은 `python`이며 보고서의 `crowd_backend`에 실제 생성된 경로를 기록한다. `python automate/run.py render-batch` 빌드가 필요하고 `--gpu-profile none`에서 비교한다. 같은 입력·적 수·HP·품질로 Python→C++→C++→Python 순서를 반복한다. `report_replay.finished_frame`이 있으면 교전 종료 뒤 구간이 섞였는지 확인한다. 화면 캡처·상세·GPU·전수 호출 추적은 기본 프레임 측정과 분리한다.
+군집 경로는 프로세스 시작 전에 `FDRIVE_CROWD_BACKEND`로 지정한다. 지정하지 않으면 `arrays`이며 대조군은 `python`을 직접 지정한다. `python automate/run.py render-batch` 빌드가 필요하고 `--gpu-profile none`에서 비교한다. 같은 입력·적 수·HP·품질로 python→arrays→arrays→python 순서를 반복한다. `report_replay.finished_frame`이 있으면 교전 종료 뒤 구간이 섞였는지 확인한다. 화면 캡처·상세·GPU·전수 호출 추적은 기본 프레임 측정과 분리한다.
 
 화면 해상도는 게임 설정의 저장값을 적용한다. `resolution_initial`·`resolution`에 시작·종료 시 실제 출력 픽셀 수를, `logical_resolution`에 UI·월드의 논리 크기를 기록한다. `resolution_changed=true`이면 한 실행 중 서로 다른 출력 조건이 섞였으므로 고정 해상도 성능으로 해석하지 않는다. 텍스처 품질과 출력 해상도는 별도 설정이다.
 
@@ -233,7 +233,7 @@ JSON의 `benchmark.frames[].memory_paths`에 빠른 프레임을 포함한 보�
 
 ## 표적 배열 경로 선택
 
-`FDRIVE_TARGET_BACKEND=dict|columns`로 교전 HUD의 시야·레이더 접촉 판정 경로를 선택한다. 기본은 `dict`다. `columns`는 NumPy 배열로 판정하며 적 64기 미만·훈련 표적은 `dict` 경로를 쓴다. 보고서의 `target_backend`에 기록하고, 값이 다른 실행은 반복 편차 판정에 섞지 않는다.
+`FDRIVE_TARGET_BACKEND=dict|columns`로 교전 HUD의 시야·레이더 접촉 판정 경로를 선택한다. 기본은 `columns`다. `columns`는 NumPy 배열로 판정하며 적 64기 미만·훈련 표적은 `dict` 경로를 쓴다. 보고서의 `target_backend`에 기록하고, 값이 다른 실행은 반복 편차 판정에 섞지 않는다.
 
 ## 생존 적 수별 구간
 
@@ -245,4 +245,4 @@ JSON의 `benchmark.frames[].memory_paths`에 빠른 프레임을 포함한 보�
 
 ## 군집 backend 선택
 
-`FDRIVE_CROWD_BACKEND=python|cpp|arrays`. 기본은 `python`이며 보고서의 `crowd_backend`에 기록한다. 값이 다른 실행은 반복 편차 판정에 섞지 않는다.
+`FDRIVE_CROWD_BACKEND=python|cpp|arrays`. 기본은 `arrays`이며 보고서의 `crowd_backend`에 실제 경로를, 대체했으면 `crowd_backend_reason`에 사유를 기록한다. `crowd_array_path_last`는 마지막 프레임이 배열 구성을 사용했는지 나타낸다. 값이 다른 실행은 반복 편차 판정에 섞지 않는다.

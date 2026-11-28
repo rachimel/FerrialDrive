@@ -168,9 +168,9 @@ python -m unittest tests.automated.test_rendering_runtime -q
 실제 GPU 검사는 `FDRIVE_GPU_TESTS=1`을 지정하고 `python -m unittest tests.automated.test_asset_bicubic_gpu -q`로 실행한다. Windows에서는 숨긴 실제 OpenGL 창을 사용한다. 자동 검사는 import 부작용·자원 종료 순서·예외 정리·재시작·힌트 복원과 Bicubic 픽셀/클립/SDL 합성을 구분한다. 대상 내장 그래픽 기기의 FHD 165FPS·수백 기·이펙트·HUD 동시 성능은 별도 실측 대상이다.
 ## 군집 선별과 포즈 계산
 
-군집 입력 패킹·업로드·Compute 제출의 C++ 비교 후보는 `FDRIVE_CROWD_BACKEND=cpp`로 선택한다. 기본은 `python`이다. `python automate/run.py render-batch`로 현재 Python용 확장 모듈을 먼저 빌드한다. C++은 재사용 CPU 저장소를 소유하며 기존 Python 패스가 GL 버퍼·프로그램·컨텍스트의 생성과 해제를 담당한다. 셰이더, 타일 선택, 가림 순서와 전투 규칙은 공통 경로를 사용한다.
+계층·Compute 군집 렌더의 기본 경로는 `arrays`다. 선별·정렬·재생 자세·패킹을 C++에서 배열로 처리한다. `FDRIVE_CROWD_BACKEND=python|cpp|arrays`로 직접 지정할 수 있고 `python`은 대조·계측용, `cpp`는 기존 행 구성에 C++ 패커를 쓰는 경로다. 실행 전에 `python automate/run.py render-batch`로 현재 Python용 확장 모듈을 빌드한다. 적 라벨 표시·deferred·64기 미만·다른 카메라/투영은 arrays에서도 기존 행 구성과 C++ 패커를 쓴다. C++은 재사용 CPU 저장소를 소유하며 기존 Python 패스가 GL 버퍼·프로그램·컨텍스트의 생성과 해제를 담당한다. 셰이더, 타일 선택, 가림 순서와 전투 규칙은 공통 경로를 사용한다.
 
-C++ 선택 시 바이너리가 없거나 ABI가 맞지 않으면 오류를 보고하며 조용히 Python으로 대체하지 않는다. Python GL 인자 가드와 내부 `FDRIVE_GPU_STAGE_PROBE`는 C++ 호출 내부를 추적하지 못하므로 동시 사용을 거절한다. 비교 실행은 `--gpu-profile none`을 사용한다. 외곽 GPU 시간과 Python 호출 추적은 가능하지만 C++·드라이버 내부 함수 분해를 뜻하지 않는다. [수치 시연](../samples/native_crowd_batch/README.md)
+환경 변수를 지정하지 않은 실행은 확장이 없거나 오래됐을 때, Python GL 인자 가드·`FDRIVE_GPU_STAGE_PROBE`·`FDRIVE_DRAW_API_PROBE`를 쓸 때 `python`으로 대체하고 사유를 표준 오류에 한 번 출력한다. 벤치마크의 `--gpu-passes`도 `python`으로 측정한다. 보고서의 `crowd_backend`와 `crowd_backend_reason`에 실제 경로와 사유를 남긴다. 직접 지정한 `cpp`·`arrays`는 대체하지 않고 불러오기 실패와 GL 가드 동시 사용을 오류로 알린다. 단계 계측 환경 변수와 직접 지정을 함께 쓰면 C++가 `_dispatch`를 거치지 않아 내부 단계가 기록되지 않으므로 함께 쓰지 않는다. 외곽 GPU 시간과 Python 호출 추적은 가능하지만 C++·드라이버 내부 함수 분해를 뜻하지 않는다. [수치 시연](../samples/native_crowd_batch/README.md)
 
 교전 렌더러는 Numba 군집 저장소가 있는 64기 이상 장면에서 연속 레코드의 위치·생존·사망 연출 시간을 배열로 검사한다. 화면 경계의 최종 투영과 발밑 깊이 정렬은 개별 경로와 같다. HUD는 현재 카메라와 플레이어 중심 시야 양쪽에 걸치는 표적을 매 갱신 시점의 좌표로 선별한다.
 
