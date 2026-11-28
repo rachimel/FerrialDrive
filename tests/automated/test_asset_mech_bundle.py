@@ -7,8 +7,8 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-
 from unittest.mock import patch
+
 from ferrial_drive.assets import AssetCatalog, AssetDefinition, AssetManager, MechBundle, detect_kind
 from ferrial_drive.assets.pico_assets import PicoAssetBackend
 from Tools.asset_loader.mech_export import build_mech, copy_mech, import_mech
@@ -141,22 +141,6 @@ class MechBundleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             apply_mapping(self.plan, str(preset))
         self.assertEqual(self.plan, before)
-
-    def test_old_eight_layer_plan_gains_slots_without_reordering_existing_parts(self):
-        legacy = deepcopy(self.plan)
-        legacy["version"] = 1
-        added = {"side_slot_l", "side_slot_r"}
-        for key in added:
-            legacy["layers"].pop(key)
-        for motion in legacy["motions"].values():
-            for direction, order in motion["orders"].items():
-                motion["orders"][direction] = [key for key in order if key not in added]
-        path = self.folder / "old.json"
-        path.write_text(json.dumps(legacy))
-        loaded = load_plan(path, asset_id=legacy["asset_id"], source=legacy["source"])
-        self.assertTrue(added.issubset(loaded["layers"]))
-        self.assertEqual([key for key in loaded["motions"]["equipped_idle"]["orders"]["s"] if key not in added],
-                         legacy["motions"]["equipped_idle"]["orders"]["s"])
 
     def test_catalog_storage_copies_the_entire_split_package(self):
         from Tools.asset_loader.library import store_asset

@@ -9,10 +9,17 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 ROUTES = {
+    "render-batch": "automate/build_render_batch.py",
+    "audio-engine": "automate/build_audio_engine.py",
     "enemy-crowd-atlas": "automate/enemy_crowd_atlas.py",
     "part-sparse-atlas": "automate/part_sparse_atlas.py",
     "part-surface-downsample": "automate/part_surface_downsample.py",
+    "part-atlas": "automate/part_atlas.py",
     "part-metadata-cache": "automate/part_metadata_cache.py",
+    "player-atlas-sheets": "automate/unreal/player_atlas_sheets.py",
+    "player-mesh-optimize": "automate/player_mesh_optimize.py",
+    "player-mesh-metadata": "automate/player_mesh_metadata.py",
+    "part-gpu-check": "ferrial_drive/diagnostics/part_motion_check.py",
     "hud-theme": "Tools/hud_theme_editor/run.py",
     "sound-import": "automate/sound_import.py",
     "sound-preview": "automate/sound_preview.py",
@@ -25,6 +32,15 @@ ROUTES = {
     "unreal-rig": "automate/unreal/prepare_units.py",
     "texture-compare": "automate/texture_compare.py",
     "unreal-motion-vectors": "automate/unreal/motion_vectors.py",
+    "unreal-part-render": "automate/unreal/motion_vectors.py",
+    "unreal-part-convert": "automate/unreal/part_render_convert.py",
+    "unreal-coat-pack": "automate/unreal/part_coat_pack.py",
+    "unreal-pbr-lighting": "automate/unreal/pbr_environment.py",
+    "unreal-part-catalog": "automate/unreal/part_render_catalog.py",
+    "unreal-part-audit": "automate/unreal/audit_part_capture.py",
+    "unreal-surface-audit": "automate/unreal/audit_surface_capture.py",
+    "unreal-part-review": "automate/unreal/check_part_render.py",
+    "unreal-part-demo": "automate/unreal/part_render_demo.py",
     "unreal-attachments": "automate/unreal/project_attachments.py",
     "unreal-runtime": "automate/unreal/runtime_catalog.py",
     "unreal-plan": "automate/unreal/pose_targets.py",
@@ -52,14 +68,17 @@ def main():
     arguments = args.arguments
     if arguments[:1] == ["--"]:
         arguments = arguments[1:]
-    if args.route in ("model", "model-icon"):
+    if args.route == "unreal-part-render":
+        arguments = ["--capture-mode", "parts", *arguments]
+    native_part_convert = args.route == "unreal-part-convert" and "--native-images" in arguments
+    if args.route in ("model", "model-icon", "unreal-part-convert", "unreal-pbr-lighting") and not native_part_convert:
         config_path = ROOT / "automate/config.local.json"
         config = json.loads(config_path.read_text(encoding="utf-8-sig")) if config_path.is_file() else {}
         blender = args.blender or config.get("blender_executable") or shutil.which("blender")
         if not blender or not Path(blender).is_file():
             parser.error("--blender 또는 automate/config.local.json의 blender_executable을 지정한다.")
         command = [str(blender), "--background", "--python", str(ROOT / ROUTES[args.route]), "--", *arguments]
-        if args.route == "model-icon":
+        if args.route in ("model-icon", "unreal-part-convert", "unreal-pbr-lighting"):
             command = [str(blender), "--background", "--factory-startup", "--python-exit-code", "1",
                        "--python", str(ROOT / ROUTES[args.route]), "--", *arguments]
     else:

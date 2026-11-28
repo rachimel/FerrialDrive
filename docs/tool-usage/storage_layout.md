@@ -4,9 +4,9 @@
 
 원본·에셋의 최상위 폴더는 **`data/`로 통합**한다. 기존 `assets/fonts/`의 공개 폰트·이용 조건 9개를 `data/fonts/`로 옮겼다. 기존 data 자료와 폰트는 덮어쓰지 않았고, 9개 파일 모두 이동 전후 SHA-256이 같다. 이동 기록은 `data/experiments/migrations/2026-11-03-assets-merge/manifest.json`에 보관한다.
 
-## 3D 제작 작업본과 반환
+## 3D 제작 작업본과 인계
 
-현행 역할은 [Unreal 제작·반환 계약](../ai-asset-pipeline/unreal_pipeline.md)을 따른다.
+현행 역할은 [Unreal 제작·인계](../ai-asset-pipeline/unreal_pipeline.md)을 따른다.
 
 | 경로 | 용도 |
 | --- | --- |
@@ -16,11 +16,12 @@
 | `automate/` | 자동화 진입점·공통 모듈 라우팅·형상 인계·새 리그 작업 |
 | `automate/bin/`, `automate/runtime/`, `automate/packages/` | 필수 실행 파일·런타임·재설치 패키지. 로컬 전용 |
 | `automate/workspace/` | 자동화 요청·보존 입력·이동 목록/해시. 로컬 전용 |
+| `data/runtime/player_mesh/` | 플레이어 glTF·버퍼·재질 텍스처·메시 카탈로그 및 전투 메타데이터 |
 | `Tools/asset_loader/workspace/` | Unreal 렌더를 입력한 2D 파츠/레이어 작업본·설정 |
 | `output/` | 재생성 가능한 렌더·미리보기·캐시·검사 결과 |
 | `samples/unreal_pipeline/` | 게임 에셋과 독립된 기본 도형 교환 요청·안내 |
 
-Unreal 편집 프로젝트와 인계 파일을 구분해 보존한다. 프리렌더는 Unreal에서 수행하고 PNG 파츠+JSON을 툴의 2D 조립·패킹으로 인계한다.  기존 실험 경로는 보존하고 새 자동화의 요청·런타임은 [automate](../../automate/README.md)에서 관리한다. Pose Tool의 기존 작업본은 보관 자료다. 위 모델·프로젝트·교환/반환 산출물은 Git 제외 범위에 둔다.
+Unreal 편집 프로젝트와 게임용 출력은 각각 보존한다. 플레이어 메시 번들은 glTF의 상대 파일 참조를 유지한다. 적과 2D 에셋의 Unreal 프리렌더는 아틀라스로 패킹한다. 모델·편집 프로젝트·게임용 에셋은 Git 제외 범위에 둔다. [자동화 경로](../../automate/README.md)
 
 ## 표정 스튜디오
 

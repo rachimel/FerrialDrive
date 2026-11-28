@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from samples.asset_loader.make_sample import write_samples
 from ferrial_drive.assets import SpriteBundle
-from ferrial_drive.ui.standalone import _events, run_preview
+from ferrial_drive.runtime import poll_events, run_application
 from Tools.asset_loader.app import AssetLoaderApp
 from Tools.asset_loader.editors import AssemblyPanel
 from Tools.asset_loader.file_panel import FilePanel, IdPanel
@@ -297,17 +297,17 @@ class AssetPanelTests(unittest.TestCase):
         self.assertEqual(self.app.frame_index, 1)
 
     def test_sdl_adapter_forwards_utf8_and_modifiers_only_when_requested(self):
-        list(_events(self.pico, accept_text=True))
+        list(poll_events(self.pico, accept_text=True))
         raw = self.pico.SDL_Event()
         raw.type = self.pico.SDL_TEXTINPUT
         raw.text.text = "한글".encode("utf-8")
         self.pico.SDL_PushEvent(byref(raw))
-        events = list(_events(self.pico, accept_text=True))
+        events = list(poll_events(self.pico, accept_text=True))
         self.assertEqual(next(event.text for event in events if event.type == self.pico.SDL_TEXTINPUT), "한글")
         raw.type = self.pico.SDL_KEYDOWN
         raw.key.keysym.sym, raw.key.keysym.mod, raw.key.repeat = self.pico.SDLK_a, self.pico.KMOD_CTRL, 1
         self.pico.SDL_PushEvent(byref(raw))
-        event = next(event for event in _events(self.pico, accept_text=True) if event.type == self.pico.SDL_KEYDOWN)
+        event = next(event for event in poll_events(self.pico, accept_text=True) if event.type == self.pico.SDL_KEYDOWN)
         self.assertTrue(event.mod & self.pico.KMOD_CTRL)
         self.assertTrue(event.repeat)
 
@@ -325,7 +325,7 @@ class AssetPanelLoopTests(unittest.TestCase):
             event.type = pico.SDL_QUIT
             pico.SDL_PushEvent(byref(event))
         with patch.object(app, "enter", side_effect=enter):
-            run_preview(app, width=1280, height=800, title="Asset panel close test", frame_limit=2)
+            run_application(app, width=1280, height=800, title="Asset panel close test", frame_limit=2)
         self.assertFalse(app.running)
         self.assertIsNone(app.panel)
         self.assertTrue(app.manager.closed)

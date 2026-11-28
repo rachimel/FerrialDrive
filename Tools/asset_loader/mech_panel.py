@@ -4,7 +4,7 @@ from copy import deepcopy
 
 from ferrial_drive.ui.components import Rect
 from .mech_plan import (CHECKS, DIRECTIONS, ENERGY_MODES, EVENTS, MOTIONS, OCCLUSION, STATUSES,
-                        default_plan, load_plan, plan_path, save_plan, with_energy_defaults)
+                        default_plan, load_plan, plan_path, save_plan)
 from .plan_fields import frame_numbers
 from .widgets import Panel
 from .mech_presets import ORDER_PRESETS, apply_all_directions, apply_mapping, apply_order_preset, mapping_options
@@ -27,7 +27,7 @@ class MechPanel(Panel):
     def __init__(self, app):
         super().__init__(app)
         self.path = plan_path(app.asset_id, app.source)
-        self.data = with_energy_defaults(app.mech_drafts.get(str(self.path), default_plan(app.asset_id, app.source)))
+        self.data = deepcopy(app.mech_drafts.get(str(self.path), default_plan(app.asset_id, app.source)))
         self.tab = self.layer = self.motion = self.direction = self.order_index = 0
         self.order_frame = None
         self.side, self.weapon = "left", "sword"
