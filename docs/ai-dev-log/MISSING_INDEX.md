@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [MovementApplication 분리 3단계](2026-11-28-movement-app-ultimate-split.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-movement-app-split-3:U1]]. 검색 단서: “궁극기 진행”.
 - [MovementApplication 분리 2단계](2026-11-28-movement-app-weapons-split.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-movement-app-split-2:U1]]. 검색 단서: “무장 갱신 진행”.
 - [MovementApplication 분리 1단계](2026-11-28-movement-app-settings-loading-split.md)의 선택 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-movement-app-split-1:U1]]. 검색 단서: “로딩·설정부터”.
 - [VBO 기본화·HUD·미니맵 후속](2026-11-28-framework-followup-vbo-hud-minimap.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-framework-followup:scope]]. 검색 단서: “기본 GL은 항상 VBO”, “미니맵에서도 같이 표시 범위”.
