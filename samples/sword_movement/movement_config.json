@@ -1,62 +1,24 @@
 {
+  "hit_shockwaves": {
+    "enabled": true,
+    "max_count": 768,
+    "merge_seconds": 0.035,
+    "player_color": "#FFE1B0",
+    "player_height_ratio": 0.55,
+    "sword_size_by_energy_level": [1.0, 1.18, 1.38],
+    "sword_overdrive_size": 1.65,
+    "gun_level_3_radius_pixels": 96,
+    "sword": {"forward_travel_pixels": 19.2, "radius_pixels": 144, "lifetime_seconds": 0.20, "thickness_pixels": 18, "opacity": 0.98},
+    "enemy": {"radius_pixels": 72, "lifetime_seconds": 0.16, "thickness_pixels": 9, "opacity": 0.65},
+    "gun": {"radius_pixels": 64, "lifetime_seconds": 0.12, "thickness_pixels": 6, "opacity": 0.5},
+    "sword_ultimate": {"radius_pixels": 448, "lifetime_seconds": 0.27, "thickness_pixels": 24, "opacity": 0.85},
+    "player": {"radius_pixels": 90, "lifetime_seconds": 0.18, "thickness_pixels": 10, "opacity": 0.85}
+  },
   "upper_lower": {
     "enabled": true,
-    "player_pipeline": "pbr",
+    "runtime_mesh": "../../data/runtime/player_mesh/r01/catalog.json",
+    "mesh_gameplay": "../../data/runtime/player_mesh/gameplay_r02",
     "direction_sample_fps": 24,
-    "retired_motions": [
-      "run_loop", "sword_run", "idle_to_run", "run_to_idle", "boost_to_run",
-      "dash_to_run", "run_to_dash", "run_to_boost",
-      "gun_hip_run_forward", "gun_hip_run_backward", "gun_hip_run_left", "gun_hip_run_right",
-      "gun_aim_run_forward", "gun_aim_run_backward", "gun_aim_run_left", "gun_aim_run_right"
-    ],
-    "pbr_lighting": "../../data/runtime/part_motion/player_pbr_24/lighting.json",
-    "pbr_catalog_profiles": {
-      "high": [
-        "../../data/runtime/part_motion/player_pbr_24/profiles/sparse_keys_r01/high/catalog.json",
-        "../../data/runtime/part_motion/player_pbr_24/profiles/material_coat_half_r01/high/catalog.json",
-        "../../data/runtime/part_motion/player_pbr_24/profiles/high/catalog.json"
-      ],
-      "medium": [
-        "../../data/runtime/part_motion/player_pbr_24/profiles/sparse_keys_r01/medium/catalog.json",
-        "../../data/runtime/part_motion/player_pbr_24/profiles/material_coat_half_r01/medium/catalog.json",
-        "../../data/runtime/part_motion/player_pbr_24/profiles/medium/catalog.json"
-      ],
-      "low": [
-        "../../data/runtime/part_motion/player_pbr_24/profiles/sparse_keys_r01/low/catalog.json",
-        "../../data/runtime/part_motion/player_pbr_24/profiles/material_coat_half_r01/low/catalog.json",
-        "../../data/runtime/part_motion/player_pbr_24/profiles/low/catalog.json"
-      ]
-    },
-    "surface_catalog_profiles": {
-      "high": "../../data/runtime/part_motion/player_surface_game24_bc7_r01/high/catalog.json",
-      "medium": "../../data/runtime/part_motion/player_surface_game24_bc7_r01/medium/catalog.json",
-      "low": "../../data/runtime/part_motion/player_surface_game24_bc7_r01/low/catalog.json"
-    },
-    "catalog": "../../data/runtime/part_motion/player_full_30_r01/attachments.json",
-    "part_catalog_profiles": {
-      "low": [
-        "../../data/runtime/part_motion/player_50pct_oodle_r01/low/catalog.json",
-        "../../data/runtime/part_motion/player_50pct_packed_r01/low/catalog.json",
-        "../../data/runtime/part_motion/player_50pct_rg8_r01/low/catalog.json",
-        "../../data/runtime/part_motion/player_50pct_r01/low/catalog.json"
-      ],
-      "medium": [
-        "../../data/runtime/part_motion/player_75pct_oodle_r02/medium/catalog.json",
-        "../../data/runtime/part_motion/player_75pct_raw_r02/medium/catalog.json",
-        "../../data/runtime/part_motion/player_75pct_r01/medium/catalog.json"
-      ],
-      "high": [
-        "../../data/runtime/part_motion/player_full_30_rg8_oodle_r01/high/catalog.json",
-        "../../data/runtime/part_motion/player_full_30_rg8_packed_r01/high/catalog.json",
-        "../../data/runtime/part_motion/player_full_30_rg8_r01/high/catalog.json",
-        "../../data/runtime/part_motion/player_full_30_r01/high/catalog.json"
-      ]
-    },
-    "part_ktx_catalog_profiles": {
-      "low": "../../data/runtime/part_motion/player_50pct_ktx_r01/low/catalog.json",
-      "medium": "../../data/runtime/part_motion/player_75pct_ktx_r02/medium/catalog.json",
-      "high": "../../data/runtime/part_motion/player_full_30_rg8_ktx_r01/high/catalog.json"
-    },
     "follow": {
       "upper_response_seconds": 0.12,
       "lower_response_seconds": 0.24,
@@ -90,17 +52,30 @@
   },
   "audio": {
     "enabled": true,
-    "volume": 0.4,
-    "channels": 48,
+    "volume": 1.0,
+    "volume_at_25_percent": 0.2,
+    "channels": 96,
     "bank": "../sound_effects/sound_bank.json",
     "user_bank": "../../data/runtime/audio/user_audio/bank.json",
     "directory": "../../data/runtime/audio/training_cc0_v1",
-    "demo_directory": "../sound_effects/generated"
-  },
-  "texture_quality_profiles": {
-    "high": "../../data/runtime/textures/contact_runtime_compact_20261117_r01/high/atlas.json",
-    "medium": "../../data/runtime/textures/contact_runtime_compact_20261117_r01/medium/atlas.json",
-    "low": "../../data/runtime/textures/contact_runtime_compact_20261117_r01/low/atlas.json"
+    "demo_directory": "../sound_effects/generated",
+    "tail_mix_budgets": {
+      "smg_01.wav": 0.6,
+      "user_gun_explosion.wav": 0.55
+    },
+    "event_gains": {
+      "swing_4": 0.87,
+      "hit_metal": 0.75,
+      "ultimate": 0.87,
+      "gun_hit_metal": 0.63
+    },
+    "sample_gains": {
+      "bullet_metal_hit_01.wav": 0.91,
+      "bullet_metal_hit_02.wav": 1.19,
+      "bullet_metal_hit_03.wav": 0.87,
+      "bullet_metal_hit_04.wav": 0.98,
+      "bullet_metal_hit_05.wav": 0.95
+    }
   },
   "window": {
     "width": 1920,
@@ -130,15 +105,23 @@
     "enabled": true,
     "amplitude_pixels": 24,
     "overdrive_amplitude_pixels": 34,
-    "duration_seconds": 0.2,
-    "frequency_hz": 12,
-    "damping": 1.8
+    "duration_seconds": 0.2
   },
   "camera_dash_kick": {
     "amplitude_pixels": 38,
     "duration_seconds": 0.18
   },
-  "ultimate_impact_shake_pixels": 14,
+  "movement_vignette": {
+    "run_opacity": 0.12,
+    "dash_opacity": 0.22,
+    "boost_opacity": 0.32,
+    "attack_seconds": 0.08,
+    "release_seconds": 0.16
+  },
+  "ultimate_impact_shake_pixels": 72,
+  "ultimate_dash_kick_pixels": 104,
+  "ultimate_orb_reach_multiplier": 1.5,
+  "ultimate_orb_radius_multiplier": 2.0,
   "loading": {
     "logo": "../../data/runtime/images/ui/logo.png",
     "background": "#0A1016",
@@ -262,8 +245,7 @@
         "boost_length_scale": 1.4
       }
     },
-    "atlas": "../../data/runtime/images/vfx/ground_scrape_v1/atlas.json",
-    "anchors": "../../data/runtime/animations/player_mech/contact_runtime_aligned_20261117/ground_anchors.json"
+    "atlas": "../../data/runtime/images/vfx/ground_scrape_v1/atlas.json"
   },
   "hud": {
     "config": "../ui_unit_test_v2/ui_config.json",
@@ -282,11 +264,7 @@
     "breath_seconds": 1.8,
     "minimum_strength_ratio": 0.65
   },
-  "overdrive_rainbow": {
-    "cycle_seconds": 3.0
-  },
   "combat": {
-    "asset": "../../data/runtime/part_motion/player_full_30_r01/sdl/combat/catalog.json",
     "playback_speed": 1.5,
     "damage_by_energy_level": [
       60,
@@ -299,10 +277,10 @@
   "sword_effects": {
     "standby_tint_ratio": 0.65,
     "enabled": true,
-    "trajectory": "../../data/runtime/animations/player_mech/contact_runtime_aligned_20261117/blade_trajectory.json",
     "demo_trajectory": "trail_sample.json",
     "energy_level": 1,
     "sample_seconds": 0.004166666666666667,
+    "trail_render_subdivisions": 2,
     "half_width_pixels": 2,
     "trail_inner_ratio": 0.62,
     "trail_min_sweep_ratio": 0.12,
@@ -326,8 +304,8 @@
       "spark_seconds": 0.55,
       "spark_speed_pixels_per_second": 1800,
       "spark_width_pixels": 3.2,
-      "max_sparks": 176,
-      "max_slashes": 8,
+      "max_sparks": 704,
+      "max_slashes": 32,
       "slash_length_scale": 4.5,
       "slash_grow_seconds": 0.1,
       "slash_hold_seconds": 0,
@@ -468,11 +446,120 @@
     "grid_m": 10,
     "major_grid_m": 100,
     "font": "../../data/fonts/SUITE-otf/SUITE-Bold.otf",
-    "asset": "../../data/runtime/part_motion/player_full_30_r01/sdl/movement/catalog.json",
     "ground": "../../data/runtime/images/textures/polyhaven/dirt/dirt_diff_1k.png",
     "energy_mask_enabled": true,
     "energy_mask_gain": 4
   },
+  "enemy_break": {
+    "capacity": 100,
+    "duration_seconds": 3,
+    "recovery_immunity_seconds": 1,
+    "pdw_impact": 8,
+    "shotgun_pellet_impact": 3,
+    "missile_impact": 18
+  },
+  "break_assault": {
+    "approach_end_seconds": 0.2733333333333333,
+    "launch_seconds": 1.6483333333333334,
+    "travel_curve_m": [
+      [0, 0], [0.09166666666666667, 0], [0.2733333333333333, 3.1], [1.3, 3.1],
+      [1.3316666666666668, 3.59], [1.3716666666666668, 4.92], [1.415, 6.49], [1.455, 7.3],
+      [1.6483333333333334, 7.3], [1.7616666666666667, 7.25], [1.9366666666666668, 6.78],
+      [2.02, 2.8], [2.111666666666667, -5.8], [2.27, -24.2], [2.4366666666666665, -43.5],
+      [2.575, -52.7], [3, -52.7]
+    ],
+    "hits": [[0.4, 35], [0.7, 35], [0.9, 35], [1.5341666666666667, 260]],
+    "max_range_m": 45,
+    "weak_contact_gap_m": 2.5,
+    "damage_multiplier": 0.85
+  },
+  "swap_actions": {
+    "counter_cooldown_seconds": 3,
+    "counter_window_seconds": 0.14,
+    "counter_fade_opacity": 0.24,
+    "missile_cooldown_seconds": 5,
+    "missile_damage_by_energy_level": [75, 100, 150],
+    "missile_overdrive_damage": 200,
+    "missile_range_m": 140,
+    "missile_launch_height_pixels": 169,
+    "missile_visual_scale": 1.75,
+    "missile_blast_radius_m": 8,
+    "missile_smoke_texture": "../../data/runtime/images/vfx/missile_smoke_density_v1/density.png",
+    "missile_dust_texture": "../../data/runtime/images/vfx/missile_explosion_v1/dust.png",
+    "missile_fire_texture": "../../data/runtime/images/vfx/missile_explosion_v1/fire.png",
+    "missile_baked_scale": 0.18,
+    "missile_launch_offsets_m": [[-1.11, -1.85], [-1.11, -1.30], [-1.11, -0.76]],
+    "back_weapon_seconds": 0.5,
+    "back_weapon_vent_seconds": 0.65,
+    "back_weapon_pixel_scale": 0.46875,
+    "action_motion_catalogs": [
+      "../../data/runtime/catalog/prerender/player_combat_actions_20261122/katana/catalog.json",
+      "../../data/runtime/catalog/prerender/player_combat_actions_20261122/akimbo/catalog.json",
+      "../../data/runtime/catalog/prerender/player_combat_actions_20261122/rail_join/catalog.json"
+    ]
+  },
+  "shotgun": {
+    "magazine_rounds": 26,
+    "damage_by_energy_level": [11, 15, 19],
+    "pellet_count_by_energy_level": [8, 12, 15],
+    "hip_interval_seconds": 0.48,
+    "pan_interval_seconds": 0.18,
+    "reload_delay_seconds": 0.5,
+    "reload_interval_seconds": 0.2,
+    "hip": {"pellet_count": 5, "spread_degrees": 6, "range_m": 115},
+    "pan": {"pellet_count": 5, "spread_degrees": 11, "range_m": 68},
+    "overdrive_range_m": 135,
+    "overdrive_penetration_count": 1
+  },
+  "tonfa": {
+    "damage": 76,
+    "shotgun_damage": 60,
+    "reach_m": 50,
+    "half_angle_degrees": 15,
+    "hit_interval_seconds": 0.16
+  },
+  "ultimate_fade_opacity": 0.62,
+  "ultimate_player_blur": {
+    "shutter_seconds": 0.085,
+    "max_length_pixels": 300,
+    "strength": 0.9,
+    "samples": 33
+  },
+  "ultimates": [
+    {
+      "progress_key": "sword",
+      "growth": {"max_level": 3, "energy_cost": 300, "base_chance": 0.12,
+                 "kill_bonus": 0.2, "pity_step": 0.08, "guaranteed_after_failures": 6},
+      "timing": {"intro_seconds": 0.32, "spark_seconds": 0.13, "attack_seconds": 0.52,
+                 "impact_delay_seconds": 0.80, "sheath_seconds": 0.50, "impact_seconds": 0.12, "recovery_seconds": 0.44,
+                 "hit_effect_sweep_seconds": 0.36, "fade_out_seconds": 0.12},
+      "levels": [
+        {"range_m": 100, "radius_m": 25, "travel_m": 100, "hit_count": 5, "damage_total": 460},
+        {"range_m": 115, "radius_m": 30, "travel_m": 115, "hit_count": 7, "damage_total": 840},
+        {"range_m": 130, "radius_m": 35, "travel_m": 130, "hit_count": 12, "damage_total": 1320}
+      ],
+      "overdrive_damage_multiplier": 1.8181818181818181,
+      "overdrive_hit_count_multiplier": 1.5,
+      "overdrive_range_multiplier": 1.25,
+      "cooldown_seconds": 5,
+      "invulnerable": true,
+      "weapon_motion": "combo_03"
+    },
+    {
+      "progress_key": "rail",
+      "growth": {"max_level": 3, "energy_cost": 200, "base_chance": 0.12,
+                 "kill_bonus": 0.2, "pity_step": 0.08, "guaranteed_after_failures": 6},
+      "timing": {"intro_seconds": 0.30, "spark_seconds": 0.10, "attack_seconds": 0.30, "recovery_seconds": 0.25},
+      "levels": [
+        {"range_m": 250, "radius_m": 5, "hit_count": 1, "damage_per_hit": 360},
+        {"range_m": 250, "radius_m": 7, "hit_count": 1, "damage_per_hit": 440},
+        {"range_m": 250, "radius_m": 9, "hit_count": 1, "damage_per_hit": 520}
+      ],
+      "cooldown_seconds": 5,
+      "invulnerable": false,
+      "weapon_motion": "ultimate_rail"
+    }
+  ],
   "weapons": {
     "enabled": true,
     "range_m": 75,
@@ -493,23 +580,22 @@
     "aim_speed": 2,
     "gun": {
       "magazine_rounds": 60,
-      "shot_interval_seconds": 0.06666666666666667,
+      "shot_interval_seconds": 0.0666666666666667,
       "ammo_recovery_initial_rounds_per_second": 4.0,
       "bullet_speed_units_per_second": 5500
     },
     "effects": {
-      "fire_recoil": {"amplitude_pixels": 2, "duration_seconds": 0.09, "frequency_hz": 18, "damping": 2},
+      "fire_recoil": {"amplitude_pixels": 2, "overdrive_amplitude_pixels": 6, "duration_seconds": 0.09},
         "muzzle_flash": {"length_pixels": 84, "width_pixels": 90, "lifetime_seconds": 0.045,
                          "size_scale_range": [0.8, 1.2]},
-      "length_pixels": 108,
+      "length_pixels": 156,
       "length_scales_by_energy_level": [1.0, 1.25, 1.5],
       "hit_camera_pixels": 16,
       "overdrive_hit_camera_pixels": 24,
-      "width_pixels": 6,
+      "width_pixels": 3.5,
       "tail_color": "#FFB843",
       "core_color": "#FFF5D9"
     },
-    "muzzle_tracks": "../../data/runtime/animations/player_mech/contact_runtime_aligned_20261117/muzzle_tracks.json",
     "motion_frames": {
       "gun_ready": 12,
       "gun_hip_fire": 6,

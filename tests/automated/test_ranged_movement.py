@@ -14,6 +14,36 @@ from ferrial_drive.combat.weapon_animation import WeaponAnimation
 
 
 class RangedRulesTests(unittest.TestCase):
+    def test_batched_contacts_keep_equal_time_order_and_skip_previous_hits(self):
+        from ferrial_drive.combat import projectile_contacts
+        from ferrial_drive.combat.sword_effects import SwordTarget
+
+        try:
+            import numpy as np
+        except ModuleNotFoundError:
+            self.skipTest("배치 입력용 NumPy가 없다.")
+        settings = replace(CombatConfig(), hip_spread_degrees=1e-9, bullet_speed_units_per_second=100)
+        definitions = (("B", 30, 0), ("A", 30, 0), ("C", 60, 0), ("D", 180, 0),
+                       ("E", 40, 100), ("F", -100, 0), ("G", 200, 0), ("H", 60, 100))
+        targets = tuple(SwordTarget(name, Vec2(x, y), 8) for name, x, y in definitions)
+
+        def run(backend):
+            with patch.object(projectile_contacts, "_compiled_contacts", backend), patch.object(
+                    projectile_contacts, "np", np, create=True):
+                gun = RangedCombat(settings, penetration_count=2)
+                gun.update(.32, Vec2(), Vec2(1000, 0), targets, firing=True, max_shots=1)
+                first = gun.impact_events
+                gun.update(.4, Vec2(), Vec2(1000, 0), targets)
+                return first, gun.impact_events
+
+        expected = run(None)
+        backend = projectile_contacts._compiled_contacts
+        if backend is None:
+            # JIT 패키지가 없는 환경에서도 배열 구성과 명중 이벤트 연결을 검사한다.
+            backend = projectile_contacts._fill_contacts
+        self.assertEqual(run(backend), expected)
+        self.assertEqual([[event[1] for event in events] for events in expected], [["A", "B"], ["C"]])
+
     def test_explosion_uses_ground_distance_even_when_enemy_display_heights_differ(self):
         from ferrial_drive.combat.ranged_combat import GunImpact, explosion_targets
         from ferrial_drive.combat.sword_effects import SwordTarget
@@ -315,6 +345,7 @@ class MovementGunIntegrationTests(unittest.TestCase):
         self.assertEqual(len(app.gun_contact.explosions), 1)
         self.assertEqual([c.args[0] for c in app.sound_player.play.call_args_list], ['gun_fire', 'gun_explosion'])
         self.assertAlmostEqual(app.gun_contact.explosions[0].radii_pixels.x, 76.8)
+        self.assertEqual([wave.radius_pixels for wave in app.hit_shockwaves.waves if wave.source == 'gun'], [96])
         app.reset()
         self.assertFalse(app.gun_contact.explosions)
         self.assertEqual(app.gun_recoil.offset_pixels, (0, 0))
@@ -340,6 +371,7 @@ class MovementGunIntegrationTests(unittest.TestCase):
         app.update_guns(.029, (root.x, root.y))
         self.assertEqual(len(app.gun_contact.explosions), 1)
         self.assertEqual([c.args[0] for c in app.sound_player.play.call_args_list], ['gun_explosion'])
+        self.assertEqual([wave.radius_pixels for wave in app.hit_shockwaves.waves if wave.source == 'gun'], [96])
 
     def test_firing_recoils_on_miss_but_empty_attempt_does_not_trigger(self):
         app = self.app
@@ -356,6 +388,23 @@ class MovementGunIntegrationTests(unittest.TestCase):
         app.request_primary_attack()
         app.update_guns(.1, root)
         self.assertEqual(app.gun_recoil.offset_pixels, (0, 0))
+
+    def test_overdrive_firing_recoil_is_stronger_without_stacking(self):
+        app = self.app
+        app.sword_targets = []
+        root = app.projection.project(app.controller.position_m)
+        app.hud.perform('overdrive')
+        self.assertTrue(app.hud.state.overdrive)
+        app.attack_held = True
+        for _ in range(2):
+            previous_shots = app.gun.shots_fired
+            app.update_guns(.04, root)
+            self.assertGreater(app.gun.shots_fired, previous_shots)
+            self.assertAlmostEqual(Vec2(*app.gun_recoil.offset_pixels).length, 6)
+        app.hud.perform('overdrive')
+        self.assertFalse(app.hud.state.overdrive)
+        app.update_guns(.1, root)
+        self.assertAlmostEqual(Vec2(*app.gun_recoil.offset_pixels).length, 2)
 
     def test_impact_audio_follows_actual_contact_and_metal_material(self):
         for material in ("generic", "metal", "steel"):
@@ -417,7 +466,7 @@ class MovementGunIntegrationTests(unittest.TestCase):
     def setUp(self):
         from ferrial_drive.combat.movement_application import MovementApplication
         from ferrial_drive.combat.locomotion import LocomotionPlayback
-        from ferrial_drive.ui_v2.movement_hud import MovementHud
+        from ferrial_drive.ui.movement_hud import MovementHud
         from tests.automated.test_sword_movement import sample_clips
         from tests.automated.test_sword_movement_combat import combat
         root = Path(__file__).resolve().parents[2]
@@ -573,6 +622,7 @@ class MovementGunIntegrationTests(unittest.TestCase):
 
     def test_energy_damage_camera_and_metal_sparks_follow_current_smg_mode(self):
         app, root = self.place_two_targets()
+        effects = app.config['weapons']['effects']
         app.sword_targets = [replace(target, material='metal') for target in app.sword_targets]
         app.hud.apply_target('A')
         for level, overdrive, damage in ((1, False, 15), (2, False, 20), (3, False, 25), (3, True, 38)):
@@ -588,7 +638,8 @@ class MovementGunIntegrationTests(unittest.TestCase):
             app.request_primary_attack()
             app.update_guns(.03, (root.x, root.y))
             self.assertEqual(before - app.hud.enemies['B']['health'].current, damage)
-            self.assertEqual(app.camera_impact.active_amplitude_pixels, 16 if overdrive else 10)
+            camera_setting = 'overdrive_hit_camera_pixels' if overdrive else 'hit_camera_pixels'
+            self.assertEqual(app.camera_impact.active_amplitude_pixels, effects[camera_setting])
             self.assertEqual(len(app.gun_contact.sparks), 10)
             self.assertLess(app.gun_contact.sparks_per_hit, app.config['sword_effects']['contact_effects']['sparks_per_hit'])
             if overdrive:

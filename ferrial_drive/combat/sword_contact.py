@@ -107,6 +107,24 @@ class SwordContactEffects:
             values.append(edge*edge*(3-2*edge))
         return sum(values)/samples
 
+    def emit_metal_sparks(self, origin, axis, random, *, size_scale=1, level_scale=1):
+        if not self.settings.get("enabled", True):
+            return 0
+        lifetime = 0
+        width_scale = size_scale * level_scale
+        for _ in range(self.settings["sparks_per_hit"]):
+            angle = random.uniform(-0.85, 0.85)
+            direction = Vec2(axis.x * cos(angle) - axis.y * sin(angle), axis.x * sin(angle) + axis.y * cos(angle))
+            speed = self.settings["spark_speed_pixels_per_second"] * random.uniform(0.45, 1.25) * size_scale
+            seconds = self.settings["spark_seconds"] * random.uniform(0.65, 1)
+            width = self.settings["spark_width_pixels"] * random.uniform(0.6, 1) * width_scale
+            self.sparks.append(MetalSpark(origin, direction * speed, self.time_seconds, seconds, width,
+                                         size_scale=level_scale))
+            lifetime = max(lifetime, seconds)
+        if len(self.sparks) > self.settings["max_sparks"]:
+            del self.sparks[:-self.settings["max_sparks"]]
+        return lifetime
+
     def update(self, seconds, hits, sections, targets, *, energy_level=1):
         if type(energy_level) is not int or not 1 <= energy_level <= 3:
             raise ValueError("명중 효과의 에너지 레벨은 1~3 정수여야 한다.")
@@ -155,16 +173,6 @@ class SwordContactEffects:
                       origin + slash_axis * half_length * (2 * peak_ratio - 1), origin + slash_axis * half_length)
             self.slashes.append(SlashMark(strike_id, target_id, points, size_scale=contact_scale,
                 material=target.material, angle_offset_degrees=slash_angle, spark_angle_offset_degrees=spark_angle))
-            if target.material != "metal":
-                continue
-            for _ in range(self.settings["sparks_per_hit"]):
-                angle = random.uniform(-0.85, 0.85)
-                direction = Vec2(spark_axis.x * cos(angle) - spark_axis.y * sin(angle),
-                                 spark_axis.x * sin(angle) + spark_axis.y * cos(angle))
-                speed = self.settings["spark_speed_pixels_per_second"] * random.uniform(0.45, 1.25) * size_scale
-                self.sparks.append(MetalSpark(origin, direction * speed, self.time_seconds,
-                    self.settings["spark_seconds"] * random.uniform(0.65, 1),
-                    self.settings["spark_width_pixels"] * random.uniform(0.6, 1) * contact_scale,
-                    size_scale=level_scale))
+            if target.material == "metal":
+                self.emit_metal_sparks(origin, spark_axis, random, size_scale=size_scale, level_scale=level_scale)
         self.slashes = self.slashes[-self.settings["max_slashes"]:]
-        self.sparks = self.sparks[-self.settings["max_sparks"]:]

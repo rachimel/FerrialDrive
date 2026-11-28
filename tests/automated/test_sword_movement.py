@@ -339,17 +339,13 @@ class MovementIntegrationTests(unittest.TestCase):
             self.assertIsNone(program.ground.texture)
             self.assertEqual(program.renderer.fonts, {})
 
-    def test_body_only_catalog_is_rejected_and_closes_fonts(self):
-        program = MovementApplication(CONFIG, player_pipeline="baked")
-        program.style["asset"] = "movement_config.json"
-        catalog = SimpleNamespace(definitions={"body_only": object()})
-        document = SimpleNamespace(mech=SimpleNamespace(sheets={"body": object()}))
-        with patch.dict(os.environ, SDL_VIDEODRIVER="dummy"), \
-                patch("ferrial_drive.combat.movement_application.AssetCatalog.load", return_value=catalog), \
-                patch("ferrial_drive.combat.movement_application.read_document", return_value=document):
-            with self.assertRaisesRegex(ValueError, "그림자 시트"):
-                run_application(program, width=1600, height=900, title="FDrive missing shadow", frame_limit=1)
-        self.assertEqual(program.renderer.fonts, {})
+    def test_missing_mesh_metadata_stops_before_loading_visual_resources(self):
+        program = MovementApplication(CONFIG)
+        program.config["upper_lower"]["mesh_gameplay"] = "missing_player_mesh_metadata"
+        with patch.dict(os.environ, SDL_VIDEODRIVER="dummy"):
+            with self.assertRaises(FileNotFoundError):
+                run_application(program, width=1600, height=900, title="FDrive mesh data", frame_limit=1)
+        self.assertIsNone(program.renderer)
 
 
 if __name__ == "__main__":

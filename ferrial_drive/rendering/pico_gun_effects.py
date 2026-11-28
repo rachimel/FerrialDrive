@@ -1,10 +1,12 @@
 """훈련장 탄환·총구 섬광·명중 표현. 탄환의 진행·명중 판정을 소유하지 않는다."""
 
-from ctypes import byref, c_int
-from math import cos, exp, isfinite, pi, sin, tau
+from ctypes import byref, c_int, memmove, sizeof
+from math import cos, exp, hypot, isfinite, pi, sin, tau
 from random import Random
 
 from ferrial_drive.combat.geometry import Vec2
+from .canvas import renderer_name
+from .gun_contact_instances import GunContactInstances
 
 
 CONTACT_CIRCLE = tuple((cos(tau * step / 24), sin(tau * step / 24)) for step in range(24))
@@ -23,8 +25,27 @@ def tracer_pixels(tail_color, core_color, width=64, height=16):
             radius = 0.18 + 0.82 * along
             edge = max(0, 1 - (across / radius) ** 2)
             alpha = edge ** 2 * along ** 0.65 * min(1, (1 - along) * 12)
+            # 둥근 탄두와 중심 심지를 꼬리의 알파에 함께 굽는다.
+            nose = max(0., 1 - ((along - .83) / .16) ** 2 - (across / .78) ** 2)
+            alpha = max(alpha * .8, nose ** .55)
             hot = exp(-((across / 0.24) ** 2)) * along
             pixels.extend((*[round(a + (b - a) * hot) for a, b in zip(tail, core)], round(alpha * 255)))
+    return bytes(pixels)
+
+
+def enemy_slash_pixels(width=128, height=32):
+    """휘어지는 얇은 칼날과 끝이 가늘어지는 잔광을 RGBA로 굽는다."""
+    pixels = bytearray()
+    for y in range(height):
+        for x in range(width):
+            along = (x + .5) / width
+            taper = sin(pi * along)
+            ridge = .76 - .56 * taper
+            distance = abs((y + .5) / height - ridge) / (.018 + .06 * taper)
+            core = exp(-distance ** 2)
+            glow = exp(-.2 * distance ** 2)
+            pixels.extend((255, round(137 + 118 * core), round(72 + 165 * core),
+                           round(255 * taper ** .55 * (.78 * core + .22 * glow))))
     return bytes(pixels)
 
 
@@ -52,8 +73,8 @@ class PicoGunEffects:
     def __init__(self, renderer, settings=None):
         self.renderer = renderer
         settings = settings or {}
-        self.length_pixels = settings.get("length_pixels", 36)
-        self.width_pixels = settings.get("width_pixels", 6)
+        self.length_pixels = settings.get("length_pixels", 52)
+        self.width_pixels = settings.get("width_pixels", 3.5)
         self.length_scales_by_energy_level = tuple(settings.get("length_scales_by_energy_level", (1, 1.25, 1.5)))
         if any(not isfinite(v) or v <= 0 for v in (self.length_pixels, self.width_pixels)):
             raise ValueError("총탄 표시 길이·폭은 양수 픽셀 값이어야 한다.")
@@ -75,9 +96,17 @@ class PicoGunEffects:
         self.flash_random = Random(0)
         self.flash_shot_key = None
         self.flash_size_scale = 1
-        self.texture = self.flash_texture = None
+        self.texture = self.flash_texture = self.slash_texture = None
         self.contact_vertices = None
         self.contact_vertex_views = []
+        self.contact_instances = None
+        self.tracer_capacity = 0
+        self.tracer_vertices = self.tracer_indices = None
+        self.tracer_views = []
+        self.muzzle_vertices = (renderer.pico.SDL_Vertex * 4)()
+        self.quad_indices = (c_int * 6)(0, 1, 2, 0, 2, 3)
+        for vertex, uv in zip(self.muzzle_vertices, ((0, 0), (1, 0), (1, 1), (0, 1))):
+            vertex.tex_coord.x, vertex.tex_coord.y = uv
         self.default_color = settings.get("tail_color", "#FFB843")
         p = renderer.pico
         # 색상은 정점으로 공급하고 텍스처는 Trail의 알파 형상만 공유한다.
@@ -86,6 +115,8 @@ class PicoGunEffects:
         if not self.texture:
             raise RuntimeError("총탄 텍스처 생성 실패")
         try:
+            if renderer_name(p) == "opengl":
+                self.contact_instances = GunContactInstances(p)
             if p.SDL_UpdateTexture(self.texture, None, pixels, 64 * 4) != 0:
                 raise RuntimeError("총탄 텍스처 전송 실패")
             if p.SDL_SetTextureBlendMode(self.texture, p.SDL_BLENDMODE_BLEND) != 0:
@@ -102,14 +133,27 @@ class PicoGunEffects:
                 raise RuntimeError("총구 화염 가산 혼합 설정 실패")
             if p.SDL_SetTextureScaleMode(self.flash_texture, p.SDL_ScaleModeLinear) != 0:
                 raise RuntimeError("총구 화염 필터 설정 실패")
+            self.slash_texture = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGBA32,
+                                                     p.SDL_TEXTUREACCESS_STATIC, 128, 32)
+            if not self.slash_texture or p.SDL_UpdateTexture(self.slash_texture, None, enemy_slash_pixels(), 128 * 4):
+                raise RuntimeError("적 베기 텍스처 준비 실패")
+            if (p.SDL_SetTextureBlendMode(self.slash_texture, p.SDL_BLENDMODE_ADD)
+                    or p.SDL_SetTextureScaleMode(self.slash_texture, p.SDL_ScaleModeLinear)):
+                raise RuntimeError("적 베기 텍스처 합성 설정 실패")
         except BaseException:
             self.close()
             raise
 
     def close(self):
+        if self.contact_instances is not None:
+            self.contact_instances.close()
+            self.contact_instances = None
         self.contact_vertices = None
         self.contact_vertex_views.clear()
-        for name in ("texture", "flash_texture"):
+        self.tracer_vertices = self.tracer_indices = self.muzzle_vertices = None
+        self.tracer_views.clear()
+        self.tracer_capacity = 0
+        for name in ("texture", "flash_texture", "slash_texture"):
             texture = getattr(self, name, None)
             if texture:
                 self.renderer.pico.SDL_DestroyTexture(texture)
@@ -118,25 +162,12 @@ class PicoGunEffects:
     def draw(self, camera, guns, *, active_gun=None, muzzle=None, color=None, contact=None, energy_level=1):
         if type(energy_level) is not int or not 1 <= energy_level <= 3:
             raise ValueError("총탄 Trail 에너지 레벨은 1~3 정수여야 한다.")
-        renderer, p, zoom = self.renderer, self.renderer.pico, camera.zoom
+        renderer, zoom = self.renderer, camera.zoom
         trail_length = self.length_pixels * self.length_scales_by_energy_level[energy_level - 1]
-        vertices, indices = [], []
+        tracer_count = 0
         rgb = renderer.rgba(color or self.default_color)[:3]
 
-        def add_tracer(start, end, width, ink, opacity=1):
-            direction = (end - start).normalized()
-            if direction.length < 1e-9:
-                return
-            a = camera.world_to_screen((start.x, start.y))
-            b = camera.world_to_screen((end.x, end.y))
-            normal = (-direction.y * width * zoom / 2, direction.x * width * zoom / 2)
-            base = len(vertices)
-            for point, sign, uv in ((a, -1, (0, 0)), (b, -1, (1, 0)),
-                                    (b, 1, (1, 1)), (a, 1, (0, 1))):
-                vertices.append(p.SDL_Vertex(p.SDL_FPoint(point[0] + sign * normal[0], point[1] + sign * normal[1]),
-                                             p.SDL_Color(*ink, round(255 * opacity)), p.SDL_FPoint(*uv)))
-            indices.extend(base + i for i in (0, 1, 2, 0, 2, 3))
-
+        head_rgb = tuple((channel + 510) // 3 for channel in rgb)
         for gun in guns:
             for bullet in gun.projectiles:
                 # 총구 뒤로 뻗지 않도록 실제 누적 이동 거리까지만 꼬리를 늘린다.
@@ -144,17 +175,71 @@ class PicoGunEffects:
                 if length <= 1e-9:
                     continue
                 start = bullet.position - bullet.direction * length
-                add_tracer(start, bullet.position, self.width_pixels, rgb)
-        if vertices:
-            renderer.flush_batch()
-            mesh = (p.SDL_Vertex * len(vertices))(*vertices)
-            faces = (c_int * len(indices))(*indices)
-            if p.SDL_RenderGeometry(p.renderer, self.texture, mesh, len(mesh), faces, len(faces)) != 0:
-                raise RuntimeError("총탄 텍스처 표시 실패")
+                tail = camera.world_to_screen((start.x, start.y))
+                head = camera.world_to_screen((bullet.position.x, bullet.position.y))
+                tracer_count = self._add_tracer(tracer_count, tail, head, self.width_pixels * zoom, rgb, head_rgb)
+        self._submit_tracers(tracer_count)
         if contact is not None:
             self.draw_contacts(camera, contact, rgb)
         if active_gun is not None and muzzle is not None:
             self.draw_muzzle(camera, active_gun, muzzle, rgb)
+
+    def draw_enemy_projectiles(self, segments, flush):
+        count = 0
+        for tx, ty, x, y in segments:
+            count = self._add_tracer(count, (tx, ty), (x, y), 3.5, (255, 94, 77), (255, 231, 181))
+        self._submit_tracers(count, flush)
+
+    def draw_enemy_melee(self, strokes, flush):
+        count = 0
+        for (x, y), (tx, ty), progress, zoom in strokes:
+            dx, dy = tx - x, ty - y
+            length = hypot(dx, dy)
+            if length < 1e-9:
+                continue
+            nx, ny = -dy / length, dx / length
+            sweep = (.35 - .7 * progress) * length
+            start = x + .15 * dx - nx * sweep, y + .15 * dy - ny * sweep
+            end = tx + nx * sweep, ty + ny * sweep
+            count = self._add_tracer(count, start, end, max(14 * zoom, length * .46),
+                                     (255, 125, 86), (255, 244, 210), round(255 * (1 - progress ** 3)))
+        self._submit_tracers(count, flush, texture=self.slash_texture)
+
+    def _add_tracer(self, tracer_count, a, b, width, ink, head, alpha=255):
+        p = self.renderer.pico
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = hypot(dx, dy)
+        if length < 1e-9:
+            return tracer_count
+        scale = width / (2 * length)
+        normal = -dy * scale, dx * scale
+        if tracer_count == self.tracer_capacity:
+            capacity = max(1, self.tracer_capacity * 2)
+            mesh = (p.SDL_Vertex * (capacity * 4))()
+            if self.tracer_vertices is not None:
+                memmove(mesh, self.tracer_vertices, tracer_count * 4 * sizeof(p.SDL_Vertex))
+            self.tracer_vertices = mesh
+            self.tracer_views = [(v.position, v.color) for v in mesh]
+            self.tracer_indices = (c_int * (capacity * 6))(
+                *(index * 4 + corner for index in range(capacity) for corner in (0, 1, 2, 0, 2, 3)))
+            for index, vertex in enumerate(mesh):
+                vertex.tex_coord.x, vertex.tex_coord.y = ((0, 0), (1, 0), (1, 1), (0, 1))[index % 4]
+            self.tracer_capacity = capacity
+        for index, (point, sign) in enumerate(((a, -1), (b, -1), (b, 1), (a, 1))):
+            position, tint = self.tracer_views[tracer_count * 4 + index]
+            position.x, position.y = point[0] + sign * normal[0], point[1] + sign * normal[1]
+            tint.r, tint.g, tint.b, tint.a = *(head if index in (1, 2) else ink), alpha
+        return tracer_count + 1
+
+    def _submit_tracers(self, tracer_count, flush=None, *, texture=None):
+        p = self.renderer.pico
+        if tracer_count:
+            if flush is not None:
+                flush()
+            self.renderer.flush_batch()
+            if p.SDL_RenderGeometry(p.renderer, self.texture if texture is None else texture, self.tracer_vertices, tracer_count * 4,
+                                    self.tracer_indices, tracer_count * 6) != 0:
+                raise RuntimeError("총탄 텍스처 표시 실패")
 
     def draw_muzzle(self, camera, gun, muzzle, rgb):
         """실제 발사 직후에만 미리 만든 화염을 탄도 방향으로 표시한다."""
@@ -172,19 +257,35 @@ class PicoGunEffects:
         side = Vec2(-direction.y, direction.x) * (self.flash_width_pixels * scale / 2)
         length = self.flash_length_pixels * scale
         start, end = muzzle - direction * (length * .07), muzzle + direction * (length * .93)
-        vertices = []
-        for point, uv in ((start - side, (0, 0)), (end - side, (1, 0)),
-                          (end + side, (1, 1)), (start + side, (0, 1))):
+        for vertex, point in zip(self.muzzle_vertices, (start - side, end - side, end + side, start + side)):
             x, y = camera.world_to_screen((point.x, point.y))
-            vertices.append(p.SDL_Vertex(p.SDL_FPoint(x, y),
-                p.SDL_Color(*rgb, round(255 * (1 - progress))), p.SDL_FPoint(*uv)))
+            vertex.position.x, vertex.position.y = x, y
+            vertex.color.r, vertex.color.g, vertex.color.b, vertex.color.a = *rgb, round(255 * (1 - progress))
         renderer.flush_batch()
-        mesh = (p.SDL_Vertex * 4)(*vertices)
-        faces = (c_int * 6)(0, 1, 2, 0, 2, 3)
-        if p.SDL_RenderGeometry(p.renderer, self.flash_texture, mesh, 4, faces, 6) != 0:
+        if p.SDL_RenderGeometry(p.renderer, self.flash_texture, self.muzzle_vertices, 4, self.quad_indices, 6) != 0:
             raise RuntimeError("총구 화염 표시 실패")
 
     def draw_contacts(self, camera, contact, energy_rgb):
+        """OpenGL에는 효과 데이터만 넘기고 호환 경로는 SDL 도형으로 그린다."""
+        if contact.melee_impacts:
+            count = 0
+            for hit in contact.melee_impacts:
+                t = (contact.time_seconds - hit.created_seconds) / hit.lifetime_seconds
+                x, y = camera.world_to_screen((hit.origin.x, hit.origin.y))
+                extent = hit.radius_pixels * camera.zoom * (.65 + .35 * t)
+                dx, dy = hit.direction.x * extent, hit.direction.y * extent
+                for vx, vy in ((dx, dy), (-dy * .45, dx * .45)):
+                    count = self._add_tracer(count, (x - vx, y - vy), (x + vx * .18, y + vy * .18),
+                                             4.5 * camera.zoom, (255, 119, 78), (255, 246, 210),
+                                             round(255 * (1 - t)))
+            self._submit_tracers(count)
+        if self.contact_instances is not None:
+            self.renderer.flush_batch()
+            self.contact_instances.draw(camera, contact, energy_rgb)
+            return
+        self._draw_contacts_sdl(camera, contact, energy_rgb)
+
+    def _draw_contacts_sdl(self, camera, contact, energy_rgb):
         """명중점의 에너지 섬광과 금속 불똥을 한 묶음으로 가산 합성한다."""
         renderer, p = self.renderer, self.renderer.pico
         # 형태별 정점 수의 상한만 확보한다. SDL 정점·하위 구조체는 프레임 사이 재사용한다.

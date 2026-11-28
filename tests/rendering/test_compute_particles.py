@@ -10,8 +10,8 @@ from unittest.mock import patch
 import test_directional_blur as blur_tests
 from ferrial_drive.particles import GpuParticleSystem
 from ferrial_drive.rendering.compute_particles import SSBO, SSBO_BINDING, INDIRECT
-from ferrial_drive.ui_v2.effects import AbsorptionTrail
-from ferrial_drive.ui_v2.particle_texture import ATLAS_SIZE, build_particle_atlas
+from ferrial_drive.ui.effects import AbsorptionTrail
+from ferrial_drive.ui.particle_texture import ATLAS_SIZE, build_particle_atlas
 
 
 class ComputeParticleTests(unittest.TestCase):
@@ -242,7 +242,7 @@ class ComputeParticleTests(unittest.TestCase):
             program.exit()
 
     def test_compute_does_not_change_cached_ui_text_between_frames(self):
-        from ferrial_drive.ui_v2.pico_renderer import PicoV2Renderer
+        from ferrial_drive.ui.hud_renderer import PicoV2Renderer
         root = Path(__file__).resolve().parents[2]
         font = root / 'data/fonts/Cafe24OhsquareAir-v2.0/Cafe24OhsquareAir-v2.0.otf'
         self.renderer.close()

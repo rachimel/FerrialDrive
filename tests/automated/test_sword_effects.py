@@ -1,8 +1,10 @@
 """레벨별 검 범위·같은 면의 명중·중복 방지·잔상과 고속 타격 경계를 검사한다."""
 
 import json
+import ctypes as ct
 from math import cos, pi
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
@@ -36,6 +38,67 @@ def step(start=0, end=1, strike_id=1, origin=(0, 0)):
 
 
 class SwordEffectTests(unittest.TestCase):
+    def test_contact_numba_matches_python_vertex_buffer(self):
+        import pico2d.pico2d as pico
+        from ferrial_drive.combat.sword_contact import MetalSpark, SlashMark, SwordContactEffects
+        from ferrial_drive.rendering.pico_sword_effects import PicoSwordEffects
+
+        config = settings()["contact_effects"]
+        contact = SwordContactEffects(config)
+        contact.time_seconds = .25
+        contact.slashes = [
+            SlashMark(1, str(index), (Vec2(100.33 + index * .17, 100.71),
+                                      Vec2(120.23 + index * .17, 130.19),
+                                      Vec2(160.84 + index * .17, 160.47)),
+                      material="metal", age_seconds=age)
+            for index, age in enumerate((.01, .15, .25, .4, .58))
+        ]
+        contact.sparks = [
+            MetalSpark(Vec2(120, 130), Vec2(75, -30), .15, .3, 2),
+            MetalSpark(Vec2(90.33, 200.71), Vec2(-45, 25), .04, .3, 1.5, .85),
+            MetalSpark(Vec2(78, 52), Vec2(0, 0), .20, .3, 3),
+        ]
+        camera = SimpleNamespace(position=(15.27, -12.81), screen_center=(960, 540),
+                                 feedback_offset_pixels=(1.75, -.5), zoom=1.37)
+        submitted = []
+
+        def capture(_renderer, _texture, vertices, vertex_count, indices, index_count):
+            submitted.append((ct.string_at(vertices, vertex_count * ct.sizeof(pico.SDL_Vertex)),
+                              tuple(indices[:index_count])))
+            return 0
+
+        fake = SimpleNamespace(SDL_Vertex=pico.SDL_Vertex, renderer=None, SDL_BLENDMODE_ADD=2,
+                               SDL_GetRenderDrawBlendMode=lambda _renderer, mode: None,
+                               SDL_SetRenderDrawBlendMode=lambda _renderer, mode: None,
+                               SDL_RenderGeometry=capture)
+        effects = SimpleNamespace(contact_effects=contact)
+        for compiled in (False, True):
+            renderer = PicoSwordEffects(SimpleNamespace(pico=fake))
+            if renderer._contact_kernel is None:
+                self.skipTest("Numba를 사용할 수 없다.")
+            if not compiled:
+                renderer._contact_kernel = None
+                renderer._spark_kernel = None
+            renderer.draw_contacts(effects, camera)
+        self.assertEqual(submitted[0], submitted[1])
+
+    def test_contact_buffers_keep_storage_and_reindex_sparks_after_ribbons_expire(self):
+        import pico2d.pico2d as pico
+        from ferrial_drive.rendering.pico_sword_effects import _SwordContactBuffers
+
+        buffers = _SwordContactBuffers()
+        vertex_count, index_count = buffers.prepare(pico, 2, 1, 1)
+        vertices, indices = buffers.vertices, buffers.indices
+        self.assertEqual((vertex_count, index_count), (37, 126))
+        self.assertEqual(indices[120:126], [33, 34, 35, 33, 35, 36])
+        self.assertEqual(buffers.prepare(pico, 2, 0, 1), (4, 6))
+        self.assertEqual(indices[:6], [0, 1, 2, 0, 2, 3])
+        self.assertEqual(buffers.prepare(pico, 2, 0, 0), (0, 0))
+        self.assertEqual(buffers.prepare(pico, 2, 1, 1), (37, 126))
+        self.assertIs(buffers.vertices, vertices)
+        self.assertIs(buffers.indices, indices)
+        self.assertTrue(all(0 <= index < vertex_count for index in indices[:index_count]))
+
     def test_slash_rim_uses_metal_color_only_at_edges_and_preserves_center(self):
         metal_center = slash_rim_color(0,"metal",{},1)
         generic_center = slash_rim_color(0,"generic",{},1)

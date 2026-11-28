@@ -73,6 +73,17 @@ class GroundEffectTests(unittest.TestCase):
         self.effects.reset()
         self.assertEqual(self.effects.particles, [])
 
+    def test_low_output_keeps_nozzle_and_foot_friction_with_reduced_opacity(self):
+        self.effects.update(.2, center=(100, 100), velocity=(100, 0), offsets=self.offsets, active=True,
+                            material="soil", energy_color="#FF0000", strength=.5,
+                            effect_opacity=.25, foot_contact=True)
+        parts = {particle.kind: particle for particle in self.effects.particles}
+        self.assertAlmostEqual(parts["trail"].opacity, .25)
+        for kind in ("thruster_smoke", "foot_friction", "scrape_gray"):
+            self.assertAlmostEqual(parts[kind].opacity, .25 * self.effects.appearance[kind].get("opacity", 1))
+        self.assertEqual(parts["foot_friction"].size,
+                         tuple(value * .5 for value in self.effects.appearance["foot_friction"]["size_pixels"]))
+
     def test_foot_smoke_and_round_nozzle_spray_use_separate_origins(self):
         self.offsets = {**self.offsets, "calf_nozzle_l": [80, 40], "calf_nozzle_r": [80, 40]}
         self.step(0.04)

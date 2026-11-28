@@ -1,6 +1,7 @@
 """교전용 스프라이트·기본 도형·공격 표현. 판정은 EnemyEncounter가 소유한다."""
 
 from collections import Counter
+from contextlib import ExitStack
 from itertools import groupby
 from math import sin
 
@@ -8,28 +9,47 @@ from ferrial_drive.ui.components import Rect
 from ferrial_drive.rendering.enemy_part_batch import EnemyUpscaleScratch
 from ferrial_drive.rendering.primitive_batch import PrimitiveBatch
 from .geometry import Vec2
+from .camera import LookAheadCamera
+from .enemy_encounter import ENEMY_KINDS
+from .enemy_storage import EnemyView
+from .training_ground import GroundProjection
 
 
 ENEMY_VIEW_MARGIN_PIXELS = 200
+MIN_ARRAY_CULL_ENEMIES = 64
 BODY_RUN_WINDOW = 16
 CROWD_ATLAS = "crowd_atlas"
+HUMANOID_MESH = "humanoid_mesh"
+ENEMY_LAYER_ORDER = {kind: index for index, kind in enumerate(ENEMY_KINDS)}
 
 
 def use_shared_frame(enemy, player_position_m, locked_id, distance_m):
     if distance_m is None or player_position_m is None or enemy.enemy_id == locked_id:
         return False
-    dx = enemy.position_m.x - player_position_m[0]
-    dy = enemy.position_m.y - player_position_m[1]
+    if isinstance(enemy, EnemyView):
+        x, y = enemy.position_xy
+    else:
+        position = enemy.position_m
+        x, y = position.x, position.y
+    dx = x - player_position_m[0]
+    dy = y - player_position_m[1]
     return dx * dx + dy * dy > distance_m * distance_m
 
 
 class EncounterView:
-    def __init__(self, renderer, camera, projection, *, backend="auto"):
+    def __init__(self, renderer, camera, projection, *, backend="auto", draw_projectiles=None, draw_melee=None):
         self.renderer, self.camera, self.projection = renderer, camera, projection
         self.primitives = PrimitiveBatch(renderer, backend=backend)
+        self.draw_projectiles = draw_projectiles
+        self.draw_melee = draw_melee
+        self.melee_strokes = []
         self.sprites = {}
+        self.humanoid_mesh = None
         self.crowd_atlas = None
         self.batch_crowd_atlas = True
+        self.upload_crowd_frame = False
+        self.compute_crowd_frame = False
+        self.force_crowd_layers = False
         self.upscale_scratch = None
         self.batch_enemy_parts = True
         self.batch_enemy_shadows = True
@@ -42,18 +62,34 @@ class EncounterView:
         self.deferred_pbr = self.deferred_box_shadows = None
         self.show_enemy_labels = False
         self.show_test_status = True
+        self.render_probe = None
 
     def point(self, position_m, height_pixels=0):
         x, y = self.projection.project((position_m.x, position_m.y))
         return self.camera.world_to_screen((x, y - height_pixels))
 
-    def visible_enemies(self, enemies, window_size):
+    def visible_enemies(self, enemies, window_size, *, encounter=None, candidate_margin=0):
         width, height = window_size
-        margin = ENEMY_VIEW_MARGIN_PIXELS
+        margin = ENEMY_VIEW_MARGIN_PIXELS + candidate_margin
         # 역변환 반올림으로 경계 기체를 잃지 않도록 후보만 1px 넓게 잡는다.
         left, top = self.projection.unproject(self.camera.screen_to_world((-margin - 1, -margin - 1)))
         right, bottom = self.projection.unproject(
             self.camera.screen_to_world((width + margin + 1, height + margin + 1)))
+        batch = getattr(encounter, "movement_batch", None)
+        if batch is not None and len(encounter.enemies) >= MIN_ARRAY_CULL_ENEMIES:
+            storage = encounter.enemies.storage
+            rows = batch.visible_rows(storage, left, top, right, bottom)
+            if type(self.camera) is LookAheadCamera and type(self.projection) is GroundProjection:
+                for index, x, foot in batch.project_rows(storage, rows, self.projection, self.camera):
+                    if -margin <= x <= width + margin and -margin <= foot <= height + margin:
+                        yield storage.views[index], x, foot
+                return
+            for index in rows:
+                enemy = storage.views[index]
+                x, foot = self.point(enemy.position_m)
+                if -margin <= x <= width + margin and -margin <= foot <= height + margin:
+                    yield enemy, x, foot
+            return
         for enemy in enemies:
             position = enemy.position_m
             if not (left <= position.x <= right and top <= position.y <= bottom):
@@ -68,8 +104,16 @@ class EncounterView:
         for first, second in zip(points, points[1:] + points[:1]):
             self.primitives.line(*first, *second, color, opacity)
 
+    def prepare_batch_programs(self, sprites):
+        for sprite in sprites.values():
+            if sprite.part_counts:
+                if self.upscale_scratch is None and self.batch_enemy_parts:
+                    self.upscale_scratch = EnemyUpscaleScratch(self.renderer.pico)
+                sprite.prepare_batch_programs(self.upscale_scratch, bodies=self.batch_enemy_parts,
+                                              shadows=self.batch_enemy_shadows)
+
     def draw(self, encounter, flashes, window_size, *, shadow_opacity=0, shadow_softness_pixels=0,
-             player_position_m=None, locked_id=None):
+             player_position_m=None, locked_id=None, break_assault_hint=False):
         with self.primitives.frame():
             self.primitives.stats["sprite_draws"] = 0
             self.primitives.stats["part_draws"] = 0
@@ -99,8 +143,9 @@ class EncounterView:
                             "deferred_keypose_bytes_per_sample"):
                     self.primitives.stats.pop(key, None)
             self.primitives.stats["enemy_motions"] = {}
-            self._draw(encounter, flashes, window_size, shadow_opacity, shadow_softness_pixels,
-                       player_position_m, locked_id)
+            with ExitStack() as scope:
+                self._draw(encounter, flashes, window_size, shadow_opacity, shadow_softness_pixels,
+                           player_position_m, locked_id, break_assault_hint, scope)
 
     def close(self):
         try:
@@ -108,6 +153,9 @@ class EncounterView:
                 sprite.close()
             self.sprites.clear()
         finally:
+            if self.humanoid_mesh is not None:
+                self.humanoid_mesh.close()
+                self.humanoid_mesh = None
             if self.crowd_atlas is not None:
                 self.crowd_atlas.close()
                 self.crowd_atlas = None
@@ -123,36 +171,81 @@ class EncounterView:
             self.primitives.close()
 
     def _draw(self, encounter, flashes, window_size, shadow_opacity, shadow_softness_pixels,
-              player_position_m, locked_id):
+              player_position_m, locked_id, break_assault_hint=False, scope=None):
+        probe = self.render_probe
         r, zoom = self.primitives, self.camera.zoom
         width, height = window_size
         phase_names = {"move": "이동", "windup": "준비", "active": "공격", "recovery": "회수",
                        "stagger": "피격", "break": "Break"}
+        self.melee_strokes.clear()
         labels = []
         break_labels = []
         placed = []
+        humanoids = []
+        mesh = self.humanoid_mesh
+        if mesh is not None:
+            mesh.begin_frame(encounter.elapsed_seconds + encounter.reaction_elapsed_seconds)
         shared_radius = encounter.settings.get("rendering", {}).get("shared_frame_distance_m")
-        for enemy, x, foot in self.visible_enemies(encounter.enemies.values(), window_size):
-            sprite = self.sprites.get(enemy.profile.kind)
-            playback = sprite.playback(enemy) if sprite else None
-            shared = bool(sprite and sprite.part_counts and
-                          use_shared_frame(enemy, player_position_m, locked_id, shared_radius))
-            if shared and self.crowd_atlas and self.crowd_atlas.supports(enemy.profile.kind, playback):
-                shared = CROWD_ATLAS
+        instance_batches = (scope is not None and self.batch_crowd_atlas and self.crowd_atlas is not None
+                            and getattr(self.renderer.pico, "fdrive_native_gl", None) is not None)
+        compute = instance_batches and self.compute_crowd_frame
+        layered = self.force_crowd_layers
+        margin = ENEMY_VIEW_MARGIN_PIXELS
+        bounds = (-margin, -margin, width + margin, height + margin)
+        if probe:
+            probe.mark("initialize")
+        for enemy, x, foot in self.visible_enemies(encounter.enemies.values(), window_size, encounter=encounter,
+                                                   candidate_margin=1 if compute else 0):
+            kind = enemy.profile.kind
+            if kind == "humanoid" and mesh is not None:
+                sprite, playback, shared = None, None, HUMANOID_MESH
+            else:
+                sprite = self.sprites.get(kind)
+                playback = sprite.playback(enemy) if sprite else None
+                shared = bool(sprite and sprite.part_counts and
+                              use_shared_frame(enemy, player_position_m, locked_id, shared_radius))
+                if shared and self.crowd_atlas and self.crowd_atlas.supports(kind, playback):
+                    shared = CROWD_ATLAS
+            if compute and (shared != CROWD_ATLAS or self.show_enemy_labels or enemy.phase == "active"):
+                if not (bounds[0] <= x <= bounds[2] and bounds[1] <= foot <= bounds[3]):
+                    continue
+            if shared == HUMANOID_MESH:
+                humanoids.append(enemy)
             placed.append((foot, x, enemy, sprite, playback, shared))
-        placed.sort(key=lambda row: row[0])
+        if probe:
+            probe.mark("visible_playback_classify")
+        if not placed and not encounter.projectiles and encounter.result == "running":
+            r.stats["placed_enemies"] = 0
+            r.stats.update(crowd_frame_uploads=0, crowd_frame_instances=0, crowd_frame_submits=0,
+                           crowd_compute_dispatches=0, crowd_compute_input_bytes=0, crowd_layered_body_submits=0,
+                           humanoid_mesh_draws=0)
+            if self.show_test_status:
+                self._draw_test_status(encounter, width, break_assault_hint)
+            return
+        if humanoids:
+            mesh.prepare_all(humanoids)
+        if probe:
+            probe.mark("humanoid_poses")
+        if layered:
+            placed.sort(key=lambda row: (ENEMY_LAYER_ORDER[row[2].profile.kind], row[0]))
+        else:
+            placed.sort(key=lambda row: row[0])
         r.stats["placed_enemies"] = len(placed)
+        if probe:
+            probe.mark("sort")
         requests = {}
         for _, _, enemy, sprite, playback, shared in placed:
-            if sprite is not None and sprite.part_counts and shared != CROWD_ATLAS:
+            if sprite is not None and sprite.part_counts and shared not in (CROWD_ATLAS, HUMANOID_MESH):
                 priorities = requests.setdefault(enemy.profile.kind, ([], [], []))
                 priority = 0 if enemy.enemy_id == locked_id else 2 if shared else 1
                 priorities[priority].append(playback)
         for kind, (locked, near, far) in requests.items():
             r.stats["pbr_pose_requests"] += len(locked) + len(near) + len(far)
             self.sprites[kind].prepare_frame(locked + near + far)
+        if probe:
+            probe.mark("near_pose_requests")
         for index, (foot, x, enemy, sprite, playback, shared) in enumerate(placed):
-            if sprite is not None and sprite.part_counts and shared != CROWD_ATLAS:
+            if sprite is not None and sprite.part_counts and shared not in (CROWD_ATLAS, HUMANOID_MESH):
                 has_atlas = self.crowd_atlas is not None and self.crowd_atlas.supports(enemy.profile.kind, playback)
                 display = sprite.display_playback(playback, allow_fallback=not has_atlas)
                 r.stats["fallback_poses"] += display != playback
@@ -160,23 +253,65 @@ class EncounterView:
                     placed[index] = foot, x, enemy, sprite, playback, CROWD_ATLAS
                 else:
                     placed[index] = foot, x, enemy, sprite if display is not None else None, display, shared
+        frame = None
+        if probe:
+            probe.mark("fallback_selection")
+        r.stats.update(crowd_frame_uploads=0, crowd_frame_instances=0, crowd_frame_submits=0,
+                       crowd_compute_dispatches=0, crowd_compute_input_bytes=0, crowd_layered_body_submits=0,
+                       humanoid_mesh_draws=0)
+        if compute and any(row[-1] == CROWD_ATLAS for row in placed):
+            if layered and not self.show_enemy_labels:
+                runs = (rows for kind, rows in groupby(
+                    placed, lambda row: row[2].profile.kind if row[-1] == CROWD_ATLAS else None) if kind is not None)
+            else:
+                runs = self._compute_crowd_runs(placed)
+            frame, shadow_count = self.crowd_atlas.prepare_compute(
+                scope, runs, zoom, shadow_opacity > 0, bounds, sort_shadows=layered)
+            r.stats.update(crowd_frame_uploads=frame.uploads, crowd_frame_instances=frame.instances,
+                           crowd_compute_dispatches=frame.dispatches, crowd_compute_input_bytes=frame.upload_bytes)
+        elif instance_batches and self.upload_crowd_frame:
+            crowd = [row for row in placed if row[-1] == CROWD_ATLAS]
+            if crowd:
+                shadow_count = self.crowd_atlas.prepare_instances(scope, crowd, zoom, shadow_opacity > 0)
+                frame = self.crowd_atlas.frame
+                r.stats.update(crowd_frame_uploads=frame.uploads, crowd_frame_instances=frame.instances)
+        if probe:
+            probe.mark("crowd_buffer_prepare")
         if shadow_opacity > 0:
             shadow_groups = {}
             crowd_shadows = []
-            for foot, x, enemy, sprite, playback, shared in placed:
-                if shared == CROWD_ATLAS:
-                    if enemy.alive:
+            mesh_shadows = []
+            batch_mesh_shadows = layered and mesh is not None and mesh.use_instances
+            for row in placed:
+                foot, x, enemy, sprite, playback, shared = row
+                if shared == HUMANOID_MESH:
+                    if batch_mesh_shadows:
+                        mesh_shadows.append(row)
+                    else:
+                        if r.count:
+                            r.flush()
+                        mesh.draw_shadow(enemy, x, foot, zoom, shadow_opacity, shadow_softness_pixels)
+                    r.stats["shadow_draws"] += 1
+                elif shared == CROWD_ATLAS:
+                    if frame is None and enemy.alive:
                         crowd_shadows.append((enemy.profile.kind, playback[1], x, foot, sprite.scale * zoom,
                                               max(4, enemy.profile.hit_radius_pixels * .45 * zoom), playback))
                 elif sprite is not None and sprite.part_counts:
                     pose = sprite.ground_shadow_pose(playback)
                     kind = enemy.profile.kind
-                    shadow_groups.setdefault((kind, pose, shared), []).append((x, foot))
+                    shadow_groups.setdefault((kind, pose, shared is True), []).append((x, foot))
                 elif enemy.alive:
                     r.circle(x, foot, max(4, enemy.profile.hit_radius_pixels * .45 * zoom),
                              "#0A1015", shadow_opacity * .55)
             if r.count:
                 r.flush()
+            if mesh_shadows:
+                if probe:
+                    probe.mark("shadow_grouping_and_flush")
+                mesh.draw_shadows(mesh_shadows, zoom, shadow_opacity, shadow_softness_pixels)
+            if frame is not None:
+                frame.draw(self.crowd_atlas.texture, 0, shadow_count, round(max(0, min(1, shadow_opacity))*255))
+                r.stats["shadow_draws"] += shadow_count
             if crowd_shadows:
                 r.stats["shadow_draws"] += self.crowd_atlas.draw_shadows(
                     crowd_shadows, shadow_opacity, batched=self.batch_crowd_atlas)
@@ -202,6 +337,8 @@ class EncounterView:
                     r.stats["shadow_draws"] += count
                     r.stats["near_shadow_batch_submits"] += submits
             r.stats["shadow_groups"] = len(shadow_groups)
+        if probe:
+            probe.mark("shadow_submit")
         self._select_shared_bodies(placed)
         body_requests = {}
         for foot, x, enemy, sprite, playback, shared in placed:
@@ -210,6 +347,8 @@ class EncounterView:
                 bank = sprite.part_clip(motion, direction)[-1]
                 body_requests.setdefault(enemy.profile.kind, []).append((enemy.enemy_id, motion, bank, seconds, x, foot))
         prepared = {}
+        if probe:
+            probe.mark("body_requests")
         deferred = {}
         if self.deferred_enemy_enabled and body_requests:
             screen_depth = self.deferred_enemy_screen_depth
@@ -260,13 +399,37 @@ class EncounterView:
                                                       direct_sheet=True))
                 r.stats["body_batch_submits"] += sprite.body_batch.submits
         r.stats["batched_bodies"] = len(prepared)
-        self._draw_bodies(placed, encounter, flashes, zoom, prepared, labels, break_labels, deferred)
-        for bullet in encounter.projectiles:
-            point = self.point(bullet.position_m, 48)
-            tail = self.point(bullet.position_m - bullet.direction * 2, 48)
-            r.line(*tail, *point, "#FF8173")
-            r.rect(Rect(point[0] - 2, point[1] - 2, 4, 4), "#FFE1B0")
+        if probe:
+            probe.mark("near_body_prepare")
+        if layered:
+            before_bodies = frame.submits if frame is not None else 0
+            bodies = {kind: list(rows) for kind, rows in groupby(placed, lambda row: row[2].profile.kind)}
+            projectiles = {kind: [] for kind in ENEMY_KINDS}
+            for owner_id, tx, ty, x, y in self._visible_projectiles(encounter, window_size, include_owner=True):
+                owner = encounter.enemies.get(owner_id)
+                projectiles[owner.profile.kind if owner is not None else "medium"].append((tx, ty, x, y))
+            if probe:
+                probe.mark("layer_projectile_grouping")
+            for kind in ENEMY_KINDS:
+                if probe:
+                    probe.kind = kind
+                self.melee_strokes.clear()
+                ranged_effects = []
+                self._draw_bodies(bodies.get(kind, ()), encounter, flashes, zoom, prepared, labels, break_labels,
+                                  deferred, ranged_effects=ranged_effects)
+                for x, y, radius in ranged_effects:
+                    r.circle(x, y, radius, "#FFF1C4")
+                self._draw_attack_effects(projectiles[kind])
+            if frame is not None:
+                r.stats["crowd_layered_body_submits"] = frame.submits - before_bodies
+        else:
+            self._draw_bodies(placed, encounter, flashes, zoom, prepared, labels, break_labels, deferred)
+            self._draw_attack_effects(self._visible_projectiles(encounter, window_size))
+        if frame is not None:
+            r.stats["crowd_frame_submits"] = frame.submits
         bar_width = 66 * zoom
+        if probe:
+            probe.mark("body_and_effect_submit")
         for enemy, x, top, color, phase in labels:
             r.rect(Rect(x - bar_width / 2, top, bar_width, 4 * zoom), "#24313D")
             r.rect(Rect(x - bar_width / 2, top, bar_width * enemy.health / enemy.profile.health, 4 * zoom), color)
@@ -275,25 +438,74 @@ class EncounterView:
         for x, top in break_labels:
             r.text("Break", x, top, "small", "#FFE1B0", align="center")
         if self.show_test_status:
-            alive = sum(enemy.alive for enemy in encounter.enemies.values())
-            r.rect(Rect(width / 2 - 270, 164, 540, 32), "#101D2B", .85)
-            r.text(f"COMBAT TEST v1.5 · 남은 적 {alive}/{len(encounter.enemies)} · F5 재시작",
-                   width / 2, 170, "small", "#D5E3EF", align="center")
+            self._draw_test_status(encounter, width, break_assault_hint)
         if encounter.result != "running":
             r.rect(Rect(width / 2 - 240, 215, 480, 110), "#101D2B", .95)
             text = "훈련 완료 · 적 전멸" if encounter.result == "victory" else "기체 파괴 · 훈련 종료"
             r.text(text, width / 2, 240, "body", "#F1DBB2", align="center")
             r.text("F5 재시작 · Esc 메뉴 · F10 종료", width / 2, 282, "small", "#CADAE4", align="center")
 
-    def _draw_bodies(self, placed, encounter, flashes, zoom, prepared, labels, break_labels, deferred):
+    def _draw_test_status(self, encounter, width, break_assault_hint):
+        enemies = encounter.enemies
+        batch = getattr(encounter, "movement_batch", None)
+        alive = batch.living_count(enemies.storage) if batch is not None else sum(enemy.alive for enemy in enemies.values())
         r = self.primitives
-        for pose, items, _ in self._body_runs(placed, zoom):
+        r.rect(Rect(width / 2 - 270, 164, 540, 32), "#101D2B", .85)
+        remaining = f"남은 적 {alive}/{len(enemies)}"
+        status = (f"{remaining} · F11 제압 · C Break Assault" if break_assault_hint
+                  else f"COMBAT TEST v1.5 · {remaining}")
+        r.text(f"{status} · F5 재시작", width / 2, 170, "small", "#D5E3EF", align="center")
+
+    def _draw_attack_effects(self, segments):
+        r = self.primitives
+        if self.melee_strokes and self.draw_melee is not None:
+            self.draw_melee(self.melee_strokes, r.flush)
+        if self.draw_projectiles is not None and segments:
+            self.draw_projectiles(segments, r.flush)
+        else:
+            for tx, ty, x, y in segments:
+                r.line(tx, ty, x, y, "#FF8173")
+                r.rect(Rect(x - 2, y - 2, 4, 4), "#FFE1B0")
+
+    def _visible_projectiles(self, encounter, window_size, *, include_owner=False):
+        group = encounter.projectiles
+        batch = getattr(encounter, "movement_batch", None)
+        if (batch is not None and len(group) >= 24 and type(self.camera) is LookAheadCamera
+                and type(self.projection) is GroundProjection):
+            yield from batch.visible_projectiles(group, self.projection, self.camera, window_size,
+                                                 include_owner=include_owner)
+            return
+        width, height = window_size
+        for bullet in group:
+            position = bullet.position_m
+            x, y = self.point(position, 48)
+            tx, ty = self.point(position - bullet.direction * 4, 48)
+            if ((x < -3 and tx < -3) or (x > width + 3 and tx > width + 3)
+                    or (y < -3 and ty < -3) or (y > height + 3 and ty > height + 3)):
+                continue
+            yield (bullet.owner, tx, ty, x, y) if include_owner else (tx, ty, x, y)
+
+    def _draw_bodies(self, placed, encounter, flashes, zoom, prepared, labels, break_labels, deferred, *,
+                     ranged_effects=None):
+        r = self.primitives
+        mesh = self.humanoid_mesh
+        if (ranged_effects is not None and mesh is not None and mesh.use_instances
+                and len(placed) >= 2 and placed[0][-1] == HUMANOID_MESH):
+            if r.count:
+                r.flush()
+            mesh.draw_bodies(placed, zoom)
+            for row in placed:
+                self._draw_enemy(row, encounter, flashes, zoom, prepared, labels, break_labels, deferred,
+                                 ranged_effects=ranged_effects, mesh_painted=True)
+            return
+        for pose, items, _ in self._body_runs(placed, zoom, separate_effects=ranged_effects is not None):
             if pose is None:
                 for row in items:
-                    self._draw_enemy(row, encounter, flashes, zoom, prepared, labels, break_labels, deferred)
+                    self._draw_enemy(row, encounter, flashes, zoom, prepared, labels, break_labels, deferred,
+                                     ranged_effects=ranged_effects)
                 continue
             if pose == CROWD_ATLAS:
-                self._draw_crowd_bodies(items, zoom)
+                self._draw_crowd_bodies(items, zoom, ranged_effects=ranged_effects)
                 continue
             sprite, kind, motion, direction, index = pose
             if r.count:
@@ -307,26 +519,48 @@ class EncounterView:
             key = f"{kind}/{motion}"
             motions[key] = motions.get(key, 0) + count
 
-    def _draw_crowd_bodies(self, rows, zoom):
+    def _draw_crowd_bodies(self, rows, zoom, *, ranged_effects=None):
         r = self.primitives
         if r.count:
             r.flush()
         placements = []
         motions = r.stats["enemy_motions"]
+        streamed = self.crowd_atlas.active_frame() is not None
+        count = 0
         for foot, x, enemy, sprite, playback, _ in rows:
             kind = enemy.profile.kind
-            placements.append((kind, playback, x, foot, sprite.scale * zoom))
+            count += 1
+            if not streamed:
+                placements.append((kind, playback, x, foot, sprite.scale * zoom))
+            if ranged_effects is not None and enemy.alive and enemy.phase == "active":
+                muzzles = self._crowd_muzzles(enemy, sprite, playback, x, foot, zoom)
+                self._draw_active_attack(enemy, zoom, muzzles, None, ranged_effects)
             key = f"{kind}/{playback[0]}"
             motions[key] = motions.get(key, 0) + 1
-        self.crowd_atlas.draw_bodies(placements)
-        count = len(placements)
+        if streamed:
+            self.crowd_atlas.draw_body_range(count)
+        else:
+            self.crowd_atlas.draw_bodies(placements)
         r.stats["crowd_atlas_draws"] += count
         r.stats["crowd_atlas_batched_bodies"] += count
         r.stats["sprite_draws"] += count
 
-    def _body_runs(self, placed, zoom):
+    def _compute_crowd_runs(self, placed, *, separate_effects=False):
+        """CPU 본체 패스가 사용하는 연속 군집과 개별 제출 경계를 넘긴다."""
+        for crowd, rows in groupby(placed, lambda row: row[-1] == CROWD_ATLAS):
+            if not crowd:
+                continue
+            for batch, batch_rows in groupby(rows, lambda row:
+                    self._shared_body_key(row, separate_effects=separate_effects) == CROWD_ATLAS):
+                if batch:
+                    yield batch_rows
+                else:
+                    for row in batch_rows:
+                        yield (row,)
+
+    def _body_runs(self, placed, zoom, *, separate_effects=False):
         pending = []
-        for pose, rows in groupby(placed, self._shared_body_key):
+        for pose, rows in groupby(placed, lambda row: self._shared_body_key(row, separate_effects=separate_effects)):
             if pose is None or pose == CROWD_ATLAS:
                 yield from pending
                 pending.clear()
@@ -357,14 +591,14 @@ class EncounterView:
                 pending.append((pose, points, span))
         yield from pending
 
-    def _shared_body_key(self, row):
+    def _shared_body_key(self, row, *, separate_effects=False):
         _, _, enemy, sprite, playback, shared = row
         # 공격 효과·디버그 표시·개별 기체를 경계로 원래의 가림 순서를 보존한다.
-        if self.show_enemy_labels or sprite is None or enemy.phase == "active":
+        if self.show_enemy_labels or sprite is None:
             return None
-        if shared == CROWD_ATLAS and self.batch_crowd_atlas:
+        if shared == CROWD_ATLAS and self.batch_crowd_atlas and (separate_effects or enemy.phase != "active"):
             return CROWD_ATLAS
-        if shared is not True:
+        if shared is not True or enemy.phase == "active":
             return None
         motion, direction, seconds = playback
         return sprite, enemy.profile.kind, motion, direction, sprite.shared_frame_index(motion, direction, seconds)
@@ -381,7 +615,8 @@ class EncounterView:
             if pose is None or counts[pose] == 1:
                 placed[index] = (*placed[index][:-1], False)
 
-    def _draw_enemy(self, row, encounter, flashes, zoom, prepared, labels, break_labels, deferred):
+    def _draw_enemy(self, row, encounter, flashes, zoom, prepared, labels, break_labels, deferred, *,
+                    ranged_effects=None, mesh_painted=False):
         foot, x, enemy, sprite, playback, shared = row
         r = self.primitives
         profile = enemy.profile
@@ -389,15 +624,21 @@ class EncounterView:
         sprite_top = None
         muzzles = ()
         motion = None
-        if sprite is not None:
+        mesh_body = shared == HUMANOID_MESH
+        if sprite is not None or mesh_body:
             if r.count:
                 r.flush()
-            if shared == CROWD_ATLAS:
-                motion, direction, seconds = playback
+            if mesh_body:
+                mesh = self.humanoid_mesh
+                motion, muzzles = mesh.draw_body(enemy, x, foot, zoom, paint=not mesh_painted)
+                if self.show_enemy_labels:
+                    sprite_top = foot + mesh.bounds[1] * zoom
+                r.stats["humanoid_mesh_draws"] += 1
+            elif shared == CROWD_ATLAS:
+                motion = playback[0]
                 sprite_top = self.crowd_atlas.draw(profile.kind, playback, x, foot, sprite.scale * zoom)
-                if enemy.phase == "active" and enemy.attack_kind != "melee":
-                    muzzles = sprite.muzzles(f"{motion}/{direction}", sprite.frame_index(motion, direction, seconds),
-                                             x, foot, sprite.scale * zoom * sprite.resource.data["pixel_scale"])
+                if enemy.phase == "active":
+                    muzzles = self._crowd_muzzles(enemy, sprite, playback, x, foot, zoom)
                 r.stats["crowd_atlas_draws"] += 1
             else:
                 record = deferred.get(enemy.enemy_id)
@@ -405,7 +646,7 @@ class EncounterView:
                     prepared=prepared.get(enemy.enemy_id), resolved=(self.deferred_pbr.copy, record) if record else None)
                 r.stats["shared_frame_draws"] += shared
                 r.stats["part_draws"] += bool(sprite.part_counts)
-            r.stats["sprite_draws"] += 1
+            r.stats["sprite_draws"] += not mesh_body
             key = f"{profile.kind}/{motion}"
             motions = r.stats["enemy_motions"]
             motions[key] = motions.get(key, 0) + 1
@@ -422,28 +663,55 @@ class EncounterView:
                             size * .85, size), profile.color, opacity)
             return
         color = "#FFFFFF" if flashes.get(enemy.enemy_id, 0) else profile.color
-        if sprite is None:
+        placeholder = sprite is None and not mesh_body
+        if placeholder:
             facing = Vec2(*self.projection.project((enemy.facing.x, enemy.facing.y))).normalized(Vec2(-1, 0))
             # 준비 시 무기를 뒤로 당기고 공격 시 뻗어 별도 바닥 경고 없이 읽게 한다.
             extension = -12 if enemy.phase == "windup" else 30 if enemy.phase == "active" else 8
             muzzle_x = x + facing.x * (35 + extension) * zoom
             muzzle_y = y + facing.y * (35 + extension) * zoom
             self.draw_placeholder(enemy, facing, x, foot, y, zoom, color)
-            r.line(x, y, muzzle_x, muzzle_y, "#FFF0CE")
-        if enemy.phase == "active":
-            if enemy.attack_kind == "melee":
-                self.polygon(tuple(self.point(p, 48) for p in enemy.attack_polygon), color, .8)
-            elif muzzles:
-                for muzzle in muzzles:
-                    r.circle(*muzzle, 4 * zoom, "#FFF1C4")
-            else:
-                if sprite is not None:
-                    muzzle_x, muzzle_y = self.point(enemy.position_m + enemy.facing * (profile.radius_m + .5), 48)
-                r.circle(muzzle_x, muzzle_y, 7 * zoom, "#FFF1C4")
+            if enemy.attack_kind != "melee":
+                r.line(x, y, muzzle_x, muzzle_y, "#FFF0CE")
+        if enemy.phase == "active" and (not mesh_body or motion in ("attack", "fire")):
+            muzzle = (muzzle_x, muzzle_y) if placeholder else None
+            self._draw_active_attack(enemy, zoom, muzzles, muzzle, ranged_effects)
         if self.show_enemy_labels:
             top = y - (56 if profile.kind == "humanoid" else 38) * zoom
             phase = "move" if motion == "move" else "stagger" if motion == "hit" else enemy.phase
             labels.append((enemy, x, top if sprite_top is None else sprite_top - 7 * zoom, color, phase))
+
+    @staticmethod
+    def _crowd_muzzles(enemy, sprite, playback, x, foot, zoom):
+        if enemy.attack_kind == "melee":
+            return ()
+        motion, direction, seconds = playback
+        scale = sprite.scale * zoom
+        if sprite.part_counts:
+            scale *= sprite.resource.data["pixel_scale"]
+        return sprite.muzzles(f"{motion}/{direction}", sprite.frame_index(motion, direction, seconds),
+                              x, foot, scale)
+
+    def _draw_active_attack(self, enemy, zoom, muzzles, fallback_muzzle, ranged_effects):
+        profile = enemy.profile
+        if enemy.attack_kind == "melee":
+            position = enemy.position_m
+            origin = self.point(position, 48)
+            tip = self.point(position + enemy.facing * profile.melee_reach_m, 48)
+            progress = min(1., max(0., 1 - enemy.remaining_seconds / profile.active_seconds))
+            self.melee_strokes.append((origin, tip, progress, zoom))
+            return
+        radius = 4 * zoom
+        if not muzzles:
+            point = fallback_muzzle
+            if point is None:
+                point = self.point(enemy.position_m + enemy.facing * (profile.radius_m + .5), 48)
+            muzzles, radius = (point,), 7 * zoom
+        for x, y in muzzles:
+            if ranged_effects is None:
+                self.primitives.circle(x, y, radius, "#FFF1C4")
+            else:
+                ranged_effects.append((x, y, radius))
 
     def draw_placeholder(self, enemy, facing, x, foot, y, zoom, color):
         r = self.primitives

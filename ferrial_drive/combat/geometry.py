@@ -23,7 +23,8 @@ class Vec2:
         return hypot(self.x, self.y)
 
     def normalized(self, fallback=None):
-        return self * (1 / self.length) if self.length > 1e-9 else (fallback or Vec2())
+        length = self.length
+        return self * (1 / length) if length > 1e-9 else (fallback or Vec2())
 
 
 def cross(first, second):

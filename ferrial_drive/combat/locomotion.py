@@ -131,6 +131,22 @@ class LocomotionController:
         self.distance_m += distance
         return distance
 
+    def cancel_motion(self):
+        self.boost_remaining_seconds = self.boost_prepare_remaining_seconds = 0.0
+        self._last_movement = (0.0, 0.0)
+        self._set_movement_speed(0.0)
+        self.state = "idle"
+        self.strong_dash = False
+
+    def move_action(self, position_m, seconds):
+        """고정 경로 동작을 맵 경계에서 제한하고 이동 거리에 반영한다."""
+        low, high = self.settings.radius_m, self.settings.map_size_m - self.settings.radius_m
+        previous = self.position_m
+        self.position_m = tuple(max(low, min(high, value)) for value in position_m)
+        distance = hypot(*(after - before for before, after in zip(previous, self.position_m)))
+        self.distance_m += distance
+        self.speed_mps = distance / seconds if seconds > 0 else 0.0
+
     def _set_movement_speed(self, speed_mps):
         self.movement_speed_mps = self._speed_target_mps = self._speed_start_mps = speed_mps
         self._speed_elapsed_seconds = self.settings.movement_acceleration_seconds

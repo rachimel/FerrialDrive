@@ -8,13 +8,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import contextmanager
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from ferrial_drive.settings import GameSettings, GameSettingsStore, SCREEN_RESOLUTIONS
+from ferrial_drive.settings import GAME_FPS_LIMITS, GameSettings, GameSettingsStore, SCREEN_RESOLUTIONS
 from ferrial_drive.ui.settings import GraphicsSettingsMenu
 from ferrial_drive.ui.config import UiConfig
 
@@ -29,19 +28,100 @@ def movement_application():
 
 
 class GameSettingsTests(unittest.TestCase):
-    def test_upscale_aa_save_and_rollback_keep_the_active_part_renderer(self):
-        app = movement_application()
-        app.part_sprite = Mock(data={"upscale_filter": "bounded_bicubic"})
-        apply = Mock()
+    def test_combat_settings_save_frame_pacing_and_restore_vsync_on_failed_write(self):
+        from types import SimpleNamespace
 
-        @contextmanager
-        def prepare_aa(mode):
-            self.assertEqual(mode, "off")
-            yield apply
-
-        app.part_sprite.upscaler.prepare_aa = prepare_aa
-        sprite = app.part_sprite
         with tempfile.TemporaryDirectory() as folder:
+            store = GameSettingsStore(Path(folder) / "preferences.json")
+            menu = GraphicsSettingsMenu(store)
+            config = UiConfig(ROOT / "samples/ui_unit_test_v2/ui_config.json")
+            menu.enable_buttons(config)
+            pacing = [button for button in menu.buttons(config)
+                      if button.action.startswith(("fps_", "vsync_"))]
+            self.assertEqual([button.action for button in pacing],
+                             ["fps_60", "fps_120", "fps_144", "fps_165", "vsync_off", "vsync_on"])
+            canvas = SimpleNamespace(info=SimpleNamespace(vsync_flag=False))
+            canvas.set_vsync = Mock(side_effect=lambda enabled: setattr(canvas.info, "vsync_flag", enabled))
+            app = movement_application()
+            menu.prepare_apply = app.prepare_settings
+            menu.open()
+            menu.perform("fps_144")
+            menu.perform("vsync_on")
+            with patch("ferrial_drive.rendering.canvas._active_canvas", canvas):
+                with patch.object(store, "save", side_effect=OSError("저장 실패")):
+                    self.assertIsNone(menu.perform("settings_save"))
+                self.assertFalse(canvas.info.vsync_flag)
+                self.assertFalse(store.load().vsync)
+                self.assertEqual(app.frame_rate_limit, 60)
+                self.assertEqual(menu.perform("settings_save"), "settings_saved")
+                self.assertTrue(canvas.info.vsync_flag)
+                self.assertTrue(app.vsync_enabled)
+                self.assertEqual(app.frame_rate_limit, 144)
+            self.assertTrue(store.load().vsync)
+            self.assertEqual(store.load().fps_limit, 144)
+
+    def test_main_settings_saves_only_supported_fps_limits(self):
+        from game.settings_menu import GameSettingsMenu
+
+        with tempfile.TemporaryDirectory() as folder:
+            store = GameSettingsStore(Path(folder) / "preferences.json")
+            menu = GameSettingsMenu(store)
+            config = UiConfig(ROOT / "samples/ui_unit_test_v2/ui_config.json")
+            menu.enable_buttons(config)
+            self.assertEqual(store.load().fps_limit, 60)
+            self.assertEqual(tuple(button.action for button in menu.buttons(config) if button.action.startswith("fps_")),
+                             tuple(f"fps_{rate}" for rate in GAME_FPS_LIMITS))
+            for rate in GAME_FPS_LIMITS:
+                menu.open()
+                menu.perform(f"fps_{rate}")
+                self.assertFalse(menu.requires_restart)
+                self.assertEqual(menu.perform("settings_save"), "settings_saved")
+                self.assertEqual(store.load().fps_limit, rate)
+            menu.open()
+            menu.perform("fps_60")
+            menu.cancel()
+            self.assertEqual(store.load().fps_limit, 165)
+        for invalid in (24, 0, 60.0, "120"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                GameSettings(fps_limit=invalid)
+
+    def test_running_loop_reads_the_current_fps_limit(self):
+        from types import SimpleNamespace
+        from ferrial_drive.runtime import _run_frames
+
+        rates = iter((*GAME_FPS_LIMITS, 165))
+        program = SimpleNamespace(running=True, draw=Mock())
+        program.update = lambda elapsed: setattr(program, "frame_rate_limit", next(rates))
+        canvas = SimpleNamespace(pico=object(), present=Mock())
+        ticks = (0, 0, .001, .020, .021, .040, .041, .060, .061, .080)
+        with (patch("ferrial_drive.runtime.poll_events", return_value=()),
+              patch("ferrial_drive.runtime.perf_counter", side_effect=ticks),
+              patch("ferrial_drive.runtime.sleep") as wait):
+            self.assertEqual(_run_frames(program, canvas, 60, 5, None), 5)
+        self.assertEqual(wait.call_count, len(GAME_FPS_LIMITS))
+        for call, rate in zip(wait.call_args_list, GAME_FPS_LIMITS, strict=True):
+            self.assertAlmostEqual(call.args[0], 1 / rate - .001)
+
+    def test_world_smaa_toggle_reuses_the_bicubic_mesh(self):
+        app = movement_application()
+        app.world_smaa = Mock()
+        app.player_mesh = mesh = Mock()
+        with patch.object(app, "load_player_mesh") as load_mesh:
+            for mode in ("off", "smaa"):
+                settings = replace(app.game_settings, upscale_aa=mode)
+                with app.prepare_settings(settings) as apply:
+                    apply()
+                self.assertEqual(app.game_settings.upscale_aa, mode)
+                self.assertEqual(app.world_asset_settings(settings).upscale_aa, "off")
+        load_mesh.assert_not_called()
+        mesh.close.assert_not_called()
+        self.assertIs(app.player_mesh, mesh)
+
+    def test_upscale_aa_rollback_keeps_the_mesh_and_success_replaces_it(self):
+        app = movement_application()
+        app.player_mesh = live = Mock()
+        failed, accepted = Mock(), Mock()
+        with tempfile.TemporaryDirectory() as folder, patch.object(app, "load_player_mesh", side_effect=(failed, accepted)):
             store = GameSettingsStore(Path(folder) / "preferences.json")
             store.path.write_text('{"version": 1, "graphics": {"texture_quality": "low"}}', encoding="utf-8")
             menu = GraphicsSettingsMenu(store)
@@ -53,15 +133,62 @@ class GameSettingsTests(unittest.TestCase):
             self.assertFalse(menu.requires_restart)
             with patch.object(store, "save", side_effect=OSError("저장 실패")):
                 self.assertIsNone(menu.perform("settings_save"))
-            apply.assert_not_called()
+            self.assertIs(app.player_mesh, live)
+            failed.close.assert_called_once()
+            live.close.assert_not_called()
             self.assertEqual(app.game_settings.upscale_aa, "smaa")
             self.assertEqual(menu.perform("settings_save"), "settings_saved")
-            self.assertIs(app.part_sprite, sprite)
-            apply.assert_called_once_with()
+            self.assertIs(app.player_mesh, accepted)
+            live.close.assert_called_once()
+            accepted.close.assert_not_called()
             self.assertEqual(store.load().upscale_aa, "off")
             self.assertEqual(app.game_settings.upscale_aa, "off")
         with self.assertRaises(ValueError):
             GameSettings(upscale_aa="taa")
+
+    def test_effects_volume_drag_cancel_and_save_applies_to_running_mixer(self):
+        app = movement_application()
+        app.sound_player = Mock()
+        config = UiConfig(ROOT / "samples/ui_unit_test_v2/ui_config.json")
+        with tempfile.TemporaryDirectory() as folder:
+            store = GameSettingsStore(Path(folder) / "preferences.json")
+            store.path.write_text('{"version": 1, "graphics": {"texture_quality": "low"}}', encoding="utf-8")
+            menu = GraphicsSettingsMenu(store)
+            menu.enable_buttons(config)
+            menu.prepare_apply = app.prepare_settings
+            self.assertEqual(menu.saved.effects_volume_percent, 100)
+            menu.open()
+            menu.update(.16)
+            track = next(button.rect for button in menu.buttons(config) if button.action == "effects_volume")
+            y = track.y + track.height / 2
+            menu.pointer("down", track.x + track.width / 2, y, config)
+            menu.pointer("move", track.x - 5, y, config)
+            menu.pointer("up", track.x - 5, y, config)
+            self.assertEqual(menu.draft.effects_volume_percent, 0)
+            menu.perform("settings_cancel")
+            self.assertEqual(store.load().effects_volume_percent, 100)
+            app.sound_player.set_volume.assert_not_called()
+
+            menu.open()
+            menu.update(.16)
+            menu.pointer("down", track.x + track.width / 4, y, config)
+            menu.pointer("up", track.x + track.width / 4, y, config)
+            self.assertFalse(menu.requires_restart)
+            with patch.object(store, "save", side_effect=OSError("저장 실패")):
+                self.assertIsNone(menu.perform("settings_save"))
+            app.sound_player.set_volume.assert_not_called()
+            self.assertEqual(menu.perform("settings_save"), "settings_saved")
+            self.assertEqual(store.load().effects_volume_percent, 25)
+            self.assertEqual(app.game_settings.effects_volume_percent, 25)
+            app.sound_player.set_volume.assert_called_once_with(.2)
+
+    def test_effects_volume_interpolates_through_the_configured_quarter_gain(self):
+        app = movement_application()
+        for position, gain in ((0, 0), (10, .08), (25, .2), (50, 7 / 15), (100, 1.0)):
+            with self.subTest(position=position):
+                self.assertAlmostEqual(app.effects_volume(GameSettings(effects_volume_percent=position)), gain)
+        app.config["audio"] = {"volume": .4}
+        self.assertAlmostEqual(app.effects_volume(GameSettings(effects_volume_percent=25)), .2)
 
     def test_resolution_round_trip_cancel_and_other_settings(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -151,60 +278,17 @@ class GameSettingsTests(unittest.TestCase):
         for quality,scale in (("high",.5),("medium",.25),("low",.125)):
             self.assertEqual(GameSettings(quality).shadow_scale,scale)
 
-    def test_failed_save_closes_staged_part_quality_and_shadow_without_installing(self):
+    def test_failed_quality_save_closes_the_candidate_and_preserves_current_mesh(self):
         app = movement_application()
-        app.parts_only = True
-        app.part_sprite = live_parts = Mock(direction_enabled=True)
-        app.pose_sprite = live_pose = Mock()
-        next_parts, next_pose = Mock(), Mock()
-        events = []
-
-        @contextmanager
-        def staged(scale):
-            events.append(("prepare", scale))
-            try:
-                yield lambda: events.append(("apply", scale))
-            finally:
-                events.append(("close", scale))
-
-        shadow = Mock(alpha_layers=("shadow",))
-        shadow.prepare_alpha_scale.side_effect = staged
-        app.sprites = [shadow]
-        with patch.object(app, "load_part_profile", return_value=next_parts), \
-                patch("ferrial_drive.rendering.pico_pose_table.PicoPoseTable", return_value=next_pose), \
-                self.assertRaises(OSError):
+        app.player_mesh = live = Mock()
+        candidate = Mock()
+        with patch.object(app, "load_player_mesh", return_value=candidate), self.assertRaises(OSError):
             with app.prepare_settings(GameSettings("high")):
                 raise OSError("저장 실패")
-        self.assertEqual(events, [("prepare", .5), ("close", .5)])
-        self.assertIs(app.part_sprite, live_parts)
-        self.assertIs(app.pose_sprite, live_pose)
-        next_parts.close.assert_called_once()
-        next_pose.close.assert_called_once()
-
-    def test_parts_quality_save_failure_leaves_current_renderer_and_direction_mode(self):
-        from ferrial_drive.combat.movement_application import MovementApplication
-
-        app = MovementApplication(ROOT / "samples/sword_movement/movement_config.json")
-        app.game_settings = GameSettings("low")
-        app.parts_only = True
-        app.pico = None
-        app.part_sprite = live_parts = Mock(direction_enabled=False)
-        app.pose_sprite = live_pose = Mock()
-        next_parts, next_pose = Mock(), Mock()
-        with patch.object(app, "load_part_profile", return_value=next_parts), \
-                patch("ferrial_drive.rendering.pico_pose_table.PicoPoseTable", return_value=next_pose):
-            with self.assertRaises(OSError):
-                with app.prepare_settings(GameSettings("high")):
-                    self.assertIs(app.part_sprite, live_parts)
-                    raise OSError("저장 실패")
-        self.assertIs(app.part_sprite, live_parts)
-        self.assertIs(app.pose_sprite, live_pose)
+        self.assertIs(app.player_mesh, live)
         self.assertEqual(app.game_settings.texture_quality, "low")
-        self.assertFalse(next_parts.direction_enabled)
-        next_parts.close.assert_called_once()
-        next_pose.close.assert_called_once()
-        live_parts.close.assert_not_called()
-        live_pose.close.assert_not_called()
+        candidate.close.assert_called_once()
+        live.close.assert_not_called()
 
     def test_old_settings_default_to_visible_hints_and_toggle_survives_reload(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -238,6 +322,20 @@ class GameSettingsTests(unittest.TestCase):
             menu.perform("settings_save")
             self.assertEqual(store.load(), GameSettings("medium", True))
 
+    def test_ultimate_popup_choice_is_opt_in_and_persists_on_save(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = GameSettingsStore(Path(folder) / "preferences.json")
+            store.path.write_text('{"version":1,"graphics":{}}', encoding="utf-8")
+            menu = GraphicsSettingsMenu(store)
+            menu.open()
+            menu.perform("ultimate_damage_toggle")
+            menu.cancel()
+            self.assertFalse(store.load().ultimate_damage_single)
+            menu.open()
+            menu.perform("ultimate_damage_toggle")
+            menu.perform("settings_save")
+            self.assertTrue(store.load().ultimate_damage_single)
+
     def test_key_hint_setting_rejects_non_boolean_values(self):
         for value in (0, 1, "false", None):
             with self.subTest(value=value), self.assertRaises(ValueError):
@@ -255,7 +353,7 @@ class GameSettingsTests(unittest.TestCase):
             store = GameSettingsStore(Path(folder)/"preferences.json")
             store.path.write_text(json.dumps({"version": 1, "graphics": {"vsync": True}, "audio": {"volume": 0.5}}), encoding="utf-8")
             for quality, scale in (("high", 1.0), ("medium", 0.75), ("low", 0.5)):
-                store.save(GameSettings(quality))
+                store.save(replace(store.load(), texture_quality=quality))
                 self.assertEqual(store.load().texture_scale, scale)
                 data = json.loads(store.path.read_text(encoding="utf-8"))
                 self.assertTrue(data["graphics"]["vsync"])
@@ -283,12 +381,9 @@ class GameSettingsIntegrationTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("FDRIVE_GPU_TESTS") == "1", "실제 게임 OpenGL 검사는 선택 실행한다.")
     def test_pause_menu_save_and_fresh_process_quality_selection(self):
         config = ROOT / "samples/sword_movement/movement_config.json"
-        profiles = json.loads(config.read_text(encoding="utf-8"))["upper_lower"]["pbr_catalog_profiles"]
-        for quality in ("high", "medium"):
-            candidates = profiles[quality]
-            paths = (candidates,) if isinstance(candidates, str) else candidates
-            if not any((config.parent / path).is_file() for path in paths):
-                self.skipTest(f"기체 {quality} 품질 카탈로그가 필요하다.")
+        mesh = json.loads(config.read_text(encoding="utf-8"))["upper_lower"]["runtime_mesh"]
+        if not (config.parent / mesh).is_file():
+            self.skipTest("플레이어 메시 패키지가 필요하다.")
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)
             code = r'''
@@ -328,19 +423,20 @@ class MenuApplication(MovementApplication):
    assert not menu.opened
    assert self.settings_store.load().texture_quality=='medium'
    assert self.game_settings.texture_quality=='medium'
-   assert all(resource.alpha_scale==0.25 for resource in self.sprites if resource.alpha_layers)
-   self.previous_parts=self.part_sprite
+   self.previous_mesh=self.player_mesh
    menu.open()
    menu.update(1)
    self.click(next(b for b in menu.buttons(self.hud.config) if b.action=='upscale_aa_off'))
    assert menu.draft.upscale_aa=='off'
    self.click(next(b for b in menu.buttons(self.hud.config) if b.action=='settings_save'))
-   assert menu.motion.closing and self.part_sprite is self.previous_parts, menu.error
+   assert menu.motion.closing and self.player_mesh is self.previous_mesh, menu.error
    menu.update(1)
    assert not menu.opened
-   assert self.game_settings.upscale_aa=='off' and self.part_sprite.upscaler.aa_mode=='off'
+   assert self.game_settings.upscale_aa=='off' and self.player_mesh.smaa is None
+   assert self.player_mesh.bicubic is not None and self.world_smaa.draws > 0
 app=MenuApplication('samples/sword_movement/movement_config.json',settings_file=settings,report=report,mute=True)
-run_application(app,width=app.window_size[0],height=app.window_size[1],title='Game Settings Save Contract',frame_limit=3)
+run_application(app,width=app.window_size[0],height=app.window_size[1],title='Game Settings Save Contract',
+                frame_limit=3,render_driver='native_gl')
 '''
             settings = directory/"settings.json"
             first, second = directory/"high.json", directory/"medium.json"
@@ -355,13 +451,10 @@ run_application(app,width=app.window_size[0],height=app.window_size[1],title='Ga
             medium = json.loads(second.read_text(encoding="utf-8"))
             self.assertEqual(high["texture_quality"], "medium")
             self.assertEqual(medium["texture_quality"], "medium")
-            self.assertEqual(high["part_renderer"]["texture_scale"], 0.75)
-            self.assertEqual(medium["part_renderer"]["texture_scale"], 0.75)
-            self.assertEqual(high["part_renderer"]["source"], medium["part_renderer"]["source"])
-            self.assertEqual(high["shadow_scale"],.25)
-            self.assertEqual(medium["shadow_scale"],.25)
-            self.assertEqual(medium["part_renderer"]["upscale_aa"], "off")
-            self.assertEqual(medium["part_renderer"]["shadow_map"]["ground_map_size"], 128)
+            self.assertEqual(high["player_mesh"]["texture_size"], 256)
+            self.assertEqual(medium["player_mesh"]["texture_size"], 256)
+            self.assertEqual(high["player_mesh"]["triangles"], medium["player_mesh"]["triangles"])
+            self.assertEqual(medium["player_mesh"]["upscale_aa"], "off")
 
     def test_invalid_settings_are_not_silently_replaced(self):
         with tempfile.TemporaryDirectory() as folder:

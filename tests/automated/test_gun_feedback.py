@@ -162,7 +162,7 @@ class GunFeedbackTests(unittest.TestCase):
                 with patch.object(pico, 'SDL_DestroyTexture', wraps=pico.SDL_DestroyTexture) as destroy:
                     effects.close()
                     effects.close()
-                    self.assertEqual(destroy.call_count, 2)
+                    self.assertEqual(destroy.call_count, 3)
                 renderer.close()
 
     def test_level_trail_length_grows_without_extending_behind_muzzle(self):
@@ -291,6 +291,36 @@ class GunFeedbackTests(unittest.TestCase):
                 effects.close()
                 renderer.close()
 
+    def test_enemy_tracers_batch_projected_segments_and_skip_empty_frames(self):
+        import pico2d.pico2d as pico
+        with patch.dict(os.environ, SDL_VIDEODRIVER="dummy"), PicoCanvas(128, 128, "적 탄환 배치"):
+            renderer = PicoRenderer({}, {})
+            effects = PicoGunEffects(renderer)
+            try:
+                with (patch.object(renderer, "flush_batch", wraps=renderer.flush_batch) as flush,
+                      patch.object(pico, "SDL_RenderGeometry", wraps=pico.SDL_RenderGeometry) as submit):
+                    effects.draw_enemy_projectiles([], lambda: None)
+                    self.assertFalse(flush.called)
+                    effects.draw_enemy_projectiles([(10, 20, 40, 20), (80, 100, 80, 50)], lambda: None)
+                    submit.assert_called_once()
+                    _, texture, vertices, count, _, indices = submit.call_args.args
+                    self.assertIs(texture, effects.texture)
+                    self.assertEqual((count, indices), (8, 12))
+                    self.assertEqual(vertices[1].position.x, 40)
+                    self.assertEqual(vertices[5].position.y, 50)
+            finally:
+                effects.close()
+                renderer.close()
+
+    def test_melee_flash_uses_contact_direction_and_expires(self):
+        contact = GunContactEffects({"energy_impact": {"max_impacts": 2}})
+        for x in range(3):
+            contact.emit_melee(Vec2(x, 3), Vec2(0, -5))
+        self.assertEqual([impact.origin.x for impact in contact.melee_impacts], [1, 2])
+        self.assertEqual(contact.melee_impacts[-1].direction, Vec2(0, -1))
+        contact.update(contact.melee_impacts[-1].lifetime_seconds)
+        self.assertFalse(contact.melee_impacts)
+
     def test_energy_color_is_carried_by_vertices_without_rebaking_texture(self):
         import pico2d.pico2d as pico
         with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'), PicoCanvas(128, 128, '총 피드백 확인'):
@@ -311,8 +341,8 @@ class GunFeedbackTests(unittest.TestCase):
                     with patch.object(pico, 'SDL_RenderGeometry', side_effect=submit):
                         effects.draw(camera, (gun,), color=color)
                     expected = tuple(int(color[index:index+2], 16) for index in (1, 3, 5))
-                    self.assertTrue(colors)
-                    self.assertTrue(all(value == expected for value in colors))
+                    head = tuple((value + 510) // 3 for value in expected)
+                    self.assertEqual(colors, [expected, head, head, expected])
                     self.assertEqual(effects.texture, texture)
             finally:
                 effects.close()

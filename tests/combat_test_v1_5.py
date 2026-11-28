@@ -1,7 +1,7 @@
 """Combat Test v1.5 · 소형·중형·인간형 교전
 기존 이동·검·기관단총·록온·HUD에 소형 22기·중형 6기·인간형 2기의 전투를 연결한다.
-WASD 이동, Shift 대시, Space 부스트, 좌클릭 공격, E 무기 전환, F5 재시작.
-성능 측정·보고서는 hardware_profile_benchmark.py --scenario combat을 사용한다.
+WASD 이동, Shift 대시, Space 부스트, 좌클릭 공격, E/F 무기/로드아웃, V 필살기, F5 재시작.
+하드웨어 벤치마크를 선택하면 상세 함수·메모리 보고서를 저장한다.
 """
 
 from pathlib import Path
@@ -10,23 +10,72 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 UNIT_TEST_ENTRYPOINT = "standalone"
 UNIT_TEST_SUPPORTS_MUTE = True
+UNIT_TEST_SUPPORTS_HARDWARE_BENCHMARK = True
 UNIT_TEST_PRESETS = (
     {"id": "standard", "label": "기본 교전 · 30기", "args": []},
-    {"id": "crowd_900", "label": "900기 · 24m", "args": ["--enemy-count", "900", "--enemy-spacing-m", "24"]},
+    {"id": "combat_180", "label": "180기 · HP 10만",
+     "args": ["--enemy-count", "180", "--player-hp", "100000"]},
     {"id": "crowd_1000", "label": "1,000기 · 24m · HP 10만",
      "args": ["--enemy-count", "1000", "--enemy-spacing-m", "24", "--player-hp", "100000"]},
 )
 
 
+def launch_hardware_benchmark():
+    from hardware_profile_benchmark import main as benchmark_main
+
+    options = list(sys.argv[1:])
+    options.remove("--hardware-benchmark")
+    count_index = options.index("--enemy-count") + 1 if "--enemy-count" in options else None
+    enemy_count = options[count_index] if count_index is not None and count_index < len(options) else None
+    defaults = ["--scenario", "combat", "--detail", "--memory-paths"]
+    if enemy_count == "180":
+        if "--quality" not in options:
+            defaults.extend(("--quality", "medium"))
+        if "--upscale-aa" not in options:
+            defaults.extend(("--upscale-aa", "off"))
+    elif enemy_count == "1000":
+        defaults.append("--no-resource-limits")
+        if "--gpu-profile" not in options:
+            defaults.extend(("--gpu-profile", "none"))
+    sys.argv = [str(ROOT / "tests/hardware_profile_benchmark.py"), *defaults, *options]
+    return benchmark_main()
+
+
 def main():
     sys.path.insert(0, str(ROOT))
+    if "--hardware-benchmark" in sys.argv[1:]:
+        return launch_hardware_benchmark()
     from ferrial_drive.combat.encounter_application import EncounterApplication
     from ferrial_drive.combat.movement_launcher import launch_movement_test
+    from ferrial_drive.diagnostics.live_system_status import LiveSystemStatus
 
-    launch_movement_test(description=__doc__, application_type=EncounterApplication,
+    class CombatTestApplication(EncounterApplication):
+        def enter(self):
+            self.system_status = None
+            super().enter()
+            self.system_status = LiveSystemStatus(self.pico, "Ferrial Drive | Combat Test v1.5")
+
+        def draw_scene(self, *, preview_due=False):
+            scene = super().draw_scene(preview_due=preview_due)
+            if self.system_status is not None:
+                self.system_status.draw(self.renderer, self.window_size)
+            return scene
+
+        def after_present(self):
+            if self.system_status is not None:
+                self.system_status.after_present()
+
+        def exit(self):
+            try:
+                super().exit()
+            finally:
+                if self.system_status is not None:
+                    self.system_status.close()
+
+    return launch_movement_test(description=__doc__, application_type=CombatTestApplication,
                          encounter_path=ROOT / "samples/combat_test_v1_5/encounter.json",
                          window_title="Ferrial Drive | Combat Test v1.5")
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

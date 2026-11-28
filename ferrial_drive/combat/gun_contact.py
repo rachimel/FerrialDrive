@@ -64,6 +64,7 @@ class GunContactEffects:
         self.time_seconds = 0
         self.sparks = []
         self.impacts = []
+        self.melee_impacts = []
         self.explosions = []
 
     def update(self, seconds):
@@ -74,6 +75,9 @@ class GunContactEffects:
                        if self.time_seconds - spark.created_seconds < spark.lifetime_seconds]
         self.impacts = [impact for impact in self.impacts
                         if self.time_seconds - impact.created_seconds < impact.lifetime_seconds]
+        if self.melee_impacts:
+            self.melee_impacts = [hit for hit in self.melee_impacts
+                                  if self.time_seconds - hit.created_seconds < hit.lifetime_seconds]
         self.explosions = [blast for blast in self.explosions
                            if self.time_seconds - blast.created_seconds < blast.lifetime_seconds]
 
@@ -83,6 +87,13 @@ class GunContactEffects:
         self.explosions.append(GunExplosion(position, Vec2(*radii_pixels), self.time_seconds,
                                            self.explosion_seconds, seed))
         self.explosions = self.explosions[-self.max_explosions:]
+
+    def emit_melee(self, position, direction):
+        """적 근접 공격으로 HP가 줄어든 접촉점에 방향성 섬광을 남긴다."""
+        self.melee_impacts.append(GunEnergyImpact(position, direction.normalized(Vec2(1, 0)), self.time_seconds,
+                                            self.impact_seconds * .65, self.impact_radius_pixels * 1.35))
+        if len(self.melee_impacts) > self.max_impacts:
+            del self.melee_impacts[:-self.max_impacts]
 
     def emit(self, position, direction, material, *, seed=0):
         direction = direction.normalized(Vec2(1, 0))

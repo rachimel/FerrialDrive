@@ -14,6 +14,9 @@ SHADOW_QUALITY_SCALES = {"high": 0.5, "medium": 0.25, "low": 0.125}
 DEFAULT_TEXTURE_QUALITY = "low"
 UPSCALE_AA_MODES = ("off", "smaa")
 DEFAULT_UPSCALE_AA = "smaa"
+GAME_FPS_LIMITS = (60, 120, 144, 165)
+DEFAULT_GAME_FPS_LIMIT = 60
+HUMANOID_MOTION_FPS = 60
 SCREEN_RESOLUTIONS = ((1280, 720), (1600, 900), (1920, 1080))
 DEFAULT_SETTINGS_PATH = Path(__file__).resolve().parents[1] / "data/settings/game_settings.json"
 
@@ -25,15 +28,23 @@ class GameSettings:
     screen_resolution: tuple[int, int] | None = None
     effects_volume_percent: int = 100
     upscale_aa: str = DEFAULT_UPSCALE_AA
-
+    ultimate_damage_single: bool = False
     language: str = "en"
     adv: AdvPreferences = AdvPreferences()
+    fps_limit: int = DEFAULT_GAME_FPS_LIMIT
+    vsync: bool = False
 
     def __post_init__(self):
+        if type(self.fps_limit) is not int or self.fps_limit not in GAME_FPS_LIMITS:
+            raise ValueError("게임 FPS 제한은 60, 120, 144, 165 중 하나다.")
+        if type(self.vsync) is not bool:
+            raise ValueError("수직동기화는 bool이어야 한다.")
         if self.language not in ("en", "ko"):
             raise ValueError("지원 언어는 en 또는 ko다.")
         if not isinstance(self.adv, AdvPreferences):
             raise ValueError("ADV 설정 형식이 올바르지 않다.")
+        if type(self.ultimate_damage_single) is not bool:
+            raise ValueError("필살기 피해 전체 합산은 bool이어야 한다.")
         if self.texture_quality not in TEXTURE_QUALITY_SCALES:
             raise ValueError("텍스처 품질은 high/medium/low 중 하나다.")
         if type(self.show_key_hints) is not bool:
@@ -84,8 +95,11 @@ class GameSettingsStore:
                             data.get("interface", {}).get("show_key_hints", True), resolution,
                             data.get("audio", {}).get("effects_volume_percent", 100),
                             data["graphics"].get("upscale_aa", DEFAULT_UPSCALE_AA),
+                            data.get("interface", {}).get("ultimate_damage_single", False),
                             language=data.get("interface", {}).get("language", "en"),
-                            adv=AdvPreferences.from_document(data["adv"]) if "adv" in data else self.adv_defaults)
+                            adv=AdvPreferences.from_document(data["adv"]) if "adv" in data else self.adv_defaults,
+                            fps_limit=data["graphics"].get("fps_limit", DEFAULT_GAME_FPS_LIMIT),
+                            vsync=data["graphics"].get("vsync", False))
 
     def save(self, settings):
         if not isinstance(settings, GameSettings):
@@ -93,8 +107,11 @@ class GameSettingsStore:
         data = self._document()
         data["graphics"]["texture_quality"] = settings.texture_quality
         data["graphics"]["screen_resolution"] = settings.screen_resolution
+        data["graphics"]["fps_limit"] = settings.fps_limit
+        data["graphics"]["vsync"] = settings.vsync
         data["graphics"]["upscale_aa"] = settings.upscale_aa
         data.setdefault("interface", {})["show_key_hints"] = settings.show_key_hints
+        data["interface"]["ultimate_damage_single"] = settings.ultimate_damage_single
         data["interface"]["language"] = settings.language
         data["adv"] = asdict(settings.adv)
         data.setdefault("audio", {})["effects_volume_percent"] = settings.effects_volume_percent
@@ -112,13 +129,3 @@ class GameSettingsStore:
         finally:
             if temporary is not None and temporary.exists():
                 temporary.unlink()
-
-
-def resolve_texture_profile(profiles, settings, directory):
-    name = settings.texture_quality
-    if name not in profiles:
-        raise ValueError(f"선택한 텍스처 품질의 에셋 설정이 없다: {name}")
-    path = (Path(directory) / profiles[name]).resolve()
-    if not path.is_file():
-        raise FileNotFoundError(f"선택한 텍스처 품질의 에셋이 없다: {path}")
-    return path

@@ -5,9 +5,10 @@ from functools import partial
 from pathlib import Path
 
 
-def launch_movement_test(*, description, movement_speed_multiplier=1,
-                         application_type=None, encounter_path=None, window_title=None, part_catalog=None,
+def launch_movement_test(*, description, application_type=None, encounter_path=None, window_title=None, mesh_catalog=None,
                          settings_file=None):
+    from csv import Error as CsvError
+    from ferrial_drive.combat.balance_csv import load_combat_balance_csv
     from ferrial_drive.combat.movement_application import MovementApplication
     from ferrial_drive.rendering.canvas import default_game_render_driver
     from ferrial_drive.runtime import run_application
@@ -15,14 +16,17 @@ def launch_movement_test(*, description, movement_speed_multiplier=1,
     root = Path(__file__).resolve().parents[2]
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--config", type=Path, default=root / "samples/sword_movement/movement_config.json")
+    parser.add_argument("--balance-csv", type=Path, nargs="?", const=root / "combat_balance.csv",
+                        help="시작 시 전투 수치를 덮어쓸 CSV. 경로를 생략하면 프로젝트 루트의 combat_balance.csv를 쓴다.")
+    parser.add_argument("--ultimate-save", type=Path, help="로드아웃별 필살기 성장 저장 파일")
     parser.add_argument("--demo", action="store_true", help="게임 에셋 없는 기본 도형 시연")
+    if application_type is None and encounter_path is None:
+        parser.add_argument("--break-assault-shotgun", action="store_true", help="아킴보 샷건을 든 상태로 훈련 시작")
     if encounter_path is not None:
         parser.add_argument("--encounter", type=Path, default=encounter_path, help="적 종류·출현·전투 수치 JSON")
         parser.add_argument("--enemy-count", type=int, help="기본 출현 배치를 대체할 적 수")
         parser.add_argument("--enemy-spacing-m", type=float, default=12, help="부하 시험 대형의 기체 중심 간격(m)")
         parser.add_argument("--player-hp", type=int, help="교전 시작·재시작 때의 플레이어 최대 HP")
-    parser.add_argument("--overdrive-rainbow", action="store_true",
-                        help="오버드라이브 기체 림·검 Trail·HUD의 무지개 팔레트 시험")
     parser.add_argument("--mute", action="store_true", help="효과음 없이 실행")
     parser.add_argument("--frames", type=int)
     parser.add_argument("--render-driver", choices=("opengl", "native_gl"), default=default_game_render_driver())
@@ -31,6 +35,8 @@ def launch_movement_test(*, description, movement_speed_multiplier=1,
     parser.add_argument("--report", type=Path)
     parser.add_argument("--script", type=Path, help="60Hz 사전 지정 입력 JSON")
     parser.add_argument("--profile", type=Path)
+    parser.add_argument("--hang-log", type=Path, nargs="?", const=Path(),
+                        help="응답 지연 구간과 스택을 기록한다. 경로를 생략하면 새 진단 파일에 쓴다.")
     parser.add_argument("--settings-file", type=Path, default=settings_file, help="게임 사용자 설정 저장 경로")
     parser.add_argument("--theme-file", type=Path, help="외부 편집기와 공유할 HUD 테마 파일")
     parser.add_argument("--preview-frame", type=Path, help="외부 도구의 축소 미리보기 출력")
@@ -38,13 +44,22 @@ def launch_movement_test(*, description, movement_speed_multiplier=1,
     parser.add_argument("--preview-hidden", action="store_true", help="별도 창 대신 외부 도구에 화면 전달")
     parser.add_argument("--record-directory", type=Path, help="기체 주변의 연속 검토 이미지")
     parser.add_argument("--record-step", type=int, default=2)
-    parser.add_argument("--part-catalog", type=Path, default=part_catalog, help="시험할 독립 파츠 GPU 카탈로그")
-    parser.add_argument("--player-pipeline", choices=("baked", "pbr"), help="플레이어 전체의 단일 렌더 경로")
-    parser.add_argument("--part-color-codec", choices=("ktx",), help="KTX2 파츠 색상 프로필 사용")
-    parser.add_argument("--part-mixed", action="store_true", help="미검증 혼합 방향의 독립 파츠 합성도 비교")
-    parser.add_argument("--part-step-directions", action="store_true", help="같은 파츠 아틀라스에서 방향 재투영만 끈다.")
+    parser.add_argument("--mesh-catalog", type=Path, default=mesh_catalog, help="비교할 플레이어 메시 카탈로그")
+    parser.add_argument("--mesh-texture-size", type=int, choices=(256, 512), help="플레이어 메시 텍스처 해상도")
     args = parser.parse_args()
+    practice_shotgun = getattr(args, "break_assault_shotgun", False)
+    if practice_shotgun and args.demo:
+        parser.error("샷건 Break Assault 연습은 플레이어 메시가 필요하다.")
+    balance_overrides = None
+    if args.balance_csv is not None:
+        try:
+            balance_overrides = load_combat_balance_csv(args.balance_csv)
+        except (OSError, UnicodeError, ValueError, CsvError) as error:
+            parser.error(str(error))
     program_type = application_type or MovementApplication
+    ultimate_save = args.ultimate_save
+    if ultimate_save is None and not args.script:
+        ultimate_save = Path(args.settings_file or root / "data/settings/game_settings.json").with_name("training_ultimate.json")
     encounter_options = {}
     if encounter_path is not None:
         if args.player_hp is not None and args.player_hp < 1:
@@ -55,20 +70,26 @@ def launch_movement_test(*, description, movement_speed_multiplier=1,
         from ferrial_drive.combat.encounter_application import EncounterApplication
 
         program_type = EncounterApplication
-        encounter_options = {"encounter_path": root / "game/training_encounter.json"}
-    part_options = {"part_catalog": args.part_catalog, "part_mixed": args.part_mixed,
-                    "part_step_directions": args.part_step_directions, "part_color_codec": args.part_color_codec,
-                    "player_pipeline": args.player_pipeline}
-    create_program = partial(program_type, args.config, demo=args.demo, capture=args.capture, capture_frame=args.capture_frame,
-                                  report=args.report, script=args.script, profile=args.profile,
-                                  record_directory=args.record_directory, record_step=args.record_step,
-                                  settings_file=args.settings_file, movement_speed_multiplier=movement_speed_multiplier,
-                                  mute=args.mute, theme_file=args.theme_file, preview_frame=args.preview_frame,
-                                  preview_control=args.preview_control, preview_hidden=args.preview_hidden,
-                                  overdrive_rainbow=args.overdrive_rainbow, **part_options, **encounter_options)
+        encounter_options = {"encounter_path": root / "game/training_encounter.json",
+                             "enable_break_assault": True, "practice_shotgun": practice_shotgun}
+    create_program = partial(
+        program_type, args.config, demo=args.demo, capture=args.capture, capture_frame=args.capture_frame,
+        report=args.report, script=args.script, profile=args.profile,
+        record_directory=args.record_directory, record_step=args.record_step,
+        settings_file=args.settings_file,
+        balance_overrides=balance_overrides,
+        ultimate_save=ultimate_save,
+        mute=args.mute, theme_file=args.theme_file, preview_frame=args.preview_frame,
+        preview_control=args.preview_control, preview_hidden=args.preview_hidden,
+        mesh_catalog=args.mesh_catalog, mesh_texture_size=args.mesh_texture_size, **encounter_options)
     title = window_title or "Ferrial Drive | 이동·전투·UI V2"
-    if args.overdrive_rainbow:
-        title += " | Rainbow Overdrive"
-    if movement_speed_multiplier != 1:
-        title += f" | {movement_speed_multiplier:g}x Speed"
-    run_application(create_program, title=title, frame_limit=args.frames, render_driver=args.render_driver)
+    if args.hang_log is None:
+        run_application(create_program, title=title, frame_limit=args.frames, render_driver=args.render_driver)
+    else:
+        from ferrial_drive.diagnostics.frame_stalls import default_stall_log, record_frame_stalls
+
+        path = default_stall_log() if args.hang_log == Path() else args.hang_log
+        print(f"멈춤 진단 로그 {path}", flush=True)
+        with record_frame_stalls(path) as mark:
+            run_application(create_program, title=title, frame_limit=args.frames, render_driver=args.render_driver,
+                            record_phase=mark)

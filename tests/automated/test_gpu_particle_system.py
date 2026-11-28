@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from ferrial_drive.particles import GpuParticleSystem, SpawnParticles, StepParticles
+from ferrial_drive.ui.preview import HudPreview
 from Tools.unit_test_runner.entrypoints import inspect_entrypoint, read_test_header, read_test_source
 
 
@@ -63,8 +64,7 @@ class ParticleRequestTests(unittest.TestCase):
                 system.emit((10, 20), (30, 40), (50, 60), **options)
 
     def test_ui_default_uses_compute_burst_and_pause_freezes_command_stream(self):
-        sample = load_sample('compute_ui_sample', 'ferrial_drive/ui_v2/preview.py')
-        program = sample.HudPreview(initial_scene='combat')
+        program = HudPreview(initial_scene='combat')
         self.assertIsNotNone(program.particle_system)
         program.perform('damage_target')
         requests = [command for command in program.particle_system.commands if isinstance(command, SpawnParticles)]

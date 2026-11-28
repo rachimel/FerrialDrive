@@ -118,6 +118,10 @@ class SwordTarget:
     position_m: tuple[float, float] | None = None
     eid: int | None = None
 
+    @property
+    def center_xy(self):
+        return self.center.x, self.center.y
+
     def __post_init__(self):
         if self.position_m is not None and (len(self.position_m) != 2 or not all(map(isfinite, self.position_m))):
             raise ValueError("표적의 지면 위치는 유한한 2차원 미터 좌표여야 한다.")
@@ -185,12 +189,16 @@ class SwordEffects:
                 or not isfinite(y_pixels_per_meter) or y_pixels_per_meter <= 0
                 or settings.get("hit_y_margin_m", 0) < 0):
             raise ValueError("검 효과 표본 간격·상한·투영 배율은 양수이며 Y 여유는 0 이상이어야 한다.")
+        subdivisions = settings.get("trail_render_subdivisions", 3)
+        if type(subdivisions) is not int or not 1 <= subdivisions <= 3:
+            raise ValueError("검 Trail 표시 분할 수는 1~3 정수다.")
         self.contact_effects = SwordContactEffects(settings["contact_effects"]) if "contact_effects" in settings else None
         self.reset()
 
     def reset(self):
         self.time_seconds = 0
         self.sections, self.hit_sections, self.echoes, self.hits = [], [], [], []
+        self.hit_contacts = {}
         self._hit_strike_id, self._hit_targets = None, set()
         self._next_echo_seconds = 0
         self.body_winds = []
@@ -212,6 +220,28 @@ class SwordEffects:
             result.append((a + b) / 2 * step.duration_seconds)
         return result
 
+    def swap_trail(self, clip_name, start_seconds, end_seconds, position_m, energy_level, color, *, trajectory=None):
+        """발검·납도 궤적의 표시 면을 기존 Trail로 만들고 카운터 판정에 반환한다."""
+        profile = self.profiles[energy_level - 1]
+        origin = Vec2(*self.project(position_m))
+        trajectory = trajectory or self.trajectory
+        blade_samples = []
+        for time in (start_seconds, end_seconds):
+            try:
+                root, tip = trajectory.pose(clip_name, time, self.scale, profile["reach_scale"])
+            except KeyError:
+                return ()
+            blade_samples.extend((root + origin, tip + origin))
+        root_a, tip_a, root_b, tip_b = blade_samples
+        blade = tip_b - root_b
+        side = Vec2(-blade.y, blade.x).normalized(Vec2(0, 1)) * self.settings["half_width_pixels"]
+        vertices = convex_hull([point + offset for point in blade_samples for offset in (side, side * -1)])
+        if len(vertices) < 3:
+            return ()
+        self.sections.append(SwordSection(vertices, root_a, tip_a, root_b, tip_b, self.time_seconds,
+                                         profile["trail_seconds"], -1, energy_level, (), color=color))
+        return vertices
+
     def update(self, seconds, steps, energy_level, targets=(), *, energy_color=None, trail_color=None, reach_multiplier=1):
         if not isfinite(reach_multiplier) or reach_multiplier <= 0:
             raise ValueError("검 범위 배율은 양수 유한값이어야 한다.")
@@ -225,6 +255,7 @@ class SwordEffects:
         self.time_seconds += seconds
         self.last_collision_checks = 0
         self.hit_sections, self.hits = [], []
+        self.hit_contacts.clear()
         self.body_winds = []
         cursor = 0
         for step in steps:
@@ -284,15 +315,40 @@ class SwordEffects:
                     self.hit_sections.append(section)
                     if self._hit_strike_id != step.strike_id:
                         self._hit_strike_id, self._hit_targets = step.strike_id, set()
+                    if capsule is not None:
+                        bounds = (min(capsule.start.x, capsule.end.x) - capsule.radius,
+                                  min(capsule.start.y, capsule.end.y) - capsule.radius,
+                                  max(capsule.start.x, capsule.end.x) + capsule.radius,
+                                  max(capsule.start.y, capsule.end.y) + capsule.radius)
+                    else:
+                        bounds = (min(point.x for point in hit_vertices), min(point.y for point in hit_vertices),
+                                  max(point.x for point in hit_vertices), max(point.y for point in hit_vertices))
                     for target in targets:
                         if target.target_id in self._hit_targets:
                             continue
+                        x, y = target.center_xy
+                        radius = target.radius_pixels
+                        if (x + radius < bounds[0] or y + radius < bounds[1]
+                                or x - radius > bounds[2] or y - radius > bounds[3]):
+                            continue
                         self.last_collision_checks += 1
-                        contact = (capsule_touches_circle(capsule,target.center,target.radius_pixels) if capsule else
-                                   moving_circle_touches_polygon(target.center,target.center,target.radius_pixels,hit_vertices))
+                        center = target.center
+                        contact = (capsule_touches_circle(capsule, center, radius) if capsule else
+                                   moving_circle_touches_polygon(center, center, radius, hit_vertices))
                         if contact:
                             self._hit_targets.add(target.target_id)
                             self.hits.append((step.strike_id, target.target_id))
+                            # 같은 칼날 지점의 표본 간 변위로 접촉 순간의 진행축을 구한다.
+                            blade = tip - root
+                            offset = target.center - root
+                            length_sq = blade.x * blade.x + blade.y * blade.y
+                            blade_fraction = (max(0, min(1, (offset.x * blade.x + offset.y * blade.y) / length_sq))
+                                        if length_sq > 1e-9 else 1)
+                            point = root + blade * blade_fraction
+                            previous_point = before_root + (before_tip - before_root) * blade_fraction
+                            normal = point - target.center
+                            contact = target.center + normal.normalized() * min(normal.length, target.radius_pixels)
+                            self.hit_contacts[(step.strike_id, target.target_id)] = (contact, point - previous_point)
                 if profile["echo_count"] and created + 1e-9 >= self._next_echo_seconds:
                     self.echoes.append(AttackEcho(step.clip_name, elapsed, position, created,
                                                 profile["echo_seconds"], profile["echo_opacity"],
@@ -317,14 +373,30 @@ class SwordEffects:
                         swept.append(bounding_capsule(before+after,a,b))
                 else:
                     swept = [convex_hull(before+after) for before,after in zip(winds[0].triangles,winds[1].triangles)]
+                swept_bounds = []
+                for volume in swept:
+                    if self.hitbox_type == "capsule":
+                        swept_bounds.append((min(volume.start.x, volume.end.x) - volume.radius,
+                                             min(volume.start.y, volume.end.y) - volume.radius,
+                                             max(volume.start.x, volume.end.x) + volume.radius,
+                                             max(volume.start.y, volume.end.y) + volume.radius))
+                    else:
+                        swept_bounds.append((min(point.x for point in volume), min(point.y for point in volume),
+                                             max(point.x for point in volume), max(point.y for point in volume)))
                 for target in targets:
                     if target.target_id in self._hit_targets:
                         continue
-                    for volume in swept:
+                    x, y = target.center_xy
+                    radius = target.radius_pixels
+                    for volume, bounds in zip(swept, swept_bounds):
+                        if (x + radius < bounds[0] or y + radius < bounds[1]
+                                or x - radius > bounds[2] or y - radius > bounds[3]):
+                            continue
                         self.last_collision_checks += 1
-                        contact = (capsule_touches_circle(volume,target.center,target.radius_pixels)
+                        center = target.center
+                        contact = (capsule_touches_circle(volume, center, radius)
                                    if self.hitbox_type == "capsule" else moving_circle_touches_polygon(
-                                       target.center,target.center,target.radius_pixels,volume))
+                                       center, center, radius, volume))
                         if contact:
                             self._hit_targets.add(target.target_id)
                             self.hits.append((step.strike_id,target.target_id))
