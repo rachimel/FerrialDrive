@@ -9,8 +9,8 @@
 
 주요 표시값은 `v2.layout.dash_x=480`, `v2.style.shared_swap_slot`, `weapon_card.attribute_letter_spacing_pixels=10`, `weapon_card.ammo_gradient_bottom_ratio=0.93`, `counter_visibility`에서 조절한다. 미사일·카운터 슬롯 PNG는 `python samples/ui_unit_test_v2/make_slot_icons.py`로 준비한다(Pillow 필요). 기본 도형만 사용하며 출력은 `icons/`에 원본과 함께 보존한다. 슬롯 색·테두리·배율을 바꾸면 PNG를 다시 준비한다. 기체·검 효과는 이동 설정의 `overdrive_rim`·`sword_effects`가 소유한다.
 
-공통 스왑 슬롯은 120px·내부 도안 1.28배, 미사일 원 테두리는 3.5px·불투명도 0.6이다. 카운터의 원 테두리는 표시하지 않는다. 투명 문양과 UI 패널을 분리하고 테마 색을 적용한다. 사용키 안내는 게임 설정의 `interface.show_key_hints`에서 관리하며 설정 메뉴에서 저장 즉시 켜고 끈다.
+미사일과 카운터는 같은 120px 스왑 슬롯을 사용한다. 슬롯은 내부 도안 1.28배, 원 테두리 3.5px·불투명도 0.6이다. 투명 문양과 UI 패널을 분리하고 테마 색을 적용한다. 슬롯 위의 E는 게임 설정의 `interface.show_key_hints`에 따라 저장 즉시 켜고 끈다.
 
 [외부 테마 편집기](../../Tools/hud_theme_editor/README.md)에서 팔레트·위젯 연결과 내장 미리보기를 편집한다.
 
-텍스처 품질은 원본 기준 높음 75%·보통 50%·낮음 25%이며 저장 즉시 현재 실행에 반영한다. 기본 무장 샘플에는 추가 속성 아이콘이 없다.
+텍스처 품질은 원본 기준 높음 100%·보통 75%·낮음 50%이며 저장 즉시 현재 실행에 반영한다. 기본 무장 샘플에는 추가 속성 아이콘이 없다.

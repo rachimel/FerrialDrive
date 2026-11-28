@@ -13,8 +13,8 @@ from ferrial_drive.ui.components import Rect
 from ferrial_drive.ui.theme import ThemeWatcher, save_theme, validate_theme, widget_colors
 from tempfile import TemporaryDirectory
 from ferrial_drive.ui.config import UiConfig
-from ferrial_drive.ui_v2.view import UiV2View
-from ferrial_drive.ui_v2.preview import create_preview
+from ferrial_drive.ui.hud_view import UiV2View
+from ferrial_drive.ui.preview import create_preview
 
 
 ROOT = Path(__file__).resolve().parents[2]

@@ -5,8 +5,19 @@ from contextlib import nullcontext
 
 from .components import Button, ButtonInput, Rect
 from .popup import PopupMotion
-from ferrial_drive.rendering.canvas import prepare_output_resolution
-from ferrial_drive.settings import SCREEN_RESOLUTIONS, UPSCALE_AA_MODES
+from ferrial_drive.rendering.canvas import prepare_output_resolution, prepare_vsync
+from ferrial_drive.settings import GAME_FPS_LIMITS, SCREEN_RESOLUTIONS, UPSCALE_AA_MODES
+
+
+def frame_pacing_choices(labels):
+    return {
+        "fps_": tuple((f"fps_{fps}", f"{fps} FPS") for fps in GAME_FPS_LIMITS),
+        "vsync_": (("vsync_off", labels["off"]), ("vsync_on", labels["on"])),
+    }
+
+
+def frame_pacing_selection(settings):
+    return f"fps_{settings.fps_limit}", "vsync_on" if settings.vsync else "vsync_off"
 
 
 class GraphicsSettingsMenu:
@@ -74,7 +85,7 @@ class GraphicsSettingsMenu:
         width = (panel.width-padding*2-gap*2)/3
         y = panel.y+layout["quality_row_y_pixels"]
         labels = layout["labels"]
-        choices = tuple(Button(f"texture_{name}", f"texture_{name}", labels[name],
+        quality_choices = tuple(Button(f"texture_{name}", f"texture_{name}", labels[name],
                                Rect(panel.x+padding+index*(width+gap), y, width, layout["option_height_pixels"]))
                         for index, name in enumerate(("high", "medium", "low")))
         resolution_width = (panel.width-padding*2-gap*(len(SCREEN_RESOLUTIONS)-1))/len(SCREEN_RESOLUTIONS)
@@ -105,13 +116,32 @@ class GraphicsSettingsMenu:
                              Rect(panel.x + padding + content_width * .36,
                                   panel.y + layout["effects_volume_row_y_pixels"],
                                   content_width * .51, layout["button_height_pixels"])),)
+        damage = ()
+        if "ultimate_damage_row_y_pixels" in layout:
+            value = labels.get("damage_sum", "전체 합계 1개") if self.draft.ultimate_damage_single else labels.get("damage_split", "최대 96개")
+            damage = (Button("ultimate_damage_toggle", "ultimate_damage_toggle", f"{labels.get('damage', '필살기 피해 표시')} · {value}",
+                             Rect(panel.x + padding, panel.y + layout["ultimate_damage_row_y_pixels"],
+                                  panel.width - padding * 2, layout["button_height_pixels"])),)
+        pacing = ()
+        if "frame_pacing_row_y_pixels" in layout:
+            left = panel.x + padding
+            top = panel.y + layout["frame_pacing_row_y_pixels"]
+            content_width = panel.width - padding * 2 - gap * 2
+            for prefix, choices in frame_pacing_choices(labels).items():
+                group_width = content_width * (.66 if prefix == "fps_" else .34)
+                option_width = (group_width - gap * (len(choices) - 1)) / len(choices)
+                pacing += tuple(Button(action, action, label,
+                                      Rect(left + index * (option_width + gap), top,
+                                           option_width, layout["option_height_pixels"]))
+                                for index, (action, label) in enumerate(choices))
+                left += group_width + gap * 2
         languages = ()
         if layout.get("language_selection"):
             languages = tuple(Button("language_" + code, "language_" + code,
                                      f"[{name}]" if self.draft.language == code else name,
                                      Rect(panel.x + panel.width - padding - (2-i)*132, panel.y + 17, 124, 50))
                               for i, (code, name) in enumerate((("en", "English"), ("ko", "한국어"))))
-        return languages + choices + resolutions + aa_choices + (hint,) + volume + (Button("settings_cancel", "settings_cancel", labels["cancel"],
+        return languages + quality_choices + resolutions + aa_choices + (hint,) + volume + damage + pacing + (Button("settings_cancel", "settings_cancel", labels["cancel"],
                                   Rect(panel.x+padding, footer_y, footer_width, layout["button_height_pixels"])),
                           Button("settings_save", "settings_save", labels["save"],
                                   Rect(panel.x+panel.width-padding-footer_width, footer_y, footer_width, layout["button_height_pixels"])))
@@ -133,18 +163,24 @@ class GraphicsSettingsMenu:
         return None
 
     def perform(self, action):
+        if self.motion.closing:
+            return None
         if action in ("language_en", "language_ko"):
             self.draft = replace(self.draft, language=action.removeprefix("language_"))
         elif action in ("texture_high", "texture_medium", "texture_low"):
             self.draft = replace(self.draft, texture_quality=action.removeprefix("texture_"))
         elif action in {f"resolution_{w}x{h}" for w, h in SCREEN_RESOLUTIONS}:
             self.draft = replace(self.draft, screen_resolution=tuple(map(int, action.removeprefix("resolution_").split("x"))))
-        if self.motion.closing:
-            return None
         elif action in {f"upscale_aa_{mode}" for mode in UPSCALE_AA_MODES}:
             self.draft = replace(self.draft, upscale_aa=action.removeprefix("upscale_aa_"))
+        elif action in {f"fps_{fps}" for fps in GAME_FPS_LIMITS}:
+            self.draft = replace(self.draft, fps_limit=int(action.removeprefix("fps_")))
+        elif action in ("vsync_off", "vsync_on"):
+            self.draft = replace(self.draft, vsync=action == "vsync_on")
         elif action == "key_hints_toggle":
             self.draft = replace(self.draft, show_key_hints=not self.draft.show_key_hints)
+        elif action == "ultimate_damage_toggle":
+            self.draft = replace(self.draft, ultimate_damage_single=not self.draft.ultimate_damage_single)
         elif action == "settings_cancel":
             self.cancel()
             return "settings_closed"
@@ -157,12 +193,16 @@ class GraphicsSettingsMenu:
                     display = (prepare_output_resolution(self.draft.screen_resolution, self.logical_size)
                                if self.logical_size and self.draft.screen_resolution != self.saved.screen_resolution
                                else nullcontext(None))
-                    with display as commit_display:
+                    sync = (prepare_vsync(self.draft.vsync) if self.draft.vsync != self.saved.vsync
+                            else nullcontext(None))
+                    with display as commit_display, sync as commit_sync:
                         self.store.save(self.draft)
                         if apply is not None:
                             apply()
                         if commit_display is not None:
                             commit_display()
+                        if commit_sync is not None:
+                            commit_sync()
             except (OSError, ValueError, RuntimeError) as error:
                 self.error = str(error)
                 return None

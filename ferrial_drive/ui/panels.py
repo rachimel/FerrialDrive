@@ -1,6 +1,7 @@
 """대화창·미니맵의 면과 분절 테두리 형상. 입력·시간·렌더러와 분리한다."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 from math import ceil, hypot, isfinite
 
 from .geometry import tapered_stroke_mesh
@@ -58,8 +59,8 @@ def clip_panel_rect(surface, left, top, width, height):
     return tuple((x, y) for y, x in swapped)
 
 
-def visible_panel_y_range(surface, transform):
-    """배율·viewport·clip 적용 후 실제 화면에 남은 패널의 Y 범위."""
+def visible_panel_polygon(surface, transform):
+    """배율·viewport·clip을 적용한 패널의 화면 픽셀 좌표."""
     (sx, sy), (vx, vy, vw, vh), (width, height), clipping = transform
     left, top = max(0, vx * sx), max(0, vy * sy)
     right, bottom = min(width, (vx + vw) * sx), min(height, (vy + vh) * sy)
@@ -68,9 +69,16 @@ def visible_panel_y_range(surface, transform):
         left, top = max(left, (vx + cx) * sx), max(top, (vy + cy) * sy)
         right, bottom = min(right, (vx + cx + cw) * sx), min(bottom, (vy + cy + ch) * sy)
     if right <= left or bottom <= top:
-        return None
+        return ()
     screen = tuple(((x + vx) * sx, (y + vy) * sy) for x, y in surface)
-    screen = clip_panel_rect(screen, left, top, right - left, bottom - top)
+    if all(left <= x <= right and top <= y <= bottom for x, y in screen):
+        return screen
+    return clip_panel_rect(screen, left, top, right - left, bottom - top)
+
+
+def visible_panel_y_range(surface, transform):
+    """배율·viewport·clip 적용 후 실제 화면에 남은 패널의 Y 범위."""
+    screen = visible_panel_polygon(surface, transform)
     if len(screen) < 3:
         return None
     low, high = min(y for _, y in screen), max(y for _, y in screen)
@@ -121,6 +129,19 @@ def build_scanlines(surface, spacing_pixels, thickness_pixels):
 
 def build_panel_geometry(rect, cut_pixels, frame, border):
     """면·좌상단/우하단 꺾임·가로선·끝 조각을 독립 형상으로 반환한다."""
+    frame_items = tuple((key, frame[key]) for key in (
+        "bevel_pixels", "upper_side_ratio", "upper_rail_ratio", "lower_side_ratio", "lower_rail_ratio",
+        "corner_join_pixels", "rail_width_pixels", "fragment_gap_pixels", "fragment_height_pixels",
+        "fragment_slant_pixels"))
+    return _panel_geometry(tuple(rect), cut_pixels,
+        (*frame_items, ("fragment_lengths_pixels", tuple(frame["fragment_lengths_pixels"]))),
+        tuple((key, border[key]) for key in ("thin_width_pixels", "corner_width_pixels",
+                                             "reach_pixels", "corner_hold_pixels")))
+
+
+@lru_cache(maxsize=64)
+def _panel_geometry(rect, cut_pixels, frame_items, border_items):
+    frame, border = dict(frame_items), dict(border_items)
     x, y, width, height = rect
     if width <= 0 or height <= 0:
         raise ValueError("패널 크기는 양수여야 한다.")

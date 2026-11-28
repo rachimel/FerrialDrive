@@ -49,20 +49,24 @@ class TitleMenuMotion:
 
     def update(self, delta_seconds, hovered_id=None):
         self.animation.update(delta_seconds)
-        duration = self.settings.get("hover_seconds", .18)
-        for button in self.base_buttons + self.submenu:
-            target = float(button.enabled and button.button_id == hovered_id)
-            phase = self.hover_phases.get(button.button_id, 0)
-            # 표시값을 새 보간의 시작점으로 삼지 않고 같은 시간축을 되감는다.
-            self.hover_phases[button.button_id] = (target if duration == 0 else
-                max(0, min(1, phase + (1 if target else -1) * delta_seconds / duration)))
+        advance_menu_hover(self.hover_phases, self.base_buttons + self.submenu, hovered_id,
+                           delta_seconds, self.settings.get("hover_seconds", .18))
 
     @property
     def hover_amounts(self):
         return {key: exponential_out(phase) for key, phase in self.hover_phases.items()}
 
 
-def draw_title_menu(view, opacity, offset_x, input_state, expansion, hover_amounts=None):
+def advance_menu_hover(phases, buttons, hovered_id, delta_seconds, duration):
+    for button in buttons:
+        target = float(button.enabled and button.button_id == hovered_id)
+        phase = phases.get(button.button_id, 0)
+        # 표시값을 새 보간의 시작점으로 삼지 않고 같은 시간축을 되감는다.
+        phases[button.button_id] = (target if duration == 0 else
+            max(0, min(1, phase + (1 if target else -1) * delta_seconds / duration)))
+
+
+def draw_title_menu(view, opacity, offset_x, input_state, expansion, hover_amounts=None, *, scene="menu"):
     config, r = view.config, view.renderer
     settings, c = config.data["title_menu"], config.colors
     if view.pause_logo_path is not None:
@@ -72,7 +76,7 @@ def draw_title_menu(view, opacity, offset_x, input_state, expansion, hover_amoun
         x, y = settings["fallback_logo_position_pixels"]
         r.text(config.labels["menu_title_first"] + " " + config.labels["menu_title_second"],
                x + offset_x, y, settings["font_role"], c["text"], opacity)
-    children = submenu_buttons(settings)
+    children = submenu_buttons(settings) if scene == "menu" else ()
     child_ids = {button.button_id for button in children}
 
     def label(button, role, alpha):
@@ -95,7 +99,7 @@ def draw_title_menu(view, opacity, offset_x, input_state, expansion, hover_amoun
             else:
                 view.stroke(((x - 3, y - 6), (x + 3, y), (x - 3, y + 6)), view.ui_accent, alpha, 1.5)
 
-    for button in config.buttons["menu"]:
+    for button in config.buttons[scene]:
         if button.button_id not in child_ids:
             label(button, settings["font_role"], opacity)
     if expansion > 0:
@@ -104,5 +108,6 @@ def draw_title_menu(view, opacity, offset_x, input_state, expansion, hover_amoun
             for button in children:
                 label(button, settings["submenu_font_role"], opacity * expansion)
     right, y = settings["version_position_pixels"]
-    r.text(settings["version_label"], right + offset_x, y, settings["version_font_role"],
+    footer = settings["version_label"] if scene == "menu" else config.labels["pause_heading"]
+    r.text(footer, right + offset_x, y, settings["version_font_role"],
            c["muted"], opacity, align="right")

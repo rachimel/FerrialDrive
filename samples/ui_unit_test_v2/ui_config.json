@@ -1,28 +1,37 @@
 {
     "graphics_settings": {
         "restart_required_fields": [],
-        "panel_size_pixels": [760, 680],
-        "padding_pixels": 36,
+        "panel_size_pixels": [904, 925],
+        "padding_pixels": 48,
         "gap_pixels": 16,
-        "quality_row_y_pixels": 152,
-        "resolution_label_y_pixels": 236,
+        "quality_row_y_pixels": 147,
+        "resolution_label_y_pixels": 234,
         "resolution_row_y_pixels": 284,
-        "key_hints_row_y_pixels": 400,
-        "notice_y_pixels": 480,
-        "restart_y_pixels": 516,
-        "option_height_pixels": 64,
+        "upscale_aa_row_y_pixels": 407,
+        "key_hints_row_y_pixels": 484,
+        "effects_volume_row_y_pixels": 554,
+        "ultimate_damage_row_y_pixels": 616,
+        "frame_pacing_row_y_pixels": 726,
+        "notice_y_pixels": 580,
+        "restart_y_pixels": 790,
+        "option_height_pixels": 56,
         "button_width_pixels": 184,
         "button_height_pixels": 52,
         "labels": {
             "title": "설정",
             "texture_quality": "텍스처 품질",
             "screen_resolution": "화면 해상도",
+            "upscale_aa": "월드 안티앨리어싱",
+            "smaa": "SMAA 1×",
             "key_hints": "사용키 표시",
+            "effects_volume": "효과음 음량",
+            "fps_limit": "FPS 제한",
+            "vsync": "수직동기화 (VSync)",
             "on": "켬",
             "off": "끔",
-            "high": "높음 · 75%",
-            "medium": "보통 · 50%",
-            "low": "낮음 · 25%",
+            "high": "높음 · 100%",
+            "medium": "보통 · 75%",
+            "low": "낮음 · 50%",
             "restart": "다시 시작시 적용",
             "applying": "설정 적용 중",
             "cancel": "뒤로",
@@ -80,6 +89,10 @@
         "title_submenu": {
             "path": "../../data/fonts/SUITE-otf/SUITE-Regular.otf",
             "size": 30
+        },
+        "settings_option": {
+            "path": "../../data/fonts/SUITE-otf/SUITE-Regular.otf",
+            "size": 24
         },
         "title_version": {
             "path": "../../data/fonts/SUITE-otf/SUITE-Regular.otf",
@@ -668,51 +681,39 @@
                 "id": "resume",
                 "action": "resume",
                 "label": "계속",
-                "rect": [
-                    72,
-                    438,
-                    420,
-                    94
-                ]
+                "rect": [100, 330, 360, 64]
             },
             {
                 "id": "pause_settings",
                 "action": "settings",
                 "label": "설정",
-                "rect": [
-                    528,
-                    548,
-                    420,
-                    94
-                ],
+                "rect": [100, 414, 360, 64],
                 "enabled": false
             },
             {
                 "id": "to_title",
                 "action": "show_menu",
                 "label": "타이틀로",
-                "rect": [
-                    984,
-                    658,
-                    420,
-                    94
-                ]
+                "rect": [100, 498, 360, 64]
             },
             {
                 "id": "pause_exit",
                 "action": "quit",
                 "label": "테스트 종료",
-                "rect": [
-                    1440,
-                    768,
-                    420,
-                    94
-                ]
+                "rect": [100, 582, 360, 64]
             }
         ],
         "combat": []
     },
     "v2": {
+        "overdrive_feedback": {
+            "enabled": true,
+            "enter_seconds": 0.35,
+            "exit_seconds": 0.55,
+            "shake_pixels": 2.2,
+            "shake_hz": 17,
+            "afterimage_opacity": 0.16
+        },
         "player_asset": {
             "source": "../../data/runtime/catalog/prerender/player_mech_idle_centered_8dir/mech.json",
             "scale": 0.6336633663366337,
@@ -781,7 +782,6 @@
             }
         },
         "targeting_sample": {
-            "range_pixels": 330,
             "aim_range_pixels": 460,
             "angle_tolerance_degrees": 1
         },
@@ -880,7 +880,8 @@
             ]
         ],
         "style": {
-            "shared_swap_slot": {"diameter_pixels": 120, "gap_pixels": 16, "bottom_margin_pixels": 30,
+            "shared_swap_slot": {"diameter_pixels": 120, "gap_pixels": 16, "bottom_margin_pixels": 14,
+                "offset_x_pixels": 42, "cooldown_dim_opacity": 0.22,
                 "icon_scale": 1.28, "icon_stroke_pixels": 2.5,
                 "panel_image": "icons/panel_slot.png", "glyph_kinds": ["back_weapon", "counter"], "glyph_inset_pixels": 4,
                 "images": {"back_weapon": "icons/back_weapon_glyph.png", "counter": "icons/counter_glyph.png", "empty": "icons/empty_slot.png"}},
@@ -951,6 +952,7 @@
             },
             "dialogue_key_color": "#F0FCFF",
             "dialogue_description_opacity": 0.78,
+            "break_color": "#FFBC69",
             "lock_motion": {
                 "hit_seconds": 0.26,
                 "hit_scale": 1.5,
@@ -993,6 +995,7 @@
                     "slow_speed_pixels_per_second": 5,
                     "fast_speed_pixels_per_second": 60,
                     "highlight_height_pixels": 24,
+                    "combat_highlight_height_pixels": 18,
                     "highlight_opacity": 0.22
                 },
                 "spacing_pixels": 4,

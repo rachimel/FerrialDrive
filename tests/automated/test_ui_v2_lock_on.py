@@ -2,7 +2,7 @@
 
 import unittest
 from ferrial_drive.ui.components import Rect
-from ferrial_drive.ui_v2.lock_on import LockOnMotion, accent_position, cubic, emphasized, elastic_out, outline_point, outline_segment
+from ferrial_drive.ui.lock_on import LockOnMotion, accent_position, cubic, emphasized, elastic_out, outline_point, outline_segment
 
 
 class LockOnTests(unittest.TestCase):
@@ -54,8 +54,8 @@ class LockOnTests(unittest.TestCase):
         from math import dist
         from unittest.mock import Mock, patch
         from ferrial_drive.ui.config import UiConfig
-        from ferrial_drive.ui_v2.view import UiV2View
-        from ferrial_drive.ui_v2.lock_on import LockOnVisual
+        from ferrial_drive.ui.hud_view import UiV2View
+        from ferrial_drive.ui.lock_on import LockOnVisual
         config = UiConfig(Path(__file__).resolve().parents[2] / "samples/ui_unit_test_v2/ui_config.json")
         view = UiV2View(config, Mock())
         with patch.object(view, "stroke") as stroke:

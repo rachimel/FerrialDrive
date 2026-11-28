@@ -7,10 +7,10 @@ from pathlib import Path
 
 from ferrial_drive.ui.components import Rect
 from ferrial_drive.ui.energy import EnergyCharge
-from ferrial_drive.ui.state import Health
-from ferrial_drive.combat.mouse_targeting import MouseAutoTargeting
+from ferrial_drive.ui.state import Health, RadarContact
+from .break_feedback import BREAK_COLOR, BreakFeedback, BreakVisual
 from .preview import HudPreview
-from .state import DialogueInfo
+from .hud_state import DialogueInfo
 from .radar import RadarMotion
 
 
@@ -42,6 +42,8 @@ class MovementHud(HudPreview):
                                             else button for button in self.config.buttons["menu"])
         self.world_camera = None
         self.map_position = (0.5, 0.5)
+        self.read_break_ratio = None
+        self.broken_ids = ()
         self.reset_training()
 
     def set_hud(self, **changes):
@@ -49,19 +51,25 @@ class MovementHud(HudPreview):
             self.player.health = changes["player_health"]
         super().set_hud(**changes)
 
-    def _damage_health(self, target_id, health, amount):
+    def _damage_health(self, target_id, health, amount, *, overkill=False):
         if target_id is not None or self.player is None:
-            return super()._damage_health(target_id, health, amount)
+            return super()._damage_health(target_id, health, amount, overkill=overkill)
         if type(amount) is not int or amount < 0:
             raise ValueError("피해량은 0 이상의 정수여야 한다.")
         before, after = self.player.damage(amount)
         return before / self.player.health.maximum, self.player.health, before - after
 
+    def absorb(self, *, target_id=None, carriers=None):
+        if carriers and not self.state.overdrive:
+            super().absorb(target_id=target_id, carriers=carriers)
+        else:
+            # 폭발·추가 베기·Overdrive도 기존 보상은 지급하되 HUD로 향하는 잔상은 만들지 않는다.
+            gain = self.config.data["v2"]["energy_absorption"]["gain_ratio"]
+            self.pending_recovery.append((self.absorption.duration_seconds, gain))
+
     def reset_training(self):
         """훈련장 시연 상태만 초기화한다. 외부 이동 카메라는 보존한다."""
         super().reset()
-        self.auto_target = MouseAutoTargeting(retain_outside_range=True,
-                                             **self.config.data["v2"]["auto_targeting"])
         self.visibility_released_ids = set()
         self.distance_switch_active = False
         self.manual_lock_remaining_seconds = 0
@@ -69,10 +77,14 @@ class MovementHud(HudPreview):
         if getattr(self, "world_camera", None) is not None:
             self.camera = self.world_camera
         self.enemies = {}
+        self._tracks_encounter_geometry = False
+        self._visible_geometry = None
         self.auto_target.reset()
         self.apply_target(None)
         self.defeated_targets.tracks.clear()
         self.lock_motion.reset(None, None)
+        self.break_tracks = {}
+        self.break_visuals = ()
         self.set_hud(player_health=Health(self.state.hud.player_health.maximum, self.state.hud.player_health.maximum),
                      combo_count=0, total_damage_dealt=0, active_weapon_kind="melee", radar_contacts=())
         self.player_health.reset(1)
@@ -140,7 +152,8 @@ class MovementHud(HudPreview):
             self.mouse = (event.x, event.y)
         elif event.type in (pico.SDL_MOUSEBUTTONDOWN, pico.SDL_MOUSEBUTTONUP):
             if event.button == pico.SDL_BUTTON_RIGHT:
-                self.aiming = event.type == pico.SDL_MOUSEBUTTONDOWN and not self.blocking
+                self.aiming = (event.type == pico.SDL_MOUSEBUTTONDOWN and not self.blocking and not paused
+                               and self.state.hud.active_weapon_kind == "ranged")
                 return None
             if event.button != pico.SDL_BUTTON_LEFT:
                 return None
@@ -162,19 +175,60 @@ class MovementHud(HudPreview):
             return "settings_opened"
         return action
 
-    def perform(self, action, *, damage_amount=None):
+    def perform(self, action, *, damage_amount=None, carriers=None):
         if action == "reset":
             self.reset_training()
         elif action == "dash":
             self.dash_override = not self.state.dash_ready
             self.state = replace(self.state, dash_ready=self.dash_override)
         else:
-            super().perform(action, damage_amount=damage_amount)
+            super().perform(action, damage_amount=damage_amount, carriers=carriers)
 
     def bind_world(self, camera, projection, controller, targets, mouse, *, player_bounds=None):
         self.bind_player(camera, projection, controller, mouse, player_bounds=player_bounds)
         for target in targets:
             self.bind_target(target, projection)
+
+    @property
+    def break_color(self):
+        return self.config.data["v2"]["style"].get("break_color", BREAK_COLOR)
+
+    def bind_break_status(self, read_ratio, broken_ids):
+        self.read_break_ratio = read_ratio
+        self.broken_ids = broken_ids
+
+    def update_break_feedback(self, seconds):
+        if self.read_break_ratio is None:
+            return
+        selected = self.selected_target_id
+        targets = self.break_tracks.keys() | set(self.broken_ids)
+        if selected is not None:
+            targets.add(selected)
+        style = self.config.data["v2"]["style"]
+        visuals = []
+        for target_id in sorted(targets):
+            entry = self.enemies.get(target_id)
+            if entry is None or entry["health"].current <= 0:
+                self.break_tracks.pop(target_id, None)
+                continue
+            broken = target_id in self.broken_ids
+            ratio = self.read_break_ratio(target_id) if broken or target_id == selected else 0.0
+            track = self.break_tracks.get(target_id)
+            if track is None:
+                if ratio == 0:
+                    continue
+                track = self.break_tracks[target_id] = BreakFeedback()
+            x, y = self.camera.world_to_screen(entry.get("body_position", entry["position"]))
+            size = 52 * self.target_scale
+            body = Rect(x - size / 2, y - size / 2, size, size)
+            track.update(target_id, body, ratio, broken, seconds, style["lock_motion"])
+            if ratio == 0 and track.animation.finished:
+                del self.break_tracks[target_id]
+                continue
+            marker = track.marker.visuals[0] if track.marker is not None else None
+            visuals.append(BreakVisual(target_id, body, track.animation.value, track.opacity,
+                                       entry["health"].ratio, marker))
+        self.break_visuals = tuple(visuals)
 
     def bind_player(self, camera, projection, controller, mouse, *, player_bounds=None):
         self.world_camera = self.camera = camera
@@ -184,7 +238,14 @@ class MovementHud(HudPreview):
         self.player_world_bounds = player_bounds
         self.mouse = mouse
 
+    def track_encounter_geometry(self, changed):
+        """교전의 표적 좌표·멤버십 동기화가 끝난 뒤 위치 캐시의 유효성을 전달한다."""
+        self._tracks_encounter_geometry = True
+        if changed:
+            self._visible_geometry = None
+
     def bind_target(self, target, projection):
+        self._visible_geometry = None
         position = (target.center.x, target.center.y)
         if target.target_id not in self.enemies:
             maximum = self.preset["enemies"][0]["health"]["maximum"]
@@ -210,16 +271,79 @@ class MovementHud(HudPreview):
         return self.bounds_intersect_view(self.player_world_bounds or (*self.player_world, 1, 1), camera_position)
 
     def visible_candidate_ids(self):
-        return {target_id for target_id, entry in self.enemies.items()
-                if entry["health"].current > 0
-                and self.bounds_intersect_view(entry.get("world_bounds", (*entry["position"], 1, 1)))
-                and self.bounds_intersect_view(entry.get("world_bounds", (*entry["position"], 1, 1)), self.player_world)}
+        return self._world_contacts(False)[0]
+
+    def _world_contacts(self, with_radar):
+        cx, cy = self.camera.position
+        px, py = self.player_world
+        near_x, far_x = min(cx, px), max(cx, px)
+        near_y, far_y = min(cy, py), max(cy, py)
+        hw, hh = self.camera.screen_center
+        width, height = hw * 2, hh * 2
+        zoom = self.camera.zoom
+        view = (cx, cy, px, py, hw, hh, zoom, id(self.enemies), len(self.enemies))
+        radar_view = None
+        if with_radar:
+            limit = self.config.data["v2"]["targeting_sample"]["aim_range_pixels"]
+            extent = limit * max(1, self.config.data["radar"]["range_units"])
+            ox, oy = self.camera.feedback_offset_pixels
+            radar_view = limit, extent, ox, oy
+        cached = self._visible_geometry
+        if cached is not None and cached[0] == view and (not with_radar or cached[2] == radar_view):
+            visible = {key for key in cached[1] if self.target_is_active(self.enemies[key])}
+            contacts = ()
+            if with_radar:
+                contacts = tuple(contact for key, contact in cached[3] if self.target_is_active(self.enemies[key]))
+            return visible, contacts
+        track_geometry = self._tracks_encounter_geometry and with_radar
+        geometric_ids, radar_geometry = [], []
+        visible = set()
+        contacts = []
+        for target_id, entry in self.enemies.items():
+            active = self.target_is_active(entry)
+            if not active and not track_geometry:
+                continue
+            if with_radar:
+                ex, ey = entry["position"]
+                if abs(ex - px) <= extent and abs(ey - py) <= extent:
+                    contact = RadarContact((ex - px) / limit, (py - ey) / limit,
+                                           (ex - cx) * zoom + hw + ox, (ey - cy) * zoom + hh + oy)
+                    if active:
+                        contacts.append(contact)
+                    if track_geometry:
+                        radar_geometry.append((target_id, contact))
+            bounds = entry.get("world_bounds")
+            if bounds is None:
+                x, y = entry["position"]
+                w = h = 1
+            else:
+                x, y, w, h = bounds
+            # 각 변에서 두 화면 중 더 엄격한 조건을 원래 투영 연산 순서로 검사한다.
+            if ((x - near_x) * zoom + hw < width and (y - near_y) * zoom + hh < height
+                    and (x - far_x) * zoom + hw + w * zoom > 0
+                    and (y - far_y) * zoom + hh + h * zoom > 0):
+                if active:
+                    visible.add(target_id)
+                if track_geometry:
+                    geometric_ids.append(target_id)
+        if track_geometry:
+            self._visible_geometry = view, geometric_ids, radar_view, radar_geometry
+        return visible, tuple(contacts)
+
+    def _screen_distances(self):
+        half_width, half_height = self.camera.screen_center
+        px, py = self.player_world
+        zoom = self.camera.zoom
+        enemies = self.enemies
+
+        def distance_ratio(key):
+            x, y = enemies[key]["position"]
+            return hypot((x - px) * zoom / half_width, (y - py) * zoom / half_height)
+
+        return distance_ratio
 
     def screen_distance_ratio(self, target_id):
-        # 화면 중심 위치·피격 흔들림과 무관한 두 기체 사이의 화면상 간격이다.
-        half_width, half_height = self.camera.screen_center
-        dx, dy = (a - b for a, b in zip(self.enemies[target_id]["position"], self.player_world))
-        return hypot(dx * self.camera.zoom / half_width, dy * self.camera.zoom / half_height)
+        return self._screen_distances()(target_id)
 
     def select_mouse_target(self):
         """Q 입력의 즉시 선택. 후보가 없으면 기존 표적을 유지한다."""
@@ -245,7 +369,7 @@ class MovementHud(HudPreview):
         self.manual_lock_remaining_seconds = max(0, self.manual_lock_remaining_seconds - delta_seconds)
         if self.manual_lock_remaining_seconds < 1e-9:
             self.manual_lock_remaining_seconds = 0
-        if selected is None or selected not in self.enemies or self.enemies[selected]["health"].current <= 0:
+        if selected is None or selected not in self.enemies or not self.target_is_active(self.enemies[selected]):
             self.distance_switch_active = False
             self.manual_lock_remaining_seconds = 0
             return None, visible, None
@@ -254,25 +378,27 @@ class MovementHud(HudPreview):
         settings = self.distance_switch
         if not settings["enabled"]:
             return None, visible, None
-        distance = self.screen_distance_ratio(selected)
+        distance_ratio = self._screen_distances()
+        distance = distance_ratio(selected)
         if distance >= settings["far_ratio"]:
             self.distance_switch_active = True
         elif distance <= settings["near_ratio"]:
             self.distance_switch_active = False
         if self.distance_switch_active:
-            closer = [(self.screen_distance_ratio(key), key) for key in visible - {selected}
-                      if self.screen_distance_ratio(key) <= distance * settings["closer_ratio"]]
-            preferred = min(closer)[1] if closer else selected
+            threshold = distance * settings["closer_ratio"]
+            closer = ((ratio, key) for key in visible if key != selected
+                        and (ratio := distance_ratio(key)) <= threshold)
+            preferred = min(closer, default=(distance, selected))[1]
             return preferred, visible, settings["switch_delay_seconds"]
         # 가까운 표적을 고른 직후 커서가 먼 이전 표적을 다시 잡아 반복하지 않게 한다.
-        local = {key for key in visible if self.screen_distance_ratio(key) < settings["far_ratio"]}
+        local = {key for key in visible if distance_ratio(key) < settings["far_ratio"]}
         return None, local, None
 
     def update_world_view(self, delta_seconds, *, update_markers=True):
         # 카메라는 훈련장에서 한 번만 갱신한다. HUD는 같은 투영을 읽는다.
         if self.world_camera is None:
             return
-        visible = self.visible_candidate_ids()
+        visible, contacts = self._world_contacts(update_markers)
         if not self.player_intersects_view():
             if self.selected_target_id is not None:
                 self.visibility_released_ids.add(self.selected_target_id)
@@ -285,31 +411,31 @@ class MovementHud(HudPreview):
                     self.enemies[target_id].get("world_bounds", (*self.enemies[target_id]["position"], 1, 1)),
                     self.player_world)}
             excluded = self.visibility_released_ids
-        preferred, visible, delay = self.distance_switch_preference(visible - excluded, delta_seconds)
-        super().update_world_view(delta_seconds, update_camera=False, acquisition_ids=visible,
+        visible.difference_update(excluded)
+        preferred, visible, delay = self.distance_switch_preference(visible, delta_seconds)
+        super().update_world_view(delta_seconds, update_camera=False, active_visible_ids=visible,
                                   excluded_target_ids=excluded, preferred_id=preferred, switch_delay_seconds=delay,
-                                  update_markers=update_markers)
-        if not update_markers:
-            return
-        for track in self.lock_motion.tracks:
-            target = self.enemies[track.target_id]
-            x, y = self.camera.world_to_screen(target.get("body_position", target["position"]))
-            track.body = Rect(x - track.body.width / 2, y - track.body.height / 2,
-                              track.body.width, track.body.height)
+                                  update_markers=update_markers, radar_contacts=contacts)
+
+    def lock_body_rect(self, track, entry):
+        x, y = self.camera.world_to_screen(entry.get("body_position", entry["position"]))
+        return Rect(x - track.body.width / 2, y - track.body.height / 2, track.body.width, track.body.height)
 
     def set_target_size(self, amount):
-        super().set_target_size(amount)
+        self.target_scale = amount
         if self.selected_target_id is not None:
             target = self.enemies[self.selected_target_id]
             x, y = self.camera.world_to_screen(target.get("body_position", target["position"]))
             size = 52 * amount
             self.state = replace(self.state, target_body=Rect(x - size / 2, y - size / 2, size, size))
+        elif self.state.target_body is not None:
+            self.state = replace(self.state, target_body=None)
 
     def update(self, controller, delta_seconds, *, paused, interpolation, attack=None, energy_level=None, training_hits=0):
         self.pause.request(paused)
         if not self.blocking:
             speed = self.overdrive_controller.settings.animation_speed if self.state.overdrive else 1
-            self.radar_motion.update(controller.state, delta_seconds * speed)
+            self.radar_motion.update(controller.presentation_state, delta_seconds * speed)
             self.map_facing = controller.facing
             self.state = replace(self.state, radar_scale=self.radar_motion.scale.value,
                                  radar_solid_ratio=self.radar_motion.solid_ratio.value)
@@ -320,16 +446,20 @@ class MovementHud(HudPreview):
         ready = controller.boost_remaining_seconds == 0 and not controller.boost_preparing
         self.state = replace(self.state, dash_ready=ready if self.dash_override is None else self.dash_override)
         if self.dialogue_motion.opened:
-            name = "공격" if attack is not None else {"idle": "대기", "run": "달리기", "dash": "대시", "boost": "부스트"}[controller.state]
+            names = {"idle": "대기", "run": "약출력 대시", "dash": "강출력 대시", "boost": "부스트"}
+            name = "공격" if attack is not None else names[controller.presentation_state]
             self.state = replace(self.state, dialogue=DialogueInfo("이동·UI 훈련장", (
-                "**WASD** 이동 · **Shift** 대시 · **Space** 부스트 · **좌클릭** 검 공격 · **Q** 커서 최근접 록온",
+                "**WASD** 약출력 · **Shift** 강출력 · **Space** 부스트 · **좌클릭** 공격 · **Q** 록온",
                 "**F1** 표적 피해 · **F2** 피격 · **F3/F4** 에너지 · **R** Overdrive · **F6** 강제 발동 · **F7** 크기 · **F8** 흡수",
-                f"{name} · {controller.speed_mps:.1f}m/s · 명중 {training_hits} · **E/F** 무장/로드아웃 · **C/T/V/B** UI · **F5** 초기화")))
+                f"{name} · {controller.speed_mps:.1f}m/s · 명중 {training_hits} · **E/F** 무장/로드아웃 · **T/V/B** UI · **F5** 초기화"),
+                dynamic_prefix_line=2))
         super().update(delta_seconds)
+        if not self.blocking:
+            self.update_break_feedback(delta_seconds)
 
     def draw(self, mouse, player_screen):
         self.mouse = mouse
-        self.view.prepare_panel_effects(lambda: self.draw_layers(actors=False))
+        self.prepare_draw_panels()
         self.draw_layers(actors=False)
 
     def close(self):

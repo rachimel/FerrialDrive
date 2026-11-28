@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 from contextlib import nullcontext
-import importlib.util
 import json
 from pathlib import Path
 import subprocess
@@ -15,18 +14,16 @@ from unittest.mock import MagicMock, Mock, patch
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-SPEC = importlib.util.spec_from_file_location("ui_v2_sample", ROOT / "ferrial_drive/ui_v2/preview.py")
-SAMPLE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(SAMPLE)
 
-from ferrial_drive.ui_v2.effects import (DialoguePanelMotion, DialoguePanelVisual,
+from ferrial_drive.ui.preview import create_preview
+from ferrial_drive.ui.effects import (DialoguePanelMotion, DialoguePanelVisual,
                                         HealthDamageFlash, HealthFlashVisual, IndicatorFade,
                                         ScanlineMotion, ScanlineVisual, breathing_opacity, subtle_flicker)
-from ferrial_drive.ui_v2.geometry import (PerspectivePlane, body_diamond, counter_plaque,
+from ferrial_drive.ui.geometry import (PerspectivePlane, body_diamond, counter_plaque,
                                          resource_geometry, scaled_point, slanted_meter, tapered_stroke_mesh)
 from ferrial_drive.ui.counter import CounterVisual
-from ferrial_drive.ui_v2.view import UiV2View
-from ferrial_drive.ui_v2.panels import (build_panel_geometry, build_scanlines,
+from ferrial_drive.ui.hud_view import UiV2View
+from ferrial_drive.ui.panels import (build_panel_geometry, build_scanlines,
                                       merge_panel_y_ranges, panel_bright_band_top)
 
 
@@ -450,7 +447,7 @@ class UiV2Tests(unittest.TestCase):
         self.assertFalse(self.program.player_flash.visuals)
 
     def setUp(self):
-        self.program = SAMPLE.create_preview()
+        self.program = create_preview()
 
     def test_runner_reads_standalone_header_without_execution(self):
         from Tools.unit_test_runner.entrypoints import inspect_entrypoint, read_test_header, read_test_source
@@ -460,10 +457,10 @@ class UiV2Tests(unittest.TestCase):
         self.assertEqual(read_test_header(read_test_source(path))[0], "이동·UI 훈련장")
 
     def test_import_and_construction_from_other_directory_do_not_load_pico(self):
-        code = ("import runpy,sys; "
+        code = ("import sys; "
                 f"sys.path.insert(0, {str(ROOT)!r}); "
-                f"m=runpy.run_path({str(ROOT / 'ferrial_drive/ui_v2/preview.py')!r}); "
-                "m['create_preview'](); "
+                "from ferrial_drive.ui.preview import create_preview; "
+                "create_preview(); "
                 "assert not any(n == 'pico2d' or n.startswith('pico2d.') for n in sys.modules)")
         result = subprocess.run([sys.executable, "-c", code], cwd=ROOT.parent,
                                  capture_output=True, text=True)
@@ -540,7 +537,7 @@ class UiV2Tests(unittest.TestCase):
         self.program.update(0)
         self.assertEqual(self.program.selected_target_id, "enemy_c")
 
-    def test_right_mouse_aiming_range_and_release(self):
+    def test_right_mouse_aiming_keeps_screen_based_targeting(self):
         p = SimpleNamespace(SDL_WINDOWEVENT=1, SDL_KEYDOWN=2, SDL_MOUSEMOTION=3,
                             SDL_MOUSEBUTTONDOWN=4, SDL_MOUSEBUTTONUP=5, SDL_BUTTON_RIGHT=3)
         self.program.pico = p
@@ -549,7 +546,7 @@ class UiV2Tests(unittest.TestCase):
         mouse_x, mouse_y = self.program.mouse
         self.program.update(0)
         self.program.update(1)
-        self.assertEqual(self.program.selected_target_id, "enemy_c")
+        self.assertEqual(self.program.selected_target_id, "enemy_b")
         self.program.handle_event(SimpleNamespace(type=4, button=3, x=mouse_x, y=mouse_y))
         self.assertTrue(self.program.aiming)
         self.program.update(0)
@@ -557,6 +554,7 @@ class UiV2Tests(unittest.TestCase):
         self.assertEqual(self.program.selected_target_id, "enemy_b")
         self.program.handle_event(SimpleNamespace(type=5, button=3, x=mouse_x, y=mouse_y))
         self.assertFalse(self.program.aiming)
+        self.assertEqual(self.program.selected_target_id, "enemy_b")
 
     def test_dialogue_toggle_preserves_selection_and_three_enemy_drawing(self):
         self.program.mouse = (self.program.camera.screen_center[0], 0)
@@ -747,6 +745,19 @@ class UiV2Tests(unittest.TestCase):
         for spacing, thickness in ((0, 1), (4, 0), (4, 5)):
             with self.assertRaises(ValueError):
                 build_scanlines(geometry.surface, spacing, thickness)
+
+    def test_combat_white_band_uses_narrower_height_and_restores_menu_height(self):
+        renderer = Mock()
+        view = UiV2View(self.program.config, renderer)
+        style = view.style
+        geometry = build_panel_geometry((20, 20, 240, 160), style["panel_cut_pixels"],
+                                        style["panel_frame"], style["panel_border"])
+        settings = style["panel_scanlines"]["panels"]
+        with view.scanline_frame(None, combat=True):
+            view.panel_scanlines(geometry, 1, settings)
+        view.panel_scanlines(geometry, 1, settings)
+        self.assertEqual([call.kwargs["bright_band"][1] for call in renderer.scanline_layer.call_args_list],
+                         [18, 24])
 
     def test_minimap_has_no_border_and_scanlines_precede_contents(self):
         renderer = Mock()

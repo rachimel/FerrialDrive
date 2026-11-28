@@ -449,6 +449,24 @@ def _bezier(points, amount):
     return points[0]
 
 
+def sample_absorption_curve(amount, start, icon, destination, side, route_offsets):
+    amount = max(0.0, min(1.0, amount))
+    sx, sy = start
+    ix, iy = icon
+    dx, dy = destination
+    first_leg = amount <= 0.72
+    local = amount / 0.72 if first_leg else (amount - 0.72) / 0.28
+    controls = (((sx, sy), (sx - side * 90, sy + 100), (ix + side * 90, iy - 110), (ix, iy))
+                if first_leg else ((ix, iy), (ix - side * 55, iy - 55), (dx + side * 75, dy - 30), (dx, dy)))
+    x, y = _bezier(controls, local)
+    if not route_offsets:
+        return x, y
+    offsets = route_offsets[:4] if first_leg else route_offsets[4:]
+    # 사전 지정한 제어점을 사용한다. 생성 시 경로 번호만 무작위로 선택한다.
+    dx, dy = _bezier(offsets, local)
+    return x + dx, y + dy
+
+
 @dataclass
 class AbsorptionTrail:
     start: tuple[float, float]
@@ -473,22 +491,7 @@ class AbsorptionTrail:
         return a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
 
     def _curve_point(self, amount):
-        amount = max(0.0, min(1.0, amount))
-        sx, sy = self.start
-        ix, iy = self.icon
-        dx, dy = self.destination
-        first_leg = amount <= 0.72
-        local = amount / 0.72 if first_leg else (amount - 0.72) / 0.28
-        side = self.approach_side
-        controls = (((sx, sy), (sx - side * 90, sy + 100), (ix + side * 90, iy - 110), (ix, iy))
-                    if first_leg else ((ix, iy), (ix - side * 55, iy - 55), (dx + side * 75, dy - 30), (dx, dy)))
-        x, y = _bezier(controls, local)
-        if not self.route_offsets:
-            return x, y
-        offsets = self.route_offsets[:4] if first_leg else self.route_offsets[4:]
-        # 사전 지정한 제어점을 사용한다. 생성 시 경로 번호만 무작위로 선택한다.
-        dx, dy = _bezier(offsets, local)
-        return x + dx, y + dy
+        return sample_absorption_curve(amount, self.start, self.icon, self.destination, self.approach_side, self.route_offsets)
 
     def ribbon(self, tail_fraction=0.3, samples=40):
         """꼬리→오브 순 좌표와 오브까지의 실제 거리에 따른 필압을 반환한다."""

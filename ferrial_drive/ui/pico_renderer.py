@@ -2,8 +2,9 @@
 
 from collections import OrderedDict
 from contextlib import contextmanager
-from ctypes import byref, c_int, memmove
+from ctypes import byref, c_float, c_int, memmove
 from functools import lru_cache
+from itertools import groupby
 from math import ceil, cos, exp, floor, sin, sqrt, tau
 from pathlib import Path
 import re
@@ -11,6 +12,9 @@ import re
 from .components import Rect
 from .weapon_icons import weapon_icon_pixels
 from ferrial_drive.rendering.hud_batch import batch_barrier
+
+
+FULL_TEXT_UV = ((0, 0), (1, 0), (1, 1), (0, 1))
 
 
 @lru_cache(maxsize=64)
@@ -47,14 +51,18 @@ class PicoRenderer:
         self.pico = pico
         self.batch_queue = None
         self.text_atlas = None
+        self.damage_text_atlas = None
+        self.dynamic_text_atlas = None
         self.mask_tint_cache = True
         self.fonts = {}
         self.textures = OrderedDict()
         self.panel_textures = OrderedDict()
         self.images = OrderedDict()
         self.image_paths = OrderedDict()
+        self.pinned_images = set()
         self.weapon_icons = {}
         self.measurements = OrderedDict()
+        self.rich_layout = lru_cache(maxsize=128)(self._rich_layout)
         self.ascents = {}
         try:
             for role, size in font_sizes.items():
@@ -68,9 +76,26 @@ class PicoRenderer:
     def rgba(color: str, opacity: float = 1) -> tuple[int, int, int, int]:
         return (*_rgb(color), round(max(0.0, min(1.0, opacity)) * 255))
 
+    def draw_transform(self):
+        p = self.pico
+        native = getattr(p, "fdrive_native_gl", None)
+        if native is not None:
+            scale = tuple(c_float(value).value for value in native.state.scale)
+            return scale, native.viewport(), native.target_size(), native.state.clip
+        sx, sy = c_float(), c_float()
+        viewport, clipping = p.SDL_Rect(), p.SDL_Rect()
+        width, height = c_int(), c_int()
+        p.SDL_RenderGetScale(p.renderer, byref(sx), byref(sy))
+        p.SDL_RenderGetViewport(p.renderer, byref(viewport))
+        p.SDL_GetRendererOutputSize(p.renderer, byref(width), byref(height))
+        p.SDL_RenderGetClipRect(p.renderer, byref(clipping))
+        clip = tuple(getattr(clipping, key) for key in ("x", "y", "w", "h")) if p.SDL_RenderIsClipEnabled(p.renderer) else None
+        return ((sx.value, sy.value), tuple(getattr(viewport, key) for key in ("x", "y", "w", "h")),
+                (width.value, height.value), clip)
+
     def flush_batch(self):
         queue = getattr(self, 'batch_queue', None)
-        if queue is not None:
+        if queue is not None and queue.kind is not None:
             queue.flush()
 
     @contextmanager
@@ -79,14 +104,18 @@ class PicoRenderer:
         if queue is None:
             yield
         else:
-            previous = self.text_atlas
+            previous, atlases = self.text_atlas, queue.solid_atlases
             if text_atlas is not None:
                 self.text_atlas = text_atlas
+            if getattr(self.pico, "fdrive_native_gl", None) is not None:
+                queue.solid_atlases = tuple(
+                    atlas for atlas in (self.text_atlas, self.dynamic_text_atlas, self.damage_text_atlas)
+                    if atlas is not None and atlas.content_height < atlas.size)
             try:
                 with queue.frame():
                     yield
             finally:
-                self.text_atlas = previous
+                self.text_atlas, queue.solid_atlases = previous, atlases
 
     @batch_barrier
     def clear(self, color: str):
@@ -106,6 +135,17 @@ class PicoRenderer:
         draw = pico.SDL_RenderFillRect if filled else pico.SDL_RenderDrawRect
         draw(pico.renderer, byref(target))
 
+    def colored_rects(self, rectangles, opacity=1):
+        """입력 순서대로 같은 색의 연속 사각형을 준비하고 함께 기록한다."""
+        queue = self.batch_queue
+        if queue is None or not queue.active:
+            for x, y, width, height, color in rectangles:
+                self.rect(Rect(x, y, width, height), color, opacity)
+            return
+        for color, group in groupby(rectangles, key=lambda rect: rect[4]):
+            queue.solid_rectangles(((round(x), round(y), round(width), round(height))
+                                    for x, y, width, height, _ in group), self.rgba(color, opacity))
+
     @batch_barrier
     def line(self, x1: float, y1: float, x2: float, y2: float,
              color: str, opacity: float = 1):
@@ -118,17 +158,23 @@ class PicoRenderer:
         """패널 경계에서 그리기를 잘라내고 중첩·예외 시에도 이전 영역을 복원한다."""
         self.flush_batch()
         pico = self.pico
-        previous = pico.SDL_Rect()
-        enabled = pico.SDL_RenderIsClipEnabled(pico.renderer)
-        pico.SDL_RenderGetClipRect(pico.renderer, byref(previous))
+        native = getattr(pico, "fdrive_native_gl", None)
         left, top = ceil(rect.x), ceil(rect.y)
         right, bottom = floor(rect.x + rect.width), floor(rect.y + rect.height)
-        if enabled:
-            left, top = max(left, previous.x), max(top, previous.y)
-            right = min(right, previous.x + previous.w)
-            bottom = min(bottom, previous.y + previous.h)
-        target = pico.SDL_Rect(left, top, max(0, right - left), max(0, bottom - top))
-        if pico.SDL_RenderSetClipRect(pico.renderer, byref(target)) != 0:
+        if native is not None:
+            previous = native.state.clip
+        else:
+            saved = pico.SDL_Rect()
+            pico.SDL_RenderGetClipRect(pico.renderer, byref(saved))
+            previous = (saved.x, saved.y, saved.w, saved.h) if pico.SDL_RenderIsClipEnabled(pico.renderer) else None
+        if previous is not None:
+            x, y, width, height = previous
+            left, top = max(left, x), max(top, y)
+            right, bottom = min(right, x + width), min(bottom, y + height)
+        target = left, top, max(0, right - left), max(0, bottom - top)
+        if native is not None:
+            native.set_canvas_clip(target)
+        elif pico.SDL_RenderSetClipRect(pico.renderer, byref(pico.SDL_Rect(*target))) != 0:
             raise RuntimeError("패널 클리핑 영역 설정 실패")
         try:
             yield
@@ -136,7 +182,10 @@ class PicoRenderer:
             try:
                 self.flush_batch()
             finally:
-                pico.SDL_RenderSetClipRect(pico.renderer, byref(previous) if enabled else None)
+                if native is not None:
+                    native.set_canvas_clip(previous)
+                else:
+                    pico.SDL_RenderSetClipRect(pico.renderer, byref(saved) if previous is not None else None)
 
     @batch_barrier
     def metallic_rect(self, rect: Rect, color: str, opacity: float = 1, *,
@@ -302,21 +351,35 @@ class PicoRenderer:
         sizes = [self.text_size(part, role, bold=bold) for part, bold in self._bold_runs(text)]
         return sum(width for width, _ in sizes), max((height for _, height in sizes), default=0)
 
+    def _rich_layout(self, text, role):
+        ascent = self.text_ascent(role)
+        return tuple((part, bold, self.text_size(part, role, bold=bold)[0],
+                      ascent - self.text_ascent(role, bold=bold)) for part, bold in self._bold_runs(text))
+
     def rich_text(self, text, x, y, role, color, opacity=1, *, max_width=None,
-                  bold_color=None, regular_opacity=1):
+                  bold_color=None, regular_opacity=1, dynamic_prefix=False):
         """한 줄의 일반/볼드 구간을 같은 기준선에 배치한다. 초과 구간은 말줄임한다."""
         if opacity <= 0 or not text:
             return
-        cursor, ascent = x, self.text_ascent(role)
-        for part, bold in self._bold_runs(text):
-            width, _ = self.text_size(part, role, bold=bold)
+        cursor = x
+        for index, (part, bold, width, dy) in enumerate(self.rich_layout(text, role)):
             remaining = None if max_width is None else max_width - (cursor - x)
             if remaining is not None and remaining <= 0:
                 break
-            self.text(part, cursor, y + ascent - self.text_ascent(role, bold=bold), role,
-                      bold_color if bold and bold_color is not None else color,
-                      opacity * (1 if bold else regular_opacity),
-                      max_width=remaining, bold=bold)
+            run_color = bold_color if bold and bold_color is not None else color
+            run_opacity = opacity * (1 if bold else regular_opacity)
+            clipped = remaining is not None and width > remaining
+            if run_opacity > 0:
+                atlas = self._atlas_for_role(role, dynamic_prefix and index == 0)
+                entry = None if clipped else self._atlas_text(part, role, run_color, bold, atlas=atlas)
+                if entry is not None:
+                    # 아틀라스 위치는 매번 조회해 페이지 초기화·교체 뒤에도 유효하게 유지한다.
+                    self._queue_damage_quad(atlas, entry, round(cursor), round(y + dy),
+                                            round(entry[2]), round(entry[3]), run_color, run_opacity)
+                else:
+                    self.text(part, cursor, y + dy, role, run_color, run_opacity,
+                              max_width=remaining if clipped else None,
+                              bold=bold, dynamic=dynamic_prefix and index == 0)
             if remaining is not None and width > remaining:
                 break
             cursor += width
@@ -324,17 +387,21 @@ class PicoRenderer:
     def text(self, text: str, x: float, y: float, role: str, color: str,
              opacity: float = 1, max_width: float | None = None, align: str = "left",
              scale_x: float = 1, scale_y: float = 1, clip_rect: Rect | None = None, *, bold=False,
-             letter_spacing_pixels=0, stroke_inset_pixels=0):
+             letter_spacing_pixels=0, stroke_inset_pixels=0, dynamic=False):
         if opacity <= 0 or not text or scale_x <= 0 or scale_y <= 0:
             return
-        measure = lambda value: self.text_size(value, role, bold=bold, letter_spacing_pixels=letter_spacing_pixels)
-        if max_width is not None and measure(text)[0] > max_width:
-            while text and measure(text + "…")[0] > max_width:
-                text = text[:-1]
-            if not text:
-                return
-            text += "…"
-        atlas_rect = self._atlas_text(text, role, color, bold, letter_spacing_pixels, stroke_inset_pixels)
+        if max_width is not None:
+            def measure(value):
+                return self.text_size(value, role, bold=bold, letter_spacing_pixels=letter_spacing_pixels)[0]
+
+            if measure(text) > max_width:
+                while text and measure(text + "…") > max_width:
+                    text = text[:-1]
+                if not text:
+                    return
+                text += "…"
+        atlas = self._atlas_for_role(role, dynamic)
+        atlas_rect = self._atlas_text(text, role, color, bold, letter_spacing_pixels, stroke_inset_pixels, atlas=atlas)
         if atlas_rect is None:
             texture, width, height = self._text_texture(text, role, color, bold=bold,
                                                       letter_spacing_pixels=letter_spacing_pixels,
@@ -349,6 +416,9 @@ class PicoRenderer:
             x -= draw_width
         elif align == "center":
             x -= draw_width / 2
+        if clip_rect is None and atlas_rect is not None:
+            self._queue_damage_quad(atlas, atlas_rect, round(x), round(y), draw_width, draw_height, color, opacity)
+            return
         destination = pico.SDL_Rect(round(x), round(y), draw_width, draw_height)
         source = None
         if clip_rect is not None:
@@ -372,7 +442,7 @@ class PicoRenderer:
             x, y, w, h = destination.x, destination.y, destination.w, destination.h
             self._submit_atlas_text(atlas_rect, ((x, y), (x + w, y), (x + w, y + h), (x, y + h)),
                                     ((left, top), (right, top), (right, bottom), (left, bottom)),
-                                    self.rgba(color if self.mask_tint_cache else "#FFFFFF", opacity))
+                                    self.rgba(color if self.mask_tint_cache else "#FFFFFF", opacity), atlas=atlas)
             return
         self.flush_batch()
         pico.SDL_SetTextureColorMod(texture, *(self.rgba(color)[:3] if self.mask_tint_cache else (255, 255, 255)))
@@ -380,18 +450,36 @@ class PicoRenderer:
         pico.SDL_RenderCopy(pico.renderer, texture, byref(source) if source is not None else None,
                             byref(destination))
 
-    def _atlas_text(self, text, role, color, bold=False, letter_spacing_pixels=0, stroke_inset_pixels=0):
-        if self.text_atlas is None or not self.batch_queue.active:
+    def _atlas_for_role(self, role, dynamic=False):
+        if role == "damage_number" and self.damage_text_atlas is not None:
+            return self.damage_text_atlas
+        if dynamic or role in ("v2_hp", "v2_ammo", "damage_total"):
+            return self.dynamic_text_atlas or self.text_atlas
+        return self.text_atlas
+
+    def _atlas_text(self, text, role, color, bold=False, letter_spacing_pixels=0, stroke_inset_pixels=0, *, atlas=None):
+        atlas = self.text_atlas if atlas is None else atlas
+        if atlas is None or not self.batch_queue.active:
             return None
         color = "#FFFFFF" if self.mask_tint_cache else color
         key = text, role, color, bold, letter_spacing_pixels, stroke_inset_pixels
-        return self.text_atlas.get(key, lambda: self._text_surface(*key))
+        return atlas.get(key, self._text_surface, *key)
 
-    def _submit_atlas_text(self, rect, points, uv, rgba):
-        atlas = self.text_atlas
-        x, y, w, h = rect
-        coordinates = tuple(((x + u * w) / atlas.size, (y + v * h) / atlas.size) for u, v in uv)
+    def _submit_atlas_text(self, rect, points, uv, rgba, *, atlas=None):
+        atlas = self.text_atlas if atlas is None else atlas
+        coordinates = self._atlas_uv(rect, uv, atlas.size)
         self.batch_queue.text_quad(points, rgba, atlas.texture, coordinates)
+
+    def _queue_damage_quad(self, atlas, rect, x, y, width, height, color, opacity):
+        uv = self._atlas_uv(rect, FULL_TEXT_UV, atlas.size)
+        rgba = self.rgba(color if self.mask_tint_cache else "#FFFFFF", opacity)
+        self.batch_queue.damage_quad(x, y, width, height, rgba, atlas.texture, uv)
+
+    @staticmethod
+    @lru_cache(maxsize=512)
+    def _atlas_uv(rect, uv, size):
+        x, y, w, h = rect
+        return tuple(((x + u * w) / size, (y + v * h) / size) for u, v in uv)
 
     def _text_surface(self, text, role, color, bold, letter_spacing_pixels, stroke_inset_pixels):
         pico = self.pico
@@ -430,10 +518,7 @@ class PicoRenderer:
         self.textures.move_to_end(key)
         return self.textures[key]
 
-    @batch_barrier
-    def image(self, path, rect, opacity=1, *, vertical_scale=1.0, tint="#FFFFFF",
-              source_rect=None, preserve_aspect=True):
-        """이미지 또는 원본의 선택 영역을 표시한다. 기본은 비율 유지다."""
+    def _image_entry(self, path, *, pin=False):
         pico = self.pico
         absolute = Path(path).absolute()
         key = self.image_paths.get(absolute)
@@ -456,11 +541,27 @@ class PicoRenderer:
                 raise RuntimeError(f"무기 이미지 텍스처 생성 실패: {key}")
             pico.SDL_SetTextureBlendMode(texture, pico.SDL_BLENDMODE_BLEND)
             self.images[key] = (texture, width, height)
-            if len(self.images) > 8:
-                _, (old_texture, _, _) = self.images.popitem(last=False)
+        if pin:
+            self.pinned_images.add(key)
+        if len(self.images) > max(8, len(self.pinned_images) + 1):
+            old_key = next((name for name in self.images if name != key and name not in self.pinned_images), None)
+            if old_key is not None:
+                old_texture, _, _ = self.images.pop(old_key)
                 pico.SDL_DestroyTexture(old_texture)
         self.images.move_to_end(key)
-        texture, width, height = self.images[key]
+        return self.images[key]
+
+    @batch_barrier
+    def preload_image(self, path):
+        """첫 표시 전에 이미지와 GPU 텍스처를 준비하고 렌더러 수명 동안 유지한다."""
+        self._image_entry(path, pin=True)
+
+    @batch_barrier
+    def image(self, path, rect, opacity=1, *, vertical_scale=1.0, tint="#FFFFFF",
+              source_rect=None, preserve_aspect=True):
+        """이미지 또는 원본의 선택 영역을 표시한다. 기본은 비율 유지다."""
+        pico = self.pico
+        texture, width, height = self._image_entry(path)
         source = None
         if source_rect is not None:
             source = pico.SDL_Rect(round(source_rect.x), round(source_rect.y),
@@ -571,6 +672,10 @@ class PicoRenderer:
     def close(self):
         if self.text_atlas is not None:
             self.text_atlas.close()
+        if self.damage_text_atlas is not None:
+            self.damage_text_atlas.close()
+        if self.dynamic_text_atlas is not None:
+            self.dynamic_text_atlas.close()
         for entry in self.weapon_icons.values():
             for texture in entry if isinstance(entry, tuple) else (entry,):
                 self.pico.SDL_DestroyTexture(texture)
@@ -579,6 +684,7 @@ class PicoRenderer:
             self.pico.SDL_DestroyTexture(texture)
         self.images.clear()
         self.image_paths.clear()
+        self.pinned_images.clear()
         for texture in self.panel_textures.values():
             self.pico.SDL_DestroyTexture(texture)
         self.panel_textures.clear()
@@ -589,4 +695,6 @@ class PicoRenderer:
             self.pico.TTF_CloseFont(font.font)
         self.fonts.clear()
         self.measurements.clear()
+        if layout := self.__dict__.pop("rich_layout", None):
+            layout.cache_clear()
         self.ascents.clear()

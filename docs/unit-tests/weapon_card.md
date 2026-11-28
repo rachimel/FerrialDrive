@@ -17,7 +17,7 @@
 ## 연결
 
 - 실행 진입점은 `tests/sword_movement_test.py`다. 기존 E 무기 교체·F 로드아웃 전환·일시정지·초기화 입력을 사용한다.
-- `ferrial_drive/ui_v2/weapon_card.py`는 카드 내용과 슬롯 도형을 제공한다. `UiV2View.weapon_cards()`는 카드의 배율·이동·투명도·블러, `shared_swap_slot()`은 다음 스왑 아이콘을 담당한다.
+- `ferrial_drive/ui/weapon_card.py`는 카드 내용과 슬롯 도형을 제공한다. `UiV2View.weapon_cards()`는 카드의 배율·이동·투명도·블러, `shared_swap_slot()`은 다음 스왑 아이콘을 담당한다.
 - 무기 교체 0.12초·로드아웃 0.5초, 곡선·입력 예약·일시정지 및 고정 번호 탭은 기존 제어를 따른다. 이동 거리는 카드의 실제 왼쪽 끝으로 계산한다.
 - `v2.style.weapon_card_shape=concept`가 현재 카드다. 기존 `trapezoid/slanted` 표시 경로도 보존한다.
 - 카드 배치와 도형 치수는 `v2.layout.weapons`·`v2.style.weapon_card`, 글꼴은 `v2_weapon_attribute`·`v2_weapon_kind`에서 조절한다.

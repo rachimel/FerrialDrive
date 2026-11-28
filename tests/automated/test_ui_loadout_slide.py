@@ -142,6 +142,7 @@ class LoadoutSlideTests(unittest.TestCase):
         path = str((ROOT / "test-drum-icon.png").resolve())
         renderer.images = OrderedDict({path: ("texture", 200, 100)})
         renderer.image_paths = OrderedDict()
+        renderer.pinned_images = set()
         renderer.image(path, Rect(10, 20, 100, 25), vertical_scale=0.5)
         renderer.image(path, Rect(10, 20, 100, 50))
         self.assertEqual(copies, [(10, 20, 100, 25), (10, 20, 100, 50)])

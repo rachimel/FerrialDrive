@@ -9,46 +9,29 @@ from ferrial_drive.combat.targeting import TargetCandidate
 
 
 class CameraTargetingTests(unittest.TestCase):
-    def test_separate_acquisition_and_release_boundaries(self):
-        targeting = MouseAutoTargeting(200, 300, release_range_units=400)
-        for aiming, acquire in ((False, 200), (True, 300)):
-            for distance, expected in ((acquire + 0.001, None), (acquire, "a")):
-                targeting.reset()
-                candidates = (TargetCandidate("a", (distance, 0)),)
-                self.assertEqual(targeting.update(candidates, (0, 0), (distance, 0), 0, aiming=aiming), expected)
-            for distance in (350, 400):
-                candidates = (TargetCandidate("a", (distance, 0)),)
-                self.assertEqual(targeting.update(candidates, (0, 0), (distance, 0), 0, aiming=aiming), "a")
-            candidates = (TargetCandidate("a", (400.001, 0)),)
-            self.assertIsNone(targeting.update(candidates, (0, 0), (400, 0), 0, aiming=aiming))
-            # 해제된 뒤에는 유지 범위에만 있는 적을 다시 획득하지 않는다.
-            candidates = (TargetCandidate("a", (350, 0)),)
-            self.assertIsNone(targeting.update(candidates, (0, 0), (350, 0), 0, aiming=aiming))
-
-    def test_aim_release_keeps_lock_and_switch_only_uses_acquisition_candidates(self):
-        targeting = MouseAutoTargeting(200, 300, release_range_units=400)
-        candidates = (TargetCandidate("a", (250, 0)),)
-        self.assertEqual(targeting.update(candidates, (0, 0), (250, 0), 0, aiming=True), "a")
-        self.assertEqual(targeting.update(candidates, (0, 0), (250, 0), 0, aiming=False), "a")
-        candidates += (TargetCandidate("b", (280, 0)),)
-        self.assertEqual(targeting.update(candidates, (0, 0), (280, 0), 2), "a")
+    def test_visibility_limits_new_targets_while_the_active_target_is_retained(self):
+        targeting = MouseAutoTargeting()
+        a, b = TargetCandidate("a", (250, 0)), TargetCandidate("b", (280, 0))
+        self.assertIsNone(targeting.update((a, b), (250, 0), 0, acquisition_ids=set()))
+        self.assertEqual(targeting.update((a, b), (250, 0), 0, acquisition_ids={"a"}), "a")
+        self.assertEqual(targeting.update((a, b), (280, 0), 2, acquisition_ids=set()), "a")
         self.assertIsNone(targeting.pending_id)
-        targeting.update(candidates, (0, 0), (280, 0), 0, aiming=True)
-        self.assertEqual(targeting.update(candidates, (0, 0), (280, 0), 0.99, aiming=True), "a")
-        self.assertEqual(targeting.update(candidates, (0, 0), (280, 0), 0.01, aiming=True), "b")
+        targeting.update((a, b), (280, 0), 0, acquisition_ids={"b"})
+        self.assertEqual(targeting.update((a, b), (280, 0), 0.99, acquisition_ids={"b"}), "a")
+        self.assertEqual(targeting.update((a, b), (280, 0), 0.01, acquisition_ids={"b"}), "b")
 
-    def test_range_metric_is_independent_of_cursor_metric(self):
-        targeting = MouseAutoTargeting(200, 300, release_range_units=400)
-        candidates = (TargetCandidate("a", (10000, 0)), TargetCandidate("b", (1, 0)))
-        self.assertEqual(targeting.update(candidates, (0, 0), (10000, 0), 0,
-                                         range_distances={"a": 200, "b": 300}), "a")
-        with self.assertRaises(ValueError):
-            targeting.update(candidates, (0, 0), (0, 0), 0, range_distances={"a": 10})
-        for bad in (-1, float("nan"), float("inf")):
-            with self.assertRaises(ValueError):
-                targeting.update(candidates[:1], (0, 0), (0, 0), 0, range_distances={"a": bad})
-        with self.assertRaises(ValueError):
-            MouseAutoTargeting(200, 300, release_range_units=299)
+    def test_visible_ids_match_selector_state_across_retention_ties_and_target_loss(self):
+        generic, indexed = MouseAutoTargeting(), MouseAutoTargeting()
+        enemies = {"a": {"position": (-1, 0)}, "b": {"position": (1, 0)}}
+        for visible, retained, preferred, dt in (
+                ({"a", "b"}, False, None, 0), ({"b"}, True, "b", 0),
+                ({"b"}, True, "b", 1), (set(), True, "b", 0),
+                ({"a"}, False, "b", .25), (set(), False, None, 0)):
+            keys = visible | ({generic.selected_id} if retained else set())
+            generic.update_positions(((key, enemies[key]["position"]) for key in keys),
+                                     (0, 0), dt, acquisition_ids=visible, preferred_id=preferred)
+            indexed.update_visible(enemies, visible, retained, (0, 0), dt, preferred, None)
+            self.assertEqual(vars(generic), vars(indexed))
 
     def test_camera_velocity_tracks_displacement_and_clears_on_reset_or_zero_time(self):
         camera = LookAheadCamera(1920, 1080)
@@ -91,48 +74,28 @@ class CameraTargetingTests(unittest.TestCase):
         self.assertAlmostEqual(a.position[0], 640, places=5)
 
     def test_new_closest_enemy_waits_a_full_second_from_first_observation(self):
-        targeting = MouseAutoTargeting(330, 460)
+        targeting = MouseAutoTargeting()
         targeting.reset("a")
         a = TargetCandidate("a", (100, 0))
         b = TargetCandidate("b", (200, 0))
-        self.assertEqual(targeting.update((a, b), (0, 0), (200, 0), 5), "a")
+        self.assertEqual(targeting.update((a, b), (200, 0), 5, acquisition_ids={"a", "b"}), "a")
         self.assertEqual(targeting.pending_seconds, 0)
-        self.assertEqual(targeting.update((a, b), (0, 0), (200, 0), 0.99), "a")
-        self.assertEqual(targeting.update((a, b), (0, 0), (200, 0), 0.01), "b")
+        self.assertEqual(targeting.update((a, b), (200, 0), 0.99, acquisition_ids={"a", "b"}), "a")
+        self.assertEqual(targeting.update((a, b), (200, 0), 0.01, acquisition_ids={"a", "b"}), "b")
 
     def test_changing_best_candidate_restarts_margin_and_invalid_current_clears(self):
-        targeting = MouseAutoTargeting(330, 460)
+        targeting = MouseAutoTargeting()
         targeting.reset("a")
         entries = (TargetCandidate("a", (100, 0)), TargetCandidate("b", (200, 0)))
-        targeting.update(entries, (0, 0), (200, 0), 0)
-        targeting.update(entries, (0, 0), (200, 0), 0.8)
-        targeting.update(entries, (0, 0), (100, 0), 0.1)
+        targeting.update(entries, (200, 0), 0, acquisition_ids={"a", "b"})
+        targeting.update(entries, (200, 0), 0.8, acquisition_ids={"a", "b"})
+        targeting.update(entries, (100, 0), 0.1, acquisition_ids={"a", "b"})
         self.assertIsNone(targeting.pending_id)
-        targeting.update(entries, (0, 0), (200, 0), 0.8)
+        targeting.update(entries, (200, 0), 0.8, acquisition_ids={"a", "b"})
         self.assertEqual(targeting.pending_seconds, 0)
-        self.assertEqual(targeting.update(entries[1:], (0, 0), (200, 0), 0.2), "b")
+        self.assertEqual(targeting.update(entries[1:], (200, 0), 0.2, acquisition_ids={"a", "b"}), "b")
         self.assertIsNone(targeting.pending_id)
-        self.assertIsNone(targeting.update((), (0, 0), (200, 0), 0))
-
-    def test_world_mouse_distance_and_player_range_are_separate(self):
-        targeting = MouseAutoTargeting(330, 460)
-        entries = (TargetCandidate("near", (100, 100)), TargetCandidate("aim", (400, 0)))
-        targeting.update(entries, (0, 0), (400, 0), 0)
-        self.assertEqual(targeting.selected_id, "near")
-        self.assertIsNone(targeting.pending_id)
-        targeting.update(entries, (0, 0), (400, 0), 0, aiming=True)
-        self.assertEqual(targeting.pending_id, "aim")
-        targeting.update(entries, (0, 0), (400, 0), 1, aiming=True)
-        self.assertEqual(targeting.selected_id, "aim")
-        self.assertEqual(targeting.update(entries, (0, 0), (400, 0), 0, aiming=False), "near")
-
-    def test_initial_acquisition_is_immediate_and_range_exit_clears(self):
-        targeting = MouseAutoTargeting(330, 460)
-        entries = (TargetCandidate("a", (100, 0)),)
-        self.assertEqual(targeting.update(entries, (0, 0), (100, 0), 0), "a")
-        self.assertIsNone(targeting.update(entries, (500, 0), (100, 0), 0))
-        self.assertIsNone(targeting.pending_id)
-        self.assertEqual(targeting.update(entries, (0, 0), (100, 0), 0), "a")
+        self.assertIsNone(targeting.update((), (200, 0), 0, acquisition_ids={"a", "b"}))
 
     def test_locked_camera_centers_midpoint_independent_of_cursor_and_frame_rate(self):
         cameras = []
@@ -155,10 +118,10 @@ class CameraTargetingTests(unittest.TestCase):
         self.assertAlmostEqual(camera.position[0], 0, places=5)
 
     def test_auto_selection_depends_on_mouse_position_not_just_angle(self):
-        targeting = MouseAutoTargeting(330, 460, switch_margin_seconds=0)
+        targeting = MouseAutoTargeting(switch_margin_seconds=0)
         entries = (TargetCandidate("near", (100, 0)), TargetCandidate("far", (300, 0)))
-        self.assertEqual(targeting.update(entries, (0, 0), (110, 0), 0), "near")
-        self.assertEqual(targeting.update(entries, (0, 0), (290, 0), 0), "far")
+        self.assertEqual(targeting.update(entries, (110, 0), 0, acquisition_ids={"near", "far"}), "near")
+        self.assertEqual(targeting.update(entries, (290, 0), 0, acquisition_ids={"near", "far"}), "far")
 
 
 if __name__ == "__main__":

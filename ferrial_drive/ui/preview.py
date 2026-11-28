@@ -9,7 +9,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 from ferrial_drive.ui.components import ButtonInput, Rect
 from ferrial_drive.settings import GameSettingsStore
 from ferrial_drive.ui.settings import GraphicsSettingsMenu
-from ferrial_drive.combat.targeting import TargetCandidate
 from ferrial_drive.combat.mouse_targeting import MouseAutoTargeting
 from ferrial_drive.combat.camera import LookAheadCamera
 from ferrial_drive.assets.catalog import AssetDefinition, read_document
@@ -29,17 +28,19 @@ from ferrial_drive.ui.pause import PauseState
 from ferrial_drive.ui.state import Health, HudState, LoadoutInfo, RadarContact, TargetInfo, WeaponInfo
 from ferrial_drive.ui.transition import SceneTransition
 from ferrial_drive.ui.weapon_swap import WeaponSwap
-from ferrial_drive.ui_v2.effects import (BoundaryParticleEmitter, DefeatedTargetMotion, DialoguePanelMotion,
+from ferrial_drive.ui.effects import (BoundaryParticleEmitter, DefeatedTargetMotion, DialoguePanelMotion,
                                        EnergyAbsorption, EnergyRecoveryFlash, EnergyTintMotion, HealthDamageFlash, HealthHitMotion,
                                        IndicatorFade, OverdriveMotion, ScanlineMotion, UltimateReadyMotion)
-from ferrial_drive.ui_v2.lock_on import LockOnMotion
-from ferrial_drive.ui_v2.geometry import resource_geometry, scaled_point
-from ferrial_drive.ui_v2.pico_renderer import PicoV2Renderer
-from ferrial_drive.ui_v2.state import DialogueInfo, HudV2State
-from ferrial_drive.ui_v2.view import UiV2View
-from ferrial_drive.ui_v2.counter_motion import CounterMotion
-from ferrial_drive.ui_v2.pause_motion import PauseHoverMotion
-from ferrial_drive.ui_v2.title_menu import TitleMenuMotion
+from ferrial_drive.ui.collecting_orb import CollectingOrb
+from ferrial_drive.ui.lock_on import LockOnMotion
+from ferrial_drive.ui.geometry import resource_geometry, scaled_point
+from ferrial_drive.ui.hud_renderer import PicoV2Renderer
+from ferrial_drive.ui.hud_state import DialogueInfo, HudV2State
+from ferrial_drive.ui.hud_view import UiV2View
+from ferrial_drive.ui.counter_motion import CounterMotion
+from ferrial_drive.animation import exponential_out
+from ferrial_drive.ui.title_menu import TitleMenuMotion, advance_menu_hover
+from ferrial_drive.rendering.overdrive_feedback import OverdriveFeedback
 from ferrial_drive.particles import GpuParticleSystem
 
 
@@ -87,7 +88,14 @@ class HudPreview:
         scanline_speeds = (scanline["spacing_pixels"], scanline["motion"]["slow_speed_pixels_per_second"],
                            scanline["motion"]["fast_speed_pixels_per_second"])
         self.scanline_motion = ScanlineMotion(*scanline_speeds)
-        self.pause_hover_motion = PauseHoverMotion(**self.config.data["pause"]["button_style"].get("hover_motion", {}))
+        self.pause_hover_phases = {}
+        # 타이틀의 접힌 기본 행을 표시와 입력이 함께 사용한다.
+        menu_rows = self.config.buttons["menu"]
+        first_row = menu_rows[0].rect
+        row_step = menu_rows[1].rect.y - first_row.y
+        self.config.buttons["pause"] = tuple(
+            replace(button, rect=first_row.translated(0, index * row_step))
+            for index, button in enumerate(self.config.buttons["pause"]))
         self.title_menu_motion = TitleMenuMotion(self.config.buttons["menu"], self.config.data["title_menu"])
         motion = self.config.data["v2"]["style"]["dialogue_motion"]
         self.dialogue_motion = DialoguePanelMotion(**{key: value for key, value in motion.items() if key.endswith("_seconds")})
@@ -110,8 +118,7 @@ class HudPreview:
         self.enemies = {entry["id"]: {**entry, "position": tuple(entry["position_pixels"]),
                                        "health": Health(**entry["health"])} for entry in data["enemies"]}
         settings = self.config.data["v2"]["targeting_sample"]
-        self.auto_target = MouseAutoTargeting(settings["range_pixels"], settings["aim_range_pixels"],
-                                               **self.config.data["v2"]["auto_targeting"])
+        self.auto_target = MouseAutoTargeting(**self.config.data["v2"]["auto_targeting"])
         self.targets_enabled, self.aiming = True, False
         self.selected_target_id = data.get("initial_target_id")
         self.auto_target.reset(self.selected_target_id)
@@ -167,6 +174,8 @@ class HudPreview:
         self.boundary_emitter = BoundaryParticleEmitter(self.config.data['v2']['style']['energy_boundary']['rate_per_second'])
         self.overdrive_motion = OverdriveMotion(**self.config.data['v2']['style']['overdrive_motion'])
         self.overdrive_motion.reset(self.state.overdrive)
+        self.overdrive_feedback = OverdriveFeedback(**self.config.data['v2'].get('overdrive_feedback', {}))
+        self.overdrive_feedback.reset(self.state.overdrive)
         self.ultimate_motion = UltimateReadyMotion(self.config.data['v2']['ultimate_sample']['flash_seconds'])
         self.ultimate_motion.reset(self.state.ultimate_ready)
         self.defeated_targets = DefeatedTargetMotion(absorption['target_fade_seconds'])
@@ -177,10 +186,12 @@ class HudPreview:
                                             measure_text=self.damage_text_size,
                                             **self.config.data["damage_popup"])
         self.absorption.clear()
+        self.collecting_orbs = []
+        self.pending_recovery = []
         if self.particle_system is not None:
             self.particle_system.clear()
         self.scanline_motion.reset()
-        self.pause_hover_motion.reset()
+        self.pause_hover_phases.clear()
         self.title_menu_motion.reset()
         self.refresh_continue()
         self.dialogue_motion.reset(opened=True, animate=True)
@@ -233,43 +244,69 @@ class HudPreview:
         self.target_hit.clear()
         self.lock_motion.select(self.selected_target_id, self.state.target_body)
 
-    def update_world_view(self, delta_seconds, *, update_camera=True, range_distances=None, excluded_target_ids=(),
-                          acquisition_ids=None, preferred_id=None, switch_delay_seconds=None, update_markers=True):
+    def update_world_view(self, delta_seconds, *, update_camera=True, excluded_target_ids=(),
+                          acquisition_ids=None, preferred_id=None, switch_delay_seconds=None, update_markers=True,
+                          radar_contacts=None, active_visible_ids=None):
         if update_camera:
             self.camera.update(self.player_world, self.mouse, delta_seconds)
-        candidates = tuple(TargetCandidate(key, entry["position"]) for key, entry in self.enemies.items()
-                           if self.targets_enabled and entry["health"].current > 0 and key not in excluded_target_ids
-                           and (acquisition_ids is None or key in acquisition_ids or key == self.auto_target.selected_id))
         current = self.enemies.get(self.selected_target_id)
         mouse_world = (self.camera.screen_to_world(self.mouse, include_feedback=False) if self.mouse is not None else
                        current["position"] if current is not None else self.player_world)
-        target_id = self.auto_target.update(candidates, self.player_world, mouse_world, delta_seconds,
-                                           aiming=self.aiming, range_distances=range_distances,
-                                           acquisition_ids=acquisition_ids, preferred_id=preferred_id,
-                                           switch_delay_seconds=switch_delay_seconds)
-        self.apply_target(target_id)
-        self.set_target_size(self.target_scale)
+        if active_visible_ids is not None:
+            selected = self.auto_target.selected_id
+            entry = self.enemies.get(selected)
+            retained = (self.targets_enabled and entry is not None and selected not in excluded_target_ids
+                        and self.target_is_active(entry))
+            target_id = self.auto_target.update_visible(
+                self.enemies, active_visible_ids if self.targets_enabled else (), retained,
+                mouse_world, delta_seconds, preferred_id, switch_delay_seconds)
+        else:
+            selected = self.auto_target.selected_id
+            keys = self.enemies if acquisition_ids is None else acquisition_ids
+            if acquisition_ids is not None and selected in self.enemies and selected not in keys:
+                keys = (*keys, selected)
+            candidates = ((key, entry["position"]) for key in keys
+                               if key not in excluded_target_ids and (entry := self.enemies.get(key)) is not None
+                               and self.target_is_active(entry)) if self.targets_enabled else ()
+            if acquisition_ids is None:
+                candidates = tuple(candidates)
+                width, height = (center * 2 for center in self.camera.screen_center)
+                acquisition_ids = set()
+                for key, position in candidates:
+                    x, y = self.camera.world_to_screen(position, include_feedback=False)
+                    if 0 <= x < width and 0 <= y < height:
+                        acquisition_ids.add(key)
+            target_id = self.auto_target.update_positions(candidates, mouse_world, delta_seconds,
+                                               acquisition_ids=acquisition_ids, preferred_id=preferred_id,
+                                               switch_delay_seconds=switch_delay_seconds)
+        if target_id == self.selected_target_id:
+            self.set_target_size(self.target_scale)
+        else:
+            self.apply_target(target_id)
         if not update_markers:
             return
-        limit = self.config.data["v2"]["targeting_sample"]["aim_range_pixels"]
-        px, py = self.player_world
-        # 미니맵은 정규화 좌표 ±1, 레이더는 설정 반경까지 표시한다.
-        extent = limit * max(1, self.config.data["radar"]["range_units"])
-        contacts = tuple(RadarContact((x - px) / limit, (py - y) / limit, *self.camera.world_to_screen((x, y)))
-                         for entry in self.enemies.values() if entry["health"].current > 0
-                         for x, y in (entry["position"],)
-                         if abs(x - px) <= extent and abs(y - py) <= extent)
-        self.set_hud(radar_contacts=contacts)
+        if radar_contacts is None:
+            limit = self.config.data["v2"]["targeting_sample"]["aim_range_pixels"]
+            px, py = self.player_world
+            extent = limit * max(1, self.config.data["radar"]["range_units"])
+            radar_contacts = tuple(RadarContact((x - px) / limit, (py - y) / limit, *self.camera.world_to_screen((x, y)))
+                                  for entry in self.enemies.values() if self.target_is_active(entry)
+                                  for x, y in (entry["position"],)
+                                  if abs(x - px) <= extent and abs(y - py) <= extent)
+        self.set_hud(radar_contacts=radar_contacts)
         for track in self.lock_motion.tracks:
             if track.target_id in self.enemies:
-                x, y = self.camera.world_to_screen(self.enemies[track.target_id]["position"])
-                width, height = track.body.width, track.body.height
-                track.body = Rect(x - width / 2, y - 12 * width / self.preset["target_body_size_pixels"][0], width, height)
+                track.body = self.lock_body_rect(track, self.enemies[track.target_id])
         for track in self.defeated_targets.tracks:
             x, y = self.camera.world_to_screen(self.enemies[track['target_id']]['position'])
             body = track['body']
             track['body'] = Rect(x - body.width / 2, y - 12 * body.width / self.preset['target_body_size_pixels'][0],
                                  body.width, body.height)
+
+    def lock_body_rect(self, track, entry):
+        x, y = self.camera.world_to_screen(entry["position"])
+        width, height = track.body.width, track.body.height
+        return Rect(x - width / 2, y - 12 * width / self.preset["target_body_size_pixels"][0], width, height)
 
     def enter(self, *, load_actor_assets=True):
         import pico2d.pico2d as pico
@@ -389,6 +426,10 @@ class HudPreview:
 
     def sync_overdrive_state(self):
         controller = self.overdrive_controller
+        if controller.active and self.collecting_orbs:
+            self.pending_recovery.extend((orb.delay + orb.duration - orb.elapsed, orb.gain)
+                                         for orb in self.collecting_orbs)
+            self.collecting_orbs.clear()
         self.state = replace(self.state, overdrive=controller.active,
                              overdrive_standby_seconds=controller.standby_remaining_seconds,
                              overdrive_remaining_seconds=controller.active_remaining_seconds,
@@ -415,7 +456,7 @@ class HudPreview:
                 spread_pixels=settings['spread_pixels'],
                 intensity=settings['overdrive_intensity'] if overdrive else settings['level_intensities'][level])
 
-    def absorb(self, *, target_id=None):
+    def absorb(self, *, target_id=None, carriers=None):
         settings = self.config.data['v2']['energy_absorption']
         channel, left, right = self.energy_geometry()
         ratio = EnergyCharge.from_state(self.state).arrival_ratio
@@ -427,6 +468,14 @@ class HudPreview:
         below = min(self.config.window['height'] - 12,
                     max(point[1] for point in channel) + settings['under_bar_gap_pixels'])
         waypoint = bend_x, below
+        if carriers:
+            total = sum(orb.radius for orb in carriers)
+            for index, orb in enumerate(carriers):
+                self.collecting_orbs.append(CollectingOrb(
+                    orb, settings["gain_ratio"] * orb.radius / total,
+                    (3 + index % 3) / 60, self.absorption.duration_seconds + index * settings["arrival_spacing_seconds"],
+                    waypoint, destination, side, self.absorption.random.choice(self.absorption.routes[side])))
+            return
         if self.particle_system is not None:
             self.sync_energy_target()
             self.particle_system.emit(start, waypoint, destination, count=settings['count'], side=side, spread_pixels=6,
@@ -436,39 +485,94 @@ class HudPreview:
             for offset in (-15, 0, 15):
                 self.absorption.add((start[0] + offset, start[1] - offset), waypoint, destination, approach_side=side)
 
-    def _damage_health(self, target_id, health, amount):
+    def _damage_health(self, target_id, health, amount, *, overkill=False):
         if type(amount) is not int or amount < 0:
             raise ValueError("피해량은 0 이상의 정수여야 한다.")
         if target_id is not None and self.resolve_enemy_damage is not None:
-            before, after = self.resolve_enemy_damage(target_id, amount)
+            if overkill:
+                before, after = self.resolve_enemy_damage(target_id, amount, defer_defeat=True)
+            else:
+                before, after = self.resolve_enemy_damage(target_id, amount)
         else:
             before = health.current
             after = max(0, before - amount)
-        return before / health.maximum, replace(health, current=after), before - after
+        return before / health.maximum, replace(health, current=after), amount if overkill else before - after
 
-    def damage_target(self, target_id, amount=None):
+    def damage_target(self, target_id, amount=None, *, carriers=None, overkill=False, popup_group=None):
         """록온을 변경하지 않고 실제 피격 대상에 피해를 적용한다."""
-        if target_id not in self.enemies or self.enemies[target_id]["health"].current <= 0:
-            return
-        if target_id == self.selected_target_id:
-            self.perform("damage_target", damage_amount=amount)
-            return
         amount = self.config.data["sample_actions"]["damage_target"] if amount is None else amount
-        enemy = self.enemies[target_id]
-        _, health, applied = self._damage_health(target_id, enemy["health"], amount)
-        if applied <= 0:
-            return
-        enemy["health"] = health
-        hud = self.state.hud
-        self.set_hud(combo_count=hud.combo_count + 1, total_damage_dealt=hud.total_damage_dealt + applied)
-        self.hit_counter.set_value(self.state.hud.combo_count)
-        self.damage_counter.set_value(self.state.hud.total_damage_dealt)
-        self.absorb(target_id=target_id)
-        position = enemy["position"]
-        direction = tuple(a - b for a, b in zip(position, self.player_world))
-        self.damage_numbers.add(target_id, applied, *position, direction=direction)
+        self.damage_targets(((target_id, amount),), carriers=carriers, overkill=overkill, popup_group=popup_group)
 
-    def perform(self, action, *, damage_amount=None):
+    def damage_targets(self, hits, *, overkill=False, groups=None, carriers=None, popup_group=None):
+        """개별 명중을 순서대로 확정하고 공통 카운터와 묶음 숫자는 프레임당 한 번 갱신한다."""
+        count = total = 0
+        killed = False
+        changes = {}
+        amounts = {}
+        for target_id, amount in hits:
+            applied = self._apply_target_damage(target_id, amount, overkill, carriers, changes)
+            if not applied:
+                continue
+            enemy = self.enemies[target_id]
+            killed |= enemy["health"].current == 0
+            count += 1
+            total += applied
+            if groups is not None:
+                group = groups.group_by_target[target_id]
+                amounts[group] = amounts.get(group, 0) + applied
+            else:
+                position = enemy["position"]
+                direction = tuple(a - b for a, b in zip(position, self.player_world))
+                self.damage_numbers.add(target_id, applied, *position, direction=direction if any(direction) else None,
+                                        immediate_group=popup_group)
+        if count:
+            hud = self.state.hud
+            self.set_hud(combo_count=hud.combo_count + count, total_damage_dealt=hud.total_damage_dealt + total, **changes)
+            self.hit_counter.set_value(self.state.hud.combo_count)
+            self.damage_counter.set_value(self.state.hud.total_damage_dealt)
+            if groups is not None:
+                groups.show(self.damage_numbers, amounts)
+        return killed
+
+    def _apply_target_damage(self, target_id, amount, overkill, carriers, changes):
+        enemy = self.enemies.get(target_id)
+        if enemy is None or (not overkill and enemy["health"].current <= 0):
+            return 0
+        previous_ratio, health, applied = self._damage_health(target_id, enemy["health"], amount, overkill=overkill)
+        if applied <= 0:
+            return 0
+        enemy["health"] = health
+        if overkill and health.current == 0:
+            enemy["defeat_deferred"] = True
+        hud = self.state.hud
+        if target_id == self.selected_target_id and hud.target is not None:
+            changes["target"] = replace(hud.target, health=health)
+            self.target_health.set_ratio(health.ratio)
+            self.target_flash.trigger(previous_ratio, health.ratio)
+            self.target_hit.trigger()
+            if health.current == 0 and not overkill:
+                self.defeated_targets.trigger(target_id, self.state.target_body, self.target_health.trailing_ratio)
+                self.lock_motion.select(None, None)
+            else:
+                self.lock_motion.hit(target_id)
+        if previous_ratio > health.ratio:
+            self.absorb(target_id=target_id, carriers=carriers)
+        return int(applied)
+
+    @staticmethod
+    def target_is_active(entry):
+        return entry["health"].current > 0 or entry.get("defeat_deferred", False)
+
+    def resolve_ultimate_defeats(self, target_ids):
+        for target_id in target_ids:
+            entry = self.enemies.get(target_id)
+            if entry is None or not entry.pop("defeat_deferred", False) or entry["health"].current > 0:
+                continue
+            if target_id == self.selected_target_id:
+                self.defeated_targets.trigger(target_id, self.state.target_body, self.target_health.trailing_ratio)
+                self.apply_target(None)
+
+    def perform(self, action, *, damage_amount=None, carriers=None):
         if action == "continue":
             if self.transition.active or self.transition.target != "menu":
                 return
@@ -506,41 +610,18 @@ class HudPreview:
             self.pause.request(False)
         elif action == "reset":
             self.reset()
-        elif action in ("damage_target", "damage_player"):
-            target = action == "damage_target"
-            if target and hud.target is None:
-                return
-            health = hud.target.health if target else hud.player_health
+        elif action == "damage_target":
+            self.damage_target(self.selected_target_id, damage_amount, carriers=carriers)
+        elif action == "damage_player":
             amount = self.config.data["sample_actions"][action] if damage_amount is None else damage_amount
-            previous_ratio, health, applied = self._damage_health(self.selected_target_id if target else None,
-                                                                 health, amount)
+            previous_ratio, health, applied = self._damage_health(None, hud.player_health, amount)
             if applied <= 0:
                 return
-            if target:
-                self.enemies[self.selected_target_id]["health"] = health
-                self.set_hud(target=replace(hud.target, health=health), combo_count=hud.combo_count + 1,
-                             total_damage_dealt=hud.total_damage_dealt + int(applied))
-                self.target_health.set_ratio(health.ratio)
-                self.target_flash.trigger(previous_ratio, health.ratio)
-                self.target_hit.trigger()
-                self.absorb()
-                if health.current == 0:
-                    self.defeated_targets.trigger(self.selected_target_id, self.state.target_body, self.target_health.trailing_ratio)
-                    self.lock_motion.select(None, None)
-                else:
-                    self.lock_motion.hit(self.selected_target_id)
-                self.hit_counter.set_value(self.state.hud.combo_count)
-                self.damage_counter.set_value(self.state.hud.total_damage_dealt)
-            else:
-                self.set_hud(player_health=health)
-                self.player_health.set_ratio(health.ratio)
-                self.player_flash.trigger(previous_ratio, health.ratio)
-                self.player_hit.trigger()
-            owner = self.selected_target_id if target else "player"
-            origin = self.player_world
-            position = self.enemies[owner]["position"] if target else origin
-            direction = (position[0] - origin[0], position[1] - origin[1]) if target else None
-            self.damage_numbers.add(owner, int(applied), *position, direction=direction)
+            self.set_hud(player_health=health)
+            self.player_health.set_ratio(health.ratio)
+            self.player_flash.trigger(previous_ratio, health.ratio)
+            self.player_hit.trigger()
+            self.damage_numbers.add("player", int(applied), *self.player_world)
         elif action == "toggle_target":
             self.targets_enabled = not self.targets_enabled
             self.auto_target.reset()
@@ -661,8 +742,11 @@ class HudPreview:
         if self.transition.target == "menu" and not self.graphics_settings.opened:
             self.title_menu_motion.update(wall_seconds, self.inputs.hovered_id)
         self.config.buttons["menu"] = self.title_menu_motion.buttons
-        self.pause_hover_motion.update(wall_seconds, self.inputs.hovered_id, self.config.buttons["pause"],
-                                       active=self.pause.blocking and not self.graphics_settings.opened)
+        if self.pause.blocking and not self.graphics_settings.opened:
+            advance_menu_hover(self.pause_hover_phases, self.config.buttons["pause"], self.inputs.hovered_id,
+                               wall_seconds, self.config.data["title_menu"].get("hover_seconds", .18))
+        else:
+            self.pause_hover_phases.clear()
         was_active = self.state.overdrive
         delta_seconds *= self.overdrive_controller.settings.animation_speed if was_active else 1
         if self.graphics_settings.opened:
@@ -684,7 +768,8 @@ class HudPreview:
         if self.transition.target != "combat" or self.transition.active:
             return
         if self.transition.target == "combat" and not self.transition.active:
-            consumed = self.energy_decay.update(wall_seconds, suspended=was_active or self.state.overdrive_ready)
+            consumed = self.energy_decay.update(wall_seconds, suspended=was_active or self.state.overdrive_ready
+                                                or getattr(self, "ultimate_cast_active", False))
             if consumed > 0 and self.energy_amount.amount > 0:
                 self.set_energy_amount(self.energy_amount.consume(consumed))
         reset_total = self.overdrive_controller.update(wall_seconds)
@@ -693,11 +778,14 @@ class HudPreview:
             self.energy_decay.reset()
         self.sync_overdrive_state()
         cooldown_seconds = wall_seconds * (self.overdrive_controller.settings.cooldown_speed if was_active else 1)
+        self.overdrive_feedback.update(self.state.overdrive, wall_seconds, ready=self.state.overdrive_ready,
+                                       standby_rim_strength=self.overdrive_controller.settings.standby_rim_strength)
         self.ultimate_motion.update(delta_seconds)
         self.state = replace(self.state,
             ultimate_cooldown_seconds=max(0, self.state.ultimate_cooldown_seconds - cooldown_seconds),
             skill_cooldown_seconds=max(0, self.state.skill_cooldown_seconds - cooldown_seconds),
-            back_weapon_cooldown_seconds=max(0, self.state.back_weapon_cooldown_seconds - cooldown_seconds))
+            back_weapon_cooldown_seconds=max(0, self.state.back_weapon_cooldown_seconds - cooldown_seconds),
+            counter_cooldown_seconds=max(0, self.state.counter_cooldown_seconds - cooldown_seconds))
         self.ultimate_motion.request(self.state.ultimate_ready)
         self.overdrive_motion.request(self.state.overdrive)
         self.overdrive_motion.update(delta_seconds)
@@ -746,6 +834,17 @@ class HudPreview:
         self.defeated_targets.update(wall_seconds)
         self.energy_flash.update(wall_seconds)
         self.damage_numbers.update(delta_seconds, accumulation_delta_seconds=wall_seconds)
+        if self.pending_recovery:
+            gain = sum(value for delay, value in self.pending_recovery if delay <= wall_seconds)
+            self.pending_recovery = [(delay - wall_seconds, value) for delay, value in self.pending_recovery
+                                     if delay > wall_seconds]
+            if gain:
+                self.recover_energy_ratio(gain * self.energy_settings.absorption_gain_multiplier)
+        if self.collecting_orbs:
+            gain = sum(orb.gain for orb in self.collecting_orbs if orb.advance(wall_seconds, self.camera))
+            self.collecting_orbs = [orb for orb in self.collecting_orbs if not orb.arrived]
+            if gain:
+                self.recover_energy_ratio(gain * self.energy_settings.absorption_gain_multiplier)
         if self.particle_system is not None:
             if self.renderer is not None and self.renderer.compute_particles is not None:
                 self.renderer.compute_particles.poll_arrivals()
@@ -800,15 +899,25 @@ class HudPreview:
             r.rect(Rect(x + dx * sx, y + dy * sy, width * sx, height * sy), color, opacity * 0.7)
 
     def draw(self):
-        self.view.prepare_panel_effects(lambda: self.draw_layers(actors=False))
+        self.prepare_draw_panels()
         self.view.background()
         self.draw_layers()
         if self.capture_path:
             self.renderer.save_frame(self.capture_path, self.config.window["width"], self.config.window["height"])
             self.capture_path = None
 
+    def prepare_draw_panels(self):
+        view = self.view
+        if (view.merge_combat_panel_layout and view.panel_layout_optimized and view.can_batch_combat_panels()
+                and self.transition.pose("menu").opacity <= 0 and self.pause.opacity <= 0
+                and not self.graphics_settings.opened):
+            view._panel_y_ranges = None
+            return
+        view.prepare_panel_layout(lambda: self.draw_layers(actors=False))
+
     def draw_layers(self, *, actors=True):
-        self.view.overdrive_palette = self.state.overdrive
+        self.view.overdrive_palette_ratio = self.overdrive_feedback.ratio
+        self.view.overdrive_palette = self.overdrive_feedback.ratio > 0
         if self.theme_watcher.poll():
             self.view.hud_theme = self.theme_watcher.document
         self.view.show_key_hints = self.graphics_settings.saved.show_key_hints
@@ -829,10 +938,11 @@ class HudPreview:
                         self.actor("player", pose.opacity)
                         for enemy_id in self.enemies:
                             self.actor(enemy_id, pose.opacity)
-                damage_visuals = tuple(replace(visual, x=self.camera.world_to_screen((visual.x, visual.y))[0],
-                                               y=self.camera.world_to_screen((visual.x, visual.y))[1])
-                                       for visual in self.damage_numbers.visuals)
-                self.view.combat(self.state, damage_visuals, pose.opacity,
+                damage_visuals = []
+                for visual in self.damage_numbers.visuals:
+                    x, y = self.camera.world_to_screen((visual.x, visual.y))
+                    damage_visuals.append(replace(visual, x=x, y=y))
+                self.view.combat(self.state, tuple(damage_visuals), pose.opacity,
                                  counter_visual=self.damage_counter.visual,
                                  counter_motion_visual=self.counter_motion.visual,
                                  combo_visual=self.hit_counter.visual, cursor_position=self.mouse,
@@ -850,6 +960,8 @@ class HudPreview:
                                  scanline_visual=self.scanline_motion.visual,
                                  dialogue_visual=self.dialogue_motion.visual,
                                  lock_visuals=self.lock_motion.visuals,
+                                 break_visuals=getattr(self, "break_visuals", ()),
+                                 selected_target_id=self.selected_target_id,
                                  player_damage_flashes=self.player_flash.visuals,
                                  target_damage_flashes=self.target_flash.visuals,
                                  player_hit_visual=self.player_hit.visual,
@@ -864,7 +976,7 @@ class HudPreview:
         if pause_opacity > 0:
             self.view.pause(pause_opacity, self.inputs,
                             scanline_visual=self.scanline_motion.visual,
-                            button_visuals=self.pause_hover_motion.visuals)
+                            hover_amounts={key: exponential_out(phase) for key, phase in self.pause_hover_phases.items()})
         if self.graphics_settings.opened:
             self.view.graphics_settings(self.graphics_settings)
 
