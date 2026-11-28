@@ -636,7 +636,8 @@ class UiV2View(UiView):
                           scanline_settings=settings, scanline_visual=scanline_visual)
 
     @themed_widget("minimap")
-    def minimap(self, hud, opacity, scanline_visual=None, *, player_position=None, player_facing=None):
+    def minimap(self, hud, opacity, scanline_visual=None, *, player_position=None, player_facing=None,
+                range_scale=1):
         if self._panel_draw_phase != "content":
             self.minimap_panel(opacity, scanline_visual)
         if self._panel_layout_only:
@@ -644,13 +645,16 @@ class UiV2View(UiView):
         r, c = self.renderer, self.config.colors
         rect = Rect(*self.layout["minimap"])
         with r.clip(rect):
-            for wall in self.config.data["v2"]["map_walls"]:
-                a, b, d, e = wall
-                r.line(rect.x + a * rect.width, rect.y + b * rect.height,
-                       rect.x + d * rect.width, rect.y + e * rect.height, self.ui_accent, opacity * 0.5)
             cx, cy = rect.x + rect.width / 2, rect.y + rect.height / 2
             px, py = ((cx, cy) if player_position is None else
                       (rect.x + player_position[0] * rect.width, rect.y + player_position[1] * rect.height))
+            # 줌 아웃은 플레이어를 기준으로 위치만 줄인다. 표식·화살표 크기는 유지한다.
+            zoom = 1 / range_scale
+            for wall in self.config.data["v2"]["map_walls"]:
+                a, b, d, e = wall
+                r.line(px + (rect.x + a * rect.width - px) * zoom, py + (rect.y + b * rect.height - py) * zoom,
+                       px + (rect.x + d * rect.width - px) * zoom, py + (rect.y + e * rect.height - py) * zoom,
+                       self.ui_accent, opacity * 0.5)
             fx, fy = player_facing or (0, -1)
             fx, fy = fx * rect.width, fy * rect.height
             length = hypot(fx, fy)
@@ -658,10 +662,11 @@ class UiV2View(UiView):
             r.filled_triangle((px + 6 * fx, py + 6 * fy),
                               (px - 4 * fx + 4 * fy, py - 4 * fy - 4 * fx),
                               (px - 4 * fx - 4 * fy, py - 4 * fy + 4 * fx), c["accent"], opacity)
-            markers = ((cx + contact.x * rect.width * 0.43 - 2,
-                        cy - contact.y * rect.height * 0.43 - 2, 4, 4,
+            markers = ((px + contact.x * zoom * rect.width * 0.43 - 2,
+                        py - contact.y * zoom * rect.height * 0.43 - 2, 4, 4,
                         c["enemy" if contact.kind == "enemy" else "accent"])
-                       for contact in hud.radar_contacts if abs(contact.x) <= 1 and abs(contact.y) <= 1)
+                       for contact in hud.radar_contacts
+                       if abs(contact.x) <= range_scale and abs(contact.y) <= range_scale)
             draw_rects = getattr(type(r), "colored_rects", None)
             if draw_rects is not None:
                 draw_rects(r, markers, opacity)
@@ -1404,7 +1409,7 @@ class UiV2View(UiView):
         if not batch_panels:
             with r.scaled(self.style["map_scale"], self.layout["minimap"][:2]):
                 self.minimap(hud, opacity, scanline_visual, player_position=minimap_player_position,
-                             player_facing=minimap_player_facing)
+                             player_facing=minimap_player_facing, range_scale=state.minimap_range)
         self.radar(hud.radar_contacts, opacity, center=player_screen,
                    scale=state.radar_scale, solid_ratio=state.radar_solid_ratio)
         body = state.target_body
@@ -1475,7 +1480,7 @@ class UiV2View(UiView):
             if batch_panels:
                 with r.scaled(self.style["map_scale"], self.layout["minimap"][:2]):
                     self.minimap(hud, opacity, scanline_visual, player_position=minimap_player_position,
-                                 player_facing=minimap_player_facing)
+                                 player_facing=minimap_player_facing, range_scale=state.minimap_range)
             with r.scaled(scale, (width / 2, height)):
                 self.resources(state, opacity, offset_x, player_trailing_ratio, damage_flashes=player_damage_flashes,
                                hit_visual=player_hit_visual, energy_flash=energy_flash, level_visual=level_visual,

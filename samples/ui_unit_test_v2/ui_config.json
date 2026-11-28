@@ -369,7 +369,8 @@
         "radius_pixels": 260.0,
         "motion": {
             "transition_seconds": 0.2,
-            "scale_by_state": {"idle": 1.0, "run": 0.9, "dash": 0.75, "boost": 0.7}
+            "scale_by_state": {"idle": 1.0, "run": 0.9, "dash": 0.75, "boost": 0.7},
+            "minimap_range_by_state": {"idle": 1.0, "run": 1.0, "dash": 1.333, "boost": 1.429}
         },
         "range_units": 1.0,
         "ring_thickness_pixels": 1.8,

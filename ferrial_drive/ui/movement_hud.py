@@ -285,7 +285,8 @@ class MovementHud(HudPreview):
         radar_view = None
         if with_radar:
             limit = self.config.data["v2"]["targeting_sample"]["aim_range_pixels"]
-            extent = limit * max(1, self.config.data["radar"]["range_units"])
+            # 미니맵이 가장 넓게 보일 때의 적도 같은 접촉 목록에서 고른다. 레이더는 자체 거리 한도로 거른다.
+            extent = limit * max(1, self.config.data["radar"]["range_units"], self.radar_motion.max_minimap_range)
             ox, oy = self.camera.feedback_offset_pixels
             radar_view = limit, extent, ox, oy
         cached = self._visible_geometry
@@ -438,7 +439,8 @@ class MovementHud(HudPreview):
             self.radar_motion.update(controller.presentation_state, delta_seconds * speed)
             self.map_facing = controller.facing
             self.state = replace(self.state, radar_scale=self.radar_motion.scale.value,
-                                 radar_solid_ratio=self.radar_motion.solid_ratio.value)
+                                 radar_solid_ratio=self.radar_motion.solid_ratio.value,
+                                 minimap_range=self.radar_motion.minimap_range.value)
         x, y = controller.position_m
         self.map_position = x / controller.settings.map_size_m, y / controller.settings.map_size_m
         if energy_level is not None and energy_level != self.state.energy_level:

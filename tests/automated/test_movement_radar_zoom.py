@@ -128,5 +128,54 @@ class RadarZoomTests(unittest.TestCase):
         self.assertEqual(app.camera.zoom, 1)
 
 
+
+class MinimapZoomTests(unittest.TestCase):
+    def setUp(self):
+        self.config = UiConfig(UI_CONFIG)
+        self.motion = RadarMotion(self.config.data["radar"]["motion"])
+
+    def test_dash_and_boost_widen_range_with_radar_transition(self):
+        for state, expected in (("run", 1), ("dash", 1.333), ("boost", 1.429), ("idle", 1)):
+            self.motion.update(state, .21)
+            self.assertAlmostEqual(self.motion.minimap_range.value, expected)
+        self.motion.update("dash", .1)
+        self.assertAlmostEqual(self.motion.minimap_range.value, (1 + 1.333) / 2)
+        self.assertAlmostEqual(self.motion.max_minimap_range, 1.429)
+
+    def draw_markers(self, contacts, range_scale, player_position=(0.25, 0.5)):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+        from ferrial_drive.ui.hud_view import UiV2View
+
+        renderer = MagicMock()
+        view = UiV2View(self.config, renderer)
+        view._panel_draw_phase = "content"
+        view.minimap(SimpleNamespace(radar_contacts=contacts), 1, player_position=player_position,
+                     range_scale=range_scale)
+        rect = view.layout["minimap"]
+        return [call.args[0] for call in renderer.rect.call_args_list], rect
+
+    def test_zoom_out_keeps_marker_size_and_scales_offset_from_player(self):
+        contact = RadarContact(.5, -.5, 0, 0)
+        far = RadarContact(1.3, 0, 0, 0)
+        (near_marker,), rect = self.draw_markers((contact, far), 1)
+        x, y, width, height = rect
+        px, py = x + .25 * width, y + .5 * height
+        self.assertEqual((near_marker.width, near_marker.height), (4, 4))
+        self.assertAlmostEqual(near_marker.x + 2, px + .5 * width * .43)
+        self.assertAlmostEqual(near_marker.y + 2, py + .5 * height * .43)
+        zoomed, _ = self.draw_markers((contact, far), 1.429)
+        self.assertEqual(len(zoomed), 2)
+        self.assertEqual({(m.width, m.height) for m in zoomed}, {(4, 4)})
+        self.assertAlmostEqual(zoomed[0].x + 2, px + .5 / 1.429 * width * .43)
+        self.assertAlmostEqual(zoomed[1].x + 2, px + 1.3 / 1.429 * width * .43)
+
+    def test_state_rejects_range_below_one(self):
+        from ferrial_drive.ui.hud_state import HudV2State
+
+        with self.assertRaises(ValueError):
+            HudV2State(hud=None, energy_ratio=0, energy_level=1, minimap_range=.9)
+
+
 if __name__ == "__main__":
     unittest.main()
