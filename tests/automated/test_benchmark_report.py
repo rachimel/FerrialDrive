@@ -14,6 +14,22 @@ from ferrial_drive.diagnostics.render_breakdown import RenderBreakdown
 
 
 class ReportTests(unittest.TestCase):
+    def test_ground_flamegraph_collapses_matching_paths_from_distinct_parents(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "report.json"
+            source.write_text(json.dumps({"draw_breakdown": {"ground_effects_detail": True, "flamegraph_stacks": [
+                {"stack": ["one", "world.ground_effects", "ground.upload"], "self_wall_ns": 1000000},
+                {"stack": ["two", "world.ground_effects", "ground.upload"], "self_wall_ns": 2000000},
+                {"stack": ["other"], "self_wall_ns": 5000000},
+            ]}}), encoding="utf-8")
+            report = write_report(source).read_text(encoding="utf-8")
+            path = source.with_name("ground-effects-flamegraph.svg")
+            title = next(item.text for item in ET.parse(path).iter("{http://www.w3.org/2000/svg}title")
+                         if item.text.startswith("world.ground_effects → ground.upload"))
+            self.assertIn("자체 3.000 ms", title)
+            self.assertNotIn("other", path.read_text(encoding="utf-8"))
+            self.assertIn("(ground-effects-flamegraph.svg)", report)
+
     def test_failed_load_has_no_fabricated_fps(self):
         report = render_report({"status": "error", "error": "MemoryError"})
         self.assertIn("MemoryError", report)

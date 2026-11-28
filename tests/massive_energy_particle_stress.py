@@ -19,7 +19,7 @@ if str(ROOT) not in sys.path:
 from ferrial_drive.diagnostics import TimingRecorder
 from ferrial_drive.particles import GpuParticleSystem
 from ferrial_drive.ui.components import Rect
-from ferrial_drive.ui_v2.pico_renderer import PicoV2Renderer
+from ferrial_drive.ui.hud_renderer import PicoV2Renderer
 
 UNIT_TEST_ENTRYPOINT = 'standalone'
 SAMPLE = ROOT / 'samples/massive_energy_particle_stress'

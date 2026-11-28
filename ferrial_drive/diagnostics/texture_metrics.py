@@ -3,7 +3,7 @@
 import ctypes as ct
 import os
 
-from .gpu_profile import bind_gl
+from .gpu_profile import bind_gl, raw_bind_gl
 
 
 class _ProcessMemoryCounters(ct.Structure):
@@ -49,11 +49,12 @@ class ProcessGpuMemory:
                                                          ct.POINTER(ct.c_uint), ct.c_void_p]
         if self.dll.PdhOpenQueryW(None, 0, ct.byref(self.query)):
             return
-        path = rf"\GPU Process Memory(pid_{os.getpid()}_*)\Dedicated Usage"
+        self.prefix = f"pid_{os.getpid()}_"
+        path = r"\GPU Process Memory(*)\Dedicated Usage"
         error = self.dll.PdhAddEnglishCounterW(self.query, path, 0, ct.byref(self.counter))
         if not error:
             self.available = True
-            shared_path = rf"\GPU Process Memory(pid_{os.getpid()}_*)\Shared Usage"
+            shared_path = r"\GPU Process Memory(*)\Shared Usage"
             if self.dll.PdhAddEnglishCounterW(self.query, shared_path, 0, ct.byref(self.shared_counter)):
                 self.shared_counter = ct.c_void_p()
             self.dll.PdhCollectQueryData(self.query)
@@ -93,13 +94,41 @@ class ProcessGpuMemory:
 
         items = ct.cast(buffer, ct.POINTER(Item))
         values = {items[i].name: int(items[i].counter.value) for i in range(count.value)
-                  if items[i].counter.status in (0, 1)}
+                  if items[i].counter.status in (0, 1) and items[i].name.startswith(self.prefix)}
         return values or None
 
     def close(self):
         if self.query:
             self.dll.PdhCloseQuery(self.query)
             self.query = ct.c_void_p()
+
+
+def texture_cache_counter_status(pico):
+    """현재 OpenGL 컨텍스트에서 하드웨어 카운터 진입점을 확인한다."""
+    query = bind_gl(pico, "glGetString", ct.c_char_p, [ct.c_uint])
+    extensions = (query(0x1F03) or b"").decode(errors="replace").split()
+    if not extensions:
+        try:
+            integer = bind_gl(pico, "glGetIntegerv", None, [ct.c_uint, ct.c_void_p])
+            extension = bind_gl(pico, "glGetStringi", ct.c_char_p, [ct.c_uint, ct.c_uint])
+            count = ct.c_int()
+            integer(0x821D, ct.byref(count))
+            extensions = [(extension(0x1F03, index) or b"").decode() for index in range(count.value)]
+            bind_gl(pico, "glGetError", ct.c_uint, [])()
+        except RuntimeError:
+            pass
+    counter_extensions = sorted(set(extensions) & {"GL_AMD_performance_monitor", "GL_INTEL_performance_query"})
+    first_intel_group = None
+    if "GL_INTEL_performance_query" in counter_extensions:
+        first = ct.c_uint()
+        try:
+            raw_bind_gl(pico, "glGetFirstPerfQueryIdINTEL", None, [ct.c_void_p])(ct.byref(first))
+            first_intel_group = first.value
+        except RuntimeError:
+            pass
+    return {"available": False, "hit_ratio": None, "miss_ratio": None, "counter_extensions": counter_extensions,
+            "intel_first_query_id": first_intel_group,
+            "reason": "이 실행에서 GPU L1/L2 하드웨어 카운터를 수집하지 않았다. 공급자 전용 캡처가 필요하다."}
 
 
 class GpuFrameTimer:

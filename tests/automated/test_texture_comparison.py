@@ -111,7 +111,7 @@ class SharedGpuCacheTests(unittest.TestCase):
         with PicoCanvas(192, 192, "Atlas Playback Phase", driver="opengl"):
             import pico2d.pico2d as pico
             painter = AtlasPainter(pico)
-            cache = AtlasTextureCache(pico, painter.sampler)
+            cache = AtlasTextureCache(pico)
             resource = PicoMotionAtlas(pico, source.parent / document["cases"]["atlas_full"]["path"], cache)
             try:
                 for phase in (0, 0.25, 0.5, 0.75, 1):
@@ -173,7 +173,7 @@ class SharedGpuCacheTests(unittest.TestCase):
         with PicoCanvas(320, 240, "Atlas Cache Contract", driver="opengl"):
             import pico2d.pico2d as pico
             painter = AtlasPainter(pico)
-            cache = AtlasTextureCache(pico, painter.sampler, ktx_library=document["dependencies"]["ktx_library"])
+            cache = AtlasTextureCache(pico, ktx_library=document["dependencies"]["ktx_library"])
             resources = []
             try:
                 resources.append(PicoMotionAtlas(pico, source.parent / document["cases"]["ktx"]["path"], cache))

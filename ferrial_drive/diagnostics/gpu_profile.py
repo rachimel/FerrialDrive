@@ -9,20 +9,20 @@ import re
 _ACTIVE = ContextVar("fdrive_gpu_profile", default=None)
 
 # 현재 프로젝트가 사용하는 OpenGL <= 4.5 기능만 허용한다. 새 함수는 검토 후 추가한다.
-PROJECT_GL_FUNCTIONS = frozenset("""glActiveTexture glAttachShader glBegin glBeginQuery glBindBuffer glBindBufferBase glBindTexture
+PROJECT_GL_FUNCTIONS = frozenset("""glActiveTexture glAttachShader glBegin glBeginQuery glBindBuffer glBindBufferBase glBindBufferRange glBindTexture
 glGenFramebuffers glDeleteFramebuffers glBindFramebuffer glFramebufferTexture2D glCheckFramebufferStatus glClearBufferfv glColorMask
 glTexStorage3D glTextureView
 glBlendEquationSeparate glBlendFuncSeparate glBufferData glBufferSubData glClearBufferData
 glClientWaitSync glCompileShader glCompressedTexImage2D glCompressedTexSubImage2D glCopyBufferSubData glCreateProgram
 glCreateShader glDeleteBuffers glDeleteProgram glDeleteQueries glDeleteShader glDeleteSync
-glDeleteTextures glDisable glDispatchCompute glDrawArraysIndirect glDrawArraysInstanced glDrawElementsBaseVertex
+glDeleteTextures glDisable glDispatchCompute glDrawArraysIndirect glDrawArraysInstanced glDrawElements glDrawElementsBaseVertex glDrawElementsInstanced
 glEnable glEnd glEndQuery glFenceSync glFinish glFlush glGenBuffers glGenQueries glGenTextures
-glGetBufferSubData glGetError glGetInteger64v glGetIntegeri_v glGetIntegerv glGetProgramInfoLog
+glGetBufferSubData glGetError glGetInteger64v glGetInteger64i_v glGetIntegeri_v glGetIntegerv glGetProgramInfoLog
 glGetProgramiv glGetQueryiv glGetQueryObjectiv glGetQueryObjectui64v glGetShaderInfoLog
 glGetShaderiv glGetString glGetStringi glGetTexLevelParameteriv glGetUniformLocation glIsEnabled glLinkProgram
 glMapBufferRange glMemoryBarrier glPixelStorei glPopAttrib glPopClientAttrib glPushAttrib glPushClientAttrib
 glScissor glShaderSource glTexCoord2f glTexImage2D glTexParameteri
-glTexStorage2D glTexSubImage2D glUniform1f glUniform1i glUniform1ui glUniform2f glUniform4f glUniform4fv
+glTexStorage2D glTexSubImage2D glUniform1f glUniform1i glUniform1ui glUniform2f glUniform4d glUniform4f glUniform4fv
 glUnmapBuffer glUseProgram glVertex2f glViewport
 """.split())
 
@@ -48,7 +48,9 @@ def bind_gl(pico, name, result, arguments):
     if profile is not None:
         profile.check_function(name)
     function = raw_bind_gl(pico, name, result, arguments)
-    return profile.wrap(name, function) if profile is not None else function
+    function = profile.wrap(name, function) if profile is not None else function
+    from .draw_api_probe import ACTIVE_PROBE
+    return ACTIVE_PROBE.wrap(name, function) if ACTIVE_PROBE is not None else function
 
 
 class Uhd630Profile:
