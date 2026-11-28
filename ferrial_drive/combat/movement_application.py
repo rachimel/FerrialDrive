@@ -58,6 +58,9 @@ def mesh_color(color):
     return tuple(int(color[index:index + 2], 16) / 255 for index in (1, 3, 5))
 
 
+TARGET_FLASH_SECONDS = 0.18
+
+
 class MovementApplication:
     hud_type = MovementHud
     debug_controls = True
@@ -695,6 +698,11 @@ class MovementApplication:
     def ultimate_impact_frame(self, frame):
         self.ultimate_visuals.impact_frame = frame
 
+    def mark_target_hit(self, target_id):
+        """명중 수를 세고 훈련 표적을 0.18초 밝힌다. 피해 적용은 호출자가 한다."""
+        self.target_hits[target_id] += 1
+        self.target_flash[target_id] = TARGET_FLASH_SECONDS
+
     def start_ultimate(self):
         if (self.paused or self.hud.blocking or self.hud.state.ultimate_cooldown_seconds > 0
                 or self.break_assault or self.encounter_finished()
@@ -786,8 +794,7 @@ class MovementApplication:
             if hit_index not in damage_by_index:
                 damage_by_index[hit_index] = cast.attack.damage_at(hit_index)
             damage = damage_by_index[hit_index]
-            self.target_hits[target_id] += 1
-            self.target_flash[target_id] = .18
+            self.mark_target_hit(target_id)
             damage_hits.append((target_id, damage))
             if audible_hits is not None:
                 audible_hits.add(target_id)
@@ -866,8 +873,7 @@ class MovementApplication:
         target = self.hud.enemies.get(target_id)
         if target is None or (target["health"].current <= 0 and not overkill):
             return False
-        self.target_hits[target_id] += 1
-        self.target_flash[target_id] = .18
+        self.mark_target_hit(target_id)
         if popup_group is None:
             self.hud.damage_target(target_id, amount, overkill=overkill)
         else:
@@ -1251,8 +1257,7 @@ class MovementApplication:
                 # 관통마다 독립 명중점을 보존하며 이미 생성된 폭발은 직격 적 사망 뒤에도 처리한다.
                 if self.hud and self.hud.enemies[target_id]["health"].current <= 0 and not impact.explosion_damage:
                     continue
-                self.target_hits[target_id] += 1
-                self.target_flash[target_id] = 0.18
+                self.mark_target_hit(target_id)
                 target = self.find_sword_target(target_id)
                 self.gun_contact.emit(impact.position, impact.direction, target.material, seed=shot_id)
                 if self.sound_player and not impact.explosion_damage:
@@ -1273,8 +1278,7 @@ class MovementApplication:
                         self.sound_player.play("gun_explosion")
                     for nearby in explosion_targets(impact, target, targets, self.projection):
                         if self.hud and self.hud.enemies[nearby.target_id]["health"].current > 0:
-                            self.target_flash[nearby.target_id] = .18
-                            self.target_hits[nearby.target_id] += 1
+                            self.mark_target_hit(nearby.target_id)
                             self.hud.damage_target(nearby.target_id, impact.explosion_damage)
                             self.apply_break_impact(nearby.target_id, impact_kind)
                             blast = (nearby.center - impact.position).normalized(impact.direction)
@@ -1694,8 +1698,7 @@ class MovementApplication:
                                       reach_multiplier=self.overdrive_settings.trail_scale if overdrive else 1)
             self.target_flash = {name: max(0, value - dt) for name, value in self.target_flash.items()}
             for strike_id, target_id in self.sword_effects.hits:
-                self.target_hits[target_id] += 1
-                self.target_flash[target_id] = 0.18
+                self.mark_target_hit(target_id)
                 carriers = self.on_sword_hit(strike_id, target_id)
                 if self.hud:
                     damage = self.overdrive_settings.sword_damage if overdrive else self.sword_damage_by_energy_level[self.energy_level - 1]
