@@ -21,7 +21,7 @@ from ferrial_drive.combat.movement_combat import MovementCombat
 from ferrial_drive.combat.overdrive import OverdriveSettings
 from ferrial_drive.combat.energy import EnergySettings
 from ferrial_drive.combat.config import CombatConfig
-from ferrial_drive.combat.ranged_combat import RangedCombat, ShotPattern, explosion_targets
+from ferrial_drive.combat.ranged_combat import RangedCombat, explosion_targets
 from ferrial_drive.combat.entity_storage import EntityRegistry
 from ferrial_drive.combat.projectile_storage import projectile_storage
 from ferrial_drive.combat.gun_contact import GunContactEffects
@@ -29,6 +29,7 @@ from ferrial_drive.combat.hit_shockwaves import ENERGY_PARTICLE_LIFETIME_SECONDS
 from ferrial_drive.combat.weapon_animation import HELD_GUN_MOTIONS, WeaponAnimation, WeaponMotion
 from ferrial_drive.combat.swap_actions import MISSILE_BLAST_HIT_COUNT, MISSILE_BLAST_SHAKE_PIXELS, SwapActions
 from ferrial_drive.combat.missile_flight import MissileFlight
+from ferrial_drive.combat.gun_loadout import GunSettings, ShotgunSettings
 from ferrial_drive.combat.tonfa_strikes import resolve_tonfa_strikes, tonfa_hand_path
 from ferrial_drive.combat.muzzle_tracks import MuzzleTracks
 from ferrial_drive.combat.settings_session import SettingsSession
@@ -109,25 +110,11 @@ class MovementApplication:
         self.style = self.config["presentation"]
         self.weapons_enabled = self.config.get("weapons", {}).get("enabled", False)
         weapon_settings = self.config.get("weapons", {})
-        self.gun_damage_by_energy_level = tuple(weapon_settings.get("damage_by_energy_level", (15, 20, 25)))
-        self.gun_overdrive_damage = weapon_settings.get("overdrive_damage", 25)
-        if (len(self.gun_damage_by_energy_level) != 3 or any(type(v) is not int or v <= 0
-                for v in (*self.gun_damage_by_energy_level, self.gun_overdrive_damage))):
-            raise ValueError("기관단총 피해량은 레벨별 3개와 Overdrive의 양수 정수다.")
+        self.gun_settings = GunSettings.from_config(weapon_settings)
         effects = weapon_settings.get("effects", {})
-        explosion = weapon_settings.get("overdrive_explosion", {})
-        self.gun_explosion_radius_m = explosion.get("radius_m", 3)
-        self.gun_explosion_damage = explosion.get("damage", 13)
-        if (not isfinite(self.gun_explosion_radius_m) or self.gun_explosion_radius_m <= 0
-                or type(self.gun_explosion_damage) is not int or self.gun_explosion_damage <= 0):
-            raise ValueError("Overdrive 폭발은 양수 미터 반경·정수 피해가 필요하다.")
         fire_recoil = {"amplitude_pixels": 2, "duration_seconds": .09, **effects.get("fire_recoil", {})}
         fire_recoil.setdefault("overdrive_amplitude_pixels", fire_recoil["amplitude_pixels"] * 3)
         self.gun_recoil = CameraImpact(**fire_recoil)
-        self.gun_hit_camera_pixels = effects.get("hit_camera_pixels", 6)
-        self.gun_overdrive_hit_camera_pixels = effects.get("overdrive_hit_camera_pixels", 8)
-        if not all(isfinite(v) and v >= 0 for v in (self.gun_hit_camera_pixels, self.gun_overdrive_hit_camera_pixels)):
-            raise ValueError("기관단총 카메라 피드백은 0 이상의 유한한 픽셀 값이다.")
         self.gun_contact = GunContactEffects(weapon_settings.get("contact_effects"))
         self.last_sword_orb_strike = None
         self.hit_shockwaves = HitShockwaves(self.config.get("hit_shockwaves"))
@@ -183,24 +170,10 @@ class MovementApplication:
         self.shotgun_step = None
         self.shotgun_reload_hand = "r"
         self.tonfa = TonfaCombo(**self.config["tonfa"]) if "tonfa" in self.config else None
+        self.shotgun_settings = ShotgunSettings.from_config(self.shotgun) if self.shotgun else None
         if self.shotgun:
-            shotgun_settings = replace(gun_settings, magazine_rounds=self.shotgun["magazine_rounds"],
-                                       shot_interval_seconds=self.shotgun["hip_interval_seconds"],
-                                       ammo_recovery_delay_seconds=self.shotgun["reload_delay_seconds"])
-            patterns = {mode: ShotPattern(**self.shotgun[mode]) for mode in ("hip", "pan")}
-            patterns["overdrive"] = replace(patterns["pan"],
-                range_m=self.shotgun.get("overdrive_range_m", patterns["hip"].range_m * 1.2))
-            self.shotgun_patterns = {
-                mode: tuple(replace(pattern, pellet_count=count)
-                            for count in self.shotgun.get("pellet_count_by_energy_level", (pattern.pellet_count,) * 3))
-                for mode, pattern in patterns.items()
-            }
-            self.shotgun_damage = self.shotgun.get("damage_by_energy_level",
-                                                   (self.shotgun.get("damage_per_pellet", 11),) * 3)
-            if (len(self.shotgun_damage) != 3 or any(type(value) is not int or value <= 0 for value in self.shotgun_damage)
-                    or any(len(levels) != 3 for levels in self.shotgun_patterns.values())):
-                raise ValueError("샷건 피해와 펠릿은 에너지 1~3레벨 수치가 필요하다.")
-            self.guns[1] = RangedCombat(shotgun_settings, seed=1, projection=self.projection,
+            self.shotgun_patterns, self.shotgun_damage = self.shotgun_settings.patterns, self.shotgun_settings.damage
+            self.guns[1] = RangedCombat(self.shotgun_settings.combat_config(gun_settings), seed=1, projection=self.projection,
                                        range_m=weapon_settings.get("range_m", 75),
                                        projectiles=self.projectile_storage, owner_eid=self.controller.eid,
                                        recovery_interval_seconds=self.shotgun["reload_interval_seconds"])
@@ -1237,7 +1210,7 @@ class MovementApplication:
     def update_guns(self, seconds, previous_root, *, allow_fire=True, tonfa_followups=()):
         overdrive = bool(self.hud and self.hud.state.overdrive)
         fire_rate = self.overdrive_settings.cooldown_speed if overdrive else 1
-        damage = self.gun_overdrive_damage if overdrive else self.gun_damage_by_energy_level[self.energy_level - 1]
+        damage = self.gun_settings.damage(self.energy_level, overdrive)
         self.shotgun_reload_seconds = max(0, self.shotgun_reload_seconds - seconds)
         firing = (allow_fire and (self.attack_held or self.single_shot_requested)
                   and self.weapon_animation.kind == "ranged" and not self.weapon_animation.switching)
@@ -1260,11 +1233,9 @@ class MovementApplication:
             impact_kind = "shotgun_pellet_impact" if self.shotgun and gun is self.guns[1] else "pdw_impact"
             aiming = bool(self.hud and self.hud.aiming)
             if self.shotgun and gun is self.guns[1]:
-                panning = aiming or overdrive
-                mode = "overdrive" if overdrive else "pan" if panning else "hip"
-                level = self.energy_level - 1
-                pattern = self.shotgun_patterns[mode][level]
-                rate = self.shotgun["hip_interval_seconds"] / self.shotgun["pan_interval_seconds"] if panning else 1
+                plan = self.shotgun_settings.fire_plan(self.energy_level, aiming=aiming, overdrive=overdrive)
+                pattern = plan.pattern
+
                 def akimbo_muzzle(offset):
                     hand = "l" if gun.shots_fired % 2 else "r"
                     if self.akimbo_muzzle_tracks:
@@ -1276,11 +1247,10 @@ class MovementApplication:
                     side = -1 if gun.shots_fired % 2 else 1
                     return muzzle + Vec2(-facing.y, facing.x) * (side * 16)
                 gun.update(seconds, akimbo_muzzle, self.ranged_aim_position(), targets,
-                           firing=firing and gun is self.gun and (panning or self.single_shot_requested),
-                           aiming=aiming, rate=rate * (1.5 if overdrive else 1), pattern=pattern,
-                           damage=self.shotgun_damage[level], max_shots=None if panning else 1,
-                           consume_ammo=not overdrive,
-                           penetration_count=self.shotgun.get("overdrive_penetration_count", 1) if overdrive else 0)
+                           firing=firing and gun is self.gun and (plan.panning or self.single_shot_requested),
+                           aiming=aiming, rate=plan.rate, pattern=pattern, damage=plan.damage,
+                           max_shots=plan.max_shots, consume_ammo=not overdrive,
+                           penetration_count=plan.penetration_count)
                 if gun.shot_events and gun is self.gun and self.can_step_for_attack():
                     self.shotgun_step = (Vec2(*self.aim()).normalized(Vec2(1, 0)), min(.11, gun.interval_seconds * .5), 0.)
                 for strike in tonfa_followups:
@@ -1309,8 +1279,8 @@ class MovementApplication:
                 gun.update(seconds, muzzle_at, self.ranged_aim_position(), targets,
                            firing=firing and gun is self.gun, aiming=aiming, rate=fire_rate,
                            damage=damage, consume_ammo=not overdrive,
-                           explosion_radius_m=self.gun_explosion_radius_m if overdrive else 0,
-                           explosion_damage=self.gun_explosion_damage if overdrive else 0,
+                           explosion_radius_m=self.gun_settings.explosion_radius_m if overdrive else 0,
+                           explosion_damage=self.gun_settings.explosion_damage if overdrive else 0,
                            max_shots=1 if self.single_shot_requested and not self.attack_held else None)
             if gun.shots_fired != previous_shots:
                 self.gun_recoil.trigger((self.guns.index(gun), gun.shots_fired),
@@ -1332,8 +1302,8 @@ class MovementApplication:
                         self.sound_player.play("gun_hit_metal")
                 carriers = self.on_gun_hit(target_id, impact)
                 self.camera_impact.trigger(("gun", self.guns.index(gun), shot_id),
-                    (impact.direction.x, impact.direction.y), amplitude_pixels=(self.gun_overdrive_hit_camera_pixels
-                    if overdrive else self.gun_hit_camera_pixels))
+                    (impact.direction.x, impact.direction.y), amplitude_pixels=(self.gun_settings.overdrive_hit_camera_pixels
+                    if overdrive else self.gun_settings.hit_camera_pixels))
                 if self.hud:
                     self.hud.damage_target(target_id, impact.damage, carriers=carriers)
                     self.apply_break_impact(target_id, impact_kind)

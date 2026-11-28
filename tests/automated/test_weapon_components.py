@@ -84,5 +84,39 @@ class MissileFlightTests(unittest.TestCase):
         self.flight.effects.emit_missile_blast.assert_called_once_with(Vec2(50, 0), 20, 0)
 
 
+class GunLoadoutTests(unittest.TestCase):
+    def setUp(self):
+        import json
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        self.config = json.loads((root / "samples/sword_movement/movement_config.json").read_text(encoding="utf-8"))
+
+    def test_gun_damage_follows_energy_level_and_overdrive(self):
+        from ferrial_drive.combat.gun_loadout import GunSettings
+
+        settings = GunSettings.from_config(self.config["weapons"])
+        self.assertEqual([settings.damage(level, False) for level in (1, 2, 3)], [15, 20, 25])
+        self.assertEqual(settings.damage(1, True), 25)
+        with self.assertRaises(ValueError):
+            GunSettings.from_config({"damage_by_energy_level": (1, 2)})
+        with self.assertRaises(ValueError):
+            GunSettings.from_config({"overdrive_explosion": {"radius_m": 0}})
+
+    def test_shotgun_plan_switches_hip_pan_overdrive(self):
+        from ferrial_drive.combat.gun_loadout import ShotgunSettings
+
+        shotgun = ShotgunSettings.from_config(self.config["shotgun"])
+        hip = shotgun.fire_plan(1, aiming=False, overdrive=False)
+        self.assertEqual((hip.mode, hip.pattern.pellet_count, hip.damage, hip.max_shots, hip.rate), ("hip", 8, 11, 1, 1))
+        pan = shotgun.fire_plan(2, aiming=True, overdrive=False)
+        self.assertEqual((pan.mode, pan.pattern.pellet_count, pan.max_shots, pan.penetration_count), ("pan", 12, None, 0))
+        self.assertAlmostEqual(pan.rate, .48 / .18)
+        overdrive = shotgun.fire_plan(3, aiming=False, overdrive=True)
+        self.assertEqual((overdrive.mode, overdrive.damage, overdrive.penetration_count), ("overdrive", 19, 1))
+        self.assertAlmostEqual(overdrive.rate, .48 / .18 * 1.5)
+        self.assertGreater(overdrive.pattern.range_m, shotgun.patterns["hip"][2].range_m)
+
+
 if __name__ == "__main__":
     unittest.main()
