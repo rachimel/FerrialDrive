@@ -1446,3 +1446,23 @@
 ## FDLOG-20261128-alive-buckets
 
 - [벤치마크의 생존 적 수별 구간](2026-11-28-alive-count-buckets.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-alive-buckets:scope]]. 개별 발언 시각. 검색 단서: `보고서가 잘 적혀있는지`, `벤치마크가 이상한거`.
+
+## FDLOG-20261128-drawn-gpu
+
+- [그린 적 수와 프레임별 GPU 시간](2026-11-28-drawn-count-gpu.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-drawn-gpu:scope]]. 개별 발언 시각. 검색 단서: `계측 없이 해봤는데`, `RenderDoc 있음`.
+
+## FDLOG-20261128-core-scope
+
+- [본편 OpenGL Core 전환 범위 조사](2026-11-28-core-migration-scope.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-core-scope:scope]]. 개별 발언 시각과 앞선 전환 지시의 원문. 검색 단서: `본편 Core 전환을 지시`, `reward hacking`.
+
+## FDLOG-20261128-gl-headroom
+
+- [OpenGL 렌더러의 성능 여지 조사](2026-11-28-gl-renderer-headroom.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-gl-headroom:scope]]. 개별 발언 시각. 검색 단서: `성능을 더 극한으로`.
+
+## FDLOG-20261128-core-step1
+
+- [Core 전환 1단계](2026-11-28-core-step1-default-vao.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-core-step1:scope]]. 개별 발언 시각. 검색 단서: `응, 묶어서 시작`.
+
+## FDLOG-20261128-core-step2
+
+- [Core 전환 2단계](2026-11-28-core-step2-base-renderer.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-core-step2:scope]]. 개별 발언 시각. 검색 단서: `응, 기본 렌더러`.
