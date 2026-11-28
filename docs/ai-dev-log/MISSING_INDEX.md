@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [프레임워크 병목·확장성 후보와 기능별 커밋](2026-11-28-framework-risk-review-commit.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-framework-risk-review-commit:scope]]. 검색 단서: “확장성 꼬일 후보”, “기능별로 커밋 ㄱㄱ”, “정확히는 커밋 규칙”.
 - [로제 메시 비교](2026-11-28-rose-expression-sample.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-rose-expression:U6]]. 검색 단서: “원본 메시를 쓰되 해상도 촘촘히”.
 
 - [C++ 군집 렌더 배치 후보](2026-11-28-cpp-crowd-batch.md)의 개별 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-cpp-crowd:scope]]. 검색 단서: “전투 렌더링이랑 Update Hot Path를 C++로”, “1 -> 2 -> 3 -> 4 순으로”, “drawing 제출에 쓸데없는 시간이”.
