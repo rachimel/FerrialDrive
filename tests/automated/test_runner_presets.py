@@ -34,7 +34,8 @@ class PresetTests(unittest.TestCase):
         self.source = 'UNIT_TEST_ENTRYPOINT = "standalone"\nUNIT_TEST_PRESETS = ' + repr(PRESETS) + "\n"
         self.path.write_text(self.source + 'raise RuntimeError("부모 실행 금지")\n', encoding="utf-8")
         keys = ("SDL_KEYDOWN", "SDL_MOUSEBUTTONDOWN", "SDL_BUTTON_LEFT", "SDLK_ESCAPE",
-                "SDLK_UP", "SDLK_DOWN", "SDLK_RETURN", "SDLK_KP_ENTER", "SDLK_SPACE", "SDLK_b")
+                "SDLK_UP", "SDLK_DOWN", "SDLK_RETURN", "SDLK_KP_ENTER", "SDLK_SPACE", "SDLK_b",
+                "SDL_TEXTINPUT", "SDLK_TAB", "SDLK_BACKSPACE", "SDLK_v", "KMOD_CTRL")
         self.pico = SimpleNamespace(**{name: index for index, name in enumerate(keys)})
 
     def test_prepare_and_browser_read_choices_without_executing_source(self):

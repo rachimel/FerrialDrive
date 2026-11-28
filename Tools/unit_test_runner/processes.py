@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -21,9 +23,36 @@ class LaunchPlan:
     presets: tuple[RunPreset, ...] = ()
     supports_mute: bool = False
     supports_hardware_benchmark: bool = False
+    environment: tuple[tuple[str, str], ...] = ()
 
 
-def prepare_test(path: Path, frame_limit=None, *, preset=None, mute=False, hardware_benchmark=False) -> LaunchPlan:
+def split_extra_options(text):
+    """앞쪽의 대문자 `이름=값`은 환경 변수, 그 뒤는 명령 인자로 나눈다. 셸은 거치지 않는다."""
+    lexer = shlex.shlex(text, posix=True)
+    # Windows 경로의 역슬래시와 #을 글자 그대로 둔다.
+    lexer.whitespace_split, lexer.escape, lexer.commenters = True, "", ""
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        raise ValueError("추가 옵션의 따옴표가 닫히지 않았다.") from None
+    if any("\0" in token for token in tokens):
+        raise ValueError("추가 옵션에 사용할 수 없는 문자가 있다.")
+    environment = {}
+    position = 0
+    for token in tokens:
+        match = re.fullmatch(r"([A-Z_][A-Z0-9_]*)=(.*)", token)
+        if not match:
+            break
+        environment[match[1]] = match[2]
+        position += 1
+    arguments = tokens[position:]
+    if arguments and not arguments[0].startswith("-"):
+        raise ValueError(f"추가 옵션은 대문자 이름=값 또는 -로 시작하는 인자다: {arguments[0]}")
+    return tuple(environment.items()), tuple(arguments)
+
+
+def prepare_test(path: Path, frame_limit=None, *, preset=None, mute=False, hardware_benchmark=False,
+                 extra="") -> LaunchPlan:
     path = Path(path).resolve()
     if not path.is_file() or path.suffix.lower() != ".py":
         raise ValueError("실행할 테스트 .py 파일이 필요하다.")
@@ -50,14 +79,18 @@ def prepare_test(path: Path, frame_limit=None, *, preset=None, mute=False, hardw
         command.append("--mute")
     if hardware_benchmark:
         command.append("--hardware-benchmark")
+    environment, arguments = split_extra_options(extra)
+    # 직접 입력한 인자는 선택지 뒤에 두어 같은 옵션을 덮어쓸 수 있게 한다.
+    command.extend(arguments)
     if frame_limit is not None:
         command.extend(("--frames", str(frame_limit)))
     return LaunchPlan(path, tuple(command), tuple(item for item in presets if not item.cli_only),
-                      supports_mute, supports_hardware_benchmark)
+                      supports_mute, supports_hardware_benchmark, environment)
 
 
-def child_environment():
+def child_environment(extra=()):
     environment = os.environ.copy()
+    environment.update(extra)
     environment["PYTHONUTF8"] = "1"
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     return environment
@@ -74,7 +107,7 @@ class RunningTest:
         output = tempfile.TemporaryFile(mode="w+b")
         try:
             process = subprocess.Popen(
-                list(plan.command), cwd=plan.path.parent, env=child_environment(),
+                list(plan.command), cwd=plan.path.parent, env=child_environment(plan.environment),
                 stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), shell=False)
         except BaseException:
@@ -112,7 +145,7 @@ def run_file(path: Path, frame_limit=None, *, preset=None, hardware_benchmark=Fa
     plan = prepare_test(path, frame_limit, preset=preset, hardware_benchmark=hardware_benchmark)
     # CLI도 별도 프로세스를 사용하며 예외·중단 시 소유한 자식만 정리한다.
     with subprocess.Popen(list(plan.command), cwd=plan.path.parent,
-                          env=child_environment(), shell=False) as process:
+                          env=child_environment(plan.environment), shell=False) as process:
         try:
             return process.wait()
         except BaseException:

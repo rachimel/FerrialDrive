@@ -22,11 +22,42 @@ BROWSER_VISIBLE_ROWS = 11
 PRESET_ROW_TOP = 76
 PRESET_ROW_HEIGHT = 44
 PRESET_OPTIONS_OFFSET = 6
+EXTRA_ROW_HEIGHT = 44
+EXTRA_BOX_LEFT = 130
+EXTRA_PLACEHOLDER = "이름=값 또는 --인자  (예: FDRIVE_CROWD_BACKEND=arrays)"
+EXTRA_MAX_CHARACTERS = 1000
 
 
 def preset_layout(width, height, count):
-    panel_width, panel_height = min(760, width - 64), 148 + count * PRESET_ROW_HEIGHT
+    panel_width = min(760, width - 64)
+    panel_height = 148 + count * PRESET_ROW_HEIGHT + EXTRA_ROW_HEIGHT
     return (width - panel_width) // 2, (height - panel_height) // 2, panel_width, panel_height
+
+
+def extra_field_top(y, plan):
+    """추가 옵션 칸의 위쪽 좌표. 체크박스 줄이 있으면 그 아래에 둔다."""
+    has_options = plan.supports_mute or plan.supports_hardware_benchmark
+    return (y + PRESET_ROW_TOP + len(plan.presets) * PRESET_ROW_HEIGHT + PRESET_OPTIONS_OFFSET
+            + (EXTRA_ROW_HEIGHT if has_options else 0))
+
+
+def _append_extra(session, text):
+    text = "".join(" " if char in "\r\n\t" else char for char in text)
+    session.extra = (session.extra + text)[:EXTRA_MAX_CHARACTERS]
+
+
+def _handle_extra_key(session, event, pico):
+    """입력 중에는 글자 키를 체크박스 단축키로 처리하지 않는다. 처리했으면 True다."""
+    control = getattr(event, "mod", 0) & pico.KMOD_CTRL
+    if event.key in (pico.SDLK_ESCAPE, pico.SDLK_TAB):
+        session.extra_focused = False
+    elif event.key == pico.SDLK_BACKSPACE:
+        session.extra = "" if control else session.extra[:-1]
+    elif control and event.key == pico.SDLK_v:
+        _append_extra(session, (pico.SDL_GetClipboardText() or b"").decode("utf-8", errors="replace").strip())
+    else:
+        return event.key not in (pico.SDLK_UP, pico.SDLK_DOWN, pico.SDLK_RETURN, pico.SDLK_KP_ENTER)
+    return True
 
 
 def handle_preset_event(session, event, pico, width, height):
@@ -35,9 +66,19 @@ def handle_preset_event(session, event, pico, width, height):
     if plan is None:
         return False
     count = len(plan.presets)
-    if event.type == pico.SDL_KEYDOWN:
+    if event.type == pico.SDL_TEXTINPUT:
+        if session.extra_focused:
+            _append_extra(session, event.text)
+    elif event.type == pico.SDL_KEYDOWN:
+        # 키 반복은 입력 칸의 지우기에만 허용해 중복 실행을 막는다.
+        if getattr(event, "repeat", False) and not (session.extra_focused and event.key == pico.SDLK_BACKSPACE):
+            return True
+        if session.extra_focused and _handle_extra_key(session, event, pico):
+            return True
         if event.key == pico.SDLK_ESCAPE:
             session.pending_plan = None
+        elif event.key == pico.SDLK_TAB:
+            session.extra_focused = True
         elif count and event.key in (pico.SDLK_UP, pico.SDLK_DOWN):
             direction = -1 if event.key == pico.SDLK_UP else 1
             session.preset_index = (session.preset_index + direction) % count
@@ -49,6 +90,9 @@ def handle_preset_event(session, event, pico, width, height):
             session.launch_selected()
     elif event.type == pico.SDL_MOUSEBUTTONDOWN and event.button == pico.SDL_BUTTON_LEFT:
         x, y, panel_width, _ = preset_layout(width, height, count)
+        field_top = extra_field_top(y, plan)
+        session.extra_focused = (x + EXTRA_BOX_LEFT <= event.x < x + panel_width - 20
+                                 and field_top <= event.y < field_top + 34)
         row = (event.y - y - PRESET_ROW_TOP) // PRESET_ROW_HEIGHT
         if x + 20 <= event.x < x + panel_width - 20 and 0 <= row < count:
             session.preset_index = row
@@ -69,6 +113,8 @@ def handle_preset_event(session, event, pico, width, height):
 
 def handle_browser_event(browser, event, pico, width):
     """선택·탐색만 처리하고 실행 요청 경로는 호출자에게 돌려준다."""
+    if event.type == pico.SDL_KEYDOWN and getattr(event, "repeat", False):
+        return None
     if event.type == pico.SDL_KEYDOWN:
         if event.key == pico.SDLK_UP:
             browser.move_selection(-1)
@@ -125,8 +171,11 @@ class DropSession:
         self.preset_index = 0
         self.muted = False
         self.hardware_benchmark = False
+        self.extra = ""
+        self.extra_focused = False
+        self.extra_by_path = {}  # Runner를 닫기 전까지 파일별 입력을 기억한다.
 
-    def drop(self, paths, *, preset=None, mute=None, hardware_benchmark=None):
+    def drop(self, paths, *, preset=None, mute=None, hardware_benchmark=None, extra=None):
         self.pending_plan = None
         if len(paths) != 1:
             self.error = "테스트 .py 파일 하나만 드롭한다."
@@ -139,6 +188,8 @@ class DropSession:
                 options["mute"] = True
             if hardware_benchmark:
                 options["hardware_benchmark"] = True
+            if extra:
+                options["extra"] = extra
             plan = self.prepare(Path(paths[0]), **options)
         except Exception as error:
             self.error = f"불러오기 실패: {error}"
@@ -150,6 +201,7 @@ class DropSession:
             self.preset_index = 0
             self.muted = False
             self.hardware_benchmark = False
+            self.extra, self.extra_focused = self.extra_by_path.get(plan.path, ""), False
             self.error = self.error_detail = ""
             return
         try:
@@ -167,8 +219,13 @@ class DropSession:
         plan = self.pending_plan
         if plan is not None:
             preset = plan.presets[self.preset_index].preset_id if plan.presets else None
+            extra = self.extra.strip()
+            self.extra_by_path[plan.path] = extra
             self.drop((plan.path,), preset=preset, mute=self.muted if plan.supports_mute else None,
-                      hardware_benchmark=self.hardware_benchmark if plan.supports_hardware_benchmark else None)
+                      hardware_benchmark=self.hardware_benchmark if plan.supports_hardware_benchmark else None,
+                      extra=extra)
+            if extra and self.error:
+                self.pending_plan = plan  # 입력을 고쳐 다시 실행할 수 있게 선택창을 유지한다.
 
     def poll(self):
         if self.child is None:
@@ -309,7 +366,15 @@ class DropView:
                                         byref(width), byref(height))
         return width.value if result == 0 else len(text) * RUNNER_FONTS[role][1]
 
-    def presets(self, plan, selected_index, *, muted=False, hardware_benchmark=False):
+    def _tail_text(self, text, max_width):
+        if self._text_width(text) <= max_width:
+            return text
+        while text and self._text_width("…" + text) > max_width:
+            text = text[1:]
+        return "…" + text
+
+    def presets(self, plan, selected_index, *, muted=False, hardware_benchmark=False, extra="",
+                extra_focused=False):
         width, height = self.backend.spec.width, self.backend.spec.height
         x, y, panel_width, panel_height = preset_layout(width, height, len(plan.presets))
         colors = RUNNER_COLORS
@@ -342,6 +407,19 @@ class DropView:
                     if plan.supports_mute and plan.supports_hardware_benchmark else
                     "B 벤치마크  |  Enter 실행  |  Esc 취소" if plan.supports_hardware_benchmark else
                     "Space 무음  |  Enter 실행  |  Esc 취소")
+        field_top = extra_field_top(y, plan)
+        box_width = panel_width - EXTRA_BOX_LEFT - 20
+        self._label("추가 옵션", x + 24, field_top + 17, colors["text"], EXTRA_BOX_LEFT - 32)
+        self._fill(x + EXTRA_BOX_LEFT, field_top, box_width, 34,
+                   colors["selected"] if extra_focused else colors["panel"])
+        shown = extra + ("|" if extra_focused else "")
+        self._label(self._tail_text(shown, box_width - 20) if shown else EXTRA_PLACEHOLDER,
+                    x + EXTRA_BOX_LEFT + 10, field_top + 17,
+                    colors["text"] if shown else colors["muted"], box_width - 20)
+        if extra_focused:
+            hint = "Ctrl+V 붙여넣기  |  Ctrl+Backspace 전체 삭제  |  Enter 실행  |  Tab·Esc 입력 종료"
+        else:
+            hint += "  |  Tab 추가 옵션"
         self._label(hint, x + 24, y + panel_height - 18, colors["muted"], panel_width - 48)
 
     def _wrap_error(self, message, max_width, max_lines):
@@ -390,7 +468,7 @@ class DropView:
 def run_gui(*, frame_limit=None, backend=None, view_factory=DropView, browser=None):
     if frame_limit is not None and (not isinstance(frame_limit, int) or frame_limit <= 0):
         raise ValueError("프레임 제한은 양수 정수여야 한다.")
-    backend = backend if backend is not None else PicoWindow(accept_files=True)
+    backend = backend if backend is not None else PicoWindow(accept_files=True, accept_text=True)
     backend.open(LAUNCHER_WINDOW)
     session = DropSession()
     view = None
@@ -422,7 +500,8 @@ def run_gui(*, frame_limit=None, backend=None, view_factory=DropView, browser=No
             view.error(session.error or browser.error)
             if session.pending_plan is not None:
                 view.presets(session.pending_plan, session.preset_index, muted=session.muted,
-                             hardware_benchmark=session.hardware_benchmark)
+                             hardware_benchmark=session.hardware_benchmark, extra=session.extra,
+                             extra_focused=session.extra_focused)
             backend.present()
             frames += 1
             if frame_limit is not None and frames >= frame_limit:

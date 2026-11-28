@@ -76,6 +76,25 @@ python Tools/unit_test_runner/run.py samples/unit_test_runner/basic_flow.py
 
 `--frames N`은 제한 프레임 실행용이다. GUI에서는 Runner 프레임을 제한하며, 파일 인자 실행에서는 테스트에 제한값을 전달한다.
 
+## 추가 옵션 입력
+
+선택창이 열리는 테스트는 `추가 옵션` 칸(클릭 또는 Tab)에 한 줄을 입력할 수 있다. 앞쪽의 대문자 `이름=값`은 자식 프로세스의 환경 변수, 그 뒤 `-`로 시작하는 부분은 명령 인자다. 인자는 선택지 인자 뒤에 붙는다. 공백이 있는 값은 따옴표로 묶고 Windows 역슬래시는 그대로 쓴다. 셸은 거치지 않는다.
+
+```text
+FDRIVE_CROWD_BACKEND=arrays FDRIVE_TARGET_BACKEND=columns
+```
+
+Combat Test의 하드웨어 벤치마크는 기본으로 상세 함수·메모리 계측을 켠다. 계측 없이 직접 조작을 재려면 `--no-instrumentation`을 넣는다. 상세·메모리 계측과 GPU 시간 질의를 끄고 프레임 시간만 기록하므로 함수별 원인 분석에는 쓸 수 없다. 환경 변수와 함께 쓸 때는 `이름=값` 뒤에 둔다. 30기·180기 선택지의 자원 제한은 그대로이며, 제한 없이 재려면 `--no-resource-limits`를 더한다.
+
+```text
+FDRIVE_CROWD_BACKEND=arrays --no-instrumentation --no-resource-limits
+```
+
+- Ctrl+V 붙여넣기, Ctrl+Backspace 전체 삭제, Tab·Esc 입력 종료, Enter 실행. 커서는 끝에 고정한다.
+- 입력 중에는 `B`·`Space` 단축키가 동작하지 않는다. 형식 오류로 실행하지 못하면 선택창과 기존 테스트를 유지한다.
+- 입력은 Runner를 닫기 전까지 파일별로 기억한다. 저장하지 않는다.
+- 하드웨어 벤치마크에도 전달된다. 보고서의 `군집 backend / 표적 backend` 행으로 적용 여부를 확인한다. `arrays`·`cpp`는 C++ 확장 빌드(`python automate/run.py render-batch`)가 필요하고 GPU 기능 가드와 함께 쓸 수 없다.
+
 ## 새 독립 테스트
 
 파일 맨 위에 모듈 docstring으로 **제목과 짧은 소개**를 작성한다. 첫 줄은 제목, 빈 줄 뒤 나머지는 소개다. Runner에서 파일을 선택하면 제목·소개 최대 두 줄·실행 상태/사유를 표시한다. 긴 소개는 말줄임한다. 설명이 없는 기존 파일은 파일명과 `등록된 소개 없음`을 표시하며 실행 가능 여부는 바뀌지 않는다. 문법 오류로 소스를 읽을 수 없으면 파일명과 문법 오류 사유를 표시한다.
