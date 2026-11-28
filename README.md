@@ -7,12 +7,13 @@ JRPG식 3/4 Top-Down 화면과 사전 렌더링한 2D 에셋을 사용한다.
 
 본편 진입점은 `python main.py`다. 타이틀에서 **START → NEW GAME**을 선택하면 Shock Bot 한 기와 훈련 교전을 시작한다. **Esc**로 일시정지 메뉴를 열고 **F5**로 교전을 다시 시작한다. 기본 도형으로 실행하려면 `python main.py --demo --mute`를 사용한다.
 
-3D 제작 기준은 **Blender 모델링 → 리그 없는 형상 → Unreal 새 리깅·애니메이션·프리렌더 → PNG 파츠+JSON → 툴 2D 조립·패킹 → Pico2D**다. 기존 Blender 리그는 재사용하지 않는다. 프리렌더는 Unreal에서 수행하고 PNG 파츠+JSON을 툴의 2D 조립·패킹으로 인계한다.  동작은 짧은 초안을 전체 재생하며 검수·수정한다. [역할·지원 상태](docs/ai-asset-pipeline/unreal_pipeline.md)를 따른다.
+3D 에셋은 **Blender 모델링 → 리그 없는 형상 인계 → Unreal 새 리깅·애니메이션 → 전체 재생 검수** 순서로 제작한다. 플레이어는 glTF 스킨 메시·동작과 전투 메타데이터를 Pico2D/OpenGL에서 직접 사용한다. 적과 2D 에셋은 Unreal의 프리렌더 파츠를 아틀라스로 패킹해 재생한다. [제작·인계 규약](docs/ai-asset-pipeline/unreal_pipeline.md)
 
 이동·UI 훈련장은 `tests/sword_movement_test.py`에서 이동·검 공격·표적 명중과 UI v2를 함께 확인한다. 게임 에셋 없는 공개 도형 시연은 `--demo`로 실행한다. [현재 범위와 조작](docs/unit-tests/ui_unit_test.md)을 따른다.
 
 - [사전 PRD](docs/Ferrial_Drive_PRE_PRD_v0.1.md): 게임 방향, 현재 결정한 규칙, 미정 사항
 - [전투 테스트](samples/combat_test_v1_5/README.md): 다수 적 교전 실행·조작·검증 범위
+- [전투 밸런스 CSV](combat_balance.csv): 무기·필살기·Break 등의 훈련장 시험값
 - [검 이동 Unit Test](docs/unit-tests/sword_movement.md): 검 장착 기체·1km 흙바닥·눈금·달리기/대시/부스트·그림자
 - [UI 작업 정리](docs/unit-tests/ui_checkpoint.md): 완료 범위·모듈 책임·미완료·다음 작업·검증 상태
 - [UI Unit Test 명세](docs/unit-tests/ui_unit_test.md): 현재 우선 검증할 두 장면·입력·HUD·애니메이션
@@ -54,15 +55,15 @@ JRPG식 3/4 Top-Down 화면과 사전 렌더링한 2D 에셋을 사용한다.
 | `samples/conversation_log_viewer/` | 실제 기록과 분리된 가짜 대화 시연 데이터 |
 | `samples/unit_test_runner/` | 공통 실행기의 두 화면·흐름 전환 샘플 |
 | `Tools/portrait_editor/` | 표정 스튜디오와 영역 지정 도구 |
-| `Tools/blender_pipeline/` | Blender 모델링·반환 파일 검사·기존 렌더/패킹 |
-| `Tools/unreal_pipeline/` | Unreal FK/Sequencer 조작·기존 골격 FBX 왕복. 신규 리그 반환은 별도 연결 대상 |
+| `Tools/blender_pipeline/` | Blender 모델링·형상 인계·검사 |
+| `Tools/unreal_pipeline/` | Unreal FK/Sequencer 작업본·동작 검토 |
 | `automate/` | 자동화 진입점·실행 파일/런타임·필수 입력 분리·Unreal 새 리그 작업 |
 | `Tools/SSheetCutil.py` | 기존 스프라이트 시트 편집 도구 |
 | `run_portrait_editor.cmd` | 로컬 표정 스튜디오 실행 파일 |
 
 루트 `Unit Test Runner.lnk`를 열고 `tests/sword_movement_test.py`를 선택하거나 열린 Runner 창에 드롭한다. `python tests/sword_movement_test.py`로도 직접 실행한다. [실행·입력·설정](samples/sword_movement/README.md)을 따른다.
 
-UI 실행에는 Python 3.11·`requirements-ui.txt`의 Pico2D가 필요하다. 현재 사용하는 [역할별 폰트와 이용 조건](data/fonts/README.md)은 저장소에 포함하므로 복제 후 별도 폰트 다운로드·시스템 설치 없이 프로젝트 파일을 직접 읽는다.
+UI와 전투 실행 환경은 Python 3.11 이상에서 `python -m pip install -r requirements-ui.txt`로 준비한다. 전투 오디오와 WAV 미리보기는 CMake와 C 컴파일러를 설치한 환경에서 `python automate/run.py audio-engine`으로 한 번 빌드한다. Windows에서는 x64 Visual Studio C++ 빌드 도구를 사용한다. 플레이어 메시 렌더러는 NumPy를 사용한다. Pico2D는 창·입력을 맡고 Numba와 orjson은 전투 수치 계산과 아틀라스 JSON 읽기에 사용한다. [역할별 폰트와 이용 조건](data/fonts/README.md)은 저장소에 포함한다.
 
 공통 실행기는 Pico2D가 설치된 Python으로 실행한다. 파일 인자 없이 실행하면 대기 GUI가 열린다. 그 창에 `samples/unit_test_runner/basic_flow.py`를 드롭해 두 화면 샘플을 실행한다. 이 샘플은 위 UI 메뉴·전투 HUD와 별개다.
 
@@ -85,8 +86,8 @@ python Tools/unit_test_runner/run.py
 
 - [표정 스튜디오](docs/tool-usage/portrait_editor.md)
 - [Blender 모델링·기존 출력](docs/ai-asset-pipeline/blender_pipeline.md)
-- [Unreal 제작·프리렌더·2D 인계](docs/ai-asset-pipeline/unreal_pipeline.md)
-- [Unreal 도구와 기존 작업본](Tools/unreal_pipeline/README.md)
+- [Unreal 제작과 게임용 메시·아틀라스 인계](docs/ai-asset-pipeline/unreal_pipeline.md)
+- [Unreal 동작 검토](Tools/unreal_pipeline/README.md)
 
 ## Git 관리 범위
 

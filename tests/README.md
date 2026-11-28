@@ -5,13 +5,11 @@ Pico2D가 설치된 Python으로 실행하거나 Unit Test Runner에서 파일�
 | 진입점 | 확인 범위 |
 | --- | --- |
 | [`adv_scene_test.py`](../docs/unit-tests/adv_scene.md) | 한·영 프롤로그, 저장·스킵·AUTO·Backlog |
-| `sword_movement_test.py` | 이동·검 4타·부스트·보간·훈련 표적·UI v2 |
-| `sword_movement_speed_test.py` | 동일 훈련장의 3배속 시험 |
-| `overdrive_rainbow_test.py` | 오버드라이브 기체 림·검 Trail·HUD의 무지개 순환 시험 |
-| `combat_test_v1_5.py` | 소형 22기·중형 6기·인간형 2기의 다수 교전·검 넉백·기존 플레이어/HUD 연결 |
-| `combat_test_v1_5_speed_test.py` | 같은 30기 교전에서 플레이어 이동·공격 전진 3배 |
+| `sword_movement_test.py` | 이동·검 4타·부스트·보간·훈련 표적·UI v2·카타나/샷건 Break Assault |
+| `part_composition_test.py` | 저폴리 플레이어 메시·무장 부착·메시 그림자 비교 |
+| `combat_test_v1_5.py` | 30·180·1,000기 교전과 하드웨어 벤치마크 체크박스 |
+| `hardware_profile_benchmark.py` | 벤치마크 실행 엔진·직접 CLI 진입점 |
 | `asset_loader_test.py` | 2D 에셋 툴 |
-| `frame_interpolation_unreal_test.py` | 로컬 Unreal 검 동작의 보간·블러 비교 |
 | `texture_compression_test.py` | 텍스처 압축·화질·저장량 비교 |
 | `massive_energy_particle_stress.py` | GPU 입자 부하·단계별 시간 비교 |
 
@@ -22,4 +20,28 @@ python tests/sword_movement_test.py --demo
 
 이동·UI 조작은 [훈련장 안내](../samples/sword_movement/README.md), UI 범위는 [공통 명세](../docs/unit-tests/ui_unit_test.md)를 따른다. `--demo`는 실제 게임 에셋 없이 공개 도형·수치로 실행한다.
 
+Combat Test Runner 선택창의 하드웨어 벤치마크 체크박스는 현재 기본 플레이어 메시의 30·180·1,000기 부하를 제공한다. 별도 메시 비교는 벤치마크 엔진의 명령줄 프리셋을 사용한다. [직접 조작과 보고서](../docs/tool-usage/hardware_profile_benchmark.md#combat-test-연결과-보고서)
+
 `automated/`는 화면을 직접 조작하는 프로그램 목록과 분리한 자동 검사다. Unreal 수치·이관 검사도 이 폴더에서 실행한다. `rendering/`은 실제 GPU 픽셀 검사를 담는다. 자동 검사 통과와 사용자 직접 조작·외관 승인은 구분한다.
+
+본편 렌더러 전환 검사는 `python -m unittest discover -s tests/rendering -p test_game_render_handoff.py -q`로 실행한다. 실제 창에서 타이틀·교전의 직접 OpenGL과 ADV의 Pico2D SDL 렌더러를 왕복하며 자원 수명을 확인한다.
+
+## 자동 검사 실행
+
+C++ 군집 후보는 빌드 후 `FDRIVE_CPP_TESTS=1`로 `test_native_crowd_batch.py`를 선택 실행한다. 입력 바이트·동일 깊이 순서·지연 반복자·빈 입력·실패 복구를 기존 Python과 대조한다. `tests/rendering/test_native_crowd_batch.py`는 별도 실행하며 공개 수치 데이터로 GPU 명령·가시 인스턴스와 SSBO 범위·프로그램 바인딩 복원을 검사한다. 실제 교전 회귀는 `FDRIVE_GPU_TESTS=1`, `FDRIVE_CROWD_BACKEND=cpp`를 지정한 `test_enemy_batch.py -k frame_upload`로 실행한다. Python GL 기능 가드를 켜는 다른 검사에는 C++ 후보를 연결하지 않는다.
+
+`test_hud_panel_atlas.py`는 선택형 패널 공용 페이지의 픽셀, 연속 제출 묶기, LRU 퇴출·슬롯 재사용, 용량 제한과 복사 실패 시 상태 복원을 검사한다. `FDRIVE_GPU_TESTS=1`이면 native GL 공용 페이지와 SDL 호환 경로를 함께 실행한다. 기본 렌더러는 개별 마스크를 유지하며 실제 성능 대조는 하드웨어 벤치마크의 `--compare baseline shared_hud_panel_atlas`를 사용한다.
+
+`test_hud_preparation.py`는 미니맵 표식 일괄 기록, HIT/DAMAGE 투영 형상 재사용, 대화 텍스트 직접 큐 기록을 검사한다. 기본 소프트웨어 검사와 `FDRIVE_GPU_TESTS=1`의 SDL OpenGL·native GL 검사에서 전후 픽셀을 대조한다. 고정 수치 입력의 자동 검사는 실제 교전 재생과 직접 조작 검증을 대신하지 않는다.
+
+`test_target_sync.py`는 배치 표적 동기화의 생존 순서·처치 보류·좌표 투영·리셋·이전 스냅샷 보존과 HUD 본체 좌표의 생성/제거를 검사한다. `test_new_combat_actions.py`와 `test_movement_hud_integration.py`의 표적·HUD 동작 검사도 함께 실행한다.
+
+기본 적 Grid는 실제 셀 크기를 유지하면서 해시 버킷을 예약 몸체 수의 16배 이상으로 확보한다. `test_enemy_grid_candidates.py`는 기존 2배 버킷과 새 기본 경로의 이동·밀어내기 결과를 대조한다. 해시 충돌 감소를 전체 프레임 개선이나 실제 접촉 수 감소로 해석하지 않는다.
+
+적 공간 탐색은 기본 `grid_incremental`이다. 같은 하드웨어 벤치마크 명령 앞에서 PowerShell의 `$env:FDRIVE_ENEMY_BROADPHASE='grid'`로 원래 Grid, `grid_cached`로 주변 전체 재수집과 비교하거나 `bvh`·`quadtree`를 선택한다. 종료 후 `Remove-Item Env:\FDRIVE_ENEMY_BROADPHASE`로 해제한다. 1,000기에서는 트리 후보의 성능 이득을 확인하지 못했으며 기본으로 자동 전환하지 않는다. 동작 대조는 `python -m unittest discover -s tests/automated -p 'test_enemy*.py' -q`로 실행한다. 선택형 GPU 검사 건너뜀은 충돌 검사 통과 수와 구분한다.
+
+`grid_sparse`는 전체 비트셋 초기화·빈 워드 선형 탐색을 제거한 비교 후보다. 1,000기에서 기본 경로보다 빠름을 확인하지 못해 선택 실행으로 유지한다. `test_enemy_sparse_candidates.py`는 64·4,096·262,144 경계와 반복 재사용, 4,097기에서의 실제 이동·충돌을 검사한다.
+
+Pico2D가 설치된 프로젝트 Python에서 `python -m unittest discover -s tests/automated -q`로 기본 검사를 실행한다. `FDRIVE_GPU_TESTS=1`을 설정하면 `automated/` 안의 선택형 실제 OpenGL 검사가 추가된다. Windows PowerShell에서는 `$env:FDRIVE_GPU_TESTS='1'`로 설정한 프로세스에서 실행한다. `rendering/`의 실제 GPU 픽셀 검사는 별도 진입점이며 기본 자동 검사 개수에 포함되지 않는다. 건너뛴 검사는 통과로 세지 않는다.
+
+초기 1대1 도형 전투 프로토타입은 `tests/prototype/`에 보존한다. 현재 게임의 기본 자동 검사에는 포함되지 않으며 `python -m unittest discover -s tests/prototype -q`로 별도 실행한다. 현재 교전 경로는 `tests/automated/`의 이동·교전·HUD 검사를 사용한다.
