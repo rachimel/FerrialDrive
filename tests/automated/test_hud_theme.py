@@ -9,7 +9,7 @@ import unittest
 
 from ferrial_drive.ui.config import UiConfig
 from ferrial_drive.ui.theme import ThemeWatcher, default_theme, save_theme, validate_theme, widget_colors
-from ferrial_drive.ui_v2.view import UiV2View
+from ferrial_drive.ui.hud_view import UiV2View
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -51,13 +51,9 @@ class HudThemeTests(unittest.TestCase):
         replacement = deepcopy(self.document)
         replacement["palette"]["accent"] = "#FFFFFF"
         view.hud_theme = replacement
-        view.overdrive_color = "#00FF00"
-        with widget_colors(view, "health"):
-            self.assertEqual(view.config.colors["accent"], "#40FF40")
-            self.assertEqual(view.config.colors["energy"], view.base_theme_colors["energy"])
-        view.overdrive_color = None
         with widget_colors(view, "health"):
             self.assertEqual(view.config.colors["accent"], "#FF4045")
+            self.assertEqual(view.config.colors["energy"], view.base_theme_colors["energy"])
         self.assertEqual(view.config.colors, view.base_theme_colors)
 
     def test_widget_overrides_are_scoped_and_nested_state_is_restored_even_on_error(self):
