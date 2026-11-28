@@ -235,6 +235,10 @@ JSON의 `benchmark.frames[].memory_paths`에 빠른 프레임을 포함한 보�
 
 `FDRIVE_TARGET_BACKEND=dict|columns`로 교전 HUD의 시야·레이더 접촉 판정 경로를 선택한다. 기본은 `dict`다. `columns`는 NumPy 배열로 판정하며 적 64기 미만·훈련 표적은 `dict` 경로를 쓴다. 보고서의 `target_backend`에 기록하고, 값이 다른 실행은 반복 편차 판정에 섞지 않는다.
 
+## 생존 적 수별 구간
+
+교전 벤치마크는 계측 옵션과 무관하게 프레임마다 `alive_enemies`, `enemy_projectiles`, `combat_result`를 기록한다. 단계 시간을 잰 뒤에 읽으므로 단계별 시간에는 포함하지 않는다. 보고서의 `생존 적 수별 구간`은 교전 중 프레임을 0·1·2~10·11~100·101~500·501기 이상으로 나누고 교전 종료 뒤는 따로 둔다. 보존한 최근 프레임 전체를 사용한다. `느린 프레임과 전투 이벤트`와 함수별 시간(`function_timings_ns`)은 작업 예산을 넘긴 프레임만의 값이므로 구간의 대표값으로 쓰지 않는다.
+
 ## 군집 backend 선택
 
 `FDRIVE_CROWD_BACKEND=python|cpp|arrays`. 기본은 `python`이며 보고서의 `crowd_backend`에 기록한다. 값이 다른 실행은 반복 편차 판정에 섞지 않는다.

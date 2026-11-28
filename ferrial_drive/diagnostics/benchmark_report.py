@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 import json
+from math import ceil
 from pathlib import Path
 
 from .benchmark_flamegraph import write_flamegraph, write_frame_flamegraph
@@ -30,6 +31,43 @@ def budget_tier_details(benchmark):
     return lines + ["", "등급 판정은 프레임 작업 시간만 사용한다. 실측 FPS와 프레임 대기는 반영하지 않는다."]
 
 
+ALIVE_BUCKETS = (("0기", 0, 0), ("1기", 1, 1), ("2~10기", 2, 10), ("11~100기", 11, 100),
+                 ("101~500기", 101, 500), ("501기 이상", 501, None))
+
+
+def nearest_rank(values, fraction):
+    ordered = sorted(values)
+    return ordered[max(0, ceil(len(ordered) * fraction) - 1)]
+
+
+def alive_bucket_details(benchmark):
+    """교전 중 프레임을 생존 적 수로 나누고, 교전 종료 뒤 프레임은 따로 둔다."""
+    frames = [row for row in benchmark.get("frames", ()) if "alive_enemies" in row]
+    if not frames:
+        return []
+    groups = [(f"교전 중 · {label}", [row for row in frames if row["combat_result"] == "running"
+               and row["alive_enemies"] >= low and (high is None or row["alive_enemies"] <= high)])
+              for label, low, high in ALIVE_BUCKETS]
+    groups += [(f"교전 종료 뒤 · {label}", [row for row in frames if row["combat_result"] == result])
+               for label, result in (("승리", "victory"), ("패배", "defeat"))]
+    budget = 1000 / benchmark["target_fps"] if benchmark.get("target_fps") else None
+    lines = ["", "### 생존 적 수별 구간", "",
+             f"보존한 {len(frames)}프레임 전체를 나눈다. 느린 프레임만 고른 값이 아니다. 생존 수는 각 프레임의 update 뒤 값이다.",
+             "", "| 구간 | 프레임 | 작업 평균 ms | p50 | p95 | update 평균 | draw 전체 평균 | 평균 간격 FPS | 예산 초과 % | 적 탄환 평균 |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for label, rows in groups:
+        if not rows:
+            continue
+        mean = lambda key: sum(row.get(key, 0) for row in rows) / len(rows)
+        work = [row["work_ms"] for row in rows]
+        interval = mean("interval_ms")
+        missed = None if budget is None else 100 * sum(value > budget for value in work) / len(work)
+        lines.append(f"| {label} | {len(rows)} | {number(mean('work_ms'))} | {number(nearest_rank(work, .5))} | "
+                     f"{number(nearest_rank(work, .95))} | {number(mean('update_ms'))} | {number(mean('draw_submit_ms'))} | "
+                     f"{number(1000 / interval if interval else None)} | {number(missed)} | {number(mean('enemy_projectiles'))} |")
+    return lines
+
+
 def worst_frame_details(benchmark, limit=5):
     """계측 옵션과 무관하게 급등 프레임을 드러낸다. 평균에는 이 프레임들이 포함돼 있다."""
     frames = [row for row in benchmark.get("frames", ()) if "work_ms" in row]
@@ -37,12 +75,13 @@ def worst_frame_details(benchmark, limit=5):
         return []
     ranked = sorted(enumerate(frames, 1), key=lambda item: -item[1]["work_ms"])[:limit]
     lines = ["", "### 가장 느린 프레임", "",
-             "| 프레임 | 작업 ms | events | update | draw 전체 | present |",
-             "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+             "| 프레임 | 작업 ms | events | update | draw 전체 | present | 생존 적 | 교전 상태 |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"]
     for position, row in ranked:
         phases = " | ".join(number(row.get(key)) for key in
                             ("events_ms", "update_ms", "draw_submit_ms", "present_ms"))
-        lines.append(f"| {row.get('frame', position)} | {number(row['work_ms'])} | {phases} |")
+        lines.append(f"| {row.get('frame', position)} | {number(row['work_ms'])} | {phases} | "
+                     f"{row.get('alive_enemies', '—')} | {row.get('combat_result', '—')} |")
     return lines
 
 
@@ -273,6 +312,7 @@ def render_report(result, limits=None, *, flamegraph=False, ground_flamegraph=Fa
             values = values or {}
             lines.append("| " + label + " | " + " | ".join(number(values.get(key)) for key in ("mean", "p50", "p95", "p99", "max")) + " |")
         lines += budget_tier_details(benchmark)
+        lines += alive_bucket_details(benchmark)
         lines += worst_frame_details(benchmark)
         if excluded := benchmark.get("excluded_capture_seconds"):
             lines += ["", f"화면 캡처 {number(excluded)}초는 구간·작업 시간과 실측 FPS에서 제외했다. "

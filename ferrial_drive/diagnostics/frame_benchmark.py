@@ -80,6 +80,18 @@ def summarize_frames(rows, *, target_fps, expected_frames, elapsed_seconds):
                          "Windows의 짧은 구간은 여러 프레임을 묶어 해석한다."}
 
 
+def combat_state_sample(program):
+    """update를 마친 프레임의 생존 적 수·적 탄환 수·교전 상태. 교전이 없으면 비운다."""
+    encounter = getattr(program, "encounter", None)
+    if encounter is None:
+        return {}
+    batch = getattr(encounter, "movement_batch", None)
+    alive = (batch.living_count(encounter.enemies.storage) if batch is not None
+             else sum(enemy.alive for enemy in encounter.enemies.values()))
+    return {"alive_enemies": alive, "enemy_projectiles": len(encounter.projectiles),
+            "combat_result": encounter.result}
+
+
 def benchmark_program(program, canvas, *, target_fps=165, frames=600, warmup=120, paced=True,
                       before_step=None, interactive=False, sample_capacity=3600, on_status=None, on_sample=None,
                       measure_gpu_draw=True, should_continue=None, frame_trace=None, measure_phase_memory=False,
@@ -196,6 +208,8 @@ def benchmark_program(program, canvas, *, target_fps=165, frames=600, warmup=120
                        "interval_ms": (ended-started-capture_seconds)*1000}
                 if capture_frame is not None:
                     row["capture_ms"] = capture_seconds*1000
+                # 단계 시간을 모두 잰 뒤에 읽는다. 계측 옵션과 무관하게 적 수별 구간을 나눈다.
+                row.update(combat_state_sample(program))
                 if frame_trace is not None:
                     row.update(frame=total_measured, session_ms=(started - measured_start)*1000,
                                update_thread_cpu_ms=(thread_updated - thread_started) / 1e6,
