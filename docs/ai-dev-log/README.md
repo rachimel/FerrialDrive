@@ -1,5 +1,6 @@
 # AI 개발 로그
 
+- [2026-11-28 본편 OpenGL Core 프로필 전환](2026-11-28-core-main-migration.md) — 재생·장면 전환의 GL 오류 0, RenderDoc 전투 캡처, 성능 비교 판정 불가.
 - [2026-11-28 월드 그리기 분리와 세션 전후 성능](2026-11-28-world-draw-split-session-benchmark.md) — world_painter 분리. 세션 시작 대비 FPS +5.3%·work 평균 -4.9%·Private 피크 -52MiB, p95·p99는 편차 안.
 - [2026-11-28 MovementApplication 분리 3단계: 궁극기](2026-11-28-movement-app-ultimate-split.md) — UltimateVisuals 표현·상태 분리, mark_target_hit 명중 표시 통합. 재생 전투 결과 동일.
 - [2026-11-28 MovementApplication 분리 2단계: 무장](2026-11-28-movement-app-weapons-split.md) — MissileFlight, 톤파 순수 함수, GunSettings·ShotgunSettings 발사 계획. 재생 전투 결과 동일, 명중 적용 통합은 확인 대기.

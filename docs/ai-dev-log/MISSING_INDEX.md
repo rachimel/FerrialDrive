@@ -1466,3 +1466,8 @@
 ## FDLOG-20261128-core-step2
 
 - [Core 전환 2단계](2026-11-28-core-step2-base-renderer.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-core-step2:scope]]. 개별 발언 시각. 검색 단서: `응, 기본 렌더러`.
+
+## FDLOG-20261128-core-main
+
+- [본편 Core 전환](2026-11-28-core-main-migration.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-core-main:scope]]. 개별 발언 시각. 검색 단서: `그러면 본편을 Core로 바꿔줘`.
+- ACCEPTANCE(A1) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261128-core-main:A1]]. 단계 순서 제안에 대한 별도 응답.
