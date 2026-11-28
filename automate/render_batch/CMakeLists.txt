@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(fdrive_render_batch LANGUAGES CXX)
 find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
-Python_add_library(_fdrive_render_batch MODULE WITH_SOABI crowd_batch.cpp)
+Python_add_library(_fdrive_render_batch MODULE WITH_SOABI crowd_batch.cpp crowd_playback.cpp crowd_select.cpp)
 target_compile_features(_fdrive_render_batch PRIVATE cxx_std_17)
 if(MSVC)
     target_compile_options(_fdrive_render_batch PRIVATE /utf-8 /fp:precise /W4)

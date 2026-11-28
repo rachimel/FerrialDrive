@@ -66,6 +66,7 @@ ENEMY_FIELDS = tuple(field.name for field in fields(EncounterEnemy))
 
 
 class EnemyView(EncounterEnemy):
+    profile_version = 0
     position_m = vector_field("x", "y")
     facing = vector_field("fx", "fy")
     remaining_seconds = scalar_field("remaining")
@@ -116,6 +117,7 @@ class EnemyView(EncounterEnemy):
     @profile.setter
     def profile(self, profile):
         self._profile = profile
+        EnemyView.profile_version += 1  # 종류 번호를 캐시하는 렌더 경로의 무효화 기준
         record = self._record
         record.radius, record.speed = profile.radius_m, profile.speed_mps
         record.melee_reach = profile.melee_reach_m if profile.kind != "medium" else -1.

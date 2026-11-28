@@ -428,6 +428,11 @@ class EnemyMovementBatch:
         return int(np.count_nonzero((bodies["health"] > 0) | bodies["defeat_deferred"]))
 
     def project_rows(self, storage, rows, projection, camera):
+        xs, ys = self.project_arrays(storage, rows, projection, camera)
+        return zip(rows.tolist(), xs.tolist(), ys.tolist())
+
+    def project_arrays(self, storage, rows, projection, camera):
+        """적 행의 화면 x와 접지점 y 배열."""
         bodies = self._bodies(storage)
         ppm, zoom = projection.pixels_per_meter, camera.zoom
         cx, cy = camera.position
@@ -435,7 +440,7 @@ class EnemyMovementBatch:
         ox, oy = camera.feedback_offset_pixels
         xs = (bodies["x"][rows] * ppm - cx) * zoom + hw + ox
         ys = (bodies["y"][rows] * ppm * projection.y_scale - cy) * zoom + hh + oy
-        return zip(rows.tolist(), xs.tolist(), ys.tolist())
+        return xs, ys
 
     def advance(self, world, seconds, start, end, *, reactions_only=False, cell_size=None):
         storage = world.enemies.storage
