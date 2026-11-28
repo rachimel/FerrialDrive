@@ -8,7 +8,7 @@ from unittest.mock import patch
 from ferrial_drive.rendering.canvas import PicoCanvas
 from ferrial_drive.rendering.primitive_batch import PrimitiveBatch
 from ferrial_drive.ui.components import Rect
-from ferrial_drive.ui_v2.pico_renderer import PicoV2Renderer
+from ferrial_drive.ui.hud_renderer import PicoV2Renderer
 
 
 class PrimitiveBatchChecks:

@@ -5,7 +5,7 @@ from math import hypot
 from ferrial_drive.diagnostics.gpu_profile import bind_gl
 
 from .gl_pass import SdlOpenGLPass
-from ferrial_drive.ui_v2.particle_texture import ATLAS_SIZE, build_particle_atlas
+from ferrial_drive.ui.particle_texture import ATLAS_SIZE, build_particle_atlas
 
 
 VERTEX_SHADER = b'''#version 330

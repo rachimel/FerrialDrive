@@ -2,13 +2,18 @@
 
 from contextlib import contextmanager
 import ctypes as ct
+from functools import lru_cache
 from math import cos, hypot, sin, tau
+from struct import Struct
 
 from ferrial_drive.diagnostics.gpu_profile import bind_gl
 from .canvas import renderer_name
 from .gl_pass import COLOR_BUFFER_STATE, SdlOpenGLPass
 from .hud_batch import HudBatchQueue
 from .hud_text_atlas import HudTextAtlas
+
+
+INSTANCE_ROW = Struct("=9f12x")
 
 
 VERTEX_SHADER = b'''#version 330
@@ -56,6 +61,12 @@ def primitive_points(row):
     return tuple((x1 + (x2 - x1) * along + dx * (along - .5) - dy * (edge - .5),
                   y1 + (y2 - y1) * along + dy * (along - .5) + dx * (edge - .5))
                  for along, edge in ((0, 0), (0, 1), (1, 1), (1, 0)))
+
+
+@lru_cache(maxsize=64)
+def _circle_points(segments):
+    angles = (tau * index / segments for index in range(segments + 1))
+    return tuple((cos(angle), sin(angle)) for angle in angles)
 
 
 class PrimitiveInstances(SdlOpenGLPass):
@@ -158,19 +169,20 @@ class PrimitiveBatch:
             self.count = 0
             self.texts.clear()
 
+    def _reserve(self, required):
+        capacity = max(required, 1024, self.capacity * 2)
+        data = (ct.c_float * (capacity * 12))()
+        if self.data is not None:
+            ct.memmove(data, self.data, self.count * INSTANCE_ROW.size)
+        self.data, self.capacity = data, capacity
+        self.stats['buffer_allocations'] += 1
+
     def _append(self, geometry, color, opacity, kind):
         if self.count == self.capacity:
-            capacity = max(1024, self.capacity * 2)
-            data = (ct.c_float * (capacity * 12))()
-            if self.data is not None:
-                ct.memmove(data, self.data, self.count * 48)
-            self.data, self.capacity = data, capacity
-            self.stats['buffer_allocations'] += 1
-        rgba = self.renderer.rgba(color, opacity)
-        row = (*geometry, *(channel / 255 for channel in rgba), kind, 0, 0, 0)
-        offset = self.count * 12
-        for index, value in enumerate(row):
-            self.data[offset + index] = value
+            self._reserve(self.count + 1)
+        red, green, blue, alpha = self.renderer.rgba(color, opacity)
+        INSTANCE_ROW.pack_into(self.data, self.count * INSTANCE_ROW.size, *geometry,
+                               red / 255, green / 255, blue / 255, alpha / 255, kind)
         self.count += 1
         self.stats['primitives'] += 1
 
@@ -196,10 +208,29 @@ class PrimitiveBatch:
 
     def circle(self, x, y, radius, color, opacity=1):
         segments = max(24, round(radius * 2))
-        for index in range(segments):
-            first, second = tau * index / segments, tau * (index + 1) / segments
-            self.line(x + cos(first) * radius, y + sin(first) * radius,
-                      x + cos(second) * radius, y + sin(second) * radius, color, opacity)
+        if self.backend == "immediate":
+            for index in range(segments):
+                first, second = tau * index / segments, tau * (index + 1) / segments
+                self.line(x + cos(first) * radius, y + sin(first) * radius,
+                          x + cos(second) * radius, y + sin(second) * radius, color, opacity)
+            return
+        end = self.count + segments
+        if end > self.capacity:
+            self._reserve(end)
+        points = iter(_circle_points(segments))
+        u, v = next(points)
+        first_x, first_y = round(x + u * radius) + .5, round(y + v * radius) + .5
+        r, g, b, a = self.renderer.rgba(color, opacity)
+        rgba = r / 255, g / 255, b / 255, a / 255
+        pack, data, stride = INSTANCE_ROW.pack_into, self.data, INSTANCE_ROW.size
+        offset = self.count * stride
+        for u, v in points:
+            second_x, second_y = round(x + u * radius) + .5, round(y + v * radius) + .5
+            pack(data, offset, first_x, first_y, second_x, second_y, *rgba, 1)
+            offset += stride
+            first_x, first_y = second_x, second_y
+        self.count = end
+        self.stats['primitives'] += segments
 
     def text(self, *args, **kwargs):
         self.stats['text_submits'] += 1

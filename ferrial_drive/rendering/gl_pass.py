@@ -128,6 +128,20 @@ class SdlOpenGLPass:
             setattr(self, attribute, capacity)
         return count <= (capacity or 0)
 
+    def set_canvas_transform(self):
+        p = self.pico
+        vx, vy, vw, vh = self.viewport
+        sx, sy = ct.c_float(), ct.c_float()
+        p.SDL_RenderGetScale(p.renderer, ct.byref(sx), ct.byref(sy))
+        self.glUniform4f(self.uniforms["screenTransform"], vx, vy, sx.value, sy.value)
+        if p.SDL_RenderIsClipEnabled(p.renderer):
+            clip = p.SDL_Rect()
+            p.SDL_RenderGetClipRect(p.renderer, ct.byref(clip))
+            vx, vy = vx + int(clip.x * sx.value), vy + int(clip.y * sy.value)
+            vw, vh = int(clip.w * sx.value), int(clip.h * sy.value)
+        self.glEnable(0x0C11)
+        self.glScissor(vx, self.output_size[1] - vy - vh if self.target_flip > 0 else vy, vw, vh)
+
     @contextmanager
     def batch(self, *, raster_attributes=0):
         if self.depth:
@@ -218,10 +232,10 @@ class TexturedQuadPass(SdlOpenGLPass):
                 self.glUniform1i(self.uniforms["artwork"], 0)
             yield
 
-    def draw(self, texture, size, source, destination, *, premultiplied=False):
+    def draw(self, texture, size, source, destination, *, premultiplied=False, pixel_clip=None):
         if not self.depth:
             with self.batch():
-                self.draw(texture, size, source, destination, premultiplied=premultiplied)
+                self.draw(texture, size, source, destination, premultiplied=premultiplied, pixel_clip=pixel_clip)
             return
         p = self.pico
         if texture is not None:
@@ -230,22 +244,28 @@ class TexturedQuadPass(SdlOpenGLPass):
                 raise RuntimeError('SDL 텍스처 OpenGL 연결 실패')
             if abs(texw.value - 1) > 1e-5 or abs(texh.value - 1) > 1e-5:
                 raise RuntimeError('텍스처 사각형 패스는 정규화된 2D 텍스처가 필요하다.')
-        clip = p.SDL_Rect()
-        vx, vy, vw, vh = self.viewport
-        scale_x, scale_y = ct.c_float(), ct.c_float()
-        p.SDL_RenderGetScale(p.renderer, ct.byref(scale_x), ct.byref(scale_y))
-        left = vx + destination.x * scale_x.value
-        top = vy + destination.y * scale_y.value
-        right, bottom = left + destination.w * scale_x.value, top + destination.h * scale_y.value
-        if p.SDL_RenderIsClipEnabled(p.renderer):
-            p.SDL_RenderGetClipRect(p.renderer, ct.byref(clip))
-            clip = p.SDL_Rect(vx + int(clip.x * scale_x.value), vy + int(clip.y * scale_y.value),
+        if pixel_clip is None:
+            vx, vy, vw, vh = self.viewport
+            scale_x, scale_y = ct.c_float(), ct.c_float()
+            p.SDL_RenderGetScale(p.renderer, ct.byref(scale_x), ct.byref(scale_y))
+            left = vx + destination.x * scale_x.value
+            top = vy + destination.y * scale_y.value
+            right, bottom = left + destination.w * scale_x.value, top + destination.h * scale_y.value
+            if p.SDL_RenderIsClipEnabled(p.renderer):
+                clip = p.SDL_Rect()
+                p.SDL_RenderGetClipRect(p.renderer, ct.byref(clip))
+                pixel_clip = (vx + int(clip.x * scale_x.value), vy + int(clip.y * scale_y.value),
                               int(clip.w * scale_x.value), int(clip.h * scale_y.value))
+            else:
+                pixel_clip = vx, vy, vw, vh
         else:
-            clip = p.SDL_Rect(vx, vy, vw, vh)
+            left, top = destination.x, destination.y
+            right, bottom = left + destination.w, top + destination.h
+        cx, cy, width, height = pixel_clip
+        if self.target_flip > 0:
+            cy = self.output_size[1] - cy - height
         self.glEnable(0x0C11)
-        cy = self.output_size[1] - clip.y - clip.h if self.target_flip > 0 else clip.y
-        self.glScissor(clip.x, cy, clip.w, clip.h)
+        self.glScissor(cx, cy, width, height)
         color = (1, 1, 1, 1)
         if texture is not None:
             rgba = [ct.c_ubyte() for _ in range(4)]
@@ -260,7 +280,7 @@ class TexturedQuadPass(SdlOpenGLPass):
         vertices = ((left, top, source.x, source.y), (left, bottom, source.x, source.y + source.h),
                     (right, top, source.x + source.w, source.y),
                     (right, bottom, source.x + source.w, source.y + source.h))
-        self.submit_quad(vertices, (clip.x, cy, clip.w, clip.h))
+        self.submit_quad(vertices, (cx, cy, width, height))
 
     def submit_quad(self, vertices, clip):
         self.glBegin(0x0005)

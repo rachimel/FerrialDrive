@@ -20,6 +20,7 @@ COLOR_BUFFER = 0x4000
 TRIANGLES = 0x0004
 QUADS = 0x0007
 SDL_VERTEX = Struct("=ffBBBBff")
+TILE_QUAD = Struct("= " + "ff4Bff " * 4)
 
 
 def pointed(pointer, structure):
@@ -75,6 +76,7 @@ class NativeGlRenderer:
         self.logical_size = (0, 0)
         self.drawable_size = self._read_output_size()
         self._draw_ready = False
+        self._draw_extent = (0, 0)
         self._actual_blend = None
         self._texture_enabled = False
         self._actual_texture = None
@@ -151,10 +153,17 @@ class NativeGlRenderer:
     def _target_state(self):
         self.external_draw()
         self.BindFramebuffer(FRAMEBUFFER, self.target.framebuffer if self.target else 0)
-        self.Viewport(*self._pixel_viewport())
-        self._apply_clip()
-        _, _, width, viewport_height = self.viewport()
-        if width > 0 and viewport_height > 0:
+        self._apply_canvas_transform(force_projection=True)
+
+    def _apply_canvas_transform(self, *, force_projection=False):
+        viewport = self.viewport()
+        _, _, width, viewport_height = viewport
+        extent = width, viewport_height
+        self.Viewport(*self._pixel_viewport(viewport))
+        self._apply_clip(viewport)
+        changed = extent != self._draw_extent
+        self._draw_extent = extent
+        if (changed or force_projection) and width > 0 and viewport_height > 0:
             self.MatrixMode(0x1701)
             self.LoadIdentity()
             bottom, top = (viewport_height, 0) if self.target is None else (0, viewport_height)
@@ -162,9 +171,9 @@ class NativeGlRenderer:
             self.MatrixMode(0x1700)
             self.LoadIdentity()
 
-    def _pixel_viewport(self):
+    def _pixel_viewport(self, viewport=None):
         _, height = self.target_size()
-        x, y, width, viewport_height = self.viewport()
+        x, y, width, viewport_height = self.viewport() if viewport is None else viewport
         sx, sy = self.state.scale
         px, py, pw, ph = int(x * sx), int(y * sy), int(width * sx), int(viewport_height * sy)
         output_y = height - py - ph if self.target is None else py
@@ -177,12 +186,12 @@ class NativeGlRenderer:
         self._end_draw()
         return known
 
-    def _apply_clip(self):
+    def _apply_clip(self, viewport=None):
         if self.state.clip is None:
             self.Disable(0x0C11)
         else:
             _, height = self.target_size()
-            x, y, _, _ = self.viewport()
+            x, y, _, _ = self.viewport() if viewport is None else viewport
             sx, sy = self.state.scale
             px, py = int(x * sx), int(y * sy)
             left, top, wide, tall = self.state.clip
@@ -225,14 +234,37 @@ class NativeGlRenderer:
     def get_target(self, renderer):
         return None if self.target is None else self.target.handle
 
+    @contextmanager
+    def canvas_target(self, handle, render_scale, canvas_transform):
+        """타깃과 투영을 함께 설정하고 바깥 그리기 상태를 복원한다."""
+        target = self.texture_for(handle)
+        if target is None or not target.framebuffer:
+            raise RuntimeError("직접 OpenGL 렌더 타깃을 연결할 수 없다.")
+        previous_target, previous_state = self.target, self.state
+        _, viewport, clip = canvas_transform
+        try:
+            self.target = target
+            self.state = TargetState(render_scale, viewport, clip)
+            self._target_state()
+            yield
+        finally:
+            # SDL에서 읽은 배율은 float32다. 원래 값으로 복원하면 정수 viewport가 한 픽셀 달라질 수 있다.
+            previous_state.scale, previous_state.viewport, previous_state.clip = canvas_transform
+            self.target, self.state = previous_target, previous_state
+            self._target_state()
+
     def set_viewport(self, renderer, rectangle):
         viewport = None
         if rectangle:
             rect = pointed(rectangle, self.pico.SDL_Rect)
             viewport = rect.x, rect.y, rect.w, rect.h
-        if self.state.viewport != viewport:
-            self.state.viewport = viewport
-            self._target_state()
+        return self.set_canvas_transform(self.state.scale, viewport)
+
+    def set_canvas_transform(self, scale, viewport):
+        if scale != self.state.scale or viewport != self.state.viewport:
+            self._submit_vertices()
+            self.state.scale, self.state.viewport = scale, viewport
+            self._apply_canvas_transform()
         return 0
 
     def get_viewport(self, renderer, rectangle):
@@ -244,6 +276,9 @@ class NativeGlRenderer:
         if rectangle:
             rect = pointed(rectangle, self.pico.SDL_Rect)
             clip = rect.x, rect.y, rect.w, rect.h
+        return self.set_canvas_clip(clip)
+
+    def set_canvas_clip(self, clip):
         if self.state.clip != clip:
             self._submit_vertices()
             self.state.clip = clip
@@ -260,10 +295,7 @@ class NativeGlRenderer:
     def set_scale(self, renderer, x, y):
         if x <= 0 or y <= 0:
             return -1
-        if self.state.scale != (x, y):
-            self.state.scale = (x, y)
-            self._target_state()
-        return 0
+        return self.set_canvas_transform((x, y), self.state.viewport)
 
     def get_scale(self, renderer, x, y):
         store(x, ct.c_float, self.state.scale[0])
@@ -568,7 +600,7 @@ class NativeGlRenderer:
     def _draw(self, vertices, count, mode, texture=None, indices=None, index_count=0):
         if not count:
             return 0
-        _, _, width, height = self.viewport()
+        width, height = self._draw_extent
         if width <= 0 or height <= 0:
             return 0
         blend = texture.blend if texture else self.draw_blend
@@ -579,11 +611,16 @@ class NativeGlRenderer:
         self._prepare_draw()
         self._draw_material(blend, texture_name)
         vertex = self.pico.SDL_Vertex
-        start, stride = address(vertices), ct.sizeof(vertex)
-        self.VertexPointer(2, 0x1406, stride, start + vertex.position.offset)
-        self.ColorPointer(4, UNSIGNED_BYTE, stride, start + vertex.color.offset)
-        if texture:
+        start = ct.addressof(vertices) if isinstance(vertices, ct.Array) else address(vertices)
+        stride = ct.sizeof(vertex)
+        # 큐가 같은 버퍼를 다시 채워도 GL의 클라이언트 포인터 주소는 유지된다.
+        if self.vertex_stream is not None or self._client_vertex_address != start:
+            self.VertexPointer(2, 0x1406, stride, start + vertex.position.offset)
+            self.ColorPointer(4, UNSIGNED_BYTE, stride, start + vertex.color.offset)
+            self._client_vertex_address = start
+        if texture and (self.vertex_stream is not None or self._client_uv_address != start):
             self.TexCoordPointer(2, 0x1406, stride, start + vertex.tex_coord.offset)
+            self._client_uv_address = start
         if indices and index_count:
             self.DrawElements(mode, index_count, 0x1405, indices)
         else:
@@ -606,6 +643,7 @@ class NativeGlRenderer:
             self.EnableClientState(0x8074)
             self.EnableClientState(0x8076)
             self._draw_ready = True
+            self._client_vertex_address = self._client_uv_address = None
             self._actual_blend = None
             self._actual_texture = None
 
@@ -613,7 +651,8 @@ class NativeGlRenderer:
         if blend != self._actual_blend:
             self._apply_blend(blend)
             self._actual_blend = blend
-        self._set_textured(bool(texture))
+        if bool(texture) != self._texture_enabled:
+            self._set_textured(bool(texture))
         if texture and self._actual_texture != texture:
             self.BindTexture(TEXTURE_2D, texture)
             self._actual_texture = texture
@@ -679,24 +718,27 @@ class NativeGlRenderer:
         return self._copy(handle, source, destination, self.pico.SDL_Rect)
 
     def copy_tiles(self, handle, rectangles):
-        """같은 텍스처의 전체 영역을 호출자가 정한 순서로 제출한다."""
-        if not rectangles:
+        return self._copy_tile_rectangles(handle, len(rectangles), rectangles)
+
+    def copy_tile_grid(self, handle, columns, rows):
+        rectangles = ((left, top, right, bottom) for top, bottom in rows for left, right in columns)
+        return self._copy_tile_rectangles(handle, len(columns) * len(rows), rectangles)
+
+    def _copy_tile_rectangles(self, handle, count, rectangles):
+        if not count:
             return 0
         texture = self.texture_for(handle)
-        size = SDL_VERTEX.size * 4 * len(rectangles)
+        stride = TILE_QUAD.size
+        size = stride * count
         if len(self._quad_data) < size:
             self._quad_data = bytearray(max(size, len(self._quad_data) * 2))
-        data = self._quad_data
-        pack, stride = SDL_VERTEX.pack_into, SDL_VERTEX.size
-        red, green, blue, alpha = texture.modulation
+        data, pack, color = self._quad_data, TILE_QUAD.pack_into, texture.modulation
         for index, (left, top, right, bottom) in enumerate(rectangles):
-            offset = 4 * index * stride
-            pack(data, offset, left, top, red, green, blue, alpha, 0, 0)
-            pack(data, offset + stride, right, top, red, green, blue, alpha, 1, 0)
-            pack(data, offset + 2 * stride, right, bottom, red, green, blue, alpha, 1, 1)
-            pack(data, offset + 3 * stride, left, bottom, red, green, blue, alpha, 0, 1)
+            pack(data, index * stride,
+                 left, top, *color, 0, 0, right, top, *color, 1, 0,
+                 right, bottom, *color, 1, 1, left, bottom, *color, 0, 1)
         vertices = (ct.c_ubyte * size).from_buffer(data)
-        return self._draw(vertices, 4 * len(rectangles), QUADS, texture)
+        return self._draw(vertices, 4 * count, QUADS, texture)
 
     def copy_float(self, renderer, handle, source, destination):
         return self._copy(handle, source, destination, self.pico.SDL_FRect)
@@ -835,7 +877,10 @@ class PicoNativeGl:
 
     def _create_window(self, title, x, y, width, height, flags):
         p = self.pico
-        for option, value in ((p.SDL_GL_DOUBLEBUFFER, 1), (p.SDL_GL_CONTEXT_MAJOR_VERSION, 4),
+        # 창은 색상 합성에 쓰고 깊이 패스는 자체 FBO에서 처리한다.
+        for option, value in ((p.SDL_GL_DOUBLEBUFFER, 1),
+                              (p.SDL_GL_DEPTH_SIZE, 0), (p.SDL_GL_STENCIL_SIZE, 0),
+                              (p.SDL_GL_CONTEXT_MAJOR_VERSION, 4),
                               (p.SDL_GL_CONTEXT_MINOR_VERSION, 3),
                               (p.SDL_GL_CONTEXT_PROFILE_MASK, p.SDL_GL_CONTEXT_PROFILE_COMPATIBILITY)):
             if p.SDL_GL_SetAttribute(option, value):

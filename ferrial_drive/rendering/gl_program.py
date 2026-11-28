@@ -31,8 +31,17 @@ class ShaderProgram:
         gl = {name: bind_gl(pico, name, result, args) for name, (result, args) in signatures.items()}
         self.handle = 0
         self._delete = gl["glDeleteProgram"]
+        cache = getattr(pico, "fdrive_program_cache", None)
+        stages = tuple(stages)
         shaders = []
         try:
+            self.handle = gl["glCreateProgram"]()
+            if not self.handle:
+                raise RuntimeError("OpenGL 프로그램 생성 실패")
+            key = cache.key(stages) if cache is not None else None
+            if cache is not None and cache.restore(key, self.handle):
+                self.uniforms = {name: gl["glGetUniformLocation"](self.handle, name.encode()) for name in uniforms}
+                return
             for stage, source in stages:
                 shader = gl["glCreateShader"](stage)
                 if not shader:
@@ -43,14 +52,15 @@ class ShaderProgram:
                 gl["glCompileShader"](shader)
                 self._check(shader, 0x8B81, gl["glGetShaderiv"], gl["glGetShaderInfoLog"],
                             f"OpenGL 셰이더 컴파일 실패 ({stage:#x})")
-            self.handle = gl["glCreateProgram"]()
-            if not self.handle:
-                raise RuntimeError("OpenGL 프로그램 생성 실패")
             for shader in shaders:
                 gl["glAttachShader"](self.handle, shader)
+            if cache is not None:
+                cache.prepare_link(self.handle)
             gl["glLinkProgram"](self.handle)
             self._check(self.handle, 0x8B82, gl["glGetProgramiv"], gl["glGetProgramInfoLog"],
                         "OpenGL 프로그램 링크 실패")
+            if cache is not None:
+                cache.save(key, self.handle)
             self.uniforms = {name: gl["glGetUniformLocation"](self.handle, name.encode()) for name in uniforms}
         except BaseException:
             self.close()

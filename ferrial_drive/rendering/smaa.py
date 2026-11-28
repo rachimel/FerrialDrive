@@ -1,4 +1,4 @@
-"""확대된 파츠의 프리멀티플라이 RGBA에 SMAA 1×를 적용한다."""
+"""프리멀티플라이 RGBA의 파츠 또는 합성된 월드에 SMAA 1×를 적용한다."""
 
 import ctypes as ct
 from contextlib import contextmanager
@@ -126,8 +126,9 @@ class Smaa1x:
         lookup_bytes = sum(w * h * channels for _, w, h, channels, _, _ in LOOKUP_FORMATS)
         return 4 * len(self.targets) * width * height + lookup_bytes
 
-    def ensure_size(self, width, height):
-        size = tuple(max(old, (value + 63) // 64 * 64) for old, value in zip(self.size, (width, height), strict=True))
+    def ensure_size(self, width, height, *, exact=False):
+        size = ((width, height) if exact else
+                tuple(max(old, (value + 63) // 64 * 64) for old, value in zip(self.size, (width, height), strict=True)))
         if size == self.size:
             return
         p = self.pico
@@ -171,11 +172,15 @@ class Smaa1x:
 
     def draw(self, bicubic, native_texture, native_size, source, destination, pixels, render_target):
         self.ensure_size(*pixels)
-        color, edges, weights = self.targets
-        edge, weight, blend = self.programs
+        color = self.targets[0]
         rect = self.pico.SDL_Rect(0, 0, *pixels)
         with render_target(self.pico, color), bicubic.batch(raster_attributes=COLOR_AND_SCISSOR_STATE):
             bicubic.draw(native_texture, native_size, source, rect, premultiplied=True)
+        self._resolve(rect, destination, render_target)
+
+    def _resolve(self, rect, destination, render_target):
+        color, edges, weights = self.targets
+        edge, weight, blend = self.programs
         with render_target(self.pico, edges), edge.batch(raster_attributes=COLOR_AND_SCISSOR_STATE):
             edge.glDisable(0x0BE2)
             self._upload_metrics(edge)
@@ -239,3 +244,54 @@ class Smaa1x:
         self.programs.clear()
         self.delete_textures(2, self.lookups)
         self.lookups[:] = 0, 0
+
+
+class WorldSmaa(Smaa1x):
+    """합성된 월드 한 장에 프레임당 한 번 SMAA를 적용한다."""
+
+    def __init__(self, pico, timings):
+        super().__init__(pico)
+        self.timings = timings
+        self.draws = 0
+
+    @contextmanager
+    def frame(self, renderer):
+        from .part_upscale import render_target
+
+        p = self.pico
+        handle = p.renderer
+        renderer.flush_batch()
+        scale, viewport, size, clipping = renderer.draw_transform()
+        if min(size) <= 0:
+            yield
+            return
+        self.ensure_size(*size, exact=True)
+        rect = p.SDL_Rect(0, 0, *size)
+        scaled = scale != (1, 1) or viewport != (0, 0, *size) or clipping is not None
+        with render_target(p, self.targets[0]):
+            if scaled:
+                view = p.SDL_Rect(*viewport)
+                clip = p.SDL_Rect(*clipping) if clipping is not None else None
+                p.SDL_RenderSetScale(handle, *scale)
+                p.SDL_RenderSetViewport(handle, ct.byref(view))
+                p.SDL_RenderSetClipRect(handle, ct.byref(clip) if clip is not None else None)
+            try:
+                yield
+            finally:
+                renderer.flush_batch()
+        with self.timings.scope("world.smaa.resolve"):
+            if scaled:
+                p.SDL_RenderSetScale(handle, 1, 1)
+                p.SDL_RenderSetViewport(handle, None)
+                p.SDL_RenderSetClipRect(handle, None)
+            try:
+                self._resolve(rect, rect, render_target)
+                self.draws += 1
+            finally:
+                if scaled:
+                    p.SDL_RenderSetScale(handle, *scale)
+                    p.SDL_RenderSetViewport(handle, ct.byref(view))
+                    p.SDL_RenderSetClipRect(handle, ct.byref(clip) if clip is not None else None)
+
+    def report(self):
+        return {"draws": self.draws, "size": self.size, "storage_bytes": self.storage_bytes}
