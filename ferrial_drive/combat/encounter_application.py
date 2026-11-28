@@ -80,6 +80,8 @@ class EncounterApplication(MovementApplication):
         self.initial_player_health = Health(player_hp, player_hp) if player_hp is not None else None
         self.practice_shotgun = practice_shotgun
         super().__init__(config_path, **options)
+        # 플레이어 메시 교체 뒤 적 자원을 같은 저장 트랜잭션에서 바꾼다.
+        self.settings_session.add_reloader(self._enemy_assets_reloader)
         assault_config = self.config.get("break_assault")
         if enable_break_assault and self.debug_controls and not self.demo and assault_config:
             self.break_assault_settings = BreakAssaultSettings.from_config(assault_config)
@@ -280,43 +282,38 @@ class EncounterApplication(MovementApplication):
             self.encounter.sprite_death_seconds["humanoid"] = mesh.death_seconds
 
     @contextmanager
-    def prepare_settings(self, settings):
-        with super().prepare_settings(settings) as commit_player:
-            view = self.encounter_view
-            current = view.sprites if view else {}
-            old_mesh = view.humanoid_mesh if view else None
-            current_assets = self.world_asset_settings(self.game_settings)
-            next_assets = self.world_asset_settings(settings)
-            quality_changed = ((next_assets.texture_quality, next_assets.upscale_aa)
-                               != (current_assets.texture_quality, current_assets.upscale_aa))
-            reload_parts = quality_changed and any(sprite.part_counts for sprite in current.values())
-            candidate = self._load_enemy_sprites(settings) if reload_parts else {}
-            mesh = None
-            installed = False
+    def _enemy_assets_reloader(self, settings, quality_changed):
+        """품질이 바뀌면 적 파츠·인간형 메시 후보를 준비하고 저장 성공 때만 설치한다."""
+        view = self.encounter_view
+        current = view.sprites if view else {}
+        old_mesh = view.humanoid_mesh if view else None
+        reload_parts = quality_changed and any(sprite.part_counts for sprite in current.values())
+        candidate = self._load_enemy_sprites(settings) if reload_parts else {}
+        mesh = None
+        installed = False
 
-            def commit():
-                nonlocal installed
-                commit_player()
-                if mesh is not None:
-                    view.humanoid_mesh = mesh
-                if candidate:
-                    self._install_enemy_sprites(candidate)
-                elif mesh is not None:
-                    self._refresh_enemy_visual_metadata()
-                installed = True
+        def commit():
+            nonlocal installed
+            if mesh is not None:
+                view.humanoid_mesh = mesh
+            if candidate:
+                self._install_enemy_sprites(candidate)
+            elif mesh is not None:
+                self._refresh_enemy_visual_metadata()
+            installed = True
 
-            try:
-                if old_mesh is not None and quality_changed:
-                    mesh = self._load_humanoid_mesh(settings)
-                if candidate:
-                    with self.timings.scope("loading.enemies.batch_programs"):
-                        view.prepare_batch_programs(candidate)
-                yield commit
-            finally:
-                if mesh is not None:
-                    (old_mesh if installed else mesh).close()
-                for sprite in (current if installed and candidate else candidate).values():
-                    sprite.close()
+        try:
+            if old_mesh is not None and quality_changed:
+                mesh = self._load_humanoid_mesh(settings)
+            if candidate:
+                with self.timings.scope("loading.enemies.batch_programs"):
+                    view.prepare_batch_programs(candidate)
+            yield commit
+        finally:
+            if mesh is not None:
+                (old_mesh if installed else mesh).close()
+            for sprite in (current if installed and candidate else candidate).values():
+                sprite.close()
 
     def reset(self):
         self.encounter.reset()

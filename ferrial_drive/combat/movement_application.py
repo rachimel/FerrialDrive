@@ -30,6 +30,7 @@ from ferrial_drive.combat.hit_shockwaves import ENERGY_PARTICLE_LIFETIME_SECONDS
 from ferrial_drive.combat.weapon_animation import HELD_GUN_MOTIONS, WeaponAnimation, WeaponMotion
 from ferrial_drive.combat.swap_actions import MISSILE_BLAST_HIT_COUNT, MISSILE_BLAST_SHAKE_PIXELS, MissileBlastHits, SwapActions
 from ferrial_drive.combat.muzzle_tracks import MuzzleTracks
+from ferrial_drive.combat.settings_session import SettingsSession
 from ferrial_drive.combat.training_ground import GroundProjection, TrainingGroundView
 from ferrial_drive.combat.ground_effects import ground_effect_mode, trail_in_front
 from ferrial_drive.combat.sword_effects import BladeTrajectory, SwordEffects, SwordTarget
@@ -137,7 +138,10 @@ class MovementApplication:
         self.muzzle_tracks = None
         self.single_shot_requested = False
         self.settings_store = GameSettingsStore(settings_file)
-        self.game_settings = self.settings_store.load()
+        self.settings_session = SettingsSession(self.settings_store, self.config.get("audio", {}),
+                                                world_assets=self.world_asset_settings)
+        self.settings_session.add_reloader(self._effects_volume_reloader)
+        self.settings_session.add_reloader(self._player_mesh_reloader)
         self.theme_file = theme_file
         self.preview_frame_path = Path(preview_frame) if preview_frame else None
         self.preview_control_path = Path(preview_control) if preview_control else None
@@ -461,6 +465,14 @@ class MovementApplication:
         return {name.split("/")[0] for name in (*self.clip_resources, *self.attack_resources)}
 
     @property
+    def game_settings(self):
+        return self.settings_session.current
+
+    @game_settings.setter
+    def game_settings(self, settings):
+        self.settings_session.current = settings
+
+    @property
     def frame_rate_limit(self):
         return self.game_settings.fps_limit
 
@@ -491,36 +503,33 @@ class MovementApplication:
         return renderer
 
     def effects_volume(self, settings):
-        audio = self.config.get("audio", {})
-        maximum = audio.get("volume", 0.4)
-        quarter = audio.get("volume_at_25_percent", maximum / 2)
-        position = settings.effects_volume_percent
-        if position <= 25:
-            return quarter * (position / 25)
-        return quarter + (maximum - quarter) * ((position - 25) / 75)
+        return self.settings_session.effects_volume(settings)
+
+    def prepare_settings(self, settings):
+        """설정 메뉴의 저장 트랜잭션. 교체 대상은 settings_session의 교체기가 소유한다."""
+        return self.settings_session.prepare(settings)
 
     @contextmanager
-    def prepare_settings(self, settings):
-        """품질 변경을 준비하고 저장 성공 때만 현재 메시를 교체한다."""
-        candidate = None
-        current_assets = self.world_asset_settings(self.game_settings)
-        next_assets = self.world_asset_settings(settings)
-        changed = (next_assets.texture_quality, next_assets.upscale_aa) != (
-            current_assets.texture_quality, current_assets.upscale_aa)
-        if self.player_mesh is not None and changed:
-            candidate = self.load_player_mesh(settings)
+    def _effects_volume_reloader(self, settings, quality_changed):
+        def commit():
+            if (self.sound_player is not None
+                    and settings.effects_volume_percent != self.game_settings.effects_volume_percent):
+                self.sound_player.set_volume(self.effects_volume(settings))
+        yield commit
+
+    @contextmanager
+    def _player_mesh_reloader(self, settings, quality_changed):
+        """품질이 바뀌면 후보 메시를 먼저 만들고, 저장 성공 때만 현재 메시와 바꾼다."""
+        candidate = self.load_player_mesh(settings) if self.player_mesh is not None and quality_changed else None
         old = None
 
-        def apply():
+        def commit():
             nonlocal candidate, old
-            if self.sound_player is not None and settings.effects_volume_percent != self.game_settings.effects_volume_percent:
-                self.sound_player.set_volume(self.effects_volume(settings))
             if candidate is not None:
                 old, self.player_mesh, candidate = self.player_mesh, candidate, None
-            self.game_settings = settings
 
         try:
-            yield apply
+            yield commit
         finally:
             if candidate is not None:
                 candidate.close()
