@@ -1,8 +1,20 @@
 # 이동·전투 효과음
 
+## 훈련장 음량
+
+새 표적을 록온하거나 다른 표적으로 교체하면 로컬 `data/runtime/audio/lock_on_1.wav`를 `lock_on` 사건으로 한 번 재생한다. 같은 표적 유지·록온 해제·일시정지에는 재생하지 않는다. 파일과 사건 설정은 로컬 `data/runtime/audio/user_audio/bank.json`에 둔다.
+
+교전·훈련장 효과음의 동시 재생 상한은 96채널이다. `sound-preview`도 같은 설정을 읽고, `--channels`로 비교할 수 있다.
+
+`samples/sword_movement/movement_config.json`의 `audio.event_gains`와 `audio.sample_gains`를 레이어 게인·전체 음량에 곱한다. 같은 사건의 레이어는 공통 게인을 사용하며 샘플 차이는 선택된 파일에만 적용한다. 지속음의 출력 배율은 이 게인 위에 적용한다. `sound-preview`에서도 같은 훈련장 값을 읽는다.
+
 ## 검 금속 피격음
 
-로컬 `hit_metal`은 사용자가 조합한 `data/runtime/audio/hit-metal.ogg`의 원본 복사본을 한 레이어로 재생한다. 사건 음량은 0.8, 최소 재생 간격은 0.06초다. `replaces_hit: true`로 금속 명중 시 일반 명중 `hit`를 대신한다. 실행 중인 전투 테스트는 다시 시작하면 새 bank를 읽는다.
+로컬 `hit_metal`은 사용자가 조합한 `hit-metal.ogg`를 한 레이어로 재생한다. 기본 레이어 게인 0.8에 훈련장 사건 게인 0.56을 곱하고, 최소 재생 간격은 0.06초다. `replaces_hit: true`로 금속 명중 시 일반 명중 `hit`를 대신한다. 훈련장은 시작할 때 음원과 게인을 읽는다.
+
+검 필살기의 타격은 일반 검과 같은 `hit`·`hit_metal` 재생 규칙을 사용한다. 한 프레임에 여러 타격이 발생하면 한 번 묶어 호출하며 음원별 최소 재생 간격도 적용한다.
+
+검 필살기 시전 확정에는 기존 시전음을 재생한다. 실제 돌진이 시작되는 프레임에 로컬 뱅크의 `sword_ultimate_dash`로 `sword_ultimate_dash.wav`를 재생한다. 샘플 게인은 0.6이며 원래 재생률을 사용한다.
 
 준비 명령은 `python automate/run.py sound-import --source data/runtime/audio/hit-metal.ogg --kind hit_metal --preserve-source --event-volume 0.8`이다. 원본 복사본은 `data/runtime/audio/user_audio/originals/`, 출처와 해시는 `data/runtime/audio/user_audio/hit_metal_source.json`에 저장한다.
 
@@ -20,7 +32,7 @@
 
 `sound-effects`의 `processor: "extract_region"`은 `source`·`start_seconds`·`end_seconds`로 원본 구간을 추출한다. 피치·길이를 보간하지 않으며 `peak`(기본 0.58)·`fade_in_seconds`(기본 0.0005)·`fade_out_seconds`(기본 0.008)만 적용한다. 구간·피크·페이드는 유한값이어야 하며 페이드 합계가 구간 길이를 넘으면 거절한다. 원본 폴더의 `source.json` 출처 검사는 기존 제작과 같다.
 
-일반 탄환의 직격마다 `gun_hit`에서 피탄 6종 중 하나를 음량 1.05로 재생한다. `metal`·`steel` 표적의 직격에는 `gun_hit_metal`을 추가한다. 이 사건은 최소 간격 0.06초로 도탄 4종 중 하나를 음량 0.16으로 재생하고, 원본 `hit-metal.ogg`를 음량 0.8의 바탕 레이어로 깐다. OGG 레이어의 `cooldown_seconds`는 0.55이며 해당 레이어의 실제 재생 시점부터 계산한다. 피탄·도탄은 직전 후보를 제외하고 재생률 변주를 사용하지 않는다.
+일반 탄환의 직격마다 `gun_hit`에서 피탄 6종 중 하나를 기본 레이어 게인 1.05와 파일별 게인으로 재생한다. `metal`·`steel` 표적의 직격에는 `gun_hit_metal`을 추가한다. 이 사건은 최소 간격 0.06초로 도탄 4종 중 하나와 `smg-hit-metal.ogg` 바탕을 섞는다. 두 레이어의 기본 게인 0.16·0.8에 사건 게인 0.4를 곱한다. OGG 레이어의 `cooldown_seconds`는 0.55이며 해당 레이어의 실제 재생 시점부터 계산한다. 피탄·도탄은 직전 후보를 제외하고 재생률 변주를 사용하지 않는다.
 
 구간·원본 해시·연결 전 bank는 `data/source/audio/revisions/20261117_smg_impacts_v1/`에 보존한다. GEN_3 도탄 두 구간은 원본부터 잔향이 겹치며 완전한 소스 분리 결과가 아니다. 실제 장치 청취·사용자 음색 승인은 아직 수행하지 않았다.
 
@@ -28,7 +40,7 @@
 
 재생성: `python automate/run.py sound-effects --recipe data/source/audio/revisions/20261117_smg_impacts_v1/processing.json --output data/runtime/audio/user_audio/smg_impacts_v1 --preview output/audio/smg_impacts_v1/all_variations.wav`. 공개 시연에서 이 사용자 제공 원본을 필수 입력으로 사용하지 않는다.
 
-현재 발사음은 `data/source/audio/sources/smg/futuristic_gun(GEN_3).mp3` 버스트의 짧은 구간 네 개다. `python automate/run.py sound-import --source "data/source/audio/sources/smg/futuristic_gun(GEN_3).mp3" --kind gun_fire --regions data/source/audio/revisions/20261117_varco_smg_split_v2/regions.json --event-volume 0.85`로 샘플을 준비한다. 로컬 `bank.json`의 `events.gun_fire.layers[0].volume`은 1.5다. 전체 음량 0.4를 적용하면 채널 음량은 약 0.6이다. 재준비 후 이 로컬 설정을 다시 적용한다. 구간은 `[0.022, 0.066]`·`[0.102, 0.138]`·`[0.175, 0.207]`·`[0.249, 0.280]`초다. 샘플 준비에는 peak 0.58 정규화와 앞 3ms·끝 15ms 페이드를 사용한다. 실제 발사마다 후보 하나를 선택하고 직전 후보는 제외한다.
+로컬 훈련장의 `gun_fire` 사건은 `data/runtime/audio/smg_01.wav`를 발사마다 재생한다. `data/runtime/audio/user_audio/bank.json`의 레이어 게인은 0.4이고 훈련장 전체 음량의 기본값은 0.4다. `sound-preview --only gun`으로 단발과 900 RPM 연사를 기록한다.
 
 `--regions`에는 원본 범위 안의 겹치지 않는 오름차순 `[시작, 끝]` 목록 JSON을 전달한다. `--event-volume`은 단일 사건의 재생 음량이며 휘두르기 교체에는 사용하지 않는다. 원본 직접 연결과 구간 목록을 함께 사용할 수 없다.
 
@@ -36,11 +48,11 @@
 
 대시 지속 마찰음은 `sound_bank.json`의 `motion.dash_scrape_gain=0.85`를 사용한다. 원래 두 레이어의 비율과 대시 밖의 마찰음·부스트·지속 분사음·자갈은 유지한다.
 
-`python automate/run.py sound-preview --only gun --output output/audio/gun_review`는 실제 SDL 믹서로 단발과 900 RPM 연사·빈 탄창 소리를 WAV에 기록한다. 이 선택 경로는 `gun_fire`·`gun_empty`의 로컬 선택 bank 연결이 필요하다. 더미 장치의 재생·클리핑 검사는 실제 장치의 음색·음량 청취와 구분한다.
+`python automate/run.py sound-preview --only gun --output output/audio/gun_review`는 게임과 같은 miniaudio 믹서로 단발과 900 RPM 연사·빈 탄창 소리를 WAV에 기록한다. 이 선택 경로는 `gun_fire`·`gun_empty`의 로컬 선택 bank 연결이 필요하다. 오프라인 PCM 출력·클리핑 검사는 실제 장치의 음색·음량 청취와 구분한다.
 
 기관단총 사용자 음원은 `sound-import --kind gun_fire`와 `--kind gun_empty`로 연결한다. 원본의 구간·음량을 유지하려면 `--preserve-source`를 사용한다. 예: `python automate/run.py sound-import --source data/source/audio/sources/moniker_subriquet-gunshot_smg_shot_1-203471.mp3 --kind gun_fire --preserve-source`. 빈 탄창은 `moniker_subriquet-gunshot_smg_loop_end-203470.mp3`와 `--kind gun_empty`를 사용한다. 두 파일은 로컬 사용자 제공 입력이며 공개 CC0 시연의 필수 입력이 아니다. 원본 직접 연결에서는 bank의 파일 별칭이 보존한 MP3를 가리키며 실시간 발사마다 파일을 읽거나 변환하지 않는다.
 
-Pico2D와 SDL_mixer로 공통 음원을 실시간 혼합한다. 기본 샘플은 CC0 명시 원본을 사용하며, 사용자가 선택한 음원은 개별 출처와 선택 교체 파일로 관리한다. 원본·가공 WAV·개인 경로가 포함된 결과는 `data/runtime/audio/`에 보존하고 Git에 포함하지 않는다.
+miniaudio 0.11.24로 공통 음원을 실시간 혼합한다. 샘플은 로딩 때 44.1 kHz 스테레오 PCM으로 한 번 디코딩하고 각 재생이 공유한다. 장치 출력과 WAV 기록은 같은 네이티브 믹서를 사용한다. 기본 샘플은 CC0 명시 원본을 사용하며, 사용자가 선택한 음원은 개별 출처와 선택 교체 파일로 관리한다. 원본·가공 WAV·개인 경로가 포함된 결과는 `data/runtime/audio/`에 보존하고 Git에 포함하지 않는다.
 
 ## 준비와 실행
 
@@ -83,7 +95,7 @@ python automate/run.py sound-preview
 
 `sound-preview --only mobility --output 출력폴더`는 부스트 한 번과 마찰 지속 재생 13초를 따로 기록한다. 6초 마찰 재료의 반복 경계를 두 번 넘겨 확인한다.
 
-`sound-effects --only 음원명`은 해당 음원만 재생성한다. `sound-preview --only boost --output 출력폴더`는 실제 재생기로 `boost.wav` 단발과 `boost_repeated.wav` 0.28초 간격 4회 연속 재생을 기록한다. 레퍼런스 분석용 게임 음원은 공통 제작 입력으로 사용하지 않는다.
+`sound-effects --only 음원명`은 해당 음원만 재생성한다. 레퍼런스 분석용 게임 음원은 공통 제작 입력으로 사용하지 않는다.
 
 `sound-preview --only attacks --output 출력폴더`는 발 디딤과 검 1~4타의 음량 비교용 `attack_steps.wav`를 기록한다. 고정 간격으로 소리를 조합하는 청취 자료이며 실제 발 접지 프레임 검증을 대신하지 않는다.
 
@@ -99,7 +111,7 @@ python automate/run.py sound-preview
 - 쓸림: 눈 밟기 재료를 짧게 겹쳐 만든 고른 스키 마찰과, 고역 공기 재료의 치이익 증기음을 독립 채널에서 동시에 혼합한다. 각각 6초의 연속 재료이며 에너지 공진층은 사용하지 않는다. 시작 0.05초·종료 0.1초만 페이드하며 재료 반복마다 다시 시작하지 않는다. 자갈은 작은 음량의 별도 사건이다. 눈 재료는 마찰 질감용이며 훈련장의 지형을 눈으로 바꾸지 않는다. 여러 지형 재질의 자동 판별은 미연결이다.
 - 검: 현재 로컬 선택 bank는 사용자 제공 VARCO AI GEN 1~3을 조합한 0.28~0.41초 후보 8개를 사용한다. 타수마다 서로 다른 두 후보를 선택하고 같은 타수의 직전 선택을 반복하지 않는다. 재생률 변주는 ±2%, 레벨 3 배율은 1.16이다. 3타에는 0.42초 바람층을 유지한다. 원본·이전 Heavy Whoosh·이전 선택 bank는 보존한다. 기본 CC0 도형 시연은 변경하지 않는다.
 - 검 휘두르기의 레벨 1은 기본음, 레벨 2는 작은 고역 바람층, 레벨 3은 더 뚜렷한 바람층과 빠른 피치·속도를 사용한다. 수치는 잠정 청취용이다.
-- 레벨은 사건 발생 시점에 적용한다. 각 레이어는 독립 채널에서 혼합하며 SDL의 메모리 변환으로 피치와 재생속도를 함께 바꾼다. 레벨별 완성 파일이나 런타임 AI 생성은 사용하지 않는다.
+- 레벨은 사건 발생 시점에 적용한다. 각 레이어는 독립 채널에서 혼합하며 miniaudio 재생 인스턴스의 피치로 재생속도를 함께 바꾼다. 레벨별 완성 파일이나 런타임 AI 생성은 사용하지 않는다.
 - 공개 CC0 시연의 부스트는 준비 종료 시 제트 가속에 저역 충격과 짧은 공기 폭발을 겹친 `boost_jet.wav`를 재생한다. 전체 약 0.8초·peak 0.82의 시험값이다. 실제 로컬 훈련장은 위의 `jet_boost.ogg` 추출 후보를 사용한다. 대시의 높은 지속 분사음과 구분하며 원본·종전 출력은 보존한다.
 - `C`는 현재 카운터 표시 시연이 켜질 때, `V`는 에너지 레벨 3에서 필살기 쿨다운이 시작될 때 재생한다. 쿨다운 중 재입력에는 필살기 소리가 나지 않는다. 본편 카운터 판정·필살기 공격 구현을 뜻하지 않는다.
 - 일시정지·포커스 상실·메뉴 진입은 소리를 정지한다. 초기화는 사건 중복 상태를 지운다. 오디오 장치·필수 음원 실패 시 경고와 함께 효과음만 비활성화한다.
@@ -116,7 +128,7 @@ python automate/run.py sound-preview
 | `data/source/audio/sources/` | 다운로드 원본·출처 페이지·원본 묶음 해시 |
 | `data/runtime/audio/training_cc0_v1/` | 가공한 공통 음원. 레벨 구분 없음 |
 | `data/runtime/audio/user_audio/` | 선택 원본·해시·분리 구간·가공 음원·선택 교체 bank |
-| `ferrial_drive/audio/effects.py` | 원본 적재·SDL 변환·채널 혼합·루프·수명 |
+| `ferrial_drive/audio/effects.py` | 원본 적재·채널 혼합·피치·루프·수명 |
 | `ferrial_drive/combat/movement_audio.py` | 공격 구간·명중·달리기 위상·마찰·부스트 사건 연결 |
 
 ## 출처

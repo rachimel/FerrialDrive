@@ -1,38 +1,21 @@
-"""공통·사용자 선택 샘플을 독립 채널에서 혼합하고 SDL로 피치·속도를 변환한다."""
+"""효과음 뱅크의 PCM을 공유하고 miniaudio에서 음성별 피치와 게인을 적용한다."""
 
-from ctypes import POINTER, byref, c_int, c_uint16, cast, create_string_buffer, memmove, string_at
 import json
-from math import isfinite
+from math import exp, isfinite
 from pathlib import Path
 from random import Random
 from time import perf_counter
 import warnings
 
-
-def convert_playback_rate(pico, pcm, rate, frequency, sample_format, channel_count):
-    """동일 PCM의 재생률을 메모리에서 변환한다. 피치와 속도가 함께 변한다."""
-    if not isfinite(rate) or not 0.5 <= rate <= 2:
-        raise ValueError("재생률은 0.5~2의 유한값이어야 한다.")
-    conversion = pico.SDL_AudioCVT()
-    result = pico.SDL_BuildAudioCVT(byref(conversion), sample_format, channel_count,
-        round(frequency * rate), sample_format, channel_count, frequency)
-    if result < 0:
-        raise OSError("효과음 재생률 변환 준비 실패")
-    conversion.len = len(pcm)
-    memory = create_string_buffer(len(pcm) * max(1, conversion.len_mult))
-    memmove(memory, pcm, len(pcm))
-    conversion.buf = cast(memory, POINTER(pico.Uint8))
-    if pico.SDL_ConvertAudio(byref(conversion)) < 0:
-        raise OSError("효과음 재생률 변환 실패")
-    return memory, conversion.len_cvt if result else len(pcm)
+from .mixer import MiniAudioMixer
 
 
-class PicoSoundEffects:
-    def __init__(self, pico, bank_path, directory, *, volume=0.4, channels=24, seed=31, user_bank=None,
-                 warn_missing_files=True):
-        self.pico = pico
+class SoundEffects:
+    def __init__(self, bank_path, directory, *, volume=0.4, channels=24, seed=31, user_bank=None,
+                 warn_missing_files=True, offline=False,
+                 event_gains=None, sample_gains=None, tail_mix_budgets=None):
+        self.mixer = None
         self.sounds = {}
-        self.pcm = {}
         self.voices = {}
         self.channels = ()
         self.random = Random(seed)
@@ -42,9 +25,18 @@ class PicoSoundEffects:
         self.play_counts = {}
         self.layer_counts = {}
         self.dropped_layers = 0
-        self.conversion_max_ms = 0
+        self.start_max_ms = 0
         self.disabled_reason = None
         self.volume = volume
+        self.event_gains = dict(event_gains or {})
+        self.sample_gains = dict(sample_gains or {})
+        self.tail_mix_budgets = dict(tail_mix_budgets or {})
+        if any(type(value) not in (int, float) or not isfinite(value) or value < 0
+               for value in (*self.event_gains.values(), *self.sample_gains.values())):
+            raise ValueError("이벤트·샘플 게인은 0 이상의 유한값이어야 한다.")
+        if any(type(value) not in (int, float) or not 0 < value <= 1
+               for value in self.tail_mix_budgets.values()):
+            raise ValueError("샘플별 게인 합 기준은 0 초과 1 이하여야 한다.")
         self.rate_multiplier = 1.0
         self.bank = json.loads(Path(bank_path).read_text(encoding="utf-8"))["events"]
         user_files = {}
@@ -62,31 +54,17 @@ class PicoSoundEffects:
             user_files = {name: Path(user_bank).parent / value for name, value in selected.get("files", {}).items()}
         if not 0 <= volume <= 1 or type(channels) is not int or channels < 1:
             raise ValueError("음량은 0~1, 채널 수는 양수 정수여야 한다.")
-        if not pico.audio_on:
-            self.disabled_reason = "오디오 장치를 사용할 수 없다."
-            warnings.warn(self.disabled_reason, RuntimeWarning)
-            return
         try:
-            frequency, sample_format, channel_count = c_int(), c_uint16(), c_int()
-            if not pico.Mix_QuerySpec(byref(frequency), byref(sample_format), byref(channel_count)):
-                raise OSError("오디오 장치 형식 조회 실패")
-            self.format = (frequency.value, sample_format.value, channel_count.value)
+            self.mixer = MiniAudioMixer(offline)
             files = {name for row in self.bank.values() for layer in row["layers"] for name in layer["files"]}
             for name in sorted(files):
                 path = user_files.get(name, Path(directory) / name)
                 if not path.is_file():
                     raise FileNotFoundError(f"효과음이 없다: {path}. sound-effects 준비 명령을 실행한다.")
-                sound = pico.load_wav(str(path))
-                self.sounds[name] = sound
-                self.pcm[name] = string_at(sound.wav.contents.abuf, sound.wav.contents.alen)
-            start = pico.Mix_AllocateChannels(-1)
-            total = pico.Mix_AllocateChannels(start + channels)
-            if total < start + channels:
-                raise OSError("효과음 채널을 확보하지 못했다.")
-            self.channels = tuple(range(start, total))
-        except (OSError, IOError) as error:
-            self.sounds.clear()
-            self.pcm.clear()
+                self.sounds[name] = self.mixer.load(path)
+            self.channels = tuple(range(channels))
+        except OSError as error:
+            self.close()
             self.disabled_reason = f"효과음을 비활성화한다: {error}"
             if warn_missing_files or not isinstance(error, FileNotFoundError):
                 warnings.warn(self.disabled_reason, RuntimeWarning)
@@ -96,20 +74,44 @@ class PicoSoundEffects:
             raise ValueError("갱신 시간은 0 이상의 유한한 초 단위다.")
         self.time_seconds += delta_seconds
         self._collect()
+        if self.tail_mix_budgets:
+            self._update_tail_volumes(delta_seconds)
+
+    def _update_tail_volumes(self, delta_seconds):
+        groups = {}
+        for channel, voice in self.voices.items():
+            if "tail_sample" in voice:
+                groups.setdefault(voice["tail_sample"], []).append((channel, voice))
+        for sample, voices in groups.items():
+            newest_channel, newest = voices[-1]
+            old_volume = sum(voice["base_volume"] for _, voice in voices[:-1])
+            available = max(0, 128 * self.tail_mix_budgets[sample] - newest["base_volume"])
+            tail_scale = min(1, available / max(1, old_volume))
+            for channel, voice in voices:
+                target = voice["base_volume"] * (1 if channel == newest_channel else tail_scale)
+                current = voice["current_volume"]
+                ramp_seconds = 0.015 if target < current else 0.09
+                volume = target + (current - target) * exp(-delta_seconds / ramp_seconds)
+                voice["current_volume"] = volume
+                if round(volume) != round(current):
+                    self.mixer.lib.fd_volume(voice["handle"], round(volume) / 128)
 
     def _collect(self):
         for channel, voice in list(self.voices.items()):
-            if not self.pico.Mix_Playing(channel):
-                if voice["chunk"] is not None:
-                    self.pico.Mix_FreeChunk(voice["chunk"])
-                del self.voices[channel]
+            if not self.mixer.lib.fd_playing(voice["handle"]):
+                self._release(channel)
+
+    def _release(self, channel):
+        voice = self.voices.pop(channel)
+        self.mixer.lib.fd_release(voice["handle"])
 
     def play(self, name, *, energy_level=1, gain=1, rate=1, loop=False):
         if type(energy_level) is not int or not 1 <= energy_level <= 3:
             raise ValueError("에너지 레벨은 1~3 정수다.")
         if not isfinite(gain) or not 0 <= gain <= 1 or not isfinite(rate) or not 0.5 <= rate <= 2:
             raise ValueError("음량은 0~1, 재생률은 0.5~2의 유한값이다.")
-        if not self.sounds or name not in self.bank or gain == 0:
+        event_gain = self.event_gains.get(name, 1)
+        if not self.sounds or name not in self.bank or gain == 0 or event_gain == 0:
             return False
         self._collect()
         cooldown = self.bank[name].get("cooldown_seconds", 0)
@@ -121,7 +123,7 @@ class PicoSoundEffects:
             layer_cooldown = layer.get("cooldown_seconds", 0)
             if layer_cooldown and self.time_seconds - self.last_played.get(key, -float("inf")) < layer_cooldown:
                 continue
-            layer_gain = layer.get("volume", 1) * layer.get("volume_by_level", [1, 1, 1])[energy_level-1]
+            layer_gain = event_gain * layer.get("volume", 1) * layer.get("volume_by_level", [1, 1, 1])[energy_level-1]
             if layer_gain <= 0:
                 continue
             channel = next((value for value in self.channels if value not in self.voices), None)
@@ -131,34 +133,25 @@ class PicoSoundEffects:
             choices = [item for item in layer["files"] if item != self.previous_choices.get(key)] or layer["files"]
             selected = self.random.choice(choices)
             self.previous_choices[key] = selected
+            layer_gain *= self.sample_gains.get(selected, 1)
+            if layer_gain == 0:
+                continue
             jitter = layer.get("rate_jitter", 0)
             playback_rate = rate * layer.get("rate", 1) * layer.get("rate_by_level", [1, 1, 1])[energy_level-1]
             multiplier = self.rate_multiplier if self.bank[name].get("follow_rate_multiplier", True) else 1
             playback_rate *= self.random.uniform(1-jitter, 1+jitter) * multiplier
             playback_rate = min(2, max(.5, playback_rate))
-            chunk, memory = None, None
-            source = self.sounds[selected].wav
-            if abs(playback_rate-1) > 0.001:
-                started = perf_counter()
-                memory, length = convert_playback_rate(self.pico, self.pcm[selected], playback_rate, *self.format)
-                chunk = self.pico.Mix_QuickLoad_RAW(cast(memory, POINTER(self.pico.Uint8)), length)
-                if not chunk:
-                    raise OSError("변환 효과음 생성 실패")
-                source = chunk
-                self.conversion_max_ms = max(self.conversion_max_ms, (perf_counter()-started)*1000)
-            self.pico.Mix_Volume(channel, round(128 * self.volume * gain * layer_gain))
-            if loop:
-                fade_ms = round(self.bank[name].get("fade_in_seconds", 0.04)*1000)
-                result = self.pico.Mix_FadeInChannel(channel, source, -1, fade_ms)
-            else:
-                result = self.pico.Mix_PlayChannel(channel, source, 0)
-            if result < 0:
-                if chunk is not None:
-                    self.pico.Mix_FreeChunk(chunk)
+            volume = min(128, round(128 * self.volume * gain * layer_gain))
+            fade_ms = round(self.bank[name].get("fade_in_seconds", .04) * 1000) if loop else 0
+            started = perf_counter()
+            handle = self.mixer.play(self.sounds[selected], playback_rate, volume, loop, fade_ms)
+            self.start_max_ms = max(self.start_max_ms, (perf_counter() - started) * 1000)
+            if not handle:
                 self.dropped_layers += 1
                 continue
-            self.voices[channel] = {"event": name, "loop": loop, "gain": layer_gain,
-                                    "chunk": chunk, "memory": memory}
+            self.voices[channel] = {"event": name, "loop": loop, "gain": layer_gain, "handle": handle}
+            if not loop and selected in self.tail_mix_budgets:
+                self.voices[channel].update(tail_sample=selected, base_volume=volume, current_volume=volume)
             if layer_cooldown:
                 self.last_played[key] = self.time_seconds
             self.layer_counts[selected] = self.layer_counts.get(selected, 0) + 1
@@ -168,6 +161,15 @@ class PicoSoundEffects:
             self.play_counts[name] = self.play_counts.get(name, 0) + 1
         return played
 
+    def set_volume(self, volume):
+        """진행 중인 페이드를 정지하고 다음 재생부터 새 음량을 적용한다."""
+        if not 0 <= volume <= 1:
+            raise ValueError("음량은 0~1이어야 한다.")
+        if self.volume == volume:
+            return
+        self.stop()
+        self.volume = volume
+
     def set_rate_multiplier(self, rate):
         """신규 효과음과 지속음의 재생률을 전환한다. 지속음은 다음 갱신에 재시작한다."""
         if not isfinite(rate) or not .5 <= rate <= 2:
@@ -175,7 +177,7 @@ class PicoSoundEffects:
         if rate != self.rate_multiplier:
             for channel, voice in list(self.voices.items()):
                 if voice["loop"]:
-                    self.pico.Mix_HaltChannel(channel)
+                    self._release(channel)
             self._collect()
             self.rate_multiplier = rate
 
@@ -184,18 +186,17 @@ class PicoSoundEffects:
                   if voice["event"] == name and voice["loop"]]
         if not enabled:
             for channel, voice in active:
-                self.pico.Mix_FadeOutChannel(channel, round(self.bank[name].get("fade_out_seconds", 0.07)*1000))
+                self.mixer.lib.fd_fade_out(voice["handle"], round(self.bank[name].get("fade_out_seconds", 0.07)*1000))
                 voice["loop"] = False
         elif not active:
             self.play(name, gain=gain, loop=True)
         else:
             for channel, voice in active:
-                self.pico.Mix_Volume(channel, round(128 * self.volume * gain * voice["gain"]))
+                self.mixer.lib.fd_volume(voice["handle"], min(128, round(128 * self.volume * gain * voice["gain"])) / 128)
 
     def stop(self):
-        for channel in self.channels:
-            self.pico.Mix_HaltChannel(channel)
-        self._collect()
+        for channel in list(self.voices):
+            self._release(channel)
 
     def reset(self):
         self.stop()
@@ -203,9 +204,9 @@ class PicoSoundEffects:
 
     def close(self):
         self.stop()
-        if self.channels and self.pico.Mix_AllocateChannels(-1) == self.channels[-1]+1:
-            self.pico.Mix_AllocateChannels(self.channels[0])
         self.channels = ()
-        # Pico2D Wav 소멸자는 Mix_FreeChunk를 호출한다. 캔버스 종료 전에 해제한다.
+        for address, _ in self.sounds.values():
+            self.mixer.lib.fd_free_sample(address)
         self.sounds.clear()
-        self.pcm.clear()
+        if self.mixer is not None:
+            self.mixer.close()

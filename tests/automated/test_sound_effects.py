@@ -4,7 +4,6 @@ from pathlib import Path
 from copy import deepcopy
 from dataclasses import replace
 import json
-import os
 from math import cos, log10, pi, sin, sqrt
 from random import Random
 import tempfile
@@ -15,7 +14,7 @@ import warnings
 import wave
 
 from automate.sound_effects import SAMPLE_RATE, process_samples, write_wav
-from ferrial_drive.audio.effects import PicoSoundEffects, convert_playback_rate
+from ferrial_drive.audio.effects import SoundEffects
 from ferrial_drive.audio.processing import continuous_friction, diffuse_tail, focused_whoosh, layered_burst
 from ferrial_drive.combat.movement_audio import MovementSoundCues
 from ferrial_drive.combat.movement_combat import AttackStep
@@ -134,15 +133,18 @@ class SoundCueTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in self.player.play.call_args_list], ["hit", "hit_metal"])
 
     def test_dash_turbine_stops_during_boost_and_preparation(self):
+        self.cues.update(.01, self.controller, [], [], dashing=True, scraping=True, dash_output=.3)
+        self.assertIn(unittest.mock.call("dash_jet", True, gain=.3), self.player.set_loop.call_args_list)
         self.cues.update(.01, self.controller, [], [], dashing=True, scraping=True)
-        self.assertIn(unittest.mock.call("dash_jet", True), self.player.set_loop.call_args_list)
+        self.assertIn(unittest.mock.call("dash_jet", True, gain=1), self.player.set_loop.call_args_list)
+        self.assertEqual(sum(call.args == ("dash_ignite",) for call in self.player.play.call_args_list), 1)
         self.player.reset_mock()
         self.cues.update(.01, self.controller, [], [], dashing=True, prepare_before_seconds=.08)
-        self.assertIn(unittest.mock.call("dash_jet", False), self.player.set_loop.call_args_list)
+        self.assertIn(unittest.mock.call("dash_jet", False, gain=1), self.player.set_loop.call_args_list)
         self.controller.boost_remaining_seconds = .2
         self.player.reset_mock()
         self.cues.update(.01, self.controller, [], [], dashing=True)
-        self.assertIn(unittest.mock.call("dash_jet", False), self.player.set_loop.call_args_list)
+        self.assertIn(unittest.mock.call("dash_jet", False, gain=1), self.player.set_loop.call_args_list)
 
     def test_complete_metal_mix_replaces_base_hit_without_affecting_generic_contacts(self):
         self.player.bank = {"hit_metal": {"replaces_hit": True}}
@@ -170,6 +172,44 @@ class SoundCueTests(unittest.TestCase):
 
 
 class SoundPlayerTests(unittest.TestCase):
+    def test_same_sample_tails_duck_without_reducing_new_attacks_or_other_sounds(self):
+        player = self.player
+        sample, other = sorted(player.sounds)[:2]
+        player.bank["repeat_test"] = {"layers": [{"files": [sample], "volume": .4}]}
+        player.bank["other_test"] = {"layers": [{"files": [other], "volume": .4}]}
+        player.tail_mix_budgets[sample] = .6
+        player.set_volume(1.0)
+        self.assertTrue(player.play("repeat_test"))
+        self.assertTrue(player.play("other_test"))
+        self.assertTrue(player.play("repeat_test"))
+        older, unrelated, newest = tuple(player.voices)
+        original = round(128 * .4)
+        with patch.object(player.mixer.lib, "fd_volume", wraps=player.mixer.lib.fd_volume) as volume:
+            player.update(.03)
+            reduced = round(player.voices[older]["current_volume"])
+            self.assertLess(reduced, original)
+            volume.assert_called_once_with(player.voices[older]["handle"], reduced / 128)
+        self.assertTrue(player.mixer.lib.fd_playing(player.voices[older]["handle"]))
+        player._release(newest)
+        player.update(.045)
+        self.assertLess(reduced, round(player.voices[older]["current_volume"]))
+        self.assertLess(round(player.voices[older]["current_volume"]), original)
+
+    def test_volume_change_stops_in_progress_fade_and_applies_to_next_playback(self):
+        player = self.player
+        sample = next(iter(player.sounds))
+        player.bank["volume_test"] = {"fade_in_seconds": .18, "layers": [{"files": [sample], "volume": .5}]}
+        player.set_loop("volume_test", True, gain=.8)
+        channel = next(iter(player.voices))
+        player.set_volume(0)
+        self.assertNotIn(channel, player.voices)
+        with patch.object(player.mixer, "play", wraps=player.mixer.play) as play:
+            self.assertTrue(player.play("volume_test", gain=.5))
+            self.assertEqual(play.call_args.args[2], 0)
+            player.set_volume(.2)
+            self.assertTrue(player.play("volume_test", gain=.5))
+            self.assertEqual(play.call_args.args[2], round(128 * .2 * .5 * .5))
+
     def test_event_can_keep_original_pitch_while_other_events_follow_overdrive(self):
         player = self.player
         sample = next(iter(player.sounds))
@@ -177,38 +217,27 @@ class SoundPlayerTests(unittest.TestCase):
             player.bank[name] = {'follow_rate_multiplier': follow,
                                  'layers': [{'files': [sample], 'volume': .4}]}
         player.set_rate_multiplier(1.1)
-        with patch('ferrial_drive.audio.effects.convert_playback_rate',
-                   wraps=convert_playback_rate) as convert:
+        with patch.object(player.mixer, "play", wraps=player.mixer.play) as play:
             self.assertTrue(player.play('fixed_explosion'))
-            convert.assert_not_called()
+            self.assertEqual(play.call_args.args[1], 1)
             self.assertTrue(player.play('scaled_hit'))
-            self.assertAlmostEqual(convert.call_args.args[2], 1.1)
+            self.assertAlmostEqual(play.call_args.args[1], 1.1)
 
     def setUp(self):
-        import pico2d.pico2d as pico
-        self.pico = pico
-        self.environment = patch.dict(os.environ, SDL_AUDIODRIVER="dummy")
-        self.environment.start()
-        pico.SDL_Init(pico.SDL_INIT_AUDIO)
-        self.assertEqual(pico.Mix_OpenAudio(SAMPLE_RATE, pico.AUDIO_S16SYS, 2, 1024), 0)
-        pico.audio_on = True
         self.temporary = tempfile.TemporaryDirectory()
         self.directory = Path(self.temporary.name)
         bank = json.loads(BANK.read_text(encoding="utf-8"))["events"]
         for name in {name for row in bank.values() for layer in row["layers"] for name in layer["files"]}:
             # 공개 가능한 고정 신호로 자원 수명·재생률만 검사한다.
             write_wav(self.directory / name, [((i % 32)/32-0.5)*0.2 for i in range(8820)])
-        self.player = PicoSoundEffects(pico, BANK, self.directory)
+        self.player = SoundEffects(BANK, self.directory, offline=True)
 
     def tearDown(self):
         self.player.close()
-        self.pico.Mix_CloseAudio()
-        self.pico.SDL_QuitSubSystem(self.pico.SDL_INIT_AUDIO)
         self.temporary.cleanup()
-        self.environment.stop()
 
     def test_channel_limit_cooldown_and_owned_channel_cleanup(self):
-        pico, player = self.pico, self.player
+        player = self.player
         self.assertTrue(player.play("hit"))
         self.assertFalse(player.play("hit"))
         player.update(0.07)
@@ -216,10 +245,9 @@ class SoundPlayerTests(unittest.TestCase):
         while player.play("swing_1"):
             pass
         self.assertFalse(player.play("swing_1"))
-        channels = player.channels
         player.close()
-        self.assertTrue(all(not pico.Mix_Playing(channel) for channel in channels))
-        self.assertEqual(pico.Mix_AllocateChannels(-1), channels[0])
+        self.assertFalse(player.voices)
+        self.assertIsNone(player.mixer.engine)
         self.assertFalse(player.play("hit"))
         self.assertFalse(player.sounds)
 
@@ -244,24 +272,22 @@ class SoundPlayerTests(unittest.TestCase):
         self.assertEqual(player.layer_counts, {base: 3, ricochet: 4})
 
     def test_device_and_missing_asset_failures_leave_game_running(self):
-        pico = self.pico
-        pico.audio_on = False
-        with self.assertWarnsRegex(RuntimeWarning, "오디오 장치"):
-            player = PicoSoundEffects(pico, BANK, self.directory, warn_missing_files=False)
+        with patch("ferrial_drive.audio.effects.MiniAudioMixer", side_effect=OSError("오디오 장치 실패")):
+            with self.assertWarnsRegex(RuntimeWarning, "오디오 장치"):
+                player = SoundEffects(BANK, self.directory, warn_missing_files=False)
         self.assertFalse(player.play("boost"))
-        pico.audio_on = True
         missing_directory = self.directory / "missing"
         with self.assertWarnsRegex(RuntimeWarning, "효과음이 없다"):
-            player = PicoSoundEffects(pico, BANK, missing_directory)
+            player = SoundEffects(BANK, missing_directory, offline=True)
         self.assertTrue(player.disabled_reason)
         self.assertEqual(player.channels, ())
         with warnings.catch_warnings():
             warnings.simplefilter("error", RuntimeWarning)
-            player = PicoSoundEffects(pico, BANK, missing_directory, warn_missing_files=False)
+            player = SoundEffects(BANK, missing_directory, offline=True, warn_missing_files=False)
         self.assertEqual(player.channels, ())
         self.assertFalse(player.play("boost"))
 
-    def test_level_layers_are_mixed_from_same_samples_and_rate_is_converted_in_memory(self):
+    def test_level_layers_are_mixed_from_shared_samples(self):
         player = self.player
         self.assertTrue(player.play("swing_1", energy_level=1))
         self.assertNotIn("energy_swing.wav", player.layer_counts)
@@ -269,9 +295,7 @@ class SoundPlayerTests(unittest.TestCase):
         self.assertEqual(player.layer_counts["energy_swing.wav"], 1)
         self.assertTrue(player.play("swing_1", energy_level=3))
         self.assertEqual(player.layer_counts["energy_swing.wav"], 2)
-        converted = [voice for voice in player.voices.values() if voice["chunk"] is not None]
-        self.assertTrue(any(voice["chunk"].contents.alen < len(player.pcm["energy_swing.wav"])*0.85 for voice in converted))
-        self.assertTrue(all(voice["memory"] is not None for voice in converted))
+        self.assertTrue(any(player.mixer.render(512)))
         player.stop()
         self.assertEqual(player.voices, {})
 
@@ -284,8 +308,39 @@ class SoundPlayerTests(unittest.TestCase):
         self.assertTrue(all(voice["loop"] for voice in player.voices.values()))
         player.set_loop("scrape", False)
         self.assertFalse(any(voice["loop"] for voice in player.voices.values()))
+        player.mixer.render(44100)
+        player.update(1)
+        self.assertFalse(player.voices)
         player.stop()
         self.assertFalse(player.voices)
+
+    def test_pitch_changes_rendered_duration_and_preserves_shared_sample(self):
+        player = self.player
+        sample = next(iter(player.sounds))
+        player.bank["tone"] = {"layers": [{"files": [sample]}]}
+        for rate, expected_frames in ((1, 8820), (2, 4410), (.5, 17640)):
+            self.assertTrue(player.play("tone", rate=rate))
+            self.assertTrue(any(player.mixer.render(expected_frames - 256)))
+            player.update(0)
+            self.assertEqual(len(player.voices), 1)
+            player.mixer.render(512)
+            player.update(0)
+            self.assertFalse(player.voices)
+
+    def test_event_and_sample_gains_survive_loop_volume_updates(self):
+        player = self.player
+        player.event_gains["scrape"] = 0.75
+        player.sample_gains["ski_slide.wav"] = 0.5
+        with patch.object(player.mixer, "play", wraps=player.mixer.play) as play, \
+             patch.object(player.mixer.lib, "fd_volume", wraps=player.mixer.lib.fd_volume) as set_volume:
+            player.set_loop("scrape", True)
+            player.set_loop("scrape", True, gain=0.5)
+        gains = (0.55 * 0.75 * 0.5, 0.24 * 0.75)
+        self.assertEqual([call.args[2] for call in play.call_args_list],
+                         [round(128 * player.volume * gain) for gain in gains])
+        self.assertEqual([call.args[1] for call in set_volume.call_args_list],
+                         [round(128 * player.volume * gain * .5) / 128 for gain in gains])
+        self.assertEqual(player.play_counts["scrape"], 1)
 
     def test_five_overlapping_four_layer_hits_keep_all_layers(self):
         player = self.player
@@ -302,7 +357,7 @@ class SoundPlayerTests(unittest.TestCase):
         player.set_rate_multiplier(1.1)
         player.set_loop("scrape", True)
         self.assertEqual(player.play_counts["scrape"], 2)
-        self.assertTrue(any(voice["chunk"] is not None for voice in player.voices.values()))
+        self.assertTrue(any(player.mixer.render(1024)))
         player.set_rate_multiplier(1.1)
         player.set_loop("scrape", True)
         self.assertEqual(player.play_counts["scrape"], 2)
@@ -318,7 +373,7 @@ class SoundPlayerTests(unittest.TestCase):
         overlay.write_text(json.dumps({"files": {name: name for name in names},
             "replace_files": {"swing_air.wav": names, "swing_thrust.wav": names},
             "events": {"counter": {"layers": [{"files": [names[0]]}]}}}), encoding="utf-8")
-        player = PicoSoundEffects(self.pico, BANK, self.directory, user_bank=overlay)
+        player = SoundEffects(BANK, self.directory, offline=True, user_bank=overlay)
         try:
             self.assertNotIn("swing_air.wav", player.sounds)
             player.play("swing_1")
@@ -352,16 +407,38 @@ class SoundPlayerTests(unittest.TestCase):
 class SoundActionIntegrationTests(unittest.TestCase):
     def setUp(self):
         from ferrial_drive.combat.movement_application import MovementApplication
-        from ferrial_drive.ui_v2.movement_hud import MovementHud
+        from ferrial_drive.ui.movement_hud import MovementHud
         self.app = MovementApplication(ROOT / "samples/sword_movement/movement_config.json", demo=True)
         self.app.hud = MovementHud(ROOT / "samples/ui_unit_test_v2/ui_config.json",
                                    ROOT / "samples/ui_unit_test_v2/hud_sample.json")
         self.app.sound_player = Mock()
 
-    def test_counter_activation_is_audible_once_and_deactivation_is_silent(self):
+    def test_lock_on_sound_plays_once_for_each_new_target(self):
+        self.app.last_lock_sound_target_id = self.app.hud.selected_target_id
+        self.app.hud.selected_target_id = "B"
+        self.app.sync_lock_on_sound()
+        self.app.sync_lock_on_sound()
+        self.app.sound_player.play.assert_called_once_with("lock_on")
+
+        self.app.hud.selected_target_id = None
+        self.app.sync_lock_on_sound()
+        self.app.sound_player.play.assert_called_once_with("lock_on")
+
+        self.app.hud.selected_target_id = "A"
+        self.app.sync_lock_on_sound()
+        self.assertEqual(self.app.sound_player.play.call_count, 2)
+
+        self.app.paused = True
+        self.app.hud.selected_target_id = "B"
+        self.app.sync_lock_on_sound()
+        self.app.paused = False
+        self.app.sync_lock_on_sound()
+        self.assertEqual(self.app.sound_player.play.call_count, 2)
+
+    def test_counter_ui_action_does_not_play_hit_sound(self):
         self.app.perform_hud_action("counter")
         self.app.perform_hud_action("counter")
-        self.app.sound_player.play.assert_called_once_with("counter")
+        self.app.sound_player.play.assert_not_called()
 
     def test_ultimate_requires_readiness_and_does_not_replay_during_cooldown(self):
         self.app.perform_hud_action("ultimate")
@@ -370,6 +447,13 @@ class SoundActionIntegrationTests(unittest.TestCase):
         self.app.perform_hud_action("ultimate")
         self.app.perform_hud_action("ultimate")
         self.app.sound_player.play.assert_called_once_with("ultimate")
+        start = self.app.ultimate.cast.timing.action_start_seconds
+        self.app.move_ultimate(start - .01)
+        self.app.sound_player.play.assert_called_once_with("ultimate")
+        self.app.move_ultimate(.02)
+        self.app.move_ultimate(.10)
+        self.assertEqual([call.args for call in self.app.sound_player.play.call_args_list],
+                         [("ultimate",), ("sword_ultimate_dash",)])
 
     def test_pause_stops_audio_and_reset_resets_cues(self):
         self.app.paused = True
