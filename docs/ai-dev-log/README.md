@@ -1,6 +1,46 @@
 # AI 개발 로그
 
+- [2026-11-28 벤치마크 측정 신뢰도 보강](2026-11-28-profiler-reliability.md) — 캡처 시간 분리, 60·165 동시 판정, paint 분해, 반복 편차 판정. 실측 4회는 편차 19.9%로 불합격.
+
 - [2026-11-27 ADV 배경 초안·불 효과 폐기](2026-11-27-adv-opening-discard.md) — 원본·프롬프트·관련 캡처 삭제, 검은 뉴스 배경과 거리 전환 유지.
+
+- [2026-11-27 인간형 78픽셀과 본체 타깃 잔상](2026-11-27-humanoid-target-residue.md) — 이전 배치 색 잔상·clear/제출 대조로 해석 정정, 재질 256×256과 본체/그림자 타깃 구분.
+
+- [2026-11-27 인간형 셰이더 비용 분석](2026-11-27-humanoid-shader-cost.md) — PBR/재질·환경 읽기, 깊이 프로그램, bicubic 대조와 계측 비용. 최소 깊이의 픽셀 차이 및 독립 ALU/TEX 분할 한계.
+
+- [2026-11-27 공유 compute 종료 질의와 인간형 GPU 내부 분석](2026-11-27-compute-timestamp-humanoid-gpu.md) — 이전 4.81ms의 제출 공백 정정, CPU/GPU 단계·viewport/래스터 대조·계측 비용 분리.
+
+- [2026-11-27 적 준비·HUD·GPU 상세 측정](2026-11-27-enemy-hud-deep-profile.md) — 630프레임 전체 호출, HUD 하위 경로, 인간형/원거리형 GPU 반복 측정과 계측 비용·잔여 한계.
+
+- [2026-11-27 성능 분석 완료 기준과 컨텍스트 관리](2026-11-27-profiling-completion-context.md) — 전수 호출·HUD 세부·계측 비용·부분 완료 기준, 메모리 영향 비교 안내. 실제 재측정은 별도 작업.
+
+- [2026-11-27 적 1,000기 CPU·GPU 재측정](2026-11-27-enemy-1000-cpu-gpu-remeasure.md) — 동일 복원 입력 반복, 적·인간형·탄환·HUD 비용 분리와 GPU 경과 한계, 무음 옵션 누락 확인.
+
+- [2026-11-27 HUD 패널 공용 페이지 후보](2026-11-27-hud-panel-atlas.md) — HUD 제출63.01→55.28회, 시간 이득 불확실·메모리 증가로 기본 유지 및 선택 실행.
+
+- [2026-11-27 로제 신규 부위 분리 PSD](2026-11-27-rose-fresh-parts-psd.md) — 선화 손상 지적 후 사용자 폐기 결정. 후속 제작 기준에서 제외.
+
+- [2026-11-27 비트셋 전역 초기화·빈 워드 순회 제거 시험](2026-11-27-sparse-candidate-bits.md) — 반복 초기화·빈 워드 방문 제거, 1,000기 성능 회귀로 기본 적용 보류.
+
+- [2026-11-27 Grid 증분 수집과 N log N 목표 검토](2026-11-27-grid-incremental.md) — 새 셀만 추가해 후보 읽기 합계 37,557→35,948회, 커널 소폭 개선과 복잡도·전체 프레임 한계.
+
+- [2026-11-27 적 BVH·Quadtree 비교와 Grid 반복 탐색 감소](2026-11-27-enemy-broadphase-comparison.md) — 후보 읽기 52,394→29,827회, 전체 입력 상태 대조, SIMD·구축 병렬화와 기본 Grid 유지.
+
+- [2026-11-27 최적화 후 CPU 병목과 로봇·원거리 적 조사](2026-11-27-cpu-followup-robots-ranged.md) — 발생 빈도·전후 변동, 밀집 겹침 해소의 반복 탐색, 인간형·적 탄환·HUD 비용 분리.
+
+- [2026-11-26 네온 유지와 폭발 반경 CPU 최적화](2026-11-26-neon-explosion-optimization.md) — 네온·빛띠 배열 계산, 폭발 임시 객체 제거, 픽셀/판정 대조와 전체 성능 한계.
+
+- [2026-11-26 적 1,000기 전수 호출과 CPU 병목 조사](2026-11-26-cpu-1000-call-audit.md) — 동일 입력 반복, 교전 300프레임 분리, HUD·폭발·이동·표적 동기화 비용과 계측 한계.
+
+- [2026-11-26 금속 스파크·지면 연기와 쓸림 CPU 비용](2026-11-26-spark-ground-particle-optimization.md) — 스파크 정점 계산과 지면 입자 패킹·발사점 투영의 최적화 및 측정 한계.
+
+- [2026-11-25 본편·Combat Test FPS와 수직동기화](2026-11-25-display-pacing.md) — 플레이어 포즈 표시 주기, 인간형 60fps, 공통 설정.
+
+- [2026-11-25 전투 화면 표시 멈춤과 군집 Compute 제출](2026-11-25-combat-present-stall.md) — 멈춤 스택 수집, GPU 대기 분리, 군집 Compute 제출 경계 비교.
+
+- [2026-11-25 HUD 제출·3D 포즈·게임 FPS 제한](2026-11-25-hud-batch-and-frame-rate.md) — HUD·Native GL 배치, 3D 출력 크기 오류 복구, 포즈 24fps, 본편 제한 60·120·144·165.
+
+- [2026-11-25 군집 적 Compute 준비와 고정 합성 순서](2026-11-25-crowd-compute-layers.md) — GPU 타일·가시 행·간접 명령 생성과 원거리 본체 한 번 제출.
 
 - [2026-11-25 ADV 경비 로봇 도입 장면](2026-11-25-adv-security-robot-opening.md) — 정적·세로 떨림·페이드인, 실제 사진 합성, Bicubic과 불티.
 
@@ -8,15 +48,73 @@
 
 - [2026-11-24 새 게임의 ADV 진입 전환](2026-11-24-new-game-fade.md) — 2초 페이드아웃, 1초 정적, 본편 첫 씬 진입.
 
+- [2026-11-24 UI 패키지 통합](2026-11-24-ui-package-integration.md) — HUD 모듈·호출 경로 통합과 자동·렌더링 검증.
+
 - [2026-11-24 본편 ADV 스크립트와 공통 설정](2026-11-24-adv-campaign.md) — 한·영 씬, 훈련 교전 분기, 반복 대화창 미리보기.
+
+- [2026-11-24 이동·UI 훈련장 Break Assault 연결](2026-11-24-break-assault-training-integration.md) — 카타나 R20·샷건 R17, C 발동과 F11 연습용 제압.
+
+- [2026-11-24 Break Assault 카타나 막타 파지 보간 보정](2026-11-24-break-assault-katana-grip-interpolation.md) — R19 포즈와 타이밍을 유지한 손·검의 중간 파지 보정.
+
+- [2026-11-24 Break Assault 카타나 막타 사선 베기](2026-11-24-break-assault-wide-diagonal-finisher.md) — 사선 폭과 타격 순간 상체 전경 강화.
+
+- [2026-11-24 검 충격파와 Trail 표시 샘플](2026-11-24-sword-shockwave-trail.md) — 고리·오브 화면 선별, 평타 파편 단면, 베임선·스파크 상한과 Trail 2분할.
+
+- [2026-11-24 Break Assault 카타나 막타 시작 자세](2026-11-24-break-assault-katana-forward-lean.md) — 찌르기 직전 허리와 가슴의 전경 강화.
+
+- [2026-11-24 Break Assault 타격 직전 가속](2026-11-24-break-assault-impact-acceleration.md) — 타격 시각을 유지하며 검과 총구의 속도 변화 조정.
+
+- [2026-11-24 Break Assault 막타 가속](2026-11-24-break-assault-fast-finisher.md) — 전체 3초에서 대시 직후 막타 구간만 2배속 처리.
+
+- [2026-11-24 Break Assault 전체 3초 재타이밍](2026-11-24-break-assault-three-second-retime.md) — 카타나와 샷건의 시작부터 착지까지를 동일 비율로 연장.
+
+- [2026-11-24 miniaudio 재생과 메모리 비교](2026-11-24-miniaudio.md) — 연사·대시 루프의 제어 시간과 상주·커밋 증가량.
+
+- [2026-11-24 Break Assault 카타나 약타의 좌우 궤적](2026-11-24-break-assault-wide-katana-cuts.md) — 세 약타의 교대 가로베기와 사선 전후 비교.
+
+- [2026-11-24 Break Assault 약타 시각·검 궤적·샷건 반동](2026-11-24-break-assault-compact-cuts-shotgun-recoil.md) — 약타 0.20·0.35·0.45초, 짧은 검 궤적과 샷건 반동 강화.
+
+- [2026-11-24 교전 Flamegraph와 프레임 비용](2026-11-24-flamegraph-optimization.md) — HUD 시야·적 선별·본 행렬·지면 입자·타일 투영의 전후 측정.
+
+- [2026-11-24 Break Assault 약타 시각과 대시 후 막타](2026-11-24-break-assault-hit-timing.md) — 약타 0.40·0.50·0.55초, 전진 직후 막타와 이후 상승.
+
+- [2026-11-24 Break Assault 전신 동작 과장과 막타 대시](2026-11-24-break-assault-finisher-dash.md) — 카타나·샷건 자세 확대와 양발을 붙인 4.2m 막타 대시.
+
+- [2026-11-24 Break Assault 약타의 허리와 무릎 동작](2026-11-24-break-assault-weak-body-motion.md) — 카타나·샷건 약타의 체중 이동과 R03·R04 재생 비교.
+
+- [2026-11-24 Break Assault 막타 과장과 상승·후퇴](2026-11-24-break-assault-emphasis-and-recoil.md) — 약타 접지, 무장별 막타, 스러스터 상승과 60m 후퇴 시안.
+
+- [2026-11-24 적 시트·교전 업데이트·HUD 패널 병목](2026-11-24-combat-hot-paths.md) — Bicubic 시트와 페이지 워커, 타깃 재사용, 패널 범위 통합·전후 계측.
+
+- [2026-11-24 Break Assault 카타나·샷건 모션 시안](2026-11-24-break-assault-motion-drafts.md) — 약타 세 번·막타·후방 반동 점프, Unreal 작업본과 glTF 재생 검수.
+
+- [2026-11-24 플레이어 3D 메시 파이프라인 문서 갱신](2026-11-24-player-mesh-pipeline-docs.md) — 제작·런타임 기준과 원본·저폴리 카탈로그 확인.
+
+- [2026-11-24 전투 HUD 스캔라인 타깃별 배치](2026-11-24-combat-hud-scanline-batch.md) — 실제 패널 Y 범위와 화면·블러 타깃 제출 확인.
 
 - [2026-11-23 스캔라인과 부드러운 에너지 띠 합성](2026-11-23-scanline-energy-band.md) — 공유 텍스처·패널 마스크와 전후 계측.
 
+- [2026-11-23 지면 효과 입자 준비·업로드 Flamegraph](2026-11-23-ground-effects-flamegraph.md) — 입자별 호출 경로, 별도 GL 시간 질의와 스캔라인 후보 검토.
+
 - [2026-11-23 필살기 아이콘 텍스처 재사용](2026-11-23-ultimate-icon-texture.md) — HUD 마스크 합성과 쿨다운·준비 상태 캡처 검증.
 
+- [2026-11-23 Intel 180기 교전의 함수별 병목 검토](2026-11-23-intel-combat-function-review.md) — 직접 조작의 적 페이지 공급·서브스텝·렌더 타깃 전환과 함수별 대조 후보.
+
+- [2026-11-23 멀티 미사일·카운터 HUD 배치](2026-11-23-hud-swap-slot-layout.md) — 메인 슬롯 위치·테두리·상단 E와 쿨다운 표시, 화면 캡처 검증.
+
+- [2026-11-23 렌더링 메모리 대조](2026-11-23-render-memory-candidates.md) — HUD 마스크 재사용·적 PBR 후보·캔버스와 플레이어 저장 형식.
+
+- [2026-11-23 메시 전환 후 교전 메모리](2026-11-23-combat-memory-after-player-mesh.md) — 사용자 직접조작 표본과 적 아틀라스 스트리밍.
+
+- [2026-11-23 플레이어 메시 Unit Test 연결](2026-11-23-player-mesh-unit-tests.md) — Runner 프리셋, 메시·그림자 시작 검사, 180기 직접 조작 설정.
+
+- [2026-11-23 플레이어 저폴리·메시 제출과 아틀라스 폐기](2026-11-23-player-mesh-lod.md) — 6면·가동 포즈 비교, 256²·512², 메시와 그림자의 제출 수 및 180기 계측.
+- [2026-11-23 미사일 연기 Compute Shader](2026-11-23-missile-smoke-compute.md) — 연기 메시·기본 경로·실기 시간·화면 대조.
 - [2026-11-23 HUD 필터 마스크 타깃 재사용](2026-11-23-hud-mask-pool.md) — 180기에서 타깃 생성 감소와 RGBA 검사.
 - [2026-11-23 중형 시트 SMAA 중간 타깃의 배열 저장](2026-11-23-smaa-sheet-array.md) — GL 배열 뷰와 180기 시트 RGBA 대조.
+
 - [2026-11-23 근거리 중형 적 파츠·SMAA GL 구간](2026-11-23-enemy-gl-sheet.md) — 시트 픽셀, 180기 조회·CPU·GPU 전후 및 파일별 감사.
+
 - [2026-11-22 공개 도형 데모의 미준비 음원 처리](2026-11-22-demo-audio-missing.md) — 클린 사본의 무음 실행과 실제 에셋 경고.
 - [2026-11-22 클린 체크아웃 공개 도형 시연 복구](2026-11-22-clean-checkout-demo.md) — 모듈 복원과 로컬 리소스 없는 실행 검증.
 - [2026-11-22 명중 카메라 충격과 대시 시작 킥](2026-11-22-camera-dash-kick.md) — 약출력·강출력 시작과 감쇠 검증.
@@ -25,9 +123,13 @@
 - [2026-11-22 전투 HUD·월드 CPU의 반복 작업 단축](2026-11-22-hud-world-cpu.md) — 180기 함수·픽셀 검증.
 - [2026-11-22 등 무기 선적재 재검과 느린 프레임 추적](2026-11-22-back-deploy-recheck.md) — 교차 순서와 같은 프레임 CPU·GPU.
 - [2026-11-22 등 무기 8방향 선적재](2026-11-22-back-deploy-preload.md) — 180기 업로드·함수·로딩·픽셀 전후 검증.
+- [2026-11-22 필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) — 5기 기준, 100m 전진, 지연 타격과 공유 텍스처.
+
 - [2026-11-22 등 무기 방향 캐시 재적재 병목](2026-11-22-back-weapon-residency-diagnosis.md) — 180기 교전의 CPU·GPU와 방향 보관 수 실험.
 - [2026-11-22 전투 종료 로딩의 전체 GC](2026-11-22-combat-session-gc.md) — 180기 프레임과 재진입 메모리 비교.
 - [2026-11-22 자동 GC와 기존 메모리 풀 재사용 계측](2026-11-22-gc-memory-reuse.md) — F5 재시작·전투 종료·CPython 할당 대조.
+
+- [2026-11-22 적 제압 게이지와 BREAK 표식](2026-11-22-break-gauge.md) — 원거리 제압치·3초 유지·HP 아래 게이지·동시 표식.
 
 - [2026-11-22 방향 메타데이터 워커와 GC 지연 확인](2026-11-22-atlas-metadata-worker.md) — 180기 카탈로그·워커·가비지 컬렉션 계측.
 
@@ -50,6 +152,8 @@
 - [2026-11-22 검·총 스왑 방향 적재와 대체 포즈](2026-11-22-weapon-swap-pose-residency.md) — 수납·인출과 직후 포즈 선적재, 세 품질 대조.
 
 - [2026-11-22 벤치마크 실행 복구와 무음 선택](2026-11-22-benchmark-runner-mute.md) — 본체·보조 시트 계측 구분, Runner 체크박스.
+
+- [2026-11-22 로드아웃 2·스왑·필살기 훈련장 연결](2026-11-22-loadout-two-ultimates.md) — 아킴보·톤파, 카운터와 백웨폰, 두 필살기와 CSV 시험.
 
 - [2026-11-22 Shock Bot 교전과 본편 진입점](2026-11-22-shock-bot-game-entry.md) — 새 Unreal 리그·8방향 클립, 타이틀과 첫 교전 연결.
 
@@ -87,13 +191,37 @@
 
 - [2026-11-21 근거리 적의 화면 깊이 선행 패스 시험](2026-11-21-near-enemy-screen-depth.md) — 기존 Deferred와 180기 가림·GPU·메모리 대조.
 
+- [2026-11-21 적 압축 아틀라스와 방향별 캐시 제한](2026-11-21-enemy-direction-cache-budget.md) — 군집 시트 결합과 기종당 캐시 차등 비교.
+
+- [2026-11-21 Hermite 키포즈와 PBR 채널 압축](2026-11-21-hermite-atlas-trial.md) — 기존 키와의 8방향 재생 대조, 적 예비 로딩 커밋 비교.
+
+- [2026-11-21 플레이어·적 키포즈 아틀라스 재패킹](2026-11-21-keyframe-atlas-repack.md) — 9개 품질 카탈로그 재생성, 타일 바이트 대조, Combat 메모리 계측.
+
 - [2026-11-21 Hardware Benchmark 커밋 상한 종료](2026-11-21-benchmark-commit-stop.md) — 실제 Runner 재현, 제한 시험 중단 보고서와 Combat 실기 프리셋.
+
+- [2026-11-21 인간형 적 Shock Bot 외형 후보](2026-11-21-humanoid-enemy-reference.md) — CC0 원형과 개조본 비교, 48px 가독성, 저장 후 재검사.
 
 - [2026-11-21 독립 테스트 실행 복구와 벤치마크 메모리 표시](2026-11-21-test-launch-benchmark-memory.md) — 테스트 실행 경로, 기본 도형 비교, RAM·GPU 창 제목.
 
 - [2026-11-21 PBR 재질·코팅과 지면 그림자 반해상도](2026-11-21-pbr-material-coat-shadow-half.md) — 플레이어 재질·코팅, 플레이어와 적의 지면 그림자, GPU 저장량·화면 대조.
 
 - [2026-11-20 900~1,000기 교전의 충돌·표적·렌더링](2026-11-20-crowd-combat-scaling.md) — 전장 활동 수와 화면 표시 수, 픽셀 대조, CPU·GPU 실측.
+
+- [2026-11-20 전투 GPU 계측과 OpenGL 코어 프로필 확인](2026-11-20-combat-gpu-profiling.md) — HUD·적 그림자 A/B, 적 본체 합성 타임스탬프, 별도 코어 컨텍스트 캡처.
+
+- [2026-11-20 PBR 방향 아틀라스 코루틴·스레드 적재](2026-11-20-atlas-coroutine-streaming.md) — 크기별 페이지 적재와 프레임별 GPU 제출, 전투 500프레임 계측.
+
+- [2026-11-20 PBR 파츠 렌더링 경계와 적 지면 그림자](2026-11-20-pbr-rendering-refactor.md) — GL 프로그램·패스·아틀라스 분리, 적 그림자 표시와 재사용, 전투 통합 검증.
+
+- [2026-11-20 Combat v1.5 전투 프레임과 로딩 병목](2026-11-20-combat-frame-bottlenecks.md) — 적 렌더·HUD·검 잔상 대조, 스왑과 방향 적재 프레임 추적, 진입 셰이더 계측.
+
+- [2026-11-20 소형·중형 적 Break와 독립 파츠](2026-11-20-cc0-enemy-break-parts.md) — 사격 후퇴 보행, 넘어짐·파츠 분리, 현행 플레이어 PBR 아틀라스 패킹 적용.
+
+- [2026-11-20 기체 75%·100% 해상도 성능 재계측](2026-11-20-render-resolution-retest.md) — FHD 이동·전투 및 같은 창 비교, 축소 아틀라스와 런타임 합성 확인, 저장 품질 75% 유지.
+
+- [2026-11-20 CC0 소형·중형 적 스프라이트 후보](2026-11-20-cc0-enemy-sprites.md) — 외형 후보, Unreal 새 리그, 64개 방향별 클립, 전투 테스트 v1.5 재생.
+
+- [2026-11-20 기체 확대 SMAA와 지면 박스 그림자](2026-11-20-upscale-aa-box-shadow.md) — AA 즉시 전환, 256×256 박스 투영, 음소거 OpenGL 화면·GPU 계측.
 
 - [2026-11-17 순간 피해 숫자 0.1초 합산](2026-11-17-damage-popup-accumulation.md): 대상별 고정 구간 합계·HP/HIT 즉시 반영·OD 실제 초/표시 애니메이션 분리. 관련 185개 검사·OpenGL 도형 25+13→38/다른 적 13 표시 확인, 사용감 확인 전.
 

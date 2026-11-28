@@ -1,12 +1,117 @@
 # 대화 기록의 누락 인덱스
 
+- [로제 메시 비교](2026-11-28-rose-expression-sample.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-rose-expression:U6]]. 검색 단서: “원본 메시를 쓰되 해상도 촘촘히”.
+
+- [C++ 군집 렌더 배치 후보](2026-11-28-cpp-crowd-batch.md)의 개별 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-cpp-crowd:scope]]. 검색 단서: “전투 렌더링이랑 Update Hot Path를 C++로”, “1 -> 2 -> 3 -> 4 순으로”, “drawing 제출에 쓸데없는 시간이”.
+
+- [로제 표정 샘플](2026-11-28-rose-expression-sample.md)의 v007 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-rose-expression:U5]]. 검색 단서: “웃을 때 조금 더”, “입은 새로 만드는거로”.
+
+- [로제 표정·머리 물리 샘플](2026-11-28-rose-expression-sample.md)의 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-rose-expression:U1-U3]], [[FDLOG_MISSING_TIME:FDLOG-20261128-rose-expression:A1]]. 후속 윗속눈썹 두께·각도·색상 지적 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-rose-expression:U4]]. 검색 단서: “속눈썹”, “샘플 복사본만 불러와 확인”, “우리가 만든 툴”.
+
+- [로제 원본 픽셀·마스크 정량 보정](2026-11-27-rose-quantitative-mask-repair.md)의 사용자 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-rose-quantitative-mask:U1-U3]]. 검색 단서는 “정량적으로 분석해서 원본과 동일하게”, “왼손·신발도 원본 형태로 복원”, “마스크 영역 끼리 비교”다.
+
+- [로제 ImageGen 재시작과 리터칭 PSD 후보](2026-11-27-rose-imagegen-restart-retouch.md)의 개별 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-rose-imagegen-restart:scope]]. 검색 단서는 “원본 픽셀 기반으로”, “회색 이너 모두 분리”, “마스크 경계의 색상·알파 허용 범위”, “발목 굵기가 줄어들었네”다.
+
 - [ADV 배경 초안·불 효과 폐기](2026-11-27-adv-opening-discard.md)의 요청 시각·별도 폐기 이유는 [[FDLOG_MISSING_TIME:FDLOG-20261127-adv-opening-discard:U1-U2]], [[FDLOG_MISSING_REASON:FDLOG-20261127-adv-opening-discard:U1-U2]]. 검색 단서는 “배경 초안 폐기하고 불 효과도 폐기”, “원본 파일도 삭제 ㄱㄱ”다.
 
+- [인간형 78픽셀과 본체 타깃 잔상](2026-11-27-humanoid-target-residue.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-human-target-residue:U1]]. 검색 단서는 “78픽셀 처리가 어디서 나오는지”, “텍스쳐는 256x256이 맞지”다.
+
+- [인간형 셰이더 비용 분석](2026-11-27-humanoid-shader-cost.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-human-shader:U1]]. 검색 단서는 “인간형 본체의 PBR 연산이랑 텍스처 샘플링 비용도”다.
+
+- [공유 compute 종료 질의와 인간형 GPU 내부 분석](2026-11-27-compute-timestamp-humanoid-gpu.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-compute-human-gpu:U1]]. 검색 단서는 “남은 공유 compute 4.81ms도 업로드·상태 변경·대기로”다.
+
+- [로제 이미지 생성 기반 세부 PSD](2026-11-27-rose-generated-layered-psd-v005.md)의 요청·눈매 지적 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-rose-generated-v005:U1-U2-I1]]. 검색 단서는 “Image 생성 스킬 2개로 각 파츠”, “흰자는 여유있게”, “눈매가 너무 변형되었는데”다.
+
+- [적 준비·HUD·GPU 상세 측정](2026-11-27-enemy-hud-deep-profile.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-enemy-hud-deep:U1]]. 검색 단서는 “남은 적 렌더 준비 루프랑 HUD 세부 분석”, “모든 호출 함수 추적하고 계측 자체 비용”이다.
+
+- [성능 분석 완료 기준과 컨텍스트 관리](2026-11-27-profiling-completion-context.md)의 요청·제안 개별 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-profiling-context:U1-U3-A1]]. 검색 단서는 “HUD 더 잘게 쪼개봐”, “문서 보완하고 프로젝트 메모리 오염 완화 방법”이다.
+
+- [적 1,000기 CPU·GPU 재측정](2026-11-27-enemy-1000-cpu-gpu-remeasure.md)의 요청·측정 제안·무음 지적 개별 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-enemy-1000-remeasure:U1-U2-A1]]. 검색 단서는 “적 1000기 상황에서 다시 한 번 CPU와 GPU 병목”, “록온 사운드는 왜 무음이 아니지”다.
+
+- [HUD 패널 공용 페이지 후보](2026-11-27-hud-panel-atlas.md)의 제안·수용 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-hud-panel-atlas:U1-A1]]. 검색 단서는 “ㅇㅇ 그렇게 해줘”와 앞선 고정 패널 마스크 공용 페이지 제안이다.
+
+- [로제 몸통 새 SVG 제작](2026-11-27-rose-torso-vector-redraw.md)의 재제작·그리기 스킬 사용 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-rose-torso-vector-redraw:U1-U2]]. 검색 단서는 “몸은 기존거 버리고”, “그리기 스킬 2개도”다.
+
+- [로제 스킬 기반 원화 보존 분리 PSD](2026-11-27-rose-skills-preserve-psd.md)의 후속 얼룩 지적 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-rose-skills-preserve-psd:U3]]. 검색 단서는 “그래도 옷에 얼룩이 있는데...”다.
+
+- [로제 스킬 기반 원화 보존 분리 PSD](2026-11-27-rose-skills-preserve-psd.md)의 사용자 요청·얼룩 지적 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-rose-skills-preserve-psd:U1-U2]]. 검색 단서는 “2개 스킬 설치하고”, “지금 옷에 얼룩 생겼는데”다.
+
+- [미니맵·회전 숫자·대화 준비 최적화](2026-11-27-hud-preparation.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-hud-preparation:U1]]. 검색 단서는 “미니맵 표식 준비랑 버퍼 기록을 묶고”, “패널은 한꺼번에 화면에 합성”이다.
+
+- [로제 신규 부위 분리 PSD](2026-11-27-rose-fresh-parts-psd.md)의 폐기 결정 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-rose-fresh-parts-psd:U4]]. 검색 단서는 “일단 이번 후보는 폐기.”다.
+
+- [로제 신규 부위 분리 PSD](2026-11-27-rose-fresh-parts-psd.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-rose-fresh-parts-psd:U1-U3]]. 검색 단서는 `rose_final.png`, “기존 분리본은 쓰지마”, “새로 작업해줘”다.
+
+- [HUD 사각형 쿼드 연결](2026-11-27-hud-quad-route.md)의 사용자 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-hud-quad-route:U1]]. 검색 단서는 “일단 사각형은 쿼드로 바꾸고”, “HUD에서 줄일만한 곳”이다.
+
+- [자원·무장 패널 비용 분해](2026-11-27-panel-cost-breakdown.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-panel-cost-breakdown:U1]]. 검색 단서는 “이전에 최적화한 부분 말고 실제로 더 줄일 수 있는 부분”이다.
+
+- [표적 동기화 중간 순회 감소](2026-11-27-target-sync-iteration.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-target-sync-iteration:U1]]. 검색 단서는 “표적 동기화 쪽을 최적화 해줘”다.
+
+- [충돌 외 CPU 우선순위](2026-11-27-other-cpu-priority.md)의 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-other-cpu-priority:U1]]. 검색 단서는 “다른 쪽을 찾아봐야겠네”다.
+
+- [해시 충돌 후보 방문 감소](2026-11-27-grid-hash-visits.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-grid-hash-visits:U1]]. 검색 단서는 “충돌 후보에서 불필요한 방문부터 줄여줘”다.
+
+- [적 수·밀도 증가 조사](2026-11-27-enemy-count-scaling.md)의 사용자 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-enemy-count-scaling:U1]]. 검색 단서는 “기하급수적으로 수행시간이 늘어나는 함수”다.
+
+- [희소 후보 비트셋 시험](2026-11-27-sparse-candidate-bits.md)의 사용자 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-sparse-candidate-bits:scope]]. 검색 단서는 “전체 비트셋 초기화랑 빈 칸 탐색부터 없애보자”다.
+
+- [Grid 증분 후보 수집](2026-11-27-grid-incremental.md)의 사용자 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-grid-incremental:scope]]. 검색 단서는 “좀 더 줄일 수 없을까”, “적어도 N log N”이다.
+
+- [적 공간 탐색 후보 비교](2026-11-27-enemy-broadphase-comparison.md)의 개별 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-enemy-broadphase:scope]]. 검색 단서는 “BVH 쓰자”, “SIMD랑 다중스레드”, “Quadtree 적용해볼래”, “50000회에서 몇회”다.
+
+- [CPU 후속·로봇·원거리 적 조사](2026-11-27-cpu-followup-robots-ranged.md)의 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-cpu-followup:scope]]. 검색 단서는 “전체 프레임은 왜 개선이 안 됐는지”, “로봇이랑, 원거리”, “원거리 적 등장·발사”다.
+
+- [로제 v88 무릎 방향 보정](2026-11-27-rose-knee-alignment.md)의 정확한 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-rose-knee:scope]]. 검색 단서는 “무릎이 아직 안쪽으로 꺾여 보이는데”다.
+
+- [네온·폭발 반경 최적화](2026-11-26-neon-explosion-optimization.md)의 정확한 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261126-neon-explosion-optimization:scope]]에 남겼다. 검색 단서는 ‘그건 있어야하는데’, ‘네온 최적화랑 폭발 반경 최적화’다.
+
 - [ADV 거리 배경 연결](2026-11-26-adv-street-background-integration.md)의 정확한 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261126-adv-street-background:scope]], 최초 요청의 직접 밝힌 이유는 [[FDLOG_MISSING_REASON:FDLOG-20261126-adv-street-background:U1]]에 남겼다. 현재 대화의 “지금 모인 배경 에셋들”, “확정된 거리만 연결”을 찾는다.
+
+- [ADV·전투 일시 정지와 이동 비네팅](2026-11-26-adv-pause-movement-vignette.md)의 정확한 사용자 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261126-adv-pause-movement-vignette:U1]]에 남겼다. 검색 단서는 ‘ADV나 전투에서 ESC’, ‘대시할 때랑 부스트시 비네팅’이다.
+- 같은 기록에서 사용자가 직접 밝힌 요청 이유는 [[FDLOG_MISSING_REASON:FDLOG-20261126-adv-pause-movement-vignette:U1]]에 남겼다. 요청 전후의 대화에서 의도 설명을 확인한다.
+
+- [금속 스파크·지면 연기와 쓸림 CPU 비용](2026-11-26-spark-ground-particle-optimization.md)의 정확한 사용자 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261126-spark-ground-particle-optimization:scope]]에 남겼다. 검색 단서는 ‘금속 스파크랑 world effect에서 연기랑 쓸림 효과에서 병목을 제거해볼래’다.
+
+- [검 베기 파티클 비용 초벌 조사](2026-11-26-sword-particle-cost-review.md)의 정확한 사용자 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261126-sword-particle-cost-review:scope]]에 남겼다. 검색 단서는 ‘검 벨때 파티클에서 좀 비용 많이 발생하는거 같은데’다.
+
+- [본편 ADV의 Pico2D SDL 렌더러 전환](2026-11-26-adv-sdl-renderer-handoff.md)의 정확한 사용자 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261126-adv-sdl-renderer-handoff:scope]]에 남겼다. 검색 단서는 ‘HUD의 SDL은 native로’, ‘본편 ADV까지 전환’, ‘게임 개발할 때 약속을 지키기 위한거임’이다.
+
+- [공통 실행부와 본편 종료 수명 보수](2026-11-25-framework-lifecycle-maintenance.md)의 정확한 사용자 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261125-framework-lifecycle-maintenance:scope]]에 남겼다. 검색 단서는 ‘더 줄일 수 있는지’, ‘프레임워크 보수 ㄱㄱ’다.
+
+- [자동 검사 기본 범위 정리](2026-11-25-automated-test-cleanup.md)의 정확한 사용자 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261125-automated-test-cleanup:scope]]에 남겼다. 검색 단서는 ‘필요없는 거나 중복되는 자동검사’, ‘자동검사 정리좀 해줘’, ‘별도 폴더로 이동’이다.
+
+- [검·미사일 급락과 교전 프레임워크 점검](2026-11-25-combat-framework-rework.md)의 정확한 사용자 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261125-combat-framework-rework:scope]]에 남겼다. 검색 단서는 ‘미사일 이미지는 사전 준비’, ‘검 잔상의 포즈 메시 제출 반복’, ‘전반적인 게임 프레임워크에서 대공사’다.
+
+- [생존 적 0기 반복 비용과 Combat Test Runner 정리](2026-11-25-zero-enemy-debt-and-combat-runner.md)의 정확한 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261125-zero-enemy-debt-runner:scope]]에 남겼다. 검색 단서는 ‘적기가 0기일 때’, ‘legacy option들이 너무 많아짐’, ‘승리 상태로 만들면 게임이 멈출텐데’, ‘hardware benchmark로 돌려봐’다.
+
+- [본편·Combat Test FPS와 수직동기화](2026-11-25-display-pacing.md)의 정확한 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261125-display-pacing:scope]]에 남겼다. 검색 단서는 ‘플레이어 움직임은 프레임 주사율’, ‘VSync도 추가’, ‘Combat Test 설정 모듈이 지금 outdated’, ‘인간형 적은 60’이다.
+
+- [전투 화면 표시 멈춤과 군집 Compute 제출](2026-11-25-combat-present-stall.md)의 정확한 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261125-combat-present-stall:scope]]에 남아 있다. 검색 단서는 ‘중간에 Freeze’, ‘deadlock 아님?’, ‘GL 상태 전환은 일단’이다.
+
+- [HUD 제출·3D 포즈·게임 FPS 제한](2026-11-25-hud-batch-and-frame-rate.md)의 정확한 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261125-hud-batch-and-frame-rate:scope]]에 남아 있다. 검색 단서는 ‘그러면 그렇게 구현해줘요’, ‘3d 객체들 위치랑 크기’, ‘플레이어랑 로봇 프레임 제한’, ‘게임 FPS 제한’, ‘적 프로젝타일 갯수’다.
 
 - [ADV 경비 로봇 도입 장면](2026-11-25-adv-security-robot-opening.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-adv-security-robot-opening:U6]]`는 불 애니메이션과 불똥 수정 요청의 정확한 발언 시각이다. 검색 단서는 ‘파티클 이동이 불똥이 튀는거 같지 않음’이다.
 
 - [ADV 경비 로봇 도입 장면](2026-11-25-adv-security-robot-opening.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-adv-security-robot-opening:U5]]`는 새 시안의 보정과 연결을 요청한 정확한 발언 시각이다. 검색 단서는 ‘로봇에 있는 세부 묘사’다.
+
+- [군집 적 Compute 준비와 고정 합성 순서](2026-11-25-crowd-compute-layers.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U1]]`, `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U2]]`, `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U3]]`, `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U4]]`, `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:A1]]`은 요청·순서·모델·보간·비교 제안의 정확한 발언 시각이다. 검색 단서는 ‘그쪽을 Compute Shader로 넘겨줘’, ‘렌더링 순서를 강제하면되는데’, ‘인간형은 모델로 불러오자’, ‘모션은 부드럽게 보간’, ‘첫 실험으로는’이다.
+- 같은 기록의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U5]]`, `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U6]]`은 기본 Compute 적용·재질 해상도와 삼각형 수 요청의 정확한 발언 시각이다. 검색 단서는 ‘원거리 본체도 똑같이 Compute Shader 적용’, ‘리토폴로지는 적어도 메시 1만개’다.
+- 같은 기록의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U7]]`은 원거리 본체 구간 계측 요청의 정확한 발언 시각이다. 검색 단서는 ‘CPU 준비, GPU 실행, 제출 대기’다.
+- 같은 기록의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U8]]`은 군집 포장과 인간형 인스턴싱 요청의 정확한 발언 시각이다. 검색 단서는 ‘공통 군집 준비 1.09ms부터’와 ‘인스턴싱 경로 다시’다.
+- 같은 기록의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U9]]`는 1,000기 Draw Submit 병목 계측·수정 요청의 정확한 발언 시각이다. 검색 단서는 ‘아직 남은 Draw Submit 48.7ms’다.
+- 같은 기록의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U10]]`, `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U11]]`은 전체 호출 캡처와 셰이더 캐시 요청의 정확한 발언 시각이다. 검색 단서는 ‘모든 호출 내에서 캡쳐’, ‘Skyrim Shader loader처럼’이다.
+- 같은 기록의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U12]]`는 페이지 경로를 미리 준비하는지 확인한 발언의 정확한 시각이다. 검색 단서는 ‘Path.resolve 이거 미리 준비’다.
+- 같은 기록의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U13]]`은 반복 비용으로 최적화 순위를 지정한 발언의 정확한 시각이다. 검색 단서는 ‘가장 많은 프레임에서 공통으로 발생하는 spike’다.
+- 같은 기록의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U14]]`는 최종 화면 SMAA 1회 요청의 정확한 발언 시각이다. 검색 단서는 ‘최종 렌더링된 월드 또는 HUD 화면’이다.
+- 같은 기록의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U15]]`는 월드 SMAA 이후 Draw Submit 반복 병목 분해 요청의 정확한 발언 시각이다. 검색 단서는 ‘남은 Draw Submit 25.71ms’다.
+- 같은 기록의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U16]]`은 HUD 전체 함수 호출 캡처 요청의 정확한 발언 시각이다. 검색 단서는 ‘HUD도 하드코딩된 함수 캡쳐 말고’다.
+- 같은 기록의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U17]]`은 방향성 블러 타깃 전환·flush 절감 요청의 정확한 발언 시각이다. 검색 단서는 ‘HUD에서 제일 자주 튀는 방향성 블러부터’다.
+- 같은 기록의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U18]]`은 피해 숫자 렌더 비용 계측·절감 요청의 정확한 발언 시각이다. 검색 단서는 ‘팝업 몰릴 때 글리프 조회’다.
+- 같은 기록의 [[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U19]]는 HUD 전체 호출 재계측 요청의 정확한 발언 시각이다. 검색 단서는 ‘HUD도 지금 계측이 깊게 안되는거 같은데’다.
+- 같은 기록의 [[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U20]]은 체력바 레이어별 계측·최적화 요청의 정확한 발언 시각이다. 검색 단서는 ‘체력바 기본 채움, 감소 잔량, 피격 섬광 각각’이다.
+- 같은 기록의 [[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U21]]은 적 0기와 전체 Draw Submit 개별 호출 분석 요청의 정확한 발언 시각이다. 검색 단서는 ‘그리고 또 계측할 함수 하드 코딩하지마’다.
+- 같은 기록의 [[FDLOG_MISSING_TIME:FDLOG-20261125-crowd-compute-layers:U22]]는 화면을 유지한 다섯 Draw 경로 최적화 요청의 정확한 발언 시각이다. 검색 단서는 첨부 표에 이어 나온 ‘다 줄여봐’다.
 
 - [ADV 경비 로봇 도입 장면](2026-11-25-adv-security-robot-opening.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261125-adv-security-robot-opening:U4]]`는 기존 합성본 사용 철회의 정확한 발언 시각이다. 검색 단서는 ‘저거는 쓰지마’다.
 
@@ -16,11 +121,57 @@
 
 - [새 게임의 ADV 진입 전환](2026-11-24-new-game-fade.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-new-game-fade:U1-I1]]`은 요청·문제 보고의 정확한 발언 시각이다. 검색 단서는 ‘천천히 2초간 Fade out’과 ‘바로 ADV로 전환되는데’다.
 
+- [UI 패키지 통합](2026-11-24-ui-package-integration.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-ui-package-integration:U1]]`은 요청의 정확한 발언 시각이다. 검색 단서는 ‘ui 랑 ui_v2 통합하고’다.
+
 - [독립 ADV SCENE 00](2026-11-24-standalone-adv-scene-00.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-standalone-adv-scene-00:A1-A2]]`는 AI 제안의 개별 발언 시각이다. 검색 단서는 `독립 ADV 첫 검증 범위`, `난 짧은 비프 쪽이 좋아`다.
+
+- [이동·UI 훈련장 Break Assault 연결](2026-11-24-break-assault-training-integration.md)의 `[[FDLOG_MISSING_TIME:FDLOG-2026-11-24-break-assault-training-integration:U1-U3]]`은 요청·정정 시각이다. 검색 단서는 `카타나는 R20으로`, `X보단 C`, `카운터 UI 시연`이다.
+
+- [Break Assault 카타나 막타 파지 보간 보정](2026-11-24-break-assault-katana-grip-interpolation.md)의 `[[FDLOG_MISSING_TIME:FDLOG-2026-11-24-break-assault-katana-grip-interpolation:U1]]`은 요청 시각이다. 검색 단서는 `손이랑 검 어긋나는 것만`이다.
+
+- [Break Assault 카타나 막타 사선 베기](2026-11-24-break-assault-wide-diagonal-finisher.md)의 `[[FDLOG_MISSING_TIME:FDLOG-2026-11-24-break-assault-wide-diagonal-finisher:U1]]`은 요청 시각이다. 검색 단서는 `막타 벨 때 더 사선으로`, `상체 좀 더 굽혀봐`다.
+
+- [검 충격파와 Trail 표시 샘플](2026-11-24-sword-shockwave-trail.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-sword-shockwave-trail:scope]]`는 제안·요청의 개별 발언 시각이다. 검색 단서는 `검 충격파 더 개선`, `1번은 채택`, `궤적을 더 다운 샘플링`이다.
+
+- [Break Assault 카타나 막타 시작 자세](2026-11-24-break-assault-katana-forward-lean.md)의 `[[FDLOG_MISSING_TIME:FDLOG-2026-11-24-break-assault-katana-forward-lean:U1]]`은 요청 시각이다. 검색 단서는 `찌르기 시작할 때 상체`다.
+
+- [Break Assault 타격 직전 가속](2026-11-24-break-assault-impact-acceleration.md)의 `[[FDLOG_MISSING_TIME:FDLOG-2026-11-24-break-assault-impact-acceleration:U1]]`은 요청 시각이다. 검색 단서는 `막타 칠 때 가속`이다.
+
+- [Break Assault 막타 가속](2026-11-24-break-assault-fast-finisher.md)의 `[[FDLOG_MISSING_TIME:FDLOG-2026-11-24-break-assault-fast-finisher:U1]]`은 요청 시각이다. 검색 단서는 `막타만 빠르게 진행`이다.
+
+- [Break Assault 전체 3초 재타이밍](2026-11-24-break-assault-three-second-retime.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-break-assault-three-second-retime:U1]]`은 요청·정정 시각이다. 검색 단서는 `총 3초가 되게`, `전체`다.
+
+- [Break Assault 카타나 약타의 좌우 궤적](2026-11-24-break-assault-wide-katana-cuts.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-break-assault-wide-katana-cuts:U1]]`은 요청 시각이다. 검색 단서는 `좌우 이동폭을 더 늘리라고`, `사선에서 봤을 때`다.
+
+- [Break Assault 약타 시각·검 궤적·샷건 반동](2026-11-24-break-assault-compact-cuts-shotgun-recoil.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-break-assault-compact-cuts-shotgun-recoil:U1]]`은 요청 시각이다. 검색 단서는 `0.20초`, `칼을 좀 좌우 덜`, `총 쏘는 모션 더 과장`이다.
+
+- [Break Assault 약타 시각과 대시 후 막타](2026-11-24-break-assault-hit-timing.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-break-assault-hit-timing:U1-U3]]`은 요청 시각이다. 검색 단서는 `전진하고 막타 때리고`, `0.6초 이후 전진`, `전진 이후 바로 공격`이다.
+
+- [교전 Flamegraph와 프레임 비용](2026-11-24-flamegraph-optimization.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-flamegraph-optimization:U1]]`은 요청 분 단위 시각이다. 검색 단서는 ‘Flamegraph 기반 성능 최적화’다.
+
+- [Break Assault 전신 동작 과장과 막타 대시](2026-11-24-break-assault-finisher-dash.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-break-assault-finisher-dash:U1]]`은 요청 시각이다. 검색 단서는 `막타 때는 추가 전진`, `대시 느낌으로`다.
+
+- [Break Assault 약타의 허리와 무릎 동작](2026-11-24-break-assault-weak-body-motion.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-break-assault-weak-body-motion:U1]]`은 요청 시각이다. 검색 단서는 `중간과정에서도 허리나 다리 무릎`이다.
+
+- [적 시트·교전 업데이트·HUD 패널 병목](2026-11-24-combat-hot-paths.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261124-combat-hot-paths:U1]]이다. 검색 단서는 `각 문제들을 수정해봐`다.
+
+- [Break Assault 막타 과장과 상승·후퇴](2026-11-24-break-assault-emphasis-and-recoil.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-break-assault-emphasis-and-recoil:U1-U2]]`은 요청 시각이다. 검색 단서는 `붕쯔붕쯔`, `60m`다.
+
+- [Break Assault 카타나·샷건 모션 시안](2026-11-24-break-assault-motion-drafts.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-break-assault-motion-drafts:U1-U3]]`은 요청 시각이다. 검색 단서는 `둘 다 시안`, `후방 반동 점프는 유지`, `약하게 여러방`이다.
+
+- [플레이어 3D 메시 파이프라인 문서 갱신](2026-11-24-player-mesh-pipeline-docs.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-player-mesh-pipeline-docs:U1]]`은 요청 시각이다. 검색 단서는 `기존 아틀라스에서 플레이어는 3D 메시를 직접 사용`이다.
+
+- [전투 HUD 스캔라인 타깃별 배치](2026-11-24-combat-hud-scanline-batch.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261124-combat-hud-scanline-batch:U1]]`은 요청 시각이다. 검색 단서는 `그러면 그렇게 통합해줘`다.
 
 - [스캔라인과 부드러운 에너지 띠 합성](2026-11-23-scanline-energy-band.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261123-scanline-energy-band:U1]]`은 요청 시각이다. 검색 단서는 `일단 그렇게 구현해줘`다.
 
+- [지면 효과 입자 준비·업로드 Flamegraph](2026-11-23-ground-effects-flamegraph.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261123-ground-effects-flamegraph:U1]]`·`[[FDLOG_MISSING_TIME:FDLOG-20261123-ground-effects-flamegraph:U2]]`는 요청 시각이다. 검색 단서는 `입자 데이터 준비랑 GPU 업로드 나누고`와 `scanline은 한 번만 준비하고`다.
+
 - [필살기 아이콘 텍스처 재사용](2026-11-23-ultimate-icon-texture.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261123-ultimate-icon-texture:U1]]`은 요청 시각이다. 검색 단서는 `ultimate icon은 텍스쳐로 바꿔`다.
+
+- [Intel 180기 교전의 함수별 병목 검토](2026-11-23-intel-combat-function-review.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261123-intel-combat-function-review:U1]]`은 요청 시각이다. 검색 단서는 `각 함수에서 병목인 부분을 찾고`다.
+
+- [멀티 미사일·카운터 HUD 배치](2026-11-23-hud-swap-slot-layout.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261123-hud-swap-slot-layout:U1]]`과 `[[FDLOG_MISSING_TIME:FDLOG-20261123-hud-swap-slot-layout:U2]]`는 요청 시각이다. 검색 단서는 `일단 멀티 미사일의 아이콘을 아래로 내리고`와 `똑같은 크기만 되지`다.
 
 - [훈련장 격자선과 미터 눈금 일괄 제출](2026-11-23-ground-grid-batch.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261123-ground-grid-batch:U1]]`은 요청 시각이다. 검색 단서는 `드로우 콜 더 줄여볼래`다.
 
@@ -40,6 +191,8 @@
 
 - [전투 모션의 느린 프레임별 계측](2026-11-23-live-combat-frame-flamegraph.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261123-live-combat-frame-flamegraph:U1]]`·`[[FDLOG_MISSING_TIME:FDLOG-20261123-live-combat-frame-flamegraph:U2]]`는 요청 시각이다. 검색 단서는 `안에서 포즈 준비`와 `모든 함수 이름이 잘 보이게`다.
 
+- [미사일 연기 Compute Shader](2026-11-23-missile-smoke-compute.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261123-missile-smoke-compute:U1]]`과 `[[FDLOG_MISSING_TIME:FDLOG-20261123-missile-smoke-compute:A1]]`은 요청·제안 시각이다. 검색 단서는 `draw_missile_smoke를 GPU로 옮겨서`, `Compute Shader로`, `연기 띠의 정점 생성만 GPU에 맡겨서`다.
+
 - [벤치마크 Flamegraph 저장](2026-11-23-benchmark-flamegraph.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261123-benchmark-flamegraph:U1]]`은 정확한 요청 시각이다. 검색 단서는 `진단에서 ms만 보지 말고 Flamegraph를 저장`이다.
 
 - [직접 조작 보고서의 느린 프레임과 전투 이벤트](2026-11-23-interactive-benchmark-report.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261123-interactive-benchmark-report:U1]]`은 요청 시각이다. 검색 단서는 `직접 조작 보고서에서 느린 프레임마다`다.
@@ -58,7 +211,9 @@
 
 - [HUD 필터 마스크 타깃 재사용](2026-11-23-hud-mask-pool.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261123-hud-mask-pool:U1]]`은 정확한 요청 시각이다. 검색 단서는 `텍스쳐 배열과 HUD 마스크 재사용`이다.
 - [중형 시트 SMAA 중간 타깃의 배열 저장](2026-11-23-smaa-sheet-array.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261123-smaa-sheet-array:U1]]`은 정확한 요청 시각이다. 검색 단서는 `완료하면 텍스쳐 배열과 HUD 마스크`다.
+
 - [근거리 중형 적 파츠·SMAA GL 구간](2026-11-23-enemy-gl-sheet.md)의 `[[FDLOG_MISSING_TIME:FDLOG-20261123-enemy-gl-sheet:U1]]`과 `[[FDLOG_MISSING_TIME:FDLOG-20261123-enemy-gl-sheet:U2]]`는 요청 시각이다. 검색 단서는 `파츠 합성~SMAA를 하나의 GL 구간`과 `OpenGL Best Practices들을 위반하는 파일`이다.
+
 - [공개 도형 데모의 미준비 음원 처리](2026-11-22-demo-audio-missing.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-demo-audio-missing:U1]]`은 정확한 요청 시각이다. 검색 단서는 `데모에서 음원 파일 없을 땐 경고도`다.
 - [클린 체크아웃 공개 도형 시연 복구](2026-11-22-clean-checkout-demo.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-clean-checkout-demo:U1]]`은 정확한 요청 시각이다. 검색 단서는 `클린 체크아웃에서 pause_motion.py 빠져서`다.
 - [명중 카메라 충격과 대시 시작 킥](2026-11-22-camera-dash-kick.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-camera-dash-kick:U1]]`은 정확한 요청 시각이다. 검색 단서는 `대시 처음에 카메라에 킥을 많이`다.
@@ -67,9 +222,55 @@
 - [전투 HUD·월드 CPU의 반복 작업 단축](2026-11-22-hud-world-cpu.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-hud-world-cpu:U1]]`은 요청의 정확한 시각이다. 검색 단서는 `HUD의 병목을 줄이고`다.
 - [등 무기 선적재 재검과 느린 프레임 추적](2026-11-22-back-deploy-recheck.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-back-deploy-recheck:U1]]`은 요청의 정확한 시각이다. 검색 단서는 `전체 FPS는 왜 39.79에서 34.75로`다.
 - [등 무기 8방향 선적재](2026-11-22-back-deploy-preload.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-back-deploy-preload:U1]]`은 요청의 정확한 시각이다. 검색 단서는 `back_deploy 8방향만 전투 로딩`이다.
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U1]]`은 요청의 정확한 시각이다. 검색 단서는 `로드아웃 1 필살기 연출을 강화`와 `적이 많다는 것의 기준은 5기`다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U2]]`는 팽창·색·줌 아웃 정정의 정확한 시각이다. 검색 단서는 `선형이 아니라, 확 하고`와 `굵기가 커질 때, 줌 아웃`이다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U3]]`은 다단 피해·납도·타격 시간 정정의 정확한 시각이다. 검색 단서는 `460 / 5회`, `타격구간은 0.50초`, `아니 일단 1초유지`다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U4]]`는 돌진 곡선과 Overdrive 보정 정정의 정확한 시각이다. 검색 단서는 `EaseInandOutQuint`, `데미지 증폭, 범위 증폭`이다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U5]]`는 피격 효과 전파 및 암전 해제 요청의 정확한 시각이다. 검색 단서는 `모든 피격 이펙트 끝나고`, `납도 이펙트 끝나고`다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U6]]`은 베임선 대기·기존 효과 재사용 및 전파 보정의 정확한 시각이다. 검색 단서는 `0.6초로 바꾸고`, `강철 마찰`, `가시화 될 수 있게`다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U7]]`은 카메라 추종·진동과 대상별 타격 동기화 요청의 정확한 시각이다. 검색 단서는 `적 HP 줄어드는 거랑 데미지 숫자`, `섬광이 퍼지는 시간은 0.5초`, `각 적은 0.12초`다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U8]]`은 플레이어 블러·왜곡 및 섬광 전파 보정의 정확한 시각이다. 검색 단서는 `퍼지는건 0.48초`, `아주 강하게 주고`, `돌진 방향으로`다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U9]]`는 흰 섬광과 전파 보정 요청의 정확한 시각이다. 검색 단서는 `0.36초로 빠르게`, `하얀 섬광`, `0.12초 동안`이다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U10]]`은 화면 섬광 및 카메라 진동·킥 요청의 정확한 시각이다. 검색 단서는 `화면 전체가 0.12초`, `36px 정도로`, `대시 시작할 때 카메라에 강하게 킥`이다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U11]]`은 킥 유지 및 진폭 변경 요청의 정확한 시각이다. 검색 단서는 `킥 회복하지 말아볼래`, `104px`, `피격 진동은 48px`다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U12]]`는 기본 검 명중음 재사용 요청의 정확한 시각이다. 검색 단서는 `기본 검 피격시 효과`, `필살기 피격시`, `사운드`, `말한거임`이다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U13]]`은 검 필살기 충격파 요청의 정확한 시각이다. 검색 단서는 `총의 충격파를 엄청 크게해서`, `필살기`다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U14]]`는 매 타격 충격파와 시전 직후 돌진음 요청의 정확한 시각이다. 검색 단서는 `필살기 타격 들어갈 때마다`, `sword_ultimate_dash`다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U15-U16]]`은 돌진음·오브 조정과 대기 문구 복원 요청의 정확한 시각이다. 검색 단서는 `돌진 시작 순간`, `오브 크기 더 크게`, `원래대로 STANDBY`다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U17]]`은 진동 조정 요청의 정확한 시각이다. 검색 단서는 `실패한 테스트가 현재 설정값`, `검 필살기 카메라 진동을 1.5배`다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U18]]`은 찌르기 자세와 전용 모션 재사용 정정의 정확한 시각이다. 검색 단서는 `기존 아틀라스의 찌르는 상태`, `필살기 전용 아틀라스 모션이 필요없겠는데`다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U19]]`는 아틀라스 정리와 납도 줌 요청의 정확한 시각이다. 검색 단서는 `카운터 모션은 그대로`, `납도할 때는 플레이어에 줌인`이다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U20]]`은 타격 전 납도 정정의 정확한 시각이다. 검색 단서는 `0.24초 ~ 0.36초`, `납도가 끝난 직후에 섬광`이다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U21]]`은 납도 길이 정정의 정확한 시각이다. 검색 단서는 `납도 0.5초`다.
+
+- [필살기 밀집 조준과 검 베임 연출](2026-11-22-ultimate-cut.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-ultimate-cut:U22]]`은 Overdrive 필살기 색 요청의 정확한 시각이다. 검색 단서는 `충격파랑 베기선 색깔`, `에너지오브도 같이`다.
+
 - [등 무기 방향 캐시 재적재 병목](2026-11-22-back-weapon-residency-diagnosis.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-back-weapon-residency-diagnosis:U1]]`은 요청의 정확한 시각이다. 검색 단서는 `다른 병목을 찾아야겠네`다.
 - [전투 종료 로딩의 전체 GC](2026-11-22-combat-session-gc.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-combat-session-gc:U1]]`은 요청의 정확한 시각이다. 검색 단서는 `전투 중에는 자동 GC 끄고`다.
 - [자동 GC와 기존 메모리 풀 재사용 계측](2026-11-22-gc-memory-reuse.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-gc-memory-reuse:U1]]`은 요청의 정확한 시각이다. 검색 단서는 `자동 GC 끄면 메모리 얼마나 누수`다.
+
+- [적 제압 게이지와 BREAK 표식](2026-11-22-break-gauge.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-break-gauge:U1]]`은 요청의 정확한 시각이다. 검색 단서는 `marker에서 HP bar 밑에`, `임시로 3초간 break 상태`다.
+
+- [적 제압 게이지와 BREAK 표식](2026-11-22-break-gauge.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-break-gauge:U2]]`는 감소 시작 시점과 제압 해제 조건을 정정한 발언의 시각이다. 검색 단서는 `게이지 감소는 break 걸리고 나서부터`다.
 
 - [방향 메타데이터 워커와 GC 지연 확인](2026-11-22-atlas-metadata-worker.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-atlas-metadata-worker:U1]]`은 요청의 정확한 시각이다. 검색 단서는 `방향 메타데이터 준비를 렌더 스레드 밖에서`다.
 
@@ -88,6 +289,13 @@
 - [Shock Bot Break 전용 눕기 동작](2026-11-22-shock-bot-prone.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-shock-bot-prone:U1]]`은 동작 수정과 Break 정정의 정확한 시각이다. 검색 단서는 `쓰러질 때, 완전히 눕게`, `Break임`이다.
 
 - [Shock Bot 파츠 보간·그림자·거리별 최적화](2026-11-22-shock-bot-pbr.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-shock-bot-pbr:U1]]`은 보간·그림자·최적화 규칙 요청의 정확한 시각이다. 검색 단서는 `인간형 적도 보간 추가`, `최적화 규칙`이다.
+
+- [로드아웃 2·스왑·필살기 훈련장 연결](2026-11-22-loadout-two-ultimates.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-loadout-two-ultimates:scope]]`는 개별 요청·응답의 정확한 시각이다. 검색 단서는 `아킴보 샷건인데`, `좀 더 날렵하게 수정해줘`, `preview.png 봤는데`다.
+
+- [로드아웃 2·스왑·필살기 훈련장 연결](2026-11-22-loadout-two-ultimates.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-loadout-two-ultimates:U9]]`는 백웨폰 가독성과 후속 폭발 요청의 정확한 시각이다. 검색 단서는 `발사체·연기 가독성`, `연기 Trail을 다시 만들고`, `중앙으로부터 원형으로 사라지기 시작하는`, `약간 디테일 죽여봐`다.
+- [로드아웃 2·스왑·필살기 훈련장 연결](2026-11-22-loadout-two-ultimates.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-loadout-two-ultimates:U10]]`은 스윙바이와 백웨폰 피해·쿨다운 HUD·록온 우선 요청의 정확한 시각이다. 검색 단서는 `1~2회정도 스윙바이`, `진동 36px`, `한 발당 피해`, `락온한 타겟을 향해 우선적으로`다.
+- [로드아웃 2·스왑·필살기 훈련장 연결](2026-11-22-loadout-two-ultimates.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-loadout-two-ultimates:U11]]`은 백웨폰 재유도 요청의 정확한 시각이다. 검색 단서는 `락온한 적이 중간에 죽으면`이다.
+- [로드아웃 2·스왑·필살기 훈련장 연결](2026-11-22-loadout-two-ultimates.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-loadout-two-ultimates:U12]]`는 백웨폰 재유도 분산 요청의 정확한 시각이다. 검색 단서는 `한 놈한테 다 몰리지 않게`다.
 
 - [격파한 적의 레이더 표식 제거](2026-11-22-radar-live-enemies.md) `[[FDLOG_MISSING_TIME:FDLOG-20261122-radar-live-enemies:U1]]`은 표식 제거 요청의 정확한 시각이다. 검색 단서는 `적 죽으면 Radar에서 사라지게 하자`다.
 
@@ -123,15 +331,66 @@
 
 - [근거리 적의 화면 깊이 선행 패스 시험](2026-11-21-near-enemy-screen-depth.md) `[[FDLOG_MISSING_TIME:FDLOG-20261121-near-enemy-screen-depth:U1]]`은 Z-buffer 대조 요청의 정확한 시각이다. 검색 단서는 `근거리 적만 화면 좌표 공유하는 Z-buffer`다.
 
+- [적 압축 아틀라스와 방향별 캐시 제한](2026-11-21-enemy-direction-cache-budget.md) `[[FDLOG_MISSING_TIME:FDLOG-20261121-enemy-direction-cache-budget:U1-U2]]`는 제한과 페이지 테이블을 질문한 정확한 시각이다. 검색 단서는 `적 아틀라스도 제한`, `PageTable 처럼`이다.
+
+- [Hermite 키포즈와 PBR 채널 압축](2026-11-21-hermite-atlas-trial.md) `[[FDLOG_MISSING_TIME:FDLOG-20261121-hermite-atlas-trial:U1]]`은 압축·키 생략 요청의 정확한 시각이다. 검색 단서는 `KeyFrame 간의 Hermit Curve`다.
+
+- [플레이어·적 키포즈 아틀라스 재패킹](2026-11-21-keyframe-atlas-repack.md) `[[FDLOG_MISSING_TIME:FDLOG-20261121-keyframe-atlas-repack:U1]]`은 재패킹 요청의 정확한 시각이다. 검색 단서는 `다시 KeyFrame만 들어가도록`이다.
+
 - [Hardware Benchmark 커밋 상한 종료](2026-11-21-benchmark-commit-stop.md) `[[FDLOG_MISSING_TIME:FDLOG-20261121-benchmark-commit-stop:U1-U2]]`은 오류 및 키프레임 발언의 정확한 시각이다. 검색 단서는 `Hardware Benchmark에서 걸림`, `주요 KeyFrame들만 추출`이다.
 
 - [독립 테스트 실행 복구와 벤치마크 메모리 표시](2026-11-21-test-launch-benchmark-memory.md) `[[FDLOG_MISSING_TIME:FDLOG-20261121-test-launch-benchmark-memory:U1-U2]]`은 테스트 오류와 제목 요청의 정확한 시각이다. 검색 단서는 `오류나는 테스트들`, `메모리 사용량도 제목에서`다.
 
 - [PBR 재질·코팅과 지면 그림자 반해상도](2026-11-21-pbr-material-coat-shadow-half.md) `[[FDLOG_MISSING_TIME:FDLOG-20261121-pbr-material-coat-shadow-half:U1-U3]]`은 재질·코팅과 그림자 요청의 정확한 시각이다. 검색 단서는 `Material이랑 Coat 50%`, `Shadow도 50%`, `적의 Shadow도`다.
 
+- [전투 GPU 계측과 OpenGL 코어 프로필 확인](2026-11-20-combat-gpu-profiling.md) `[[FDLOG_MISSING_TIME:FDLOG-20261120-combat-gpu-profiling:U1]]`은 사용자 요청·질문의 정확한 시각이다. 검색 단서는 `Pyspy로 불가능한 부분`, `CORE_PROFILE로 변경할 수 없나`다.
+
+- [전투 GPU 계측과 OpenGL 코어 프로필 확인](2026-11-20-combat-gpu-profiling.md) `[[FDLOG_MISSING_TIME:FDLOG-20261120-combat-gpu-profiling:U2]]`은 Bindless 보류 결정의 정확한 시각이다. 검색 단서는 `Bindless는 모르겠다`, `Intel UHD 630 기준`이다.
+
+- [전투 GPU 계측과 OpenGL 코어 프로필 확인](2026-11-20-combat-gpu-profiling.md) `[[FDLOG_MISSING_TIME:FDLOG-20261120-combat-gpu-profiling:U3]]`은 배칭·적 배율·텍스처 풀 요청 시각이다. 검색 단서는 `RenderCopy를 한 번만 Batch`, `텍스쳐는 풀`이다.
+
+- [PBR 방향 아틀라스 코루틴·스레드 적재](2026-11-20-atlas-coroutine-streaming.md) `[[FDLOG_MISSING_TIME:FDLOG-20261120-atlas-coroutine-streaming:U1]]`은 사용자 발언 시각이다. 검색 단서는 `작은건 코루틴`, `스레드 이용해서`다.
+
+- [PBR 파츠 렌더링 경계와 적 지면 그림자](2026-11-20-pbr-rendering-refactor.md) `[[FDLOG_MISSING_TIME:FDLOG-20261120-pbr-rendering-refactor:U1-U2]]`는 사용자 변경 요청의 시각이다. 검색 단서는 `전체 코드 리팩토링을 의도한거`, `BicubicSampler는 필터링`이다.
+
+- [Combat v1.5 전투 프레임과 로딩 병목](2026-11-20-combat-frame-bottlenecks.md) `[[FDLOG_MISSING_TIME:FDLOG-20261120-combat-frame-bottlenecks:U1]]`은 사용자 요청의 시각이다. 검색 단서는 `이제 한번 병목을 찾아보자`다.
+
+- [플레이어 그림자 축소와 인접 방향 선행 준비](2026-11-19-player-direction-prefetch.md) `[[FDLOG_MISSING_TIME:FDLOG-20261119-player-direction-prefetch:scope]]`은 개별 발언 시각이다. 검색 단서는 `그림자 반해상도`, `캐시에 딱 맞게`, `로딩을 여기서 더 빠르게`다.
+
+- [파츠 캐시 미스와 발광 주변 픽셀 깨짐](2026-11-19-part-load-and-energy-edge.md) `[[FDLOG_MISSING_TIME:FDLOG-20261119-part-load-and-energy-edge:scope]]`은 개별 발언 시각이다. 검색 단서는 `로딩 순간의 끊김을 완화`, `에너지 마스크 부분에서`다.
+
+- [효과음 최대 게인 조정](2026-11-19-effects-volume-maximum.md) `[[FDLOG_MISSING_TIME:FDLOG-20261119-effects-volume-maximum:scope]]`의 사용자 발언 시각이 필요하다. 검색 단서는 `믹서 게인 0.6으로 매핑`, `0.7로 해볼까`, `최대 게인 1.0에서 같은 음이 몇겹`이다.
+
+- [효과음 눈금 재매핑과 타격음 보정 완화](2026-11-19-effects-volume-remap.md) `[[FDLOG_MISSING_TIME:FDLOG-20261119-effects-volume-remap:scope]]`의 사용자 발언 시각이 필요하다. 검색 단서는 `타격감이 사라짐 듣기에는 편한데`, `눈금 재매핑 + 타격음 평준화 완화`다.
+
+- [재패킹 파츠 아틀라스의 BC7 색상](2026-11-19-part-atlas-bc7.md) `[[FDLOG_MISSING_TIME:FDLOG-20261119-part-atlas-bc7:scope]]`은 개별 발언 시각이다. 검색 단서는 `BC7이랑 Oodle, KTX 적용해줘`다.
+
+- [파츠 아틀라스 1px 재패킹과 중복 타일 공유](2026-11-19-part-atlas-repack.md) `[[FDLOG_MISSING_TIME:FDLOG-20261119-part-atlas-repack:scope]]`은 개별 발언 시각이다. 검색 단서는 `재패킹 부탁해`, `중복되는 곳도 붙이고`다.
+
+- [RG8 파츠 아틀라스 패킹 점검](2026-11-19-part-atlas-packing-audit.md) `[[FDLOG_MISSING_TIME:FDLOG-20261119-part-atlas-packing-audit:scope]]`은 개별 발언 시각이다. 검색 단서는 `그게 낫겠다`, `효율적으로 패킹되어 있는지 검사`다.
+
+- [훈련장 효과음 음량 설정](2026-11-19-sound-settings.md) `[[FDLOG_MISSING_TIME:FDLOG-20261119-sound-settings:scope]]`의 사용자 발언 시각이 필요하다. 검색 단서는 `사운드 설정을 만들자`, `지금 음량을 50%`다.
+
+- [검 명중 베임선·스파크 버퍼 재사용](2026-11-19-sword-contact-buffer-reuse.md) `[[FDLOG_MISSING_TIME:FDLOG-20261119-sword-contact-buffer-reuse:scope]]`은 개별 발언 시각이다. 검색 단서는 `베임선과 스파크의 정점은 재사용`, `파츠조립을 GPU에서`다.
+
+- [기관단총 런타임 발사음 교체와 정리](2026-11-19-smg-runtime-cleanup.md) `[[FDLOG_MISSING_TIME:FDLOG-20261119-smg-runtime-cleanup:scope]]`의 사용자 발언 시각이 필요하다. 검색 단서는 `runtime smg-01.wav`, `이 범위로 정리`다.
+
+- [RG8 적용 후 전투 병목 재계측](2026-11-19-combat-bottleneck-reprofile.md) `[[FDLOG_MISSING_TIME:FDLOG-20261119-combat-bottleneck-reprofile:scope]]`은 개별 발언 시각이다. 검색 단서는 `필요한 동작은 어떻게 알 수가`, `병목 포인트를 다시 짚어보자`다.
+
+- [파츠 벡터 RG8과 검 잔상 배치](2026-11-19-part-vector-rg8-batch.md) `[[FDLOG_MISSING_TIME:FDLOG-20261119-part-vector-rg8-batch:scope]]`은 개별 발언의 정확한 시각이다. 검색 단서는 `벡터를 8비트로 양자화`, `파츠 조립에서 또 CPU 병목`이다.
+
+- [파츠 재조립 이후 전투 프레임 병목](2026-11-18-part-runtime-bottleneck.md) `[[FDLOG_MISSING_TIME:FDLOG-20261118-part-runtime-bottleneck:scope]]`은 개별 요청 시각, `[[FDLOG_MISSING_REASON:FDLOG-20261118-part-runtime-bottleneck:U2]]`는 2GiB 상한의 선택 이유와 적용 범위다. 검색 단서는 `성능 병목이 나는 부분을 지목`, `메모리는 2GiB 이하`다.
+
 - [SMG 금속 명중에 사용자 OGG 바탕 레이어 추가](2026-11-18-smg-metal-ogg-base.md): `[[FDLOG_MISSING_TIME:FDLOG-20261118-smg-metal-ogg-base:scope]]` — 개별 요청 시각. 검색 단서: `bullet 효과음들 동시에`, `80퍼 정도 베이스`.
 
 - [사용자 조합 OGG로 검 금속 명중음 교체](2026-11-18-metal-hit-ogg.md): `[[FDLOG_MISSING_TIME:FDLOG-20261118-metal-hit-ogg:scope]]` — 개별 요청 시각. 검색 단서: `점진적 커밋 적용`, `내가 직접 조합한 사운드`.
+
+- [콤보 02 독립 파츠 GPU 시험 연결](2026-11-18-part-gpu-integration.md): `[[FDLOG_MISSING_TIME:FDLOG-20261118-part-gpu-integration:scope]]` — 연결 요청·AI 시험 제안·색감 선호 발언의 개별 시각. 검색 단서: `그러면, 연결해볼래?`, `지금 색감이 마음에 들긴해`.
+
+- [무기 포함 독립 파츠 재렌더](2026-11-18-independent-part-rerender.md): `[[FDLOG_MISSING_TIME:FDLOG-20261118-independent-part-rerender:scope]]` — 재렌더 요청과 무기 분리 보완의 개별 발언 시각. `[[FDLOG_MISSING_REASON:FDLOG-20261118-independent-part-rerender:U1]]` — 사용자가 직접 밝힌 무기 분리의 구체적인 절감 근거. 검색 단서: `왼쪽 오른쪽 장착무기도`, `일단 그렇게 다시 렌더링`.
+
+- [Overdrive 색 전환·진동·잔상 실험](2026-11-18-overdrive-feedback.md): `[[FDLOG_MISSING_TIME:FDLOG-20261118-overdrive-feedback:scope]]` — 사용자 발언의 정확한 시각. 검색 단서: `Overdrive시에 붉게 변하는거`, `화면 + HUD 흔들리는거`, `이건 롤백할 수 있어`.
+- [Overdrive 총 발사 반동](2026-11-18-overdrive-feedback.md) `[[FDLOG_MISSING_TIME:FDLOG-20261118-overdrive-feedback:U3]]`은 후속 사용자 요청의 개별 발언 시각이다. 검색 단서는 `Overdrive시 총 발사할 때 카메라 반동 더 증폭`이다.
 
 - [전체 변경의 기능별 커밋 정리](2026-11-17-feature-commit-checkpoint.md): TIME(scope). 커밋 요청과 전체 변경의 기능별 분리 선택의 개별 시각 미확인. 검색 단서: `지금 커밋 ㄱㄴ?`, `현재 프로젝트 변경 전체를 기능별로 나눠서`.
 
@@ -157,7 +416,7 @@
 
 - [예광탄 잔광·발사음 증가](2026-11-17-tracer-bend-gun-volume.md): `[[FDLOG_MISSING_TIME:FDLOG-20261117-tracer-bend-gun-volume:scope]]` — 개별 요청·선택 응답의 정확한 시각. 검색 단서: `예광탄 느낌으로 가다가 꺾이는`, `잔광만 휘어짐`, `총 발사시 사운드는 많이`.
 
-- [파츠별 렌더·보간 구조 검토](2026-11-17-part-layer-interpolation-review.md): TIME(scope), REASON(U1). 개별 발언 시각과 이득을 예상한 구체적 판단 근거 미확인. 검색 단서: `각 파츠별로 렌더를 따로해서 보간`.
+- [파츠별 렌더·보간 구조 검토](2026-11-17-part-layer-interpolation-review.md): TIME(scope), REASON(U1), REASON(U3). 개별 발언 시각과 용량 이득·좌우 장착무기 분리의 별도 판단 근거 미확인. 검색 단서: `각 파츠별로 렌더를 따로해서 보간`, `왼쪽 오른쪽 장착무기도 분리`.
 
 - [지면 효과 배치](2026-11-17-ground-effect-batching.md): `[[FDLOG_MISSING_TIME:FDLOG-20261117-ground-effect-batching:scope]]` — 현재 세션 개별 발언·확인 시각. `[[FDLOG_MISSING_CAUSE:FDLOG-20261117-ground-effect-batching:I3]]` — 실제 에셋 비교의 52픽셀 차이, 특히 컷아웃 경계 최대 차이의 개별 GPU 연산 원인. 검색 단서: `지면 효과를 한꺼번에 batch`, `ground_only_comparison.json`, `(638, 534)`.
 
@@ -834,6 +1093,7 @@
 ## FDLOG-20261112-frame-interpolation-unreal-combo
 
 - [Unreal 모션 벡터·검 콤보 보간](2026-11-12-frame-interpolation-unreal-combo.md): `TIME:scope` — 개별 발언 시각. 검색 단서: `Unreal 벡터 연결`, `손가락 도구`, `두 후보`, `AB 시안 전환`.
+- [Unreal 모션 벡터·검 콤보 보간](2026-11-12-frame-interpolation-unreal-combo.md) `[[FDLOG_MISSING_TIME:FDLOG-20261112-frame-interpolation-unreal-combo:U4]]`는 삭제 요청의 정확한 시각이다. 검색 단서는 `frame_interpolation_unreal_test.py`다.
 
 
 ## FDLOG-20261112-sword-locomotion-dash-boost
@@ -883,9 +1143,105 @@
 
 - [총구 화염 로딩 생성·에너지색·발사별 크기 변주](2026-11-17-muzzle-flash-texture.md): `[[FDLOG_MISSING_TIME:FDLOG-20261117-muzzle-flash-texture:scope]]` — 사용자 개별 요청 시각. 검색 단서: `총구 화염 텍스쳐 로딩때`, `랜덤하게 총구 화염 크기`, `너무 세로로만 커졌는데`. 구현·검증 확인 시각과 구분한다.
 
+## FDLOG-20261117-combat-optimization-diagnosis
+
+- [Combat Test 병목 재측정](2026-11-17-combat-optimization-diagnosis.md): `[[FDLOG_MISSING_TIME:FDLOG-20261117-combat-optimization-diagnosis:scope]]` — 사용자 조사 요청·AI 최적화 제안의 개별 발언 시각. 검색 단서: `일단 최적화를 해보자. 어디가 문제일까?`. 2026-11-17 23:29~23:31 KST의 측정·기록과 구분한다.
+
+## FDLOG-20261118-gun-gpu-hud-layout
+
+- [총기 효과 GPU 전개·HUD 패널 배치](2026-11-18-gun-gpu-hud-layout.md): `[[FDLOG_MISSING_TIME:FDLOG-20261118-gun-gpu-hud-layout:scope]]` — 사용자 변경 요청·HUD 스캔 띠 유지 선택의 개별 발언 시각. 검색 단서: `총기 효과랑 인덱스는 재사용`, `GPU에다가 던지기 가능?`, `현재 이동 유지`. 현재 측정·기록 시각과 구분한다.
+
 ## FDLOG-20261118-counter-expiry-reset
 
 - [카운터 자연 퇴장 후 합계 초기화](2026-11-18-counter-expiry-reset.md): `[[FDLOG_MISSING_TIME:FDLOG-20261118-counter-expiry-reset:U1]]` — 사용자 요청의 정확한 발언 시각. 검색 단서: `카운터 사라질 때 hit랑 데미지 초기화`. 구현·검사 시각과 구분한다.
+
+## FDLOG-20261118-hit-shockwaves
+
+- [적 명중·플레이어 피격 충격파](2026-11-18-hit-shockwaves.md): `[[FDLOG_MISSING_TIME:FDLOG-20261118-hit-shockwaves:scope]]` — 사용자 양쪽 시험 요청·AI 표현안의 개별 발언 시각. 검색 단서: `피격 이펙트에 충격파가 없었네`, `둘 다 해볼까?`. 구현·검사·시각 확인과 구분한다.
+- [검 크기·총 직격 고리 조정](2026-11-18-hit-shockwaves.md) `[[FDLOG_MISSING_TIME:FDLOG-20261118-hit-shockwaves:U2]]`은 후속 사용자 요청의 개별 발언 시각이다. 검색 단서는 `최대 충격파 180 -> 144px`, `원이 점점 커지면서`다.
+- [총 직격 고리 최대 반경 조정](2026-11-18-hit-shockwaves.md) `[[FDLOG_MISSING_TIME:FDLOG-20261118-hit-shockwaves:U3]]`은 후속 사용자 요청의 개별 발언 시각이다. 검색 단서는 `최대 반경 64px ㄱㄴ?`이다.
+- [총 직격 레벨 3·Overdrive 고리 반경](2026-11-18-hit-shockwaves.md) `[[FDLOG_MISSING_TIME:FDLOG-20261118-hit-shockwaves:U4]]`는 후속 사용자 요청의 개별 발언 시각이다. 검색 단서는 `Overdrive 때도 충격파`, `레벨 3 크기는 96px`다.
+- [총 직격 고리의 방사형 파면](2026-11-18-hit-shockwaves.md) `[[FDLOG_MISSING_TIME:FDLOG-20261118-hit-shockwaves:U5]]`는 후속 사용자 요청의 개별 발언 시각이다. 검색 단서는 `폭발하는 느낌의 충격파`, `둘레에 퍼져나가는 방향`이다.
+
+## FDLOG-20261118-overdrive-palette-cache-diagnosis
+
+- [Overdrive 흔들림·색 보간 병목 분리](2026-11-18-overdrive-palette-cache-diagnosis.md): `[[FDLOG_MISSING_TIME:FDLOG-20261118-overdrive-palette-cache-diagnosis:scope]]` — 사용자 흔들림 가설·팔레트 mix 질문과 AI 설명의 개별 발언 시각. 검색 단서: `흔들리는거 추가해서`, `팔레트를 mix`, `매번 새로 다시 만들어내나`.
+
+## FDLOG-20261118-ui-tint-mask-cache
+
+- [HUD 팔레트 마스크 재사용](2026-11-18-ui-tint-mask-cache.md): `[[FDLOG_MISSING_TIME:FDLOG-20261118-ui-tint-mask-cache:scope]]` — 사용자 고정 마스크 적용 요청·AI 설명의 개별 시각. 검색 단서: `팔레트를 mix`, `매번 새로 다시 만들어내나`, `그러면 그렇게 해줘`. 구현·검사 시각과 구분한다.
+
+## FDLOG-20261118-hot-path-checkpoint
+
+- [추가 hot path 재개 지점](2026-11-18-hot-path-checkpoint.md): `[[FDLOG_MISSING_TIME:FDLOG-20261118-hot-path-checkpoint:scope]]` — 사용자 추가 최적화·중단 요청과 AI 후보 설명의 개별 시각. 검색 단서: `다른 병목도 찾고 hot path`, `내일 이어서 한다`.
+
+## FDLOG-20261118-pause-layout-directional-impact
+
+- [일시정지 레이아웃과 타격 방향 충격파](2026-11-18-pause-layout-directional-impact.md) — [[FDLOG_MISSING_TIME:FDLOG-20261118-pause-layout-directional-impact:scope]]. 개별 발언 시각 미상. 검색 단서 «타격의 Base», «공격된 방향에 수직».
+
+## FDLOG-20261118-player-motion-30
+
+- [플레이어 공격 30fps · 파츠 압축 · 방향 보간](2026-11-18-player-motion-30.md)의 개별 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261118-player-motion-30:scope]]` 검색 단서는 `48 -> 30 fps`, `멀티 미사일`, `연결되어 있는지`다.
+
+## FDLOG-20261118-dash-swap-arm-layers
+
+- [대시 출력 통합과 스와핑 파츠 분리](2026-11-18-dash-swap-arm-layers.md)의 개별 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261118-dash-swap-arm-layers:scope]]` 검색 단서는 `달리기 -> 대시`, `50m/s`, `각 팔은 따로`다.
+
+## FDLOG-20261118-projectile-numba-atlas-orjson
+
+- [총탄 충돌 배치 검사와 아틀라스 JSON 파싱](2026-11-18-projectile-numba-atlas-orjson.md)의 개별 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261118-projectile-numba-atlas-orjson:scope]]` 검색 단서는 `충돌 처리에 Numba를 쓰고`, `병렬 아틀라스 Unpacking 경로`다.
+
+## FDLOG-20261118-player-atlas-full-30
+
+- [플레이어 전체 30fps 아틀라스](2026-11-18-player-atlas-full-30.md)의 개별 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261118-player-atlas-full-30:scope]]` 검색 단서는 `조준 모션도 분리`, `새로운 30fps 아틀라스`, `다시 중단했어`다.
+
+## FDLOG-20261119-training-audio-balance
+
+- [훈련장 효과음 음량 보정](2026-11-19-training-audio-balance.md)의 개별 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261119-training-audio-balance:scope]]` 검색 단서는 `지금 볼륨들 평준화`다.
+
+## FDLOG-20261119-prerender-lighting-profile
+
+- [프리렌더 공유 기준과 실시간 조명 검토](2026-11-19-prerender-lighting-profile.md)의 개별 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261119-prerender-lighting-profile:scope]]` 검색 단서는 `99% 일치하는 후보`, `지금은 그냥 본체 조명도 Baking`, `Normal만 따로 map`이다.
+
+## FDLOG-20261119-normal-shadow-runtime
+
+- [노멀 분리 베이크와 GPU 그림자 시험](2026-11-19-normal-shadow-runtime.md)의 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261119-normal-shadow-runtime:scope]]` 검색 단서는 `Normal map을 따로 구워서`와 `다시 Profiling`이다.
+
+## FDLOG-20261120-surface-training-graphics
+
+- [훈련장 실시간 조명 연결과 그래픽 설정](2026-11-20-surface-training-graphics.md)의 개별 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261120-surface-training-graphics:scope]]` 검색 단서는 `게임이랑 연결`, `잠시 테스트 중지`, `훈련장이랑 연결되었지? 그래픽 설정도 이에 맞추고`다.
+
+## FDLOG-20261120-shadow-without-numpy
+
+- [훈련장 NumPy 오류 수정과 계측 재개](2026-11-20-shadow-without-numpy.md)의 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261120-shadow-without-numpy:scope]]` 검색 단서는 `기본은 numpy 없다고 하는데? 일단 재개 해줘`다.
+
+## FDLOG-20261120-runtime-pbr-review
+
+- [훈련장 실시간 PBR 적용 검토](2026-11-20-runtime-pbr-review.md)의 사용자 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261120-runtime-pbr-review:U1]]` 검색 단서는 `언리얼에서 적용하는 PBR 셰이딩`과 `퀄리티가 너무 낮아짐`이다.
+
+## FDLOG-20261120-pbr-prerender-storage
+
+- [달리기 제외 PBR 프리렌더와 저장 공간 정리](2026-11-20-pbr-prerender-storage.md)의 사용자 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261120-pbr-prerender-storage:scope]]` 검색 단서는 `달리기는 폐기`와 `다시 Prerender를 돌려`다.
+
+## FDLOG-20261120-training-pbr-default
+
+- [훈련장 PBR 기본값과 High 아틀라스 비교 프리셋 폐기](2026-11-20-training-pbr-default.md)의 사용자 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261120-training-pbr-default:scope]]` 검색 단서는 `High 아틀라스 통합 모션 위주`와 `기존 훈련장에 들어갔잖아 기본으로`다.
+
+## FDLOG-20261120-pbr-surface-shadow-materials
+
+- [PBR 본체 표면 그림자와 무기·백팩 재질 확인](2026-11-20-pbr-surface-shadow-materials.md)의 사용자 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261120-pbr-surface-shadow-materials:scope]]` 검색 단서는 `그냥 조명 효과만 입혔을 때`, `발에는 박스써`, `Normal Map 기반으로 그림자 맵`, `백팩 재질`과 `다리랑 등 스러스터`다.
+
+## FDLOG-20261120-pbr-coat-light-and-gun
+
+- [PBR 코팅 반사·그림자 길이·총 파지 보정](2026-11-20-pbr-coat-light-and-gun.md)의 사용자 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261120-pbr-coat-light-and-gun:scope]]` 검색 단서는 `본체의 추가 코팅 반사`, `사운드 관련 아니면`, `그림자 길이도 이상`과 `지향 사격시`다.
+
+## FDLOG-20261120-upscale-aa-box-shadow
+
+- [기체 확대 SMAA와 지면 박스 그림자](2026-11-20-upscale-aa-box-shadow.md)의 사용자 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261120-upscale-aa-box-shadow:scope]]` 검색 단서는 `Upscaling 할 떄 AA`와 `투영 그림자에는 Box`다.
+
+## FDLOG-20261120-render-resolution-retest
+
+- [기체 75%·100% 해상도 성능 재계측](2026-11-20-render-resolution-retest.md)의 사용자 발언 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261120-render-resolution-retest:scope]]` 검색 단서는 `지금 렌더 해상도 더 올려보고`와 `75%랑 50%에서 일부러 다운 스케일링`이다.
 
 ## FDLOG-20261120-crowd-combat
 
@@ -966,3 +1322,81 @@
 ## FDLOG-20261122-weapon-swap-pose-residency
 
 - [검·총 스왑 방향 적재와 대체 포즈](2026-11-22-weapon-swap-pose-residency.md)의 사용자 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261122-weapon-swap-pose-residency:U1]]이다. 검색 단서는 `총기 / 검 스왑 간의 모션`이다.
+
+## FDLOG-20261123-player-runtime-mesh
+
+- [플레이어 런타임 메시와 적 아틀라스 비교](2026-11-23-player-runtime-mesh.md)의 확정·질문 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261123-player-runtime-mesh:U1-U2]]다. 검색 단서는 `플레이어는 3D 메시로`, `적어도 1만개로 리토폴로지`다.
+
+## FDLOG-20261123-player-mesh-lod
+
+- [플레이어 저폴리 메시와 아틀라스 실행 경로 폐기](2026-11-23-player-mesh-lod.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261123-player-mesh-lod:U1-U3]]다. 검색 단서는 `배치 렌더링이나`, `모든 부위에서 최대한 원본 형상 보존`, `특정 그룹만 껐다 켰다`다.
+
+## FDLOG-20261123-player-mesh-unit-tests
+
+- [플레이어 메시 Unit Test 연결](2026-11-23-player-mesh-unit-tests.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261123-player-mesh-unit-tests:U1]]이다. 검색 단서는 `관련된 모든 Unit Test랑 연결`이다.
+- NumPy 오류와 아틀라스 옵션 제거 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261123-player-mesh-unit-tests:U2]]다. 검색 단서는 `numpy 없다고 오류뜨고`다.
+- 벤치마크 선택창 항목 축소 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261123-player-mesh-unit-tests:U3]]다. 검색 단서는 `시나리오 너무 많은데`다.
+- 원본 프리셋과 직접 측정 관련 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261123-player-mesh-unit-tests:U4]]다. 검색 단서는 `원본이 굳이 필요한가`다.
+
+## FDLOG-20261123-combat-memory-after-player-mesh
+
+- [메시 전환 후 교전 메모리](2026-11-23-combat-memory-after-player-mesh.md)의 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261123-combat-memory-after-player-mesh:U1]]이다. 검색 단서는 `프레임 상당히 개선`, `때릴때마다 뭔가 메모리 증가`다.
+- Private Bytes 증가 원인 확인 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261123-combat-memory-after-player-mesh:U2]]다. 검색 단서는 `PrivateBytes는 웰케 많이 늘었어`다.
+
+## FDLOG-20261123-render-memory-candidates
+
+- [렌더링 메모리 대조](2026-11-23-render-memory-candidates.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261123-render-memory-candidates:U1]]이다. 검색 단서는 `확대 마스크를 재사용`, `캔버스 내에서 사용되는 메모리`다.
+## FDLOG-20261124-miniaudio
+
+- [miniaudio 전환](2026-11-24-miniaudio.md)의 정확한 제안·요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261124-miniaudio:A1]], [[FDLOG_MISSING_TIME:FDLOG-20261124-miniaudio:U1]]이다. 검색 단서는 `miniaudio 어떰`, `모든 오디오 재생 경로`다.
+## FDLOG-20261124-ultimate-batch
+
+- [필살기 명중 배치](2026-11-24-ultimate-damage-batch.md)의 정확한 제안·요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261124-ultimate-batch:U1-U2]], [[FDLOG_MISSING_TIME:FDLOG-20261124-ultimate-batch:A1]]이다. 검색 단서는 `데미지는 실시간 갱신`이다.
+
+## FDLOG-20261124-full-frame-replay
+
+- [단일 스레드 제출](2026-11-24-single-thread-submit.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261124-submit:U1]]이다. 검색 단서는 `싱글 스레드에서 Draw Submit`이다.
+
+- [직접 조작 기반 전체 교전 최적화](2026-11-24-full-frame-replay.md)의 정확한 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261124-full-frame-replay:U1]]이다. 검색 단서는 `Full-frame Aggressive Performance Optimization`이다.
+
+- [다수 적 교전의 방향장](2026-11-24-crowd-flow.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261124-crowd-flow:U1]]이다. 검색 단서는 `경로 탐색에서 Flow field 써봐`이다.
+
+- [피해 숫자 밀집 배치](2026-11-24-damage-layout.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261124-damage-layout:U1]]이다. 검색 단서는 `피해숫자는 O(N log N) 이하`다.
+
+- [다수 적 CPU 진단](2026-11-24-enemy-cpu.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261124-enemy-cpu:U1]]이다. 검색 단서는 `CPU에서 병목 확인 안해`다.
+
+- [교전 표적 재사용](2026-11-24-target-reuse.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261124-target-reuse:U1]]이다. 검색 단서는 `SwordTarget 생성과`다.
+
+- [[FDLOG_MISSING_TIME:FDLOG-20261124-encounter-cpu-update:U1]] — CPU 갱신 우선 요청의 정확한 발언 시각. 현재 대화에서 “CPU에서 줄일 수 있는걸” 검색.
+
+- [[FDLOG_MISSING_TIME:FDLOG-20261124-melee-projectile:U1]] — 현재 대화 ‘적 타격 이펙트’와 ‘원거리 총알’의 개별 발언 시각.
+
+## FDLOG-20261125-crowded-render-budget
+
+- [180기 밀집 렌더 예산 조사](2026-11-25-crowded-render-budget.md)의 정확한 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261125-crowded-render-budget:U1]]이다. 현재 대화에서 `적 렌더를 적의 수가 많아져도`를 검색한다.
+- 같은 기록의 군집 아틀라스 기본 적용 수용 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261125-crowded-render-budget:A1-accept]]이다. 현재 대화에서 `화질 약간 열화되도`를 검색한다.
+
+## FDLOG-20261125-enemy-cpu-update-broadphase
+
+- [다수 적 CPU 갱신](2026-11-25-enemy-cpu-update-broadphase.md)의 사용자 요청 정확한 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261125-enemy-cpu-update-broadphase:U1]]이다. 현재 대화에서 `GPU 렌더링보단 CPU 병목 위주로 봐줘`를 검색한다.
+
+## FDLOG-20261125-target-sync-cpu
+
+- [표적 동기화 CPU 비용](2026-11-25-target-sync-cpu.md)의 사용자 요청 정확한 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261125-target-sync-cpu:U1]]이다. 현재 대화에서 `update.targets 표적 동히과도 손봐줘`를 검색한다.
+
+## FDLOG-20261125-draw-submit-numba
+
+- [검 명중 리본 Draw Submit의 Numba 적용](2026-11-25-draw-submit-numba.md)의 사용자 제안 정확한 시각이 미확인이다. `[[FDLOG_MISSING_TIME:FDLOG-20261125-draw-submit-numba:U1]]` 검색 단서는 `Draw Submit에서 더이상 알고리즘으로 줄일 수 없는 곳은 Numba`다.
+- [적 1,000기 CPU 호출 조사](2026-11-26-cpu-1000-call-audit.md)의 정확한 사용자 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261126-cpu-1000-call-audit:U1]]에 남겼다. 검색 단서는 ‘적 1000기 대상으로 벤치마크’, ‘모든 호출 확인한 다음 CPU쪽’이다.
+
+## FDLOG-20261127-renderdoc-human-target
+
+- [RenderDoc 인간형 타깃 조사](2026-11-27-renderdoc-human-target.md)의 사용자 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-renderdoc-human-target:U1-U3]]. 현재 대화에서 “RenderDoc 써서 드라이버 원인”, “Core로 바꿨던거”, “CMD로 다시”를 검색한다.
+
+## FDLOG-20261127-human-depth-frame-fix
+
+- [인간형 잔상·깊이 패스 수정](2026-11-27-human-depth-frame-fix.md)의 정확한 요청/제안 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261127-human-depth-frame-fix:U1]], [[FDLOG_MISSING_TIME:FDLOG-20261127-human-depth-frame-fix:A1]]. 현재 대화에서 “프레임 타임 고치는게 필요한데”, “깊이 전용 셰이더 대조”를 검색한다.
+
+## FDLOG-20261128-profiler-reliability
+
+- [벤치마크 측정 신뢰도 보강](2026-11-28-profiler-reliability.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261128-profiler-reliability:scope]]. 개별 발언 시각. 검색 단서: `프로파일러부터 고쳐야할거임`, `60fps는 최소보장사양`, `응, 고쳐`.
