@@ -1,5 +1,6 @@
 # AI 개발 로그
 
+- [2026-11-28 MovementApplication 분리 3단계: 궁극기](2026-11-28-movement-app-ultimate-split.md) — UltimateVisuals 표현·상태 분리, mark_target_hit 명중 표시 통합. 재생 전투 결과 동일.
 - [2026-11-28 MovementApplication 분리 2단계: 무장](2026-11-28-movement-app-weapons-split.md) — MissileFlight, 톤파 순수 함수, GunSettings·ShotgunSettings 발사 계획. 재생 전투 결과 동일, 명중 적용 통합은 확인 대기.
 - [2026-11-28 MovementApplication 분리 1단계: 설정·로딩](2026-11-28-movement-app-settings-loading-split.md) — SettingsSession 교체기 트랜잭션, 교전 prepare_settings 오버라이드 제거, 자원 생성 함수 분리. 단계 ②~④ 미착수.
 - [2026-11-28 VBO 기본화·후보 정리·HUD 마스크·미니맵 줌](2026-11-28-framework-followup-vbo-hud-minimap.md) — 항상 VBO, 공간 탐색 후보 제거, 마스크 16MiB 상한, 보조 슬롯 약 0.35ms 확보, 미니맵 대시·부스트 줌. 책임 분리는 단계안 확인 대기.
