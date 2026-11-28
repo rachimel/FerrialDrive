@@ -1475,3 +1475,7 @@
 ## FDLOG-20261129-rose-live2d-cleanup
 
 - [로제 Live2D 정리·물리 미리보기](2026-11-29-rose-live2d-cleanup-physics-preview.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261129-rose-live2d-cleanup:scope]], TIME(acceptance) [[FDLOG_MISSING_TIME:FDLOG-20261129-rose-live2d-cleanup:acceptance]]. 개별 발언·선택 시각. 검색 단서: `앞머리만 잘게`, `v023 적용`.
+
+## FDLOG-20261129-array-default
+
+- [배열 경로 기본값 승격](2026-11-29-array-path-default.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261129-array-default:scope]]. 개별 발언 시각. 검색 단서: `응, 승격해`.
