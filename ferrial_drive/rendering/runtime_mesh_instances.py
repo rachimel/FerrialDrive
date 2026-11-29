@@ -334,10 +334,13 @@ class RuntimeMeshInstances:
                     if p.SDL_RenderCopy(p.renderer, self.color, p.SDL_Rect(*source), p.SDL_Rect(*destination)):
                         raise RuntimeError("인간형 인스턴스 본체 합성에 실패했다.")
 
-    def draw_shadows(self, rows, scale, opacity, softness):
-        mesh = self.mesh
+    def prepare_shadows(self):
         if self.ground is None:
             self._make_shadows()
+
+    def draw_shadows(self, rows, scale, opacity, softness):
+        mesh = self.mesh
+        self.prepare_shadows()
         for first in range(0, len(rows), self.capacity):
             chunk = rows[first:first + self.capacity]
             with mesh.timings.scope("enemy.mesh.batch_shadow_depth"):

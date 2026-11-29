@@ -160,6 +160,10 @@ class HumanoidMesh:
             self.mesh.instance_batch.begin_frame()
         return self.mesh.instance_batch
 
+    def prepare_instances(self):
+        """인스턴스 본체·그림자 자원을 로딩에서 만든다."""
+        self._instances().prepare_shadows()
+
     def draw_bodies(self, rows, zoom):
         self._instances().draw_bodies(self._instance_rows(rows), self.scale * zoom, self.energy_color)
 
