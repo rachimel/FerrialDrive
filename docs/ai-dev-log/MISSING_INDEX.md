@@ -1524,3 +1524,7 @@
 
 - [로제 바깥 머리·눈매 정리](2026-11-29-rose-eyes-hair-redraw.md): TIME(U2) [[FDLOG_MISSING_TIME:FDLOG-20261129-rose-eyes-hair:U2]]. 캡처별 발언 시각. 검색 단서: `캡쳐도 완료함`.
 - CAUSE(I4) [[FDLOG_MISSING_CAUSE:FDLOG-20261129-rose-eyes-hair:I4]]. 비교 이미지가 일부만 만들어진 원인.
+
+## FDLOG-20261130-gpuview
+
+- [GPUView 분석](2026-11-30-gpuview-combat-stall.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-gpuview:scope]]. 검색 단서: `캡쳐 끝 나옴`.
