@@ -12,7 +12,7 @@ UNIT_TEST_ENTRYPOINT = "standalone"
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MODEL = (ROOT / 'data/source/rose_live2d/rose_parts_20261127'
-                 / 'cubism_sample_20261128_v029_neck/RoseSample.model3.json')
+                 / 'cubism_sample_20261128_v030_hairtips/RoseSample.model3.json')
 OUTPUT_DIR = ROOT / 'output/rose_physics_preview'
 FIXED_DT = 1.0 / 60.0
 BAR_HEIGHT = 92
