@@ -22,7 +22,7 @@ python tests/hardware_profile_benchmark.py --scenario combat --report-replay <re
 
 복원 실행이 생성한 `combat-input.json`을 두 번째 실행부터 같은 `--report-replay` 인자로 넘긴다. 이렇게 하면 적 수나 최적화에 관계없이 같은 프레임의 입력·시뮬레이션 간격을 사용한다. `report_replay`에 입력 SHA-256, 시드, 장비 조합, 시전 프레임·성공 여부, 무장별 발사 수를 기록한다. 측정 시작과 관측된 궁극기 입력의 자원 조건이 모자랄 때 벤치마크가 에너지 3단계를 설정한다. 탄약·쿨다운·승패 판정은 실제 교전 경로를 통과한다. 품질·적 배치·해상도·HP도 직접 맞춘다.
 
-FPS는 기본 실행, 등록된 함수 시간과 플레임 그래프는 `--detail`, GPU 패스는 `--gpu-passes`로 따로 측정한다. 모든 Python/C 함수의 호출자는 별도 실행의 `--call-profile`로 `calls.prof`와 `calls.json`에 저장한다. `--detail`과 `--call-profile`은 함께 사용할 수 없다. `calls.json`에는 각 함수의 호출 횟수·원시 자체/누적 시간·직접 호출자가 들어간다. cProfile의 함수 통계는 전체 측정 구간의 합계이며 프레임별 시간이나 계측 비용을 뺀 함수 시간이 아니다. `--compare`의 상세 구간은 조건별로 기록한다. 예산을 넘긴 개별 재생 프레임의 함수·전투 이벤트는 `--replay-slow-frames`로 진단한다. 화질 대조는 `--replay-checkpoints 95 415 630`처럼 1부터 시작하는 프레임 번호를 지정한다. 해당 프레임의 PNG와 적·탄환 저장소 해시, 플레이어 위치·체력·표적·누적 피해가 출력된다. 캡처 시간은 `capture_ms`에 따로 기록하고 구간·작업 시간과 실측 FPS에서 제외한다. 읽기 되돌림이 GPU를 동기화하므로 캡처한 실행은 여전히 프레임 성능 비교에서 제외한다.
+FPS는 기본 실행, 등록된 함수 시간과 플레임 그래프는 `--detail`, GPU 패스는 `--gpu-passes`로 따로 측정한다. 모든 함수 호출과 호출 경로는 별도 실행의 `--full-call-frames`로 `full-calls/`에 저장한다. 범위와 해석은 [전수 호출 추적](performance_timing.md#전수-호출-추적)을 따른다. `--detail`과 함께 사용할 수 없다. `--compare`의 상세 구간은 조건별로 기록한다. 예산을 넘긴 개별 재생 프레임의 함수·전투 이벤트는 `--replay-slow-frames`로 진단한다. 화질 대조는 `--replay-checkpoints 95 415 630`처럼 1부터 시작하는 프레임 번호를 지정한다. 해당 프레임의 PNG와 적·탄환 저장소 해시, 플레이어 위치·체력·표적·누적 피해가 출력된다. 캡처 시간은 `capture_ms`에 따로 기록하고 구간·작업 시간과 실측 FPS에서 제외한다. 읽기 되돌림이 GPU를 동기화하므로 캡처한 실행은 여전히 프레임 성능 비교에서 제외한다.
 
 보고서는 `--target-fps`와 무관하게 최소 보장 60 FPS(16.67ms)와 권장 165 FPS(6.06ms)의 초과 횟수를 함께 기록한다. 가장 느린 5프레임의 구간 시간은 계측 옵션 없이도 남는다. `--replay-slow-frames`에서는 `PartPainter.paint`를 `frame_arrays`·`pose_uniforms`·`upload`·`bind_atlas_textures`·`draw`·`submit_quad`로 나눈다. `submit_quad`의 자체 시간은 draw 호출과 드라이버 내부 비용을 포함하며 둘을 분리하지 않는다. 프레임 중 셰이더 생성은 `ShaderProgram.__init__`에 기록한다.
 
@@ -48,7 +48,7 @@ Combat Test 기본 교전의 `crowd_compute`는 직접 OpenGL 군집 아틀라�
 
 화면 해상도는 게임 설정의 저장값을 적용한다. `resolution_initial`·`resolution`에 시작·종료 시 실제 출력 픽셀 수를, `logical_resolution`에 UI·월드의 논리 크기를 기록한다. `resolution_changed=true`이면 한 실행 중 서로 다른 출력 조건이 섞였으므로 고정 해상도 성능으로 해석하지 않는다. 텍스처 품질과 출력 해상도는 별도 설정이다.
 
-Unit Test Runner에서는 `tests/combat_test_v1_5.py`를 선택한 뒤 30기·180기·1,000기 중 하나를 고르고 `하드웨어 벤치마크` 체크박스를 켠다. 세 선택 항목은 등록된 상세 함수 시간과 함수별 메모리 경로를 기본으로 기록한다. 모든 Python/C 함수 호출은 별도의 `--call-profile` 실행에서 확인한다. 창을 정상 종료하면 직접 조작 보고서를 저장한다. 벤치마크 엔진 파일은 Runner 탐색 목록에서 숨기며 직접 명령줄 진입점은 유지한다. 이동 훈련장 벤치마크는 [Runner 명령줄](../../Tools/unit_test_runner/README.md#시나리오-선택-실행)에서 `--preset movement`로 실행한다.
+Unit Test Runner에서는 `tests/combat_test_v1_5.py`를 선택한 뒤 30기·180기·1,000기 중 하나를 고르고 `하드웨어 벤치마크` 체크박스를 켠다. 세 선택 항목은 등록된 상세 함수 시간과 함수별 메모리 경로를 기본으로 기록한다. 모든 함수 호출은 별도의 `--full-call-frames` 실행에서 확인한다. 창을 정상 종료하면 직접 조작 보고서를 저장한다. 벤치마크 엔진 파일은 Runner 탐색 목록에서 숨기며 직접 명령줄 진입점은 유지한다. 이동 훈련장 벤치마크는 [Runner 명령줄](../../Tools/unit_test_runner/README.md#시나리오-선택-실행)에서 `--preset movement`로 실행한다.
 
 Combat Test의 `1,000기 · 24m · HP 10만`에서 벤치마크를 켜면 자원 제한 없이 24m 간격으로 적 1,000기를 배치한다. F5 재시작 때 HP를 회복한다. 선택창의 `무음` 체크박스를 켜면 이번 실행의 효과음을 끈다. 벤치마크 창 제목에는 CPU·GPU 모델, FPS, RAM과 GPU 메모리를 표시한다. `player_health_initial`에 시작한 현재·최대 HP를 기록한다. 상세 구간은 관측 가능한 기록 비용을 별도 표시하고 메모리 경로 측정·래퍼 비용은 남을 수 있다. 전수 cProfile은 별도 실행의 원시 시간이다.
 
@@ -163,7 +163,7 @@ python tests/hardware_profile_benchmark.py --scenario combat --auto --auto-weapo
 
 ```text
 python tests/hardware_profile_benchmark.py --auto --detail --frames 660 --warmup 90
-python tests/hardware_profile_benchmark.py --auto --call-profile --frames 330 --warmup 90
+python tests/hardware_profile_benchmark.py --auto --full-call-frames --frames 330 --warmup 90
 python tests/hardware_profile_benchmark.py --auto --compare baseline no_hud no_trail no_ui_blur no_camera_blur no_actor_blur no_rings --rounds 2 --frames 330 --warmup 90
 python tests/hardware_profile_benchmark.py --auto --quality medium --compare cpu_trail compute_trail --rounds 2 --frames 660 --warmup 90
 python tests/hardware_profile_benchmark.py --auto --compare no_hud_batch baseline --rounds 2 --frames 360 --warmup 120 --unpaced
@@ -177,7 +177,7 @@ python tests/hardware_profile_benchmark.py --auto --compare no_hud_batch baselin
 
 `--compare baseline shared_hud_panel_atlas`는 개별 패널 마스크와 블렌드별 공용 페이지 후보를 비교한다. native GL에서만 적용하며, 페이지 한도는 합계 8MiB이고 가득 찬 뒤에는 개별 텍스처를 쓴다. 표시 순서·노이즈·클립·블러를 보존한다. 기본 적용은 보류 상태다. 제출 횟수 감소와 시간 절감을 구분하고, 상세 계측 없는 반복 실행을 먼저 비교한다. [구현 범위와 검사](performance_timing.md)
 
-블러 대조는 UI 영역 필터·카메라 월드 필터·기체 시간축 셔터를 각각 구분한다. 잔상 자체나 프레임 보간을 끄는 조건은 아니다. `--detail`은 등록된 구간을 재고 `--call-profile`은 별도 실행에서 전체 Python/C 함수 호출을 기록한다. 둘을 동시에 켜지 않는다. 두 옵션의 결과는 계측 오버헤드가 있어 FPS 판정용으로 사용하지 않는다. 전체 draw의 GPU elapsed는 기록하지만 세부 항목별 GPU 전용 시간은 아직 측정하지 않는다.
+블러 대조는 UI 영역 필터·카메라 월드 필터·기체 시간축 셔터를 각각 구분한다. 잔상 자체나 프레임 보간을 끄는 조건은 아니다. `--detail`은 등록된 구간을 재고 `--full-call-frames`는 별도 실행에서 전수 호출을 기록한다. 둘을 동시에 켜지 않는다. 두 옵션의 결과는 계측 오버헤드가 있어 FPS 판정용으로 사용하지 않는다. 전체 draw의 GPU elapsed는 기록하지만 세부 항목별 GPU 전용 시간은 아직 측정하지 않는다.
 
 `cpu_trail`과 `compute_trail`은 같은 전투·판정을 유지한 채 정점 생성 경로만 바꾼다. `trail_backend`와 `trail_fallback`으로 실제 Compute 사용을 확인한다. 현재 기본 baseline은 Compute이며 이전 CPU 기본 기록과 구분한다. 이 가드는 UHD 630 처리량을 에뮬레이션하지 않는다.
 
