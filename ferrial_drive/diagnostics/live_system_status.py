@@ -52,7 +52,10 @@ class LiveSystemStatus:
         self.refresh()
 
     def refresh(self):
-        self.labels = memory_labels(process_memory(), self.gpu_memory.sample(), self.dxgi_memory.sample())
+        vram = self.gpu_memory.sample()
+        # DXGI 값은 PDH가 비었을 때만 표시한다. 조회가 메인 스레드를 막을 수 있어 필요할 때만 부른다.
+        needs_dxgi = vram.get("dedicated_bytes") is None and vram.get("shared_bytes") is None
+        self.labels = memory_labels(process_memory(), vram, self.dxgi_memory.sample() if needs_dxgi else {})
         fps = f"{self.fps:.1f} FPS" if self.fps is not None else "FPS 준비 중"
         title = " | ".join((self.title, fps, *self.labels, f"CPU {self.cpu}", f"GPU {self.gpu}"))
         self.pico.SDL_SetWindowTitle(self.pico.window, title.encode("utf-8"))
