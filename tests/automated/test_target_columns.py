@@ -1,6 +1,7 @@
 """표적 배열 경로가 dict 경로와 같은 시야·레이더 결과를 내는지 창 없이 검사한다."""
 
 from dataclasses import replace
+from math import hypot
 import os
 from pathlib import Path
 import unittest
@@ -107,6 +108,71 @@ class TargetColumnTests(unittest.TestCase):
         app.enemy_sprite_bounds[enemy.profile.kind] = (-80, -120, 160, 200)
         app.bind_hud_world()
         self.assert_same(app.hud)
+
+    def test_distance_switch_and_cursor_match_dict_path(self):
+        app = self.make_app(300)
+        hud = app.hud
+        hud.distance_switch = dict(hud.distance_switch, enabled=True)
+        columns = hud.target_columns
+        visible = hud._world_contacts(False)[0]
+        self.assertGreater(len(visible), 20)
+        # 선택 표적, 전환 상태, 기준 거리를 바꿔 가며 두 경로의 선호 표적과 후보 집합을 비교한다.
+        ordered = sorted(visible)
+        ratios = sorted(hud._screen_distances()(key) for key in ordered)
+        # 실제 거리와 정확히 같은 기준값으로 '<'와 '<=' 경계를 확인한다.
+        limits = (0.05, ratios[len(ratios) // 3], ratios[len(ratios) // 2], ratios[-1], 10.0)
+        outcomes = set()
+        for selected in (ordered[0], ordered[len(ordered) // 2], ordered[-1]):
+            for far_ratio in limits:
+                for closer_ratio in (0.1, 0.6, 1.0):
+                    for active in (False, True):
+                        hud.distance_switch.update(far_ratio=far_ratio, near_ratio=0.0, closer_ratio=closer_ratio)
+                        results = []
+                        for backend in (columns, None):
+                            hud.target_columns = backend
+                            hud.selected_target_id = selected
+                            hud.distance_switch_active = active
+                            hud.manual_lock_remaining_seconds = 0
+                            preferred, found, delay = hud.distance_switch_preference(set(visible), 0)
+                            results.append((preferred, set(found), delay, hud.distance_switch_active))
+                        hud.target_columns = columns
+                        self.assertEqual(results[0], results[1], (selected, far_ratio, closer_ratio, active))
+                        outcomes.add((results[0][0] is None, results[0][0] == selected, len(results[0][1])))
+        self.assertGreater(len(outcomes), 3)
+
+        # 커서 최근접. 적 위치와 정확히 같은 점, 두 적의 중점, 화면 밖을 포함한다.
+        positions = [hud.enemies[key]["position"] for key in ordered]
+        cursors = [positions[0], positions[-1], tuple((a + b) / 2 for a, b in zip(positions[0], positions[1])),
+                   (0.0, 0.0), tuple(hud.player_world)]
+        for mx, my in cursors:
+            expected = min((hypot(hud.enemies[key]["position"][0] - mx, hud.enemies[key]["position"][1] - my), key)
+                           for key in visible)
+            self.assertEqual(columns.nearest(visible, mx, my), expected)
+        self.assertIsNone(columns.nearest(set(), 0, 0))
+        self.assertEqual(columns.ids_closer_than(set(), 1.0, 0, 0), set())
+
+    def test_equal_distances_break_ties_by_id(self):
+        app = self.make_app(100)
+        columns = app.hud.target_columns
+        keys = columns.keys[:6]
+        for column, (dx, dy) in enumerate(((3, 4), (4, 3), (-3, 4), (5, 0), (0, -5), (9, 9))):
+            columns.x[column], columns.y[column] = dx, dy
+        self.assertEqual(columns.nearest(set(keys), 0, 0), min((5.0, key) for key in keys[:5]))
+        self.assertEqual(columns.ids_closer_than(set(keys), 5.0, 0, 0), set())
+        self.assertEqual(columns.ids_closer_than(set(keys), 5.000001, 0, 0), set(keys[:5]))
+
+    def test_projection_scale_matches_screen_distances(self):
+        app = self.make_app(100)
+        columns = app.hud.target_columns
+        keys = set(columns.keys[:40])
+        origin_x, origin_y, zoom, half_width, half_height = 13.25, -7.5, 2.5, 960.0, 540.0
+        exact = {key: hypot((app.hud.enemies[key]["position"][0] - origin_x) * zoom / half_width,
+                            (app.hud.enemies[key]["position"][1] - origin_y) * zoom / half_height) for key in keys}
+        projection = origin_x, origin_y, zoom, half_width, half_height
+        self.assertEqual(columns.nearest(keys, *projection), min((value, key) for key, value in exact.items()))
+        limit = sorted(exact.values())[len(exact) // 2]
+        self.assertEqual(columns.ids_closer_than(keys, limit, *projection),
+                         {key for key, value in exact.items() if value < limit})
 
     def test_small_encounter_uses_dict_path(self):
         app = self.make_app(20)

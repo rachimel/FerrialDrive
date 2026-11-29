@@ -244,6 +244,10 @@ class HudPreview:
         self.target_hit.clear()
         self.lock_motion.select(self.selected_target_id, self.state.target_body)
 
+    def nearest_visible_lookup(self):
+        """최근접 표적의 배열 계산. 배열 좌표가 없는 HUD는 None이다."""
+        return None
+
     def update_world_view(self, delta_seconds, *, update_camera=True, excluded_target_ids=(),
                           acquisition_ids=None, preferred_id=None, switch_delay_seconds=None, update_markers=True,
                           radar_contacts=None, active_visible_ids=None):
@@ -259,7 +263,8 @@ class HudPreview:
                         and self.target_is_active(entry))
             target_id = self.auto_target.update_visible(
                 self.enemies, active_visible_ids if self.targets_enabled else (), retained,
-                mouse_world, delta_seconds, preferred_id, switch_delay_seconds)
+                mouse_world, delta_seconds, preferred_id, switch_delay_seconds,
+                nearest_of=self.nearest_visible_lookup())
         else:
             selected = self.auto_target.selected_id
             keys = self.enemies if acquisition_ids is None else acquisition_ids

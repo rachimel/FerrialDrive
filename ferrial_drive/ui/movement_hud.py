@@ -367,6 +367,14 @@ class MovementHud(HudPreview):
 
         return distance_ratio
 
+    def _synced_target_columns(self):
+        columns = self.target_columns
+        return columns if columns is not None and columns.matches(self.enemies) else None
+
+    def nearest_visible_lookup(self):
+        columns = self._synced_target_columns()
+        return None if columns is None else columns.nearest
+
     def screen_distance_ratio(self, target_id):
         return self._screen_distances()(target_id)
 
@@ -409,14 +417,26 @@ class MovementHud(HudPreview):
             self.distance_switch_active = True
         elif distance <= settings["near_ratio"]:
             self.distance_switch_active = False
+        columns = self._synced_target_columns()
+        if columns is not None:
+            # _screen_distances와 같은 투영이다.
+            projection = (*self.player_world, self.camera.zoom, *self.camera.screen_center)
         if self.distance_switch_active:
             threshold = distance * settings["closer_ratio"]
-            closer = ((ratio, key) for key in visible if key != selected
-                        and (ratio := distance_ratio(key)) <= threshold)
-            preferred = min(closer, default=(distance, selected))[1]
+            if columns is not None:
+                # 기준 이내 후보의 최솟값은 다른 후보 전체의 최솟값이 기준 이내일 때만 있다.
+                best = columns.nearest([key for key in visible if key != selected], *projection)
+                preferred = best[1] if best is not None and best[0] <= threshold else selected
+            else:
+                closer = ((ratio, key) for key in visible if key != selected
+                            and (ratio := distance_ratio(key)) <= threshold)
+                preferred = min(closer, default=(distance, selected))[1]
             return preferred, visible, settings["switch_delay_seconds"]
         # 가까운 표적을 고른 직후 커서가 먼 이전 표적을 다시 잡아 반복하지 않게 한다.
-        local = {key for key in visible if distance_ratio(key) < settings["far_ratio"]}
+        if columns is not None:
+            local = columns.ids_closer_than(visible, settings["far_ratio"], *projection)
+        else:
+            local = {key for key in visible if distance_ratio(key) < settings["far_ratio"]}
         return None, local, None
 
     def update_world_view(self, delta_seconds, *, update_markers=True):
