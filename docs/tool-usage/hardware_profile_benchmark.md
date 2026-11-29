@@ -22,6 +22,8 @@ python tests/hardware_profile_benchmark.py --scenario combat --report-replay <re
 
 복원 실행이 생성한 `combat-input.json`을 두 번째 실행부터 같은 `--report-replay` 인자로 넘긴다. 이렇게 하면 적 수나 최적화에 관계없이 같은 프레임의 입력·시뮬레이션 간격을 사용한다. `report_replay`에 입력 SHA-256, 시드, 장비 조합, 시전 프레임·성공 여부, 무장별 발사 수를 기록한다. 측정 시작과 관측된 궁극기 입력의 자원 조건이 모자랄 때 벤치마크가 에너지 3단계를 설정한다. 탄약·쿨다운·승패 판정은 실제 교전 경로를 통과한다. 품질·적 배치·해상도·HP도 직접 맞춘다.
 
+직접 플레이 보고서가 필요 없는 고정 입력은 [검 교전 샘플](../../samples/hardware_profile_benchmark/README.md#검-교전-고정-입력)을 사용한다.
+
 FPS는 기본 실행, 등록된 함수 시간과 플레임 그래프는 `--detail`, GPU 패스는 `--gpu-passes`로 따로 측정한다. 모든 함수 호출과 호출 경로는 별도 실행의 `--full-call-frames`로 `full-calls/`에 저장한다. 범위와 해석은 [전수 호출 추적](performance_timing.md#전수-호출-추적)을 따른다. `--detail`과 함께 사용할 수 없다. `--compare`의 상세 구간은 조건별로 기록한다. 예산을 넘긴 개별 재생 프레임의 함수·전투 이벤트는 `--replay-slow-frames`로 진단한다. 화질 대조는 `--replay-checkpoints 95 415 630`처럼 1부터 시작하는 프레임 번호를 지정한다. 해당 프레임의 PNG와 적·탄환 저장소 해시, 플레이어 위치·체력·표적·누적 피해가 출력된다. 캡처 시간은 `capture_ms`에 따로 기록하고 구간·작업 시간과 실측 FPS에서 제외한다. 읽기 되돌림이 GPU를 동기화하므로 캡처한 실행은 여전히 프레임 성능 비교에서 제외한다.
 
 보고서는 `--target-fps`와 무관하게 최소 보장 60 FPS(16.67ms)와 권장 165 FPS(6.06ms)의 초과 횟수를 함께 기록한다. 가장 느린 5프레임의 구간 시간은 계측 옵션 없이도 남는다. `--replay-slow-frames`에서는 `PartPainter.paint`를 `frame_arrays`·`pose_uniforms`·`upload`·`bind_atlas_textures`·`draw`·`submit_quad`로 나눈다. `submit_quad`의 자체 시간은 draw 호출과 드라이버 내부 비용을 포함하며 둘을 분리하지 않는다. 프레임 중 셰이더 생성은 `ShaderProgram.__init__`에 기록한다.

@@ -1525,6 +1525,14 @@
 - [로제 바깥 머리·눈매 정리](2026-11-29-rose-eyes-hair-redraw.md): TIME(U2) [[FDLOG_MISSING_TIME:FDLOG-20261129-rose-eyes-hair:U2]]. 캡처별 발언 시각. 검색 단서: `캡쳐도 완료함`.
 - CAUSE(I4) [[FDLOG_MISSING_CAUSE:FDLOG-20261129-rose-eyes-hair:I4]]. 비교 이미지가 일부만 만들어진 원인.
 
+## FDLOG-20261130-sword-area-ceiling
+
+- [검 교전 입력과 RTX 상한](2026-11-30-sword-area-ceiling.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-sword-area-ceiling:scope]]. 개별 발언 시각. 검색 단서: `검 충격파는 안해?`.
+- REASON(U3) [[FDLOG_MISSING_REASON:FDLOG-20261130-sword-area-ceiling:U3]]. 막힌 적 이동 생략의 이유. 검색 단서: `사방이 막혀있으면`.
+- ACCEPTANCE(A2) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261130-sword-area-ceiling:A2]]. 결과 기반 휴식 방식.
+- ACCEPTANCE(A3) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261130-sword-area-ceiling:A3]]. 속도 편차 원인 확인.
+- CAUSE(I4) [[FDLOG_MISSING_CAUSE:FDLOG-20261130-sword-area-ceiling:I4]]. 중단된 두 시도의 원인. 검색 단서: `runs_233323`.
+
 ## FDLOG-20261130-gpuview
 
 - [GPUView 분석](2026-11-30-gpuview-combat-stall.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-gpuview:scope]]. 검색 단서: `캡쳐 끝 나옴`.
