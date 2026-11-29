@@ -1,5 +1,6 @@
 # AI 개발 로그
 
+- [2026-11-29 로제 Live2D 바깥 머리 재작화와 눈매 정리](2026-11-29-rose-eyes-hair-redraw.md) — 반눈 눈동자 띠 수정, 눈 위 막 75%인 v027을 Unit Test에 적용, 연속 재생·성능 미검증.
 - [2026-11-29 군집·표적 배열 경로의 기본값 승격](2026-11-29-array-path-default.md) — 기본 arrays·columns, 조건부 python 대체, 화면·효과 대조, 성능 미측정.
 - [2026-11-29 로제 Live2D 정리·2배 파츠·물리 미리보기](2026-11-29-rose-live2d-cleanup-physics-preview.md) — 앞머리 11조각 v023을 Unit Test에 적용, 연속 재생·성능 미검증.
 - [2026-11-28 본편 OpenGL Core 프로필 전환](2026-11-28-core-main-migration.md) — 재생·장면 전환의 GL 오류 0, RenderDoc 전투 캡처, 성능 비교 판정 불가.
