@@ -25,6 +25,7 @@ Blender에서 만든 형상은 Unreal에서 새로 리깅하고 애니메이션�
 - [AI 작업 컨텍스트 관리](tool-usage/ai_context.md): 현재 기준·과거 근거 구분, 최소 작업 정보와 메모리 영향 비교
 
 - [FDrive 공통 실행부·렌더링](rendering.md): 본편/도구/독립 테스트의 OpenGL 캔버스·Bicubic·입력/표시 루프·자원 수명
+- [월드·HUD 렌더 구조 재검토 설계안](world_render_restructure.md): 검토안. Intel 측정 근거, 단계·판정 기준·미정 항목
 - [FDrive 에셋 로더](../Tools/asset_loader/README.md): 2D 파츠·애니메이션 조립·미리보기·등록·디버그 핫 로드·공통 자원 관리
 - [대화 기록](../Tools/conversation_log_viewer/README.md): 읽기용 Markdown·누락 설명·Codex 원문 검색·한국 시각·범위 가져오기·저장/취소
 - [Codex 원문 근거 작성](tool-usage/conversation_log_evidence.md): 대화/발언 식별·짧은 인용·회고와 원문 확인 구분

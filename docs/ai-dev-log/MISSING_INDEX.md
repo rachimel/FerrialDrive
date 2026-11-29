@@ -1,5 +1,7 @@
 # 대화 기록의 누락 인덱스
 
+- [native GL 패스 상태 계약 1단계](2026-11-29-gl-pass-contract-stage1.md)의 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261129-gl-pass-stage1:scope]], U1의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261129-gl-pass-stage1:U1]], A2의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261129-gl-pass-stage1:A2]]. 검색 단서: “1단계 재개”.
+- [전수 호출 추적기 교체](2026-11-29-exhaustive-call-trace.md)의 개별 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261129-exhaustive-trace:scope]]. 검색 단서: “옵션 부채는 최대한 줄일 수 있도록”.
 - [월드 그리기 분리와 세션 전후 성능](2026-11-28-world-draw-split-session-benchmark.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-world-draw-and-session-ab:U1]]. 검색 단서: “얼마만큼 최적화”.
 - [MovementApplication 분리 3단계](2026-11-28-movement-app-ultimate-split.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-movement-app-split-3:U1]]. 검색 단서: “궁극기 진행”.
 - [MovementApplication 분리 2단계](2026-11-28-movement-app-weapons-split.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-movement-app-split-2:U1]]. 검색 단서: “무장 갱신 진행”.
@@ -1479,6 +1481,44 @@
 ## FDLOG-20261129-array-default
 
 - [배열 경로 기본값 승격](2026-11-29-array-path-default.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261129-array-default:scope]]. 개별 발언 시각. 검색 단서: `응, 승격해`.
+
+## FDLOG-20261129-cpu-after-arrays
+
+- [승격 후 CPU 비용](2026-11-29-cpu-cost-after-arrays.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261129-cpu-after-arrays:scope]]. 개별 발언 시각. 검색 단서: `AOT로 띄워줘`.
+- ACCEPTANCE(A3) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261129-cpu-after-arrays:A3]]. 다음 최적화 대상.
+
+## FDLOG-20261129-target-distance
+
+- [거리 판정 배열 계산](2026-11-29-target-distance-columns.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261129-target-distance:scope]]. 개별 발언 시각. 검색 단서: `거리 판정부터`.
+- ACCEPTANCE(A2) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261129-target-distance:A2]]. C++·Cython 시험 대상 제안.
+
+## FDLOG-20261129-area-ceiling
+
+- [영역별 상한](2026-11-29-render-area-ceiling.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261129-area-ceiling:scope]]. 개별 발언 시각. 검색 단서: `응, 상한부터`.
+- ACCEPTANCE(A2) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261129-area-ceiling:A2]]. 1차 성능 목표.
+
+## FDLOG-20261129-render-design
+
+- [렌더 설계안](2026-11-29-render-design.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261129-render-design:scope]]. 개별 발언 시각. 검색 단서: `응, 설계안`.
+- ACCEPTANCE(A1-A2) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261129-render-design:A1-A2]]. 설계안 승인.
+- TIME(resume) [[FDLOG_MISSING_TIME:FDLOG-20261129-render-design:resume]]. 검색 단서: `1차목표는 16.67ms`.
+
+## FDLOG-20261129-rtx-baseline
+
+- [RTX 기준 성능](2026-11-29-rtx-baseline.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261129-rtx-baseline:scope]]. 개별 발언 시각. 검색 단서: `응, 측정해`.
+- TIME(A2) [[FDLOG_MISSING_TIME:FDLOG-20261129-rtx-baseline:A2]]. 수용 발언 시각. 검색 단서: `응, 돌릴게`.
+- TIME(split) [[FDLOG_MISSING_TIME:FDLOG-20261129-rtx-baseline:split]]. 검색 단서: `응, 분해해`.
+- TIME(shader) [[FDLOG_MISSING_TIME:FDLOG-20261129-rtx-baseline:shader]]. 검색 단서: `Intel -> RTX`.
+
+## FDLOG-20261129-shader-loading
+
+- [셰이더 로딩 준비](2026-11-29-shader-loading.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261129-shader-loading:scope]]. 개별 발언 시각. 검색 단서: `그렇게 부현해줘`.
+- ACCEPTANCE(A2) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261129-shader-loading:A2]]. 예열 그리기.
+
+## FDLOG-20261129-design-candidates
+
+- [설계 후보 누적](2026-11-29-design-candidates.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261129-design-candidates:scope]]. 개별 발언 시각. 검색 단서: `벤치마크는 중지`.
+- ACCEPTANCE(A1) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261129-design-candidates:A1]]. 스키닝 재사용 구현.
 
 ## FDLOG-20261129-rose-eyes-hair
 
