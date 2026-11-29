@@ -10,7 +10,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import pstats
 import sys
 
 
@@ -36,24 +35,6 @@ UNIT_TEST_PRESETS = (
     {"id": "combat_native", "label": "30기 · 제한 없음", "cli_only": True,
      "args": ["--scenario", "combat", "--detail", "--gpu-profile", "none", "--no-resource-limits"]},
 )
-
-
-def save_function_profile(profile, output):
-    """측정 구간에서 관측한 모든 Python/C 함수와 직접 호출자를 저장한다."""
-    rows = []
-    for (filename, line, name), (primitive, calls, own, cumulative, callers) in pstats.Stats(profile).stats.items():
-        rows.append({"file": filename, "line": line, "function": name,
-                     "calls": calls, "primitive_calls": primitive,
-                     "self_seconds": own, "cumulative_seconds": cumulative,
-                     "callers": [{"file": source, "line": source_line, "function": source_name,
-                                  "calls": values[1] if isinstance(values, tuple) else values}
-                                 for (source, source_line, source_name), values in callers.items()]})
-    rows.sort(key=lambda row: row["cumulative_seconds"], reverse=True)
-    (output / "calls.json").write_text(json.dumps({
-        "semantics": "측정 구간 메인 스레드의 모든 Python 함수와 CPython에 노출된 C 함수. "
-                     "호출 시간은 cProfile 오버헤드를 포함하며 GPU·드라이버 내부는 포함하지 않는다.",
-        "functions": rows}, ensure_ascii=False), encoding="utf-8")
-    return {"file": "calls.prof", "functions_file": "calls.json", "function_count": len(rows)}
 
 
 def prepare_auto_cycle(program, *, weapon="sword", overdrive=False, dash=False):
@@ -140,6 +121,20 @@ def run_worker(args, applied, profile):
     use_encounter = args.scenario == "combat" or (
         args.scenario == "sword" and not (args.demo or args.combat_cycle))
     application_type = EncounterApplication if use_encounter else MovementApplication
+    full_call_trace = None
+    if args.full_call_frames is not None:
+        from ferrial_drive.diagnostics import gpu_profile
+        from ferrial_drive.diagnostics.exhaustive_trace import ExhaustiveTrace
+        full_call_trace = ExhaustiveTrace(args.full_call_frames or None)
+        bind_unnamed = gpu_profile.raw_bind_gl
+
+        def bind_named(pico, name, restype, argtypes):
+            function = bind_unnamed(pico, name, restype, argtypes)
+            full_call_trace.register(function, f"[gl] {name}")
+            return function
+
+        # 주소로 만드는 GL 함수는 이름이 없다. 이 벤치마크 자식 프로세스에서만 바인딩을 감싼다.
+        gpu_profile.raw_bind_gl = bind_named
     encounter_options = {}
     if use_encounter:
         default_encounter = (ROOT / "samples/combat_test_v1_5/encounter.json" if args.scenario == "combat"
@@ -165,10 +160,10 @@ def run_worker(args, applied, profile):
               "combat_cycle": args.combat_cycle, "player_pipeline": app.player_pipeline, "audio_muted": args.mute,
               "upscale_aa": initial_settings.upscale_aa,
               "target_backend": os.environ.get("FDRIVE_TARGET_BACKEND", TARGET_DEFAULT_BACKEND),
-              "instrumentation": {"detailed": args.detail, "call_profile": args.call_profile, "gpu_passes": args.gpu_passes,
+              "instrumentation": {"detailed": args.detail, "gpu_passes": args.gpu_passes,
                                   "ground_effects_detail": args.ground_effects_detail,
                                   "replay_slow_frames": args.replay_slow_frames,
-                                  "full_call_frames": args.full_call_frames or []},
+                                  "full_call_frames": "all" if args.full_call_frames == [] else args.full_call_frames or []},
               "auto_input": {"weapon": args.auto_weapon, "overdrive": args.auto_overdrive, "dash": args.auto_dash,
                              "reset_seconds": 2, "aim": "nearest_alive" if use_encounter else "fixed"}
                             if args.auto else None,
@@ -184,8 +179,8 @@ def run_worker(args, applied, profile):
             result["host"]["processor_name"] = winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
     draw_api_probe = DrawApiProbe() if os.environ.get("FDRIVE_DRAW_API_PROBE") == "1" else None
     if draw_api_probe and (os.environ.get("FDRIVE_CROWD_BACKEND", "python") != "python"
-                           or args.full_call_frames or args.call_profile or args.compare):
-        raise ValueError("Draw API 진단은 Python 경로의 단일 실행에서 사용한다. 전수 호출/cProfile과 분리한다.")
+                           or args.full_call_frames is not None or args.compare):
+        raise ValueError("Draw API 진단은 Python 경로의 단일 실행에서 사용한다. 전수 호출 추적과 분리한다.")
     try:
         with draw_api_probe if draw_api_probe else nullcontext(), PicoCanvas(*app.window_size, "Ferrial Drive | Hardware benchmark",
                         driver=args.render_driver, vsync=False) as canvas:
@@ -239,7 +234,7 @@ def run_worker(args, applied, profile):
                     return False
 
                 started = perf_counter()
-                probe = call_profile = None
+                probe = None
                 collection = app.prepare_combat_collection() if use_encounter else None
                 try:
                     app.enter()
@@ -274,9 +269,6 @@ def run_worker(args, applied, profile):
                         }
                     if not app.demo and app.player_mesh is None:
                         raise RuntimeError("플레이어 메시가 연결되지 않았다.")
-                    if args.call_profile:
-                        import cProfile
-                        call_profile = cProfile.Profile()
 
                     def step(program, index, measurement_start):
                         probe.active = False
@@ -284,8 +276,6 @@ def run_worker(args, applied, profile):
                             program.hud.particle_system.seed = replay.seed
                         if index % 30 == 0:
                             sample_enemy_textures(index, "warmup" if index < args.warmup else "measurement")
-                        if measurement_start and call_profile:
-                            call_profile.enable()
                         if replay:
                             replay.step(program, index - args.warmup)
                         elif args.combat_cycle:
@@ -364,11 +354,8 @@ def run_worker(args, applied, profile):
                             if draw_api_probe:
                                 draw_api_probe.owner = probe
                             try:
-                                full_call_trace = None
-                                if args.full_call_frames:
-                                    from ferrial_drive.diagnostics.full_call_trace import FullCallTrace
-                                    full_call_trace = FullCallTrace(args.full_call_frames)
-                                elif not replay or args.detail or draw_api_probe or args.gpu_passes or variant != "baseline":
+                                if full_call_trace is None and (not replay or args.detail or draw_api_probe
+                                                                or args.gpu_passes or variant != "baseline"):
                                     probe.install()
                                 if draw_api_probe:
                                     draw_api_probe.install_scopes(probe)
@@ -390,18 +377,14 @@ def run_worker(args, applied, profile):
                                     full_call_trace=full_call_trace, draw_api_probe=draw_api_probe)
                                 if draw_api_probe:
                                     result["draw_api_breakdown"] = draw_api_probe.report()
-                                if call_profile:
-                                    call_profile.disable()
                                 if full_call_trace is not None:
-                                    path = args.output / "full-call-trace.json"
                                     save_started = perf_counter()
-                                    payload = json.dumps(full_call_trace.report(), ensure_ascii=False)
-                                    serialized = perf_counter()
-                                    path.write_text(payload, encoding="utf-8")
-                                    saved = perf_counter()
-                                    result["full_call_trace"] = {"file": path.name, "frames": sorted(full_call_trace.frames),
-                                        "serialization_ms": (serialized - save_started) * 1000,
-                                        "file_write_ms": (saved - serialized) * 1000}
+                                    meta = full_call_trace.write(args.output / "full-calls")
+                                    result["full_call_trace"] = {"file": "full-calls/functions.md",
+                                        "frames": meta["frames"], "functions": meta["functions"],
+                                        "paths": meta["path_rows"], "threads": meta["threads"],
+                                        "per_frame_ms": meta["per_frame_ms"],
+                                        "write_ms": (perf_counter() - save_started) * 1000}
                                 if replay:
                                     tape_hash = replay.save(args.output / "combat-input.json")
                                     result["report_replay"] = dict(source=replay.source, seed=replay.seed,
@@ -486,10 +469,6 @@ def run_worker(args, applied, profile):
                     if "memory_stop" in result:
                         result["status"] = "memory_limit"
                 finally:
-                    if call_profile:
-                        call_profile.disable()
-                        call_profile.dump_stats(str(args.output / "calls.prof"))
-                        result["function_profile"] = save_function_profile(call_profile, args.output)
                     if probe:
                         probe.active = False
                         result["draw_breakdown"] = probe.report()
@@ -566,9 +545,8 @@ def main():
     parser.add_argument("--variant", choices=VARIANTS, default="baseline", help="진단 프로세스에만 적용하는 표시 생략 대조")
     parser.add_argument("--compare", choices=VARIANTS, nargs="+", help="한 번 불러온 같은 장면에서 조건별 자동 대조")
     parser.add_argument("--rounds", type=int, default=2, help="조건 대조 반복 횟수. 회차마다 역순으로 실행")
-    parser.add_argument("--call-profile", action="store_true", help="별도 실행에서 모든 Python/C 호출을 calls.prof로 저장")
-    parser.add_argument("--full-call-frames", type=int, nargs="+", metavar="FRAME",
-                        help="지정한 측정 프레임의 전체 Python/C 호출 스택을 JSON으로 저장한다.")
+    parser.add_argument("--full-call-frames", type=int, nargs="*", metavar="FRAME",
+                        help="전수 호출 추적. 번호를 생략하면 모든 측정 프레임, 지정하면 해당 프레임을 기록한다.")
     parser.add_argument("--warmup", type=int, default=120)
     parser.add_argument("--target-fps", type=float)
     parser.add_argument("--cpu-percent", type=float)
@@ -610,16 +588,16 @@ def main():
         parser.error("--replay-checkpoints에는 재생 범위 안의 프레임 번호가 필요하다.")
     if args.replay_slow_frames and not args.report_replay:
         parser.error("--replay-slow-frames에는 --report-replay가 필요하다.")
-    if args.full_call_frames:
+    if args.full_call_frames is not None:
         trace_limit = args.frames if args.frames is not None else (600 if args.auto else None)
+        if not args.full_call_frames and trace_limit is None:
+            parser.error("전체 프레임 추적에는 --auto, --report-replay 또는 --frames가 필요하다.")
         if any(frame < 1 or (trace_limit is not None and frame > trace_limit) for frame in args.full_call_frames):
             parser.error("--full-call-frames는 측정 범위의 1부터 시작하는 프레임 번호가 필요하다.")
-        if (args.call_profile or args.detail or args.memory_paths or args.ground_effects_detail or args.gpu_passes
+        if (args.detail or args.memory_paths or args.ground_effects_detail or args.gpu_passes
                 or args.compare or args.replay_slow_frames or args.variant != "baseline"):
             parser.error("--full-call-frames는 다른 상세 계측·표시 대조와 별도로 실행한다.")
     args.detail |= args.ground_effects_detail or args.memory_paths or args.replay_slow_frames
-    if args.detail and args.call_profile:
-        parser.error("--detail과 --call-profile은 계측 비용이 함수 시간에 섞이지 않도록 별도로 실행한다.")
     if args.memory_paths and (args.auto or args.scenario != "combat"):
         parser.error("--memory-paths는 직접 조작 combat 장면에서 사용한다.")
     if args.combat_cycle and not args.auto:
@@ -640,8 +618,8 @@ def main():
         parser.error("--player-hp에는 combat 장면과 양수 HP가 필요하다.")
     if not args.auto and (args.auto_weapon != "sword" or args.auto_overdrive or args.auto_dash):
         parser.error("--auto-weapon과 --auto-overdrive에는 --auto가 필요하다.")
-    if args.compare and (not args.auto or args.call_profile or args.rounds < 1):
-        parser.error("--compare는 --auto와 양수 --rounds가 필요하며 --call-profile과 분리한다.")
+    if args.compare and (not args.auto or args.rounds < 1):
+        parser.error("--compare는 --auto와 양수 --rounds가 필요하다.")
     applied = wait_for_limits() if args.worker else None
     if args.auto and args.frames is None:
         args.frames = 600
@@ -673,7 +651,7 @@ def main():
     command = [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], "--worker", "--output", str(args.output)]
     if args.report_replay:
         command.extend(("--report-replay", str(args.report_replay)))
-    code, final = run_gated_child(command, cwd=ROOT, limits=limits, timeout_seconds=300 if args.auto else None)
+    code, final = run_gated_child(command, cwd=ROOT, limits=limits, timeout_seconds=(1800 if args.full_call_frames is not None else 300) if args.auto else None)
     (args.output / "limits_final.json").write_text(json.dumps(final, ensure_ascii=False, indent=2), encoding="utf-8")
     if not (args.output / "report.json").is_file():
         (args.output / "report.json").write_text(json.dumps({"status": "error", "child_exit_code": code,

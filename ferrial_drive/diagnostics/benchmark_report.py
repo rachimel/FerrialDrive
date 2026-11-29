@@ -305,7 +305,7 @@ def render_report(result, limits=None, *, flamegraph=False, ground_flamegraph=Fa
     ):
         lines.append(f"| {name} | {cell(value)} |")
     if trace := result.get("full_call_trace"):
-        lines += ["", f"[전체 호출 트리]({trace['file']}) · 측정 프레임 {trace['frames']}",
+        lines += ["", f"[전수 호출 함수 표]({trace['file']}) · 추적 프레임 {trace['frames']}",
                   "전체 호출 프로파일러의 비용이 해당 프레임의 작업 시간에 포함된다."]
     if replay := result.get("report_replay"):
         lines += ["", f"직접 조작 보고서 기반 입력 재구성. 원본 {cell(replay['source'])}, 시드 {replay['seed']}.",

@@ -50,7 +50,7 @@ $rdProcess.WaitForExit()
 - `gpu_samples`: `(frame, label, elapsed_ms)`. `humanoid.body`/`humanoid.shadow`, `medium.body`/`medium.effects`, mesh depth/color 및 실제 submit 근처를 분리한다. `medium`이 원거리형이다. 공유 군집 그림자와 compute는 임의로 종별 배분하지 않는다.
 - GPU는 비동기 중첩 `GL_TIMESTAMP` 차이다. 부모/자식 합산 금지. CPU 명령 공급 공백·전송·의존성 대기가 포함될 수 있으며 순수 shader busy 카운터가 아니다. `shared.compute` 전체를 dispatch 비용으로 간주하지 않는다. 이 모드에서는 기존 외곽 enemy `GL_TIME_ELAPSED` 대신 timestamp `enemy.total`을 사용한다.
 - `gpu_query_cpu_overhead_ns`는 질의 생성/발행/회수의 직접 CPU 경과다. GPU 질의 자체의 장치 비용과 간접 간섭은 분리하지 못한다. `gpu_pending`을 확인하고 미회수 질의를 누락 없이 보고한다.
-- 전체 호출 추적의 `profile_callback_ns`, `profile_setup_ns`, `profile_finalize_ns`, `function_accounted_ns`, `accounting_residual_ns`를 각각 보고한다. 메인 스레드 Python/CPython 노출 C 호출만 포함하며 native/Numba/driver 내부와 다른 스레드는 범위 밖이다. `full_call_trace.serialization_ms`와 `file_write_ms`는 프레임 밖 저장 비용이다. 콜백을 빼도 평상시 성능으로 역산할 수 없다.
+- 전수 호출 추적의 범위·출력·한계는 [전수 호출 추적](#전수-호출-추적)을 따른다. 콜백을 빼도 평상시 성능으로 역산할 수 없다.
 
 2026-11-27 실제 측정과 한계는 [적 준비·HUD·GPU 상세 분석 기록](../ai-dev-log/2026-11-27-enemy-hud-deep-profile.md)에 연결한다. 원시 출력은 로컬 `output/performance/enemy_1000_deep_20261127/`에 보존한다.
 
@@ -107,9 +107,9 @@ HIT/DAMAGE의 정지 숫자와 라벨은 `CounterProjection.text_geometry`에서
 
 배치 좌표를 Python 표적에 전달할 때는 `zip`·`map`으로 연결해 적마다 Python 제너레이터를 재실행하는 중간 단계를 피한다. NumPy 배열의 목록 변환과 최종 표적 기록 순회는 남으며, 사격 전·이동 후 갱신 시점을 합치지 않는다. 화면 본체 좌표가 필요 없는 HUD 항목은 해당 키가 있을 때만 제거한다. `test_target_sync.py`에서 생존 순서·처치 보류·투영 계산·리셋·스냅샷 및 표시 경계 변경을 확인한다.
 
-상세 계측의 함수 목록은 `draw_breakdown.scope_functions`에 기록된다. Flame Graph의 자체 시간에는 계측 목록에 없는 하위 함수도 포함된다. 호출 목록 없이 확인하려면 하드웨어 벤치마크에 `--full-call-frames 48 91 248`을 지정한다. 준비 프레임 이후 1부터 센다. `full-call-trace.json`에 이벤트·Update·Draw Submit·Present별 호출 트리, 각 경로의 호출 수, 포함·자체 경과 시간이 저장된다. CPython 메인 스레드에서 관측 가능한 Python·C 호출을 수집한다. OpenGL 드라이버와 네이티브 컴파일 함수의 내부 실행은 별도 계측 대상이다. 전수 캡처는 병목 후보를 찾는 데 사용하고 시간 개선폭은 전수 캡처를 끈 별도 반복에서 비교한다.
+상세 계측의 함수 목록은 `draw_breakdown.scope_functions`에 기록된다. Flame Graph의 자체 시간에는 계측 목록에 없는 하위 함수도 포함된다. 호출 목록 없이 확인하려면 [전수 호출 추적](#전수-호출-추적)을 사용한다.
 
-`draw_breakdown.timings`와 Flame Graph는 자식 구간의 기록·집계 시간을 부모 함수 시간에서 빼고 `instrumentation_overhead_ms_per_frame`에 따로 표시한다. 지면 세부 계측의 기록 시간도 함수 경로로 출력하지 않는다. `--detail`과 전수 cProfile의 `--call-profile`은 동시에 실행하지 않는다. 관측 가능한 기록 비용만 분리할 수 있으며 래퍼 진입·타이머 호출·메모리 경로 표본화와 계측으로 달라진 GL 대기 시간은 정확히 역산할 수 없다. `calls.json`의 함수 시간은 별도 실행의 원시 계측값으로만 해석하고 실제 함수 성능의 전후 비교에는 계측 없는 실행을 사용한다.
+`draw_breakdown.timings`와 Flame Graph는 자식 구간의 기록·집계 시간을 부모 함수 시간에서 빼고 `instrumentation_overhead_ms_per_frame`에 따로 표시한다. 지면 세부 계측의 기록 시간도 함수 경로로 출력하지 않는다. `--detail`과 `--full-call-frames`는 동시에 실행하지 않는다. 관측 가능한 기록 비용만 분리할 수 있으며 래퍼 진입·타이머 호출·메모리 경로 표본화와 계측으로 달라진 GL 대기 시간은 정확히 역산할 수 없다. 실제 함수 성능의 전후 비교에는 계측 없는 실행을 사용한다.
 
 `shader_cache`의 `after_enter`와 `after_benchmark`로 GLSL 링크 횟수와 메모리·디스크 바이너리 적중을 비교한다. 벤치마크에서 빈 캐시와 재실행을 비교할 때는 `FDRIVE_SHADER_CACHE_DIR`에 같은 별도 출력 경로를 지정한다.
 
@@ -175,9 +175,24 @@ Working Set과 Private Bytes는 각 호출 경계 사이의 프로세스 전체 
 
 CPython 전수 호출은 Python 함수와 인터프리터에 노출된 C 호출을 뜻한다. ctypes 뒤의 드라이버·네이티브 함수 내부, Numba 커널 내부, 다른 스레드까지 추적한 것으로 확대하지 않는다. 해당 범위가 요청에 필요하면 별도 계측하고, 아직 확보하지 못했으면 미완료로 남긴다. 일부 프레임의 전수 호출은 전체 프레임을 추적한 결과가 아니다.
 
-`FullCallTrace`는 함수 시간에서 직접 관측한 콜백 내부 시간을 제외하고 `profile_callback_ns`, `profile_setup_ns`, `profile_finalize_ns`에 따로 기록한다. `function_accounted_ns`와 `accounting_residual_ns`는 구간 경과의 회계를 확인한다. 이벤트 전달·타이머 호출·계측으로 변한 캐시/대기는 완전히 제거되지 않는다. 이 수치를 계측 없는 실제 함수 시간이라고 부르지 않는다. 보고서 JSON 직렬화·파일 쓰기 등 캡처 밖 작업은 별도로 재거나 미측정으로 표시한다.
+전수 호출 추적은 아래 절의 범위만 다룬다. ctypes·Numba·C 확장 함수의 내부와 드라이버, 네이티브 스레드를 추적한 것으로 확대하지 않는다. 해당 범위가 요청에 필요하면 별도 계측하고, 아직 확보하지 못했으면 미완료로 남긴다. 일부 프레임의 추적은 전체 프레임을 추적한 결과가 아니다.
 
 계측 오류·GPU 세부 분해·요청한 구성요소가 남으면 **부분 완료**다. 도구가 지원하지 않는다는 설명은 한계 보고이며 완료 근거가 아니다. 메모리·이전 로그의 통과/완료 표현을 이번 판정에 사용하지 않는다.
+
+## 전수 호출 추적
+
+하드웨어 벤치마크의 `--full-call-frames`는 `ferrial_drive/diagnostics/exhaustive_trace.py`의 `ExhaustiveTrace`(`sys.monitoring`)를 사용한다. 번호를 생략하면 모든 측정 프레임, 번호를 주면 해당 프레임을 기록한다. 번호는 준비 프레임 이후 1부터 센다. 다른 조절 옵션은 없다. 이름 등록과 잔여 비용 보정은 자동이다.
+
+```powershell
+.\.venv-capability-test\Scripts\python.exe tests\hardware_profile_benchmark.py --scenario combat --report-replay <combat-input.json> --enemy-count 1000 --enemy-spacing-m 24 --mute --no-resource-limits --unpaced --full-call-frames
+```
+
+- **기록 대상:** Python 함수 호출과, Python 바이트코드에서 직접 부른 모든 호출 가능 객체(C 함수, ctypes, 생성자, ufunc, Numba 디스패처). 추적 중 이벤트를 낸 Python 스레드를 이름별로 나눈다. 주소로 만든 GL 함수는 `[gl] 이름`으로 표시한다.
+- **보이지 않는 것:** 연산자·첨자·속성 접근, C 코드가 직접 부르는 C 함수, C 확장·Numba·드라이버 내부, 네이티브 스레드, GPU 실행. 이 시간은 부른 함수의 자체 시간에 남는다. `sys.setprofile`·cProfile은 ctypes·Numba·ufunc 호출을 놓치므로 전수 추적의 근거로 쓰지 않는다.
+- **출력(`full-calls/`):** `functions.md`·`functions.csv`(스레드·구간·함수별 전체 행), `paths.csv`(전체 호출 경로), `frames.csv`(구간별 회계), `frame_functions.csv.gz`(프레임별 원자료), `meta.json`. 상위 N개로 자르지 않는다.
+- **스레드:** MainThread 외의 시간에는 큐 대기 같은 유휴 시간이 포함된다. 메인 스레드 시간과 더하지 않는다. 추적 구간 전에 시작해 대기하던 C 호출의 반환은 `unmatched_c_returns`에 스레드별로 센다. MainThread에 값이 생기면 원인을 확인한다.
+- **회계:** `main_residual_ns = 구간 경과 - 메인 함수 귀속 - 메인 콜백`이며 0이어야 한다. GC 시간은 함수 시간과 겹쳐 따로 기록한다.
+- **계측 왜곡:** 콜백을 뺀 뒤에도 호출마다 비용이 남는다. `estimated_residual_ms_per_frame`은 빈 함수로 잰 추정이며 자체 시간에서 빼지 않는다. 실행마다 값이 달라지고 실제 장면의 캐시·드라이버 대기 변화는 반영하지 않는다. 작은 함수를 많이 부르는 경로가 부풀려진다. 순위·호출 수·경로에 사용하고, 비용 크기와 개선폭은 계측 없는 대조 실행으로 확인한다.
 
 ## 목적과 범위
 
