@@ -29,9 +29,9 @@
 .\.venv-capability-test\Scripts\python.exe tests\rose_physics_preview_test.py
 ```
 
-- 필요 환경: `live2d-py`, pygame, PyOpenGL, numpy가 있는 Python. 기본 모델은 Git에서 제외한 로컬 로제 v039 후보(`cubism_sample_20261128_v039_earshadow`, 2배 캔버스·4096 아틀라스)이며 `--model`로 다른 `model3.json`을 지정한다. 창 제목과 왼쪽 위에 불러온 모델의 폴더 이름을 표시한다. 새 후보를 기본으로 쓰려면 실행부의 `DEFAULT_MODEL`을 바꾼다. `ParamAngleZ`와 물리 참조가 필요하고, 흔들림 값은 이름에 `Swing`이 든 파라미터를 표시한다.
+- 필요 환경: `live2d-py`, pygame, PyOpenGL, numpy가 있는 Python. 기본 모델은 Git에서 제외한 로컬 로제 v041 후보(`cubism_sample_20261128_v041_feet`, 2배 캔버스·4096 아틀라스)이며 `--model`로 다른 `model3.json`을 지정한다. 창 제목과 왼쪽 위에 불러온 모델의 폴더 이름을 표시한다. 새 후보를 기본으로 쓰려면 실행부의 `DEFAULT_MODEL`을 바꾼다. `ParamAngleZ`와 물리 참조가 필요하고, 흔들림 값은 이름에 `Swing`이 든 파라미터를 표시한다.
 - 조작: 아래 슬라이더로 각도 지정, Space 자동 흔들기/중앙 정지, 위·아래 진폭, 좌·우 속도, E 표정, F 얼굴/전신, V 흔들림 값 목록(7개 이상이면 기본은 요약), 휠 확대, 우클릭 드래그 이동, R 초기화, S 캡처.
-- 설정의 모션 참조는 불러오지 않는다. 원본 모델 파일은 수정하지 않는다.
+- 설정의 모션 참조는 불러오지 않는다. 이 미리보기가 값을 넣는 입력은 `ParamAngleZ`(와 표정)라서, v041의 몸·팔·발 파라미터는 여기서 움직이지 않는다. 원본 모델 파일은 수정하지 않는다.
 - `--verify`는 고정 입력으로 물리 끔의 `Swing` 값이 0이고 켬의 각 값이 반응하는지 확인하며 `output/rose_physics_preview/`에 캡처와 `verification.json`을 저장한다. 외관 품질은 판정하지 않는다.
 - 현재 Python에 `live2d-py`가 없으면 실행 명령을 안내하고 종료한다. Unit Test Runner를 통한 실행은 확인하지 않았다. 사용자의 직접 조작·외관 승인은 별도다.
 
