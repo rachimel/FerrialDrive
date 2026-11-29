@@ -1,9 +1,12 @@
 """교전 표적의 좌표·화면 경계·활성 여부를 HUD dict 순서의 연속 배열로 보관한다.
 
+시야·레이더 접촉, 거리 교체 판정, 커서 최근접 선택이 이 배열을 읽는다.
+
 dict가 원본이다. 좌표는 교전 동기화 직후 적 저장소에서 갱신하고,
 활성 여부는 HUD의 체력·처치 보류 쓰기 지점에서 갱신한다.
 """
 
+from math import hypot
 import os
 
 import numpy as np
@@ -12,6 +15,8 @@ from .state import RadarContact
 
 
 DEFAULT_BACKEND = "columns"
+# NumPy hypot과 math.hypot은 마지막 자리가 다를 수 있다. 이 상대 폭 안의 값은 math.hypot으로 다시 계산한다.
+HYPOT_MARGIN = 1e-9
 
 
 def create_target_columns():
@@ -79,6 +84,35 @@ class TargetColumns:
                 _, height_pixels, left, top, width, height, _ = target.geometry
                 self._row_column[row] = column
                 self._row_geometry[row] = height_pixels, left, top, width, height
+
+    def _offsets(self, keys, origin_x, origin_y, zoom, half_width, half_height):
+        columns = np.fromiter(map(self.index.__getitem__, keys), np.intp, len(keys))
+        dx = (self.x[columns] - origin_x) * zoom / half_width
+        dy = (self.y[columns] - origin_y) * zoom / half_height
+        return columns, dx, dy
+
+    def nearest(self, keys, origin_x, origin_y, zoom=1.0, half_width=1.0, half_height=1.0):
+        """keys 중 (거리, ID)가 가장 작은 값. 비어 있으면 None이다. 거리는 math.hypot 결과와 같다."""
+        if not keys:
+            return None
+        columns, dx, dy = self._offsets(keys, origin_x, origin_y, zoom, half_width, half_height)
+        distances = np.hypot(dx, dy)
+        smallest = distances.min()
+        close = np.flatnonzero(distances <= smallest + smallest * HYPOT_MARGIN)
+        return min((hypot(dx.item(row), dy.item(row)), self.keys[columns.item(row)]) for row in close.tolist())
+
+    def ids_closer_than(self, keys, limit, origin_x, origin_y, zoom=1.0, half_width=1.0, half_height=1.0):
+        """keys 중 거리가 limit보다 작은 ID 집합."""
+        if not keys:
+            return set()
+        columns, dx, dy = self._offsets(keys, origin_x, origin_y, zoom, half_width, half_height)
+        distances = np.hypot(dx, dy)
+        margin = abs(limit) * HYPOT_MARGIN
+        found = set(map(self.keys.__getitem__, columns[distances < limit - margin].tolist()))
+        for row in np.flatnonzero(np.abs(distances - limit) <= margin).tolist():
+            if hypot(dx.item(row), dy.item(row)) < limit:
+                found.add(self.keys[columns.item(row)])
+        return found
 
     def visible_ids(self, near_x, near_y, far_x, far_y, half_width, half_height, zoom):
         """near·far는 카메라와 플레이어 중 각 변에서 더 엄격한 기준 좌표다."""

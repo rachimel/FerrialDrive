@@ -43,8 +43,12 @@ class MouseAutoTargeting:
         best = preferred_id if preferred_valid else nearest[1] if nearest is not None else None
         return self._select(best, current_valid, delta_seconds, delay)
 
-    def update_visible(self, enemies, visible, retained, mouse_world, delta_seconds, preferred, switch_delay_seconds):
-        """HUD가 같은 갱신에서 활성·시야 판정을 끝낸 고유 ID만 받는다."""
+    def update_visible(self, enemies, visible, retained, mouse_world, delta_seconds, preferred, switch_delay_seconds,
+                       nearest_of=None):
+        """HUD가 같은 갱신에서 활성·시야 판정을 끝낸 고유 ID만 받는다.
+
+        nearest_of(ids, x, y)는 (거리, ID)가 가장 작은 값을 주는 배열 계산이다. 없으면 순회한다.
+        """
         delay = self._switch_delay(mouse_world, delta_seconds, switch_delay_seconds)
         selected = self.selected_id
         if preferred is not None and (preferred in visible or (retained and preferred == selected)):
@@ -54,11 +58,16 @@ class MouseAutoTargeting:
         if retained:
             x, y = enemies[selected]["position"]
             nearest = hypot(x - mx, y - my), selected
-        for key in visible:
-            x, y = enemies[key]["position"]
-            candidate = hypot(x - mx, y - my), key
-            if nearest is None or candidate < nearest:
+        if nearest_of is not None:
+            candidate = nearest_of(visible, mx, my)
+            if candidate is not None and (nearest is None or candidate < nearest):
                 nearest = candidate
+        else:
+            for key in visible:
+                x, y = enemies[key]["position"]
+                candidate = hypot(x - mx, y - my), key
+                if nearest is None or candidate < nearest:
+                    nearest = candidate
         return self._select(nearest[1] if nearest else None, retained, delta_seconds, delay)
 
     def _switch_delay(self, mouse_world, delta_seconds, switch_delay_seconds):
