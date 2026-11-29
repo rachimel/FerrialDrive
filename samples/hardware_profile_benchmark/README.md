@@ -11,3 +11,20 @@ Windows·Pico2D·OpenGL 환경에서 프로젝트 루트의 `python tests/hardwa
 WASD·마우스·좌클릭·Shift·Space 입력을 사용하고 창을 닫으면 저장한다. 자동 반복은 `--auto --frames 600`으로 선택한다. 실제 에셋 연결, 제한 없는 비교와 재사용 모듈 연결은 [사용법](../../docs/tool-usage/hardware_profile_benchmark.md)을 따른다.
 
 다수 적 교전은 `--scenario combat`으로 선택한다. 게임 이미지·모델 없는 시연은 `--scenario combat --demo --auto --frames 120`이다. 같은 공개 적 배치와 실제 교전 모듈을 사용하며 샘플 원본은 수정하지 않는다. 각 실행 폴더의 `report.json`과 `report.md`에서 원자료와 한국어 표 보고서를 확인한다.
+
+## 검 교전 고정 입력
+
+`combat_sword_input.json`은 직접 작성한 벤치마크 입력이다. 플레이 기록에서 복원한 값은 없다. 시작 무기인 검을 계속 사용한다.
+
+| 프레임(1부터) | 갱신 간격 | 입력 |
+| --- | --- | --- |
+| 1~300 | 1/20초 | 공격 없이 대기해 적이 모이게 한다. 게임 시간 15초다. |
+| 301~650 | 1/60초 | 20프레임 주기로 공격 버튼을 17프레임 누르고 3프레임 뗀다. |
+
+조준은 FHD 화면 중앙 둘레를 120프레임에 한 바퀴 돈다. 검 타격 충격파, 다수 적의 사망과 피해 숫자를 확인한다. 총 사격, 궁극기, 무기 교체, 이동은 포함하지 않는다.
+
+```powershell
+python tests/hardware_profile_benchmark.py --scenario combat --report-replay samples/hardware_profile_benchmark/combat_sword_input.json --enemy-count 1000 --enemy-spacing-m 24 --player-hp 1000000000 --quality high --upscale-aa smaa --warmup 20 --frames 650 --target-fps 60 --unpaced --mute --no-resource-limits --gpu-profile none
+```
+
+게임 에셋 없이 실행하려면 `--demo`를 더한다. `--demo`와 실제 에셋 실행은 게임 상태가 서로 달라 수치를 비교하지 않는다. 같은 구성의 실행끼리 비교하고, 검 구간의 성능은 `report.json`의 301번째 프레임부터 읽는다.
