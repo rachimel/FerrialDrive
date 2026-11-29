@@ -1533,6 +1533,12 @@
 - ACCEPTANCE(A3) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261130-sword-area-ceiling:A3]]. 속도 편차 원인 확인.
 - CAUSE(I4) [[FDLOG_MISSING_CAUSE:FDLOG-20261130-sword-area-ceiling:I4]]. 중단된 두 시도의 원인. 검색 단서: `runs_233323`.
 
+## FDLOG-20261130-humanoid-batch64
+
+- [배치 상한 64](2026-11-30-humanoid-batch64.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-humanoid-batch64:scope]]. 검색 단서: `응, 고쳐줘`.
+- REASON(U2) [[FDLOG_MISSING_REASON:FDLOG-20261130-humanoid-batch64:U2]]. 검색 단서: `AOT로 실행하지마`.
+- CAUSE(I2) [[FDLOG_MISSING_CAUSE:FDLOG-20261130-humanoid-batch64:I2]]. 검은 캡처의 원인.
+
 ## FDLOG-20261130-gpuview
 
 - [GPUView 분석](2026-11-30-gpuview-combat-stall.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-gpuview:scope]]. 검색 단서: `캡쳐 끝 나옴`.
