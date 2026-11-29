@@ -89,16 +89,12 @@ class EnemyGlSheet:
 
     @contextmanager
     def frame(self, sampler, textures, *, smaa_size=None, intermediate=()):
-        p = self.pico
-        flush_sdl_renderer(p)
-        self.framebuffer = framebuffer = sampler.integer(0x8CA6)
-        self.program = program = sampler.integer(0x8B8D)
-        active = sampler.integer(0x84E0)
-        self.sampler = sampler
-        self.size = self.blend = None
-        with sampler._preserve_raster_attributes(RASTER_STATE):
-            if active != 0x84C0:
-                sampler.glActiveTexture(0x84C0)
+        native = getattr(self.pico, "fdrive_native_gl", None)
+        scope = self._sdl_state(sampler) if native is None else self._native_state(native)
+        with scope as framebuffer:
+            self.framebuffer = framebuffer
+            self.sampler = sampler
+            self.size = self.blend = None
             try:
                 self._prepare_targets(textures, smaa_size, intermediate)
                 sampler.glDisable(0x0C11)
@@ -108,11 +104,31 @@ class EnemyGlSheet:
                     yield
             finally:
                 self._bind_target(framebuffer)
+                self.sampler = self.bindings = None
+
+    @contextmanager
+    def _native_state(self, native):
+        """시트 FBO를 직접 바꾸는 구간 전체가 렌더러의 패스 하나를 소유한다."""
+        with native.shader_pass(self):
+            self.program = 0
+            yield native.target.framebuffer if native.target else 0
+
+    @contextmanager
+    def _sdl_state(self, sampler):
+        flush_sdl_renderer(self.pico)
+        framebuffer = sampler.integer(0x8CA6)
+        self.program = program = sampler.integer(0x8B8D)
+        active = sampler.integer(0x84E0)
+        with sampler._preserve_raster_attributes(RASTER_STATE):
+            if active != 0x84C0:
+                sampler.glActiveTexture(0x84C0)
+            try:
+                yield framebuffer
+            finally:
                 if self.program != program:
                     sampler.glUseProgram(program)
                 if active != 0x84C0:
                     sampler.glActiveTexture(active)
-                self.sampler = self.bindings = None
 
     @contextmanager
     def target(self, texture, size):

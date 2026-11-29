@@ -152,7 +152,7 @@ class RuntimeMeshInstances:
 
     def _make_color(self):
         p, mesh = self.pico, self.mesh
-        with mesh.pass_.batch(), _mesh_bindings(mesh.get_integer, mesh.get_indexed, initializing=True):
+        with mesh.pass_.batch(), _mesh_bindings(mesh, initializing=True):
             self.color = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGBA32,
                                              p.SDL_TEXTUREACCESS_TARGET, *self.color_size)
             if not self.color or p.SDL_GL_BindTexture(self.color, None, None):
@@ -174,7 +174,7 @@ class RuntimeMeshInstances:
     def _make_shadows(self):
         mesh = self.mesh
         self.ground = create_instance_ground(self.pico)
-        with self.ground.batch(), _mesh_bindings(mesh.get_integer, mesh.get_indexed):
+        with self.ground.batch(), _mesh_bindings(mesh):
             self.shadow = gl.glGenTextures(1)
             gl.glBindTexture(gl.GL_TEXTURE_2D, self.shadow)
             mesh.storage_2d(gl.GL_TEXTURE_2D, 1, gl.GL_DEPTH_COMPONENT24, *self.shadow_size)
@@ -237,7 +237,7 @@ class RuntimeMeshInstances:
                                    else (mesh.size, COLOR_GUTTER, self.color_size, self.color_fbo))
         shader = self.depth_pass if shadow else mesh.pass_
         uniforms = shader.uniforms
-        with shader.batch(), _mesh_bindings(mesh.get_integer, mesh.get_indexed):
+        with shader.batch(), _mesh_bindings(mesh):
             if stage:
                 stage.mark("batch_state_enter")
             mesh._begin_target(fbo, size)

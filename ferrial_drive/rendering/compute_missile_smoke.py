@@ -213,15 +213,15 @@ class ComputeMissileSmoke(SdlOpenGLPass):
 
     @contextmanager
     def _buffer_state(self):
-        generic = self.integer(SSBO_BINDING)
+        generic = self.outer_binding(SSBO_BINDING)
         previous = []
-        name, offset, size = ct.c_int(), ct.c_int64(), ct.c_int64()
+        offset, size = ct.c_int64(), ct.c_int64()
         for slot in range(len(self.buffers)):
-            self.glGetIntegeri_v(SSBO_BINDING, slot, ct.byref(name))
-            if name.value:
+            name = self.outer_storage_binding(slot)
+            if name:
                 self.glGetInteger64i_v(SSBO_START, slot, ct.byref(offset))
                 self.glGetInteger64i_v(SSBO_SIZE, slot, ct.byref(size))
-                previous.append((name.value, offset.value, size.value))
+                previous.append((name, offset.value, size.value))
             else:
                 previous.append((0, 0, 0))
         try:

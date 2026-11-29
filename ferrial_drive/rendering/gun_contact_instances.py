@@ -57,7 +57,7 @@ class GunContactInstances(PrimitiveInstances):
         p = self.pico
         with self.batch():
             keys = (0x0CF5, 0x0CF2, 0x0CF3, 0x0CF4)
-            unpack, buffer = tuple(self.integer(key) for key in keys), self.integer(0x88EF)
+            unpack, buffer = tuple(self.outer_binding(key) for key in keys), self.outer_binding(0x88EF)
             try:
                 self.glBindBuffer(0x88EC, 0)
                 for key, value in zip(keys, (4, 0, 0, 0)):

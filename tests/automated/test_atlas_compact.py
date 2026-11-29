@@ -23,6 +23,7 @@ class AtlasBindingTests(unittest.TestCase):
 
         sampler = Mock()
         sampler.integer.return_value = 42
+        sampler.outer_binding = sampler.integer
         sampler.texture_stack_covers.return_value = False
         entries = [{"gl_texture": 5}, {"gl_texture": 6}]
         with bind_atlas_textures(sampler, None, entries, restore_unit_zero=False):

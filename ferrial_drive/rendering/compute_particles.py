@@ -85,14 +85,11 @@ class ComputeParticles(InstancedParticles):
 
     @contextmanager
     def _state(self):
-        generic = self.integer(SSBO_BINDING)
-        indirect = self.integer(0x8F43)
-        copy_read, copy_write = self.integer(0x8F36), self.integer(0x8F37)
-        indexed = []
-        for index in range(7):
-            value = ct.c_int()
-            self.glGetIntegeri_v(SSBO_BINDING, index, ct.byref(value))
-            indexed.append(value.value)
+        generic = self.outer_binding(SSBO_BINDING)
+        indirect = self.outer_binding(0x8F43)
+        copy_read, copy_write = self.outer_binding(0x8F36), self.outer_binding(0x8F37)
+        # 군집 경로의 SSBO 바인딩(6번 이후) 안에서는 이 패스를 열지 않는다.
+        indexed = [self.outer_storage_binding(index) for index in range(7)]
         try:
             for index, name in enumerate(self.buffers):
                 self.glBindBufferBase(SSBO, index, name)
