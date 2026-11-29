@@ -117,6 +117,14 @@ class EncounterView:
                 sprite.prepare_batch_programs(self.upscale_scratch, bodies=self.batch_enemy_parts,
                                               shadows=self.batch_enemy_shadows)
 
+    def prepare_combat_objects(self):
+        """첫 교전 프레임과 인간형의 첫 등장에서 만들던 객체를 미리 만든다. 조건은 _draw와 같다."""
+        native = getattr(self.renderer.pico, "fdrive_native_gl", None) is not None
+        if native and self.compute_crowd_frame and self.batch_crowd_atlas and self.crowd_atlas is not None:
+            self.crowd_atlas.ensure_compute_frame()
+        if self.humanoid_mesh is not None and self.humanoid_mesh.use_instances:
+            self.humanoid_mesh.prepare_instances()
+
     def draw(self, encounter, flashes, window_size, *, shadow_opacity=0, shadow_softness_pixels=0,
              player_position_m=None, locked_id=None, break_assault_hint=False):
         with self.primitives.frame():

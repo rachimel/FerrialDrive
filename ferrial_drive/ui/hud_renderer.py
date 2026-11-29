@@ -757,6 +757,12 @@ class PicoV2Renderer(PicoRenderer):
             raise
         return texture
 
+    def prepare_directional_blur(self):
+        """방향 블러 프로그램을 가진 객체를 만든다. 블러를 쓸 수 없는 렌더러에서는 아무것도 하지 않는다."""
+        if self.motion_sampler is None and self.blur_available:
+            from ferrial_drive.rendering.directional_blur import DirectionalBlurSampler
+            self.motion_sampler = DirectionalBlurSampler(self.pico)
+
     @contextmanager
     def directional_blur(self, bounds, displacement, strength, samples=33, *, forward_bias=0,
                          resolution_scale=1, warp_amount=0):
@@ -774,9 +780,7 @@ class PicoV2Renderer(PicoRenderer):
         scale, viewport_values, output_size, clipping = self.draw_transform()
         texture_size = tuple(max(1, round(value * resolution_scale)) for value in output_size)
         fx, fy = (value / original for value, original in zip(texture_size, output_size))
-        if self.motion_sampler is None:
-            from ferrial_drive.rendering.directional_blur import DirectionalBlurSampler
-            self.motion_sampler = DirectionalBlurSampler(p)
+        self.prepare_directional_blur()
         if texture_size not in self.motion_textures:
             texture = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGBA8888,
                                           p.SDL_TEXTUREACCESS_TARGET, *texture_size)

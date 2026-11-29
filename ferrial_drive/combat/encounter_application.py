@@ -25,6 +25,10 @@ from ferrial_drive.ui.state import Health
 ENEMY_BODY_EXTENTS = {"small": (27, 27), "medium": (30, 19), "humanoid": (38, 47)}
 
 
+# 셰이더 묶음 준비가 쓰는 로딩 막대의 앞부분이다. 다음 단계인 화면 준비(0.03)보다 앞선다.
+SHADER_PROGRESS_END = 0.029
+
+
 class EncounterTarget:
     """한 적의 전투·HUD 공유 좌표. 외부에 보관할 판정 시점의 값은 snapshot으로 읽는다."""
 
@@ -132,22 +136,46 @@ class EncounterApplication(MovementApplication):
     def enter(self):
         if not self.demo:
             import pico2d.pico2d as pico
-            from ferrial_drive.rendering.directional_blur import DirectionalBlurSampler
-            from ferrial_drive.rendering.enemy_shader_loader import prepare_enemy_batch_shaders
             from ferrial_drive.rendering.program_binary_cache import enable_program_cache
 
-            with self.timings.scope("startup.shader_loader"):
-                if enable_program_cache(pico) is not None:
-                    path, atlas, _ = self._enemy_part_catalog()
-                    prepare_enemy_batch_shaders(pico, path,
-                        humanoid=self._humanoid_mesh_catalog(pico) is not None, crowd=atlas is not None)
-                    if self.config.get("hud"):
-                        DirectionalBlurSampler(pico).close()
+            # 창의 첫 프로그램부터 캐시를 쓰도록 로딩 화면보다 먼저 켠다.
+            enable_program_cache(pico)
         super().enter()
         if self.combat_collection and self.running:
             self.combat_collection.set_combat(self.hud.scene == "combat")
 
+    def _prepare_shader_programs(self):
+        """교전이 쓰는 묶음 프로그램을 로딩 화면에서 캐시 복원하거나 컴파일한다."""
+        if self.demo:
+            return
+        import pico2d.pico2d as pico
+        from ferrial_drive.rendering.enemy_shader_loader import prepare_enemy_batch_shaders
+        from ferrial_drive.rendering.program_binary_cache import enable_program_cache
+
+        with self.timings.scope("startup.shader_loader"):
+            if enable_program_cache(pico) is None:
+                return
+            path, atlas, _ = self._enemy_part_catalog()
+            prepare_enemy_batch_shaders(pico, path,
+                humanoid=self._humanoid_mesh_catalog(pico) is not None, crowd=atlas is not None,
+                progress=lambda done, total: self.loading_progress(
+                    SHADER_PROGRESS_END * done / max(1, total), f"셰이더 준비 중 {done}/{total}"))
+
+    def _prepare_combat_objects(self):
+        """처음 필요할 때 만들던 렌더 객체를 교전 전에 만든다. 교전 중에는 프로그램을 만들지 않는다."""
+        if self.demo or self.encounter_view is None:
+            return
+        self.encounter_view.prepare_combat_objects()
+        renderers = [self.renderer]
+        if self.hud is not None:
+            renderers.append(self.hud.view.renderer)
+        for renderer in {id(value): value for value in renderers}.values():
+            prepare = getattr(renderer, "prepare_directional_blur", None)
+            if prepare is not None:
+                prepare()
+
     def _enter_resources(self):
+        self._prepare_shader_programs()
         super()._enter_resources()
         if self.hud is None:
             raise ValueError("교전 테스트에는 HP·록온을 연결할 HUD 설정이 필요하다.")
@@ -173,6 +201,8 @@ class EncounterApplication(MovementApplication):
         self._install_enemy_sprites(self._load_enemy_sprites(self.game_settings))
         with self.timings.scope("loading.enemies.batch_programs"):
             self.encounter_view.prepare_batch_programs(self.encounter_view.sprites)
+        with self.timings.scope("loading.combat_objects.prepare"):
+            self._prepare_combat_objects()
 
     def _humanoid_mesh_catalog(self, pico):
         if (self.demo or "humanoid" not in self.encounter.settings["profiles"]
@@ -301,6 +331,8 @@ class EncounterApplication(MovementApplication):
             elif mesh is not None:
                 self._refresh_enemy_visual_metadata()
             installed = True
+            # 품질 교체로 새로 생긴 아틀라스·메시의 렌더 객체도 교전 전에 만든다.
+            self._prepare_combat_objects()
 
         try:
             if old_mesh is not None and quality_changed:
