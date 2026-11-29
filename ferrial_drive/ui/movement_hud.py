@@ -223,7 +223,7 @@ class MovementHud(HudPreview):
                 if ratio == 0:
                     continue
                 track = self.break_tracks[target_id] = BreakFeedback()
-            x, y = self.camera.world_to_screen(entry.get("body_position", entry["position"]))
+            x, y = self.camera.world_to_screen(self.target_anchor(target_id))
             size = 52 * self.target_scale
             body = Rect(x - size / 2, y - size / 2, size, size)
             track.update(target_id, body, ratio, broken, seconds, style["lock_motion"])
@@ -249,9 +249,47 @@ class MovementHud(HudPreview):
         if changed:
             self._visible_geometry = None
 
+    def _target_column(self, target_id):
+        """좌표를 배열에 보관한 표적의 (배열, 열 번호). dict가 원본인 표적은 None이다."""
+        columns = self.target_columns
+        if columns is None:
+            return None
+        column = columns.column_of(target_id, self.enemies[target_id])
+        return None if column is None else (columns, column)
+
+    def target_position(self, target_id):
+        found = self._target_column(target_id)
+        if found is None:
+            return super().target_position(target_id)
+        columns, column = found
+        return columns.x.item(column), columns.y.item(column)
+
+    def target_anchor(self, target_id):
+        found = self._target_column(target_id)
+        if found is None:
+            return super().target_anchor(target_id)
+        columns, column = found
+        return columns.x.item(column), columns.anchor_y.item(column)
+
+    def target_bounds(self, target_id, default=None):
+        found = self._target_column(target_id)
+        if found is None:
+            return super().target_bounds(target_id, default)
+        columns, column = found
+        return (columns.left.item(column), columns.top.item(column),
+                columns.width.item(column), columns.height.item(column))
+
+    def target_position_m(self, target_id):
+        found = self._target_column(target_id)
+        if found is None:
+            return super().target_position_m(target_id)
+        columns, column = found
+        return columns.mx.item(column), columns.my.item(column)
+
     def bind_target(self, target, projection):
         self._visible_geometry = None
         if self.target_columns is not None:
+            self.target_columns.release((target.target_id,))
             self.target_columns.invalidate()
         position = (target.center.x, target.center.y)
         if target.target_id not in self.enemies:
@@ -283,10 +321,11 @@ class MovementHud(HudPreview):
     def retire_targets(self, keys):
         """사망 처리가 끝난 표적을 순회 대상에서 뺀다. 처치 연출의 ID 조회는 유지한다."""
         if keys and isinstance(self.enemies, TargetEntries):
+            if self.target_columns is not None:
+                self.target_columns.release(keys)
+                self.target_columns.invalidate()
             self.enemies.retire(keys)
             self._visible_geometry = None
-            if self.target_columns is not None:
-                self.target_columns.invalidate()
 
     def target_activity_changed(self, target_id):
         if self.target_columns is not None:
@@ -329,7 +368,7 @@ class MovementHud(HudPreview):
             if not active and not track_geometry:
                 continue
             if with_radar:
-                ex, ey = entry["position"]
+                ex, ey = self.target_position(target_id)
                 if abs(ex - px) <= extent and abs(ey - py) <= extent:
                     contact = RadarContact((ex - px) / limit, (py - ey) / limit,
                                            (ex - cx) * zoom + hw + ox, (ey - cy) * zoom + hh + oy)
@@ -337,12 +376,7 @@ class MovementHud(HudPreview):
                         contacts.append(contact)
                     if track_geometry:
                         radar_geometry.append((target_id, contact))
-            bounds = entry.get("world_bounds")
-            if bounds is None:
-                x, y = entry["position"]
-                w = h = 1
-            else:
-                x, y, w, h = bounds
+            x, y, w, h = self.target_bounds(target_id)
             # 각 변에서 두 화면 중 더 엄격한 조건을 원래 투영 연산 순서로 검사한다.
             if ((x - near_x) * zoom + hw < width and (y - near_y) * zoom + hh < height
                     and (x - far_x) * zoom + hw + w * zoom > 0
@@ -359,10 +393,10 @@ class MovementHud(HudPreview):
         half_width, half_height = self.camera.screen_center
         px, py = self.player_world
         zoom = self.camera.zoom
-        enemies = self.enemies
+        position_of = self.target_position
 
         def distance_ratio(key):
-            x, y = enemies[key]["position"]
+            x, y = position_of(key)
             return hypot((x - px) * zoom / half_width, (y - py) * zoom / half_height)
 
         return distance_ratio
@@ -388,7 +422,7 @@ class MovementHud(HudPreview):
             return None
         mouse = self.camera.screen_to_world(self.mouse, include_feedback=False)
         target_id = min(candidates, key=lambda key: (hypot(*(a - b for a, b in zip(
-            self.enemies[key]["position"], mouse))), key))
+            self.target_position(key), mouse))), key))
         self.auto_target.reset(target_id)
         self.apply_target(target_id)
         self.set_target_size(self.target_scale)
@@ -453,7 +487,7 @@ class MovementHud(HudPreview):
             # 해제 표적은 플레이어 중심 화면에서도 보일 때만 다시 허용한다.
             self.visibility_released_ids = {target_id for target_id in self.visibility_released_ids
                 if target_id in self.enemies and not self.bounds_intersect_view(
-                    self.enemies[target_id].get("world_bounds", (*self.enemies[target_id]["position"], 1, 1)),
+                    self.target_bounds(target_id),
                     self.player_world)}
             excluded = self.visibility_released_ids
         visible.difference_update(excluded)
@@ -462,15 +496,14 @@ class MovementHud(HudPreview):
                                   excluded_target_ids=excluded, preferred_id=preferred, switch_delay_seconds=delay,
                                   update_markers=update_markers, radar_contacts=contacts)
 
-    def lock_body_rect(self, track, entry):
-        x, y = self.camera.world_to_screen(entry.get("body_position", entry["position"]))
+    def lock_body_rect(self, track, target_id):
+        x, y = self.camera.world_to_screen(self.target_anchor(target_id))
         return Rect(x - track.body.width / 2, y - track.body.height / 2, track.body.width, track.body.height)
 
     def set_target_size(self, amount):
         self.target_scale = amount
         if self.selected_target_id is not None:
-            target = self.enemies[self.selected_target_id]
-            x, y = self.camera.world_to_screen(target.get("body_position", target["position"]))
+            x, y = self.camera.world_to_screen(self.target_anchor(self.selected_target_id))
             size = 52 * amount
             self.state = replace(self.state, target_body=Rect(x - size / 2, y - size / 2, size, size))
         elif self.state.target_body is not None:

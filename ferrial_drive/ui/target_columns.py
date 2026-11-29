@@ -1,9 +1,11 @@
 """교전 표적의 좌표·화면 경계·활성 여부를 HUD dict 순서의 연속 배열로 보관한다.
 
-시야·레이더 접촉, 거리 교체 판정, 커서 최근접 선택이 이 배열을 읽는다.
+시야·레이더 접촉, 거리 교체 판정, 커서 최근접 선택과 HUD의 표적 좌표 접근이 이 배열을 읽는다.
 
-dict가 원본이다. 좌표는 교전 동기화 직후 적 저장소에서 갱신하고,
-활성 여부는 HUD의 체력·처치 보류 쓰기 지점에서 갱신한다.
+교전 표적의 좌표는 이 배열이 원본이며 HUD dict 항목에는 쓰지 않는다. 좌표는 교전 동기화 때만
+적 저장소에서 복사하므로 다음 동기화까지 같은 값이다. 사망 연출 중인 표적은 마지막 값을 유지하고,
+배열에서 내보내는 표적은 마지막 값을 dict 항목에 한 번 기록한다.
+이름·체력·처치 보류는 dict가 원본이며 활성 여부는 HUD의 쓰기 지점에서 갱신한다.
 """
 
 from math import hypot
@@ -17,6 +19,8 @@ from .state import RadarContact
 DEFAULT_BACKEND = "columns"
 # NumPy hypot과 math.hypot은 마지막 자리가 다를 수 있다. 이 상대 폭 안의 값은 math.hypot으로 다시 계산한다.
 HYPOT_MARGIN = 1e-9
+# 한 표적의 좌표 열. position은 (x, y), 본체 좌표는 (x, anchor_y), 지면 미터 좌표는 (mx, my)다.
+COORDINATES = ("x", "y", "left", "top", "width", "height", "anchor_y", "mx", "my")
 
 
 def create_target_columns():
@@ -28,10 +32,35 @@ def create_target_columns():
 
 class TargetColumns:
     def __init__(self):
+        self.index, self.refs, self.keys = {}, [], []
         self.invalidate()
 
     def invalidate(self):
+        """순서·구성이 낡았음을 표시한다. 표적별 좌표는 다시 만들 때까지 읽을 수 있다."""
         self.entries = self._key = None
+
+    def column_of(self, target_id, entry):
+        """같은 항목의 좌표를 보관한 열 번호. 없으면 None이다."""
+        column = self.index.get(target_id)
+        return column if column is not None and self.refs[column] is entry else None
+
+    def release(self, keys):
+        """배열에서 내보낼 표적의 마지막 좌표를 dict 항목에 기록한다."""
+        for key in keys:
+            column = self.index.pop(key, None)
+            if column is None:
+                continue
+            entry = self.refs[column]
+            self.refs[column] = None
+            x = self.x.item(column)
+            entry["position"] = x, self.y.item(column)
+            entry["position_m"] = self.mx.item(column), self.my.item(column)
+            entry["world_bounds"] = (self.left.item(column), self.top.item(column),
+                                     self.width.item(column), self.height.item(column))
+            if self.has_body.item(column):
+                entry["body_position"] = x, self.anchor_y.item(column)
+            else:
+                entry.pop("body_position", None)
 
     def matches(self, entries):
         return self.entries is entries and len(entries) == len(self.keys)
@@ -55,35 +84,68 @@ class TargetColumns:
         columns = self._row_column[rows]
         height, left, top, width, box_height = self._row_geometry[rows].T
         # 기존 경로와 같은 곱셈·덧셈 순서를 지켜 부동소수점 결과를 맞춘다.
-        x = bodies["x"][rows] * pixels_per_meter
-        foot = bodies["y"][rows] * pixels_per_meter * y_scale
-        self.x[columns], self.y[columns] = x, foot - height
+        mx, my = bodies["x"][rows], bodies["y"][rows]
+        x = mx * pixels_per_meter
+        foot = my * pixels_per_meter * y_scale
+        center = foot - height
+        self.x[columns], self.y[columns] = x, center
         self.left[columns], self.top[columns] = x + left, foot + top
         self.width[columns], self.height[columns] = width, box_height
+        has_body = self._row_has_body[rows]
+        self.has_body[columns] = has_body
+        self.anchor_y[columns] = np.where(has_body, foot + self._row_body_offset[rows], center)
+        self.mx[columns], self.my[columns] = mx, my
 
     def _rebuild(self, entries, storage, targets, is_active):
+        old_index, old_refs = self.index, self.refs
+        old = [getattr(self, name) for name in COORDINATES] if old_index else None
+        old_has_body = self.has_body if old_index else None
         self.entries = entries
         self.keys = list(entries)
+        self.refs = list(entries.values())
         self.index = {key: column for column, key in enumerate(self.keys)}
         count = len(self.keys)
-        geometry = np.empty((count, 6))
+        # 새 교전 표적은 이어지는 sync가 채운다. 채우지 못한 좌표는 NaN으로 남아 어느 판정에도 들지 않는다.
+        values = np.full((len(COORDINATES), count), np.nan)
+        has_body = np.zeros(count, bool)
         self.active = np.empty(count, bool)
-        for column, (key, entry) in enumerate(entries.items()):
-            bounds = entry.get("world_bounds")
-            if bounds is None:
-                bounds = (*entry["position"], 1, 1)
-            geometry[column] = (*entry["position"], *bounds)
+        kept_columns, kept_sources = [], []
+        for column, (key, entry) in enumerate(zip(self.keys, self.refs)):
             self.active[column] = is_active(entry)
-        self.x, self.y, self.left, self.top, self.width, self.height = geometry.T.copy()
+            source = old_index.get(key)
+            if source is not None and old_refs[source] is entry:
+                kept_columns.append(column)
+                kept_sources.append(source)
+            elif "position" in entry:
+                position = entry["position"]
+                bounds = entry.get("world_bounds")
+                if bounds is None:
+                    bounds = (*position, 1, 1)
+                body = entry.get("body_position")
+                position_m = entry.get("position_m", (np.nan, np.nan))
+                values[:, column] = (*position, *bounds, position[1] if body is None else body[1], *position_m)
+                has_body[column] = body is not None
+        if kept_columns:
+            for row, source_values in enumerate(old):
+                values[row, kept_columns] = source_values[kept_sources]
+            has_body[kept_columns] = old_has_body[kept_sources]
+        for name, column_values in zip(COORDINATES, values):
+            setattr(self, name, column_values)
+        self.has_body = has_body
         self._row_column = np.full(len(storage.views), -1, np.intp)
         self._row_geometry = np.zeros((len(storage.views), 5))
+        self._row_body_offset = np.zeros(len(storage.views))
+        self._row_has_body = np.zeros(len(storage.views), bool)
         for row, view in enumerate(storage.views):
             target = targets.get(view._key)
             column = self.index.get(view._key)
             if target is not None and column is not None:
-                _, height_pixels, left, top, width, height, _ = target.geometry
+                _, height_pixels, left, top, width, height, body_offset = target.geometry
                 self._row_column[row] = column
                 self._row_geometry[row] = height_pixels, left, top, width, height
+                if body_offset is not None:
+                    self._row_body_offset[row] = body_offset
+                    self._row_has_body[row] = True
 
     def _offsets(self, keys, origin_x, origin_y, zoom, half_width, half_height):
         columns = np.fromiter(map(self.index.__getitem__, keys), np.intp, len(keys))

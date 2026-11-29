@@ -1,0 +1,121 @@
+"""dict 원본과 배열 원본의 HUD 표적 좌표가 같은 진행에서 일치하는지 창 없이 검사한다."""
+
+import os
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+from ferrial_drive.combat.encounter_application import EncounterApplication
+from ferrial_drive.combat.geometry import Vec2
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class TargetSourceParityTests(unittest.TestCase):
+    def make_app(self, backend, count):
+        with patch.dict(os.environ, {"FDRIVE_TARGET_BACKEND": backend}):
+            app = EncounterApplication(ROOT / "samples/sword_movement/movement_config.json",
+                encounter_path=ROOT / "samples/combat_test_v1_5/encounter.json",
+                enemy_count=count, enemy_spacing_m=4, player_hp=10**9, demo=True, mute=True)
+            app.hud = app.hud_type(ROOT / "samples/ui_unit_test_v2/ui_config.json",
+                                   ROOT / "samples/ui_unit_test_v2/hud_sample.json")
+            app.hud.reset_training()
+        app.controller.health = app.hud.state.hud.player_health
+        app.bind_hud_world()
+        return app
+
+    def step(self, app, frames):
+        position = app.controller.position_m
+        for _ in range(frames):
+            app.sync_encounter_health()
+            app.encounter.advance(1 / 60, position, position)
+            app.bind_hud_world()
+            app.sync_encounter_health()
+            app.retire_defeated_enemies()
+            app.hud.update_world_view(1 / 60)
+
+    def state(self, app):
+        hud = app.hud
+        keys = [*hud.enemies, *hud.enemies.retired]
+        coordinates = {key: (hud.target_position(key), hud.target_anchor(key), hud.target_bounds(key),
+                             hud.target_position_m(key)) for key in keys}
+        visible, contacts = hud._world_contacts(True)
+        return coordinates, visible, contacts, hud.selected_target_id
+
+    def compare(self, apps, label):
+        expected, found = (self.state(app) for app in apps)
+        self.assertEqual(set(found[0]), set(expected[0]), label)
+        for key, values in expected[0].items():
+            self.assertEqual(found[0][key], values, (label, key))
+        self.assertEqual(found[1:], expected[1:], label)
+
+    def run_pair(self, apps, label, operation, frames=3):
+        for app in apps:
+            operation(app)
+            self.step(app, frames)
+        self.compare(apps, label)
+
+    def kill(self, app, keys):
+        for key in keys:
+            app.hud.damage_targets([(key, 10**9)])
+            app.encounter.damage_enemy(key, 10**9)
+
+    def assert_array_source(self, app):
+        """배열 경로의 활성 교전 항목에는 좌표를 쓰지 않는다."""
+        self.assertTrue(app.hud.enemies)
+        for key, entry in app.hud.enemies.items():
+            self.assertNotIn("position", entry, key)
+
+    def scenario(self, count, *, batch=True):
+        apps = self.make_app("dict", count), self.make_app("columns", count)
+        if not batch:
+            for app in apps:
+                app.encounter.movement_batch = None
+        self.assert_array_source(apps[1])
+        self.compare(apps, "시작")
+        self.run_pair(apps, "이동", lambda app: None, 30)
+        keys = list(apps[0].encounter.enemies)
+
+        def push(app):
+            for key in keys[:5]:
+                app.encounter.enemies[key].position_m += Vec2(3, 1.25)
+        self.run_pair(apps, "위치 변경", push)
+
+        # 처치 보류: 체력 0에서도 남아 있다가 해제 뒤 퇴장한다.
+        deferred = keys[-3:]
+
+        def defer(app):
+            app.hud.damage_targets([(key, 10**9) for key in deferred], overkill=True)
+            for key in deferred:
+                app.encounter.damage_enemy(key, 10**9, defer_defeat=True)
+        self.run_pair(apps, "처치 보류", defer, 10)
+
+        def resolve(app):
+            app.hud.resolve_ultimate_defeats(deferred)
+            app.encounter.resolve_deferred_defeats(deferred)
+        self.run_pair(apps, "보류 해제", resolve, 1)
+
+        # 사망 연출 중과 퇴장 뒤의 마지막 위치. 일부씩 죽여 배열을 여러 번 다시 만든다.
+        alive = [key for key in keys if key not in deferred]
+        doomed = alive[:len(alive) - 6]
+        for index in range(0, len(doomed), 17):
+            chunk = doomed[index:index + 17]
+            self.run_pair(apps, f"처치 {index}", lambda app: self.kill(app, chunk), 2)
+        self.run_pair(apps, "퇴장 완료", lambda app: None, 150)
+        self.assertTrue(apps[0].hud.enemies.retired)
+        self.assertLess(len(apps[1].encounter.enemies), 64)
+        self.assert_array_source(apps[1])
+
+    def test_large_encounter_shrinks_below_batch_threshold(self):
+        self.scenario(150)
+
+    def test_small_encounter(self):
+        self.scenario(24)
+
+    def test_without_movement_batch(self):
+        self.scenario(24, batch=False)
+
+
+if __name__ == "__main__":
+    unittest.main()

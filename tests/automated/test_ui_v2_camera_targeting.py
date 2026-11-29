@@ -30,7 +30,7 @@ class CameraTargetingTests(unittest.TestCase):
             keys = visible | ({generic.selected_id} if retained else set())
             generic.update_positions(((key, enemies[key]["position"]) for key in keys),
                                      (0, 0), dt, acquisition_ids=visible, preferred_id=preferred)
-            indexed.update_visible(enemies, visible, retained, (0, 0), dt, preferred, None)
+            indexed.update_visible(lambda key: enemies[key]["position"], visible, retained, (0, 0), dt, preferred, None)
             self.assertEqual(vars(generic), vars(indexed))
 
     def test_camera_velocity_tracks_displacement_and_clears_on_reset_or_zero_time(self):

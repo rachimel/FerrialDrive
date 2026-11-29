@@ -546,7 +546,7 @@ class MovementApplication:
         if self.hud and self.hud.targets_enabled:
             target = self.hud.enemies.get(self.hud.selected_target_id)
             if target and target["health"].current > 0:
-                return Vec2(*target["position"])
+                return Vec2(*self.hud.target_position(self.hud.selected_target_id))
         return None
 
     def ranged_aim_position(self):
@@ -714,8 +714,7 @@ class MovementApplication:
         direction = Vec2(*self.aim()).normalized(Vec2(*self.controller.facing))
         locked = self.locked_target_position()
         if locked is not None:
-            target = self.hud.enemies[self.hud.selected_target_id]
-            position = target.get("position_m")
+            position = self.hud.target_position_m(self.hud.selected_target_id)
             if position is None:
                 position = self.projection.unproject((locked.x, locked.y))
             direction = (Vec2(*position) - origin).normalized(direction)
@@ -768,7 +767,7 @@ class MovementApplication:
             targets = [(target, position) for target, position, radius in self.ultimate_targets()
                        if cast.touches_target(position, radius)]
             cast.capture_hit_targets([(target.target_id, position) for target, position in targets])
-            positions = {key: self.hud.enemies[key]["position"] for key in cast.target_ids}
+            positions = {key: self.hud.target_position(key) for key in cast.target_ids}
             damage_per_enemy = sum(cast.attack.damage_at(i) for i in range(cast.attack.hit_count))
             cast.damage_groups = UltimateDamageGroups(positions, single=self.game_settings.ultimate_damage_single,
                                                      damage_per_enemy=damage_per_enemy)
@@ -801,7 +800,7 @@ class MovementApplication:
                 audible_hits.add(target_id)
             if effects:
                 intensity = 1.0 if hit_index == 0 else repeated_intensity
-                position = Vec2(*entry["position"])
+                position = Vec2(*self.hud.target_position(target_id))
                 angle = cut_angle + .37 * (index % 3 - 1) + .29 * hit_index
                 lifetime = self.ultimate_visuals.emit_hit(effects, position, angle, intensity)
                 if hit_index == 0:
@@ -847,7 +846,7 @@ class MovementApplication:
         for target in targets:
             radius = target.radius_pixels
             fallback = (target.center.x - radius, target.center.y - radius, radius * 2, radius * 2)
-            bounds.append(self.hud.enemies[target.target_id].get("world_bounds", fallback))
+            bounds.append(self.hud.target_bounds(target.target_id, fallback))
         return self.ultimate_visuals.frame_impact(bounds, self.window_size)
 
     def ultimate_targets(self):
@@ -1353,7 +1352,7 @@ class MovementApplication:
         player_health_before = self.hud.state.hud.player_health.current
         target_damage_before = self.hud.state.hud.total_damage_dealt
         target_id = self.hud.selected_target_id
-        target_position = self.hud.enemies[target_id]["position"] if target_id is not None else None
+        target_position = self.hud.target_position(target_id) if target_id is not None else None
         if self.weapons_enabled and action in ("swap", "loadout"):
             if (self.loadout_fade_seconds > 0 or self.weapon_animation.switching
                     or (self.combat and self.combat.active and not self.combat.boosting)

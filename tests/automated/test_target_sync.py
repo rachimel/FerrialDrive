@@ -45,24 +45,26 @@ class TargetSyncTests(unittest.TestCase):
         enemy = next(iter(app.encounter.enemies.values()))
         key = enemy.enemy_id
         old = app.find_sword_target(key)
-        app.hud.enemies[key]['body_position'] = (0., 0.)
+        if app.hud.target_columns is None:
+            app.hud.enemies[key]['body_position'] = (0., 0.)
+        has_body = lambda: app.hud.target_anchor(key) != app.hud.target_position(key)
         enemy.position_m += Vec2(1, 2)
         app.bind_hud_world()
-        self.assertNotIn('body_position', app.hud.enemies[key])
+        self.assertFalse(has_body())
         self.assertNotEqual(old.position_m, app.find_sword_target(key).position_m)
         target = app.targets_by_id[key]
-        self.assertIs(app.hud.enemies[key]['position_m'], target.position_m)
-        self.assertIs(app.hud.enemies[key]['position'], target.center_xy)
+        self.assertEqual(app.hud.target_position_m(key), target.position_m)
+        self.assertEqual(app.hud.target_position(key), target.center_xy)
         app.enemy_sprite_bounds[enemy.profile.kind] = (-8, -12, 16, 20)
         app.bind_hud_world()
-        self.assertIn('body_position', app.hud.enemies[key])
+        self.assertTrue(has_body())
         center = target.center_xy
         enemy.profile = replace(enemy.profile, height_pixels=enemy.profile.height_pixels + 3)
         app.bind_hud_world()
         self.assertNotEqual(target.center_xy, center)
         app.enemy_sprite_bounds.clear()
         app.bind_hud_world()
-        self.assertNotIn('body_position', app.hud.enemies[key])
+        self.assertFalse(has_body())
         enemy.health = 0
         app.bind_hud_world()
         self.assertNotIn(key, app.targets_by_id)

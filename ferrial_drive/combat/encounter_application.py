@@ -7,6 +7,8 @@ import json
 from math import isfinite
 from pathlib import Path
 
+import numpy as np
+
 from .break_assault import BreakAssaultCast, BreakAssaultSettings, KATANA_MOTION, SHOTGUN_MOTION
 from .enemy_encounter import BreakSettings, EnemyEncounter, crowd_spawns
 from .enemy_sprites import load_enemy_part_sprites, load_enemy_sprites
@@ -375,6 +377,9 @@ class EncounterApplication(MovementApplication):
         self.target_geometry_context = geometry_context
         targets = self.targets_by_id
         hud_enemies = hud.enemies if hud else None
+        columns = hud.target_columns if hud else None
+        # 배열이 있으면 HUD 좌표의 원본은 배열이다. dict 선택 경로에서만 항목에 좌표를 쓴다.
+        writes_coordinates = hud_enemies is not None and columns is None
         membership_changed = profiles_changed = False
         geometry_changed = not same_geometry
         live_count = 0
@@ -418,7 +423,8 @@ class EncounterApplication(MovementApplication):
             entry = hud_enemies.get(enemy_id) if hud_enemies is not None else None
             same_target = target.position_m == position and target.radius_pixels == radius
             if (same_geometry and not profile_changed and same_target
-                    and (hud_enemies is None or (entry is not None and entry.get("position_m") == position))):
+                    and (hud_enemies is None or (entry is not None and
+                         (not writes_coordinates or entry.get("position_m") == position)))):
                 continue
             geometry_changed = True
             if x is None:
@@ -430,26 +436,27 @@ class EncounterApplication(MovementApplication):
                 if entry is None:
                     name = f"{profile.name} {enemy_id}" if self.debug_controls else profile.name
                     entry = hud_enemies[enemy_id] = {"name": name, "health": Health(enemy.health, profile.health)}
-                entry["position"], entry["position_m"] = target.center_xy, target.position_m
-                entry["world_bounds"] = (x + left, foot + top, width, height)
-                if body_offset is not None:
-                    entry["body_position"] = x, foot + body_offset
-                elif "body_position" in entry:
-                    del entry["body_position"]
+                if writes_coordinates:
+                    entry["position"], entry["position_m"] = target.center_xy, target.position_m
+                    entry["world_bounds"] = (x + left, foot + top, width, height)
+                    if body_offset is not None:
+                        entry["body_position"] = x, foot + body_offset
+                    elif "body_position" in entry:
+                        del entry["body_position"]
         if hud:
             hud.track_encounter_geometry(geometry_changed or membership_changed or live_count != len(targets))
         if membership_changed or live_count != len(targets):
             # 부활·동일 ID 교체·제거 때도 접촉 동률의 기존 출현 순서를 유지한다.
             self.targets_by_id = {key: targets[key] for key, enemy in enemies.items() if enemy.alive}
             self.sword_targets = list(self.targets_by_id.values())
-        columns = hud.target_columns if hud else None
         if columns is not None:
-            if batch is not None and len(enemies) >= 64:
-                columns.sync(hud_enemies, enemies.storage, batch.bodies(enemies.storage), self.targets_by_id,
-                             hud.target_is_active, pixels_per_meter, y_scale,
-                             rebuild=membership_changed or profiles_changed or not same_geometry)
-            else:
-                columns.invalidate()
+            # 배열이 좌표의 원본이므로 적 수나 이동 배치 유무와 관계없이 동기화한다.
+            storage = enemies.storage
+            bodies = (batch.bodies(storage) if batch is not None
+                      else np.ctypeslib.as_array(storage.records)[:len(storage.views)])
+            columns.sync(hud_enemies, storage, bodies, self.targets_by_id, hud.target_is_active,
+                         pixels_per_meter, y_scale,
+                         rebuild=membership_changed or profiles_changed or not same_geometry)
 
     def find_sword_target(self, target_id):
         target = self.targets_by_id.get(target_id)
