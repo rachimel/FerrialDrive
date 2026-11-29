@@ -98,6 +98,7 @@ class NativeGlRenderer:
         self.draw_blend = pico.SDL_BLENDMODE_NONE
         self.screen = self.state = TargetState()
         self.target = None
+        self._pass_owner = None
         self.logical_size = (0, 0)
         self.drawable_size = self._read_output_size()
         self._draw_ready = False
@@ -164,6 +165,9 @@ class NativeGlRenderer:
             "Uniform1i": (None, [i, i]), "Uniform4f": (None, [i, f, f, f, f]),
             "DrawArrays": (None, [u, i, i]),
             "ReadPixels": (None, [i, i, i, i, u, u, ptr]),
+            "BindBufferBase": (None, [u, u, u]), "BindRenderbuffer": (None, [u, u]),
+            "DepthFunc": (None, [u]), "DepthMask": (None, [b]), "ClearDepth": (None, [ct.c_double]),
+            "CullFace": (None, [u]), "FrontFace": (None, [u]),
         }
         for method, (result, arguments) in signatures.items():
             setattr(self, method, bind_gl(self.pico, "gl" + method, result, arguments))
@@ -214,12 +218,70 @@ class NativeGlRenderer:
         output_y = height - py - ph if self.target is None else py
         return px, output_y, pw, ph
 
-    def leave_canvas_draw(self):
-        """직접 경로가 설정한 상태는 재조회 없이 셰이더 패스에 넘긴다."""
-        self._submit_vertices()
-        known = (self._pixel_viewport(), self._actual_texture) if self._draw_ready else None
-        self._end_draw()
-        return known
+    @contextmanager
+    def shader_pass(self, owner):
+        """셰이더 패스를 감싼다. 이전 상태를 조회하지 않고 고정 계약과 렌더러 값으로 되돌린다.
+
+        진입 시점의 뷰포트를 넘긴다. 그리기 FBO를 바꾼 코드는 패스 안에서 직접 되돌린다.
+        """
+        if self._pass_owner is not None:
+            raise RuntimeError(f"셰이더 패스를 중첩할 수 없다: {type(self._pass_owner).__name__} 안에서 "
+                               f"{type(owner).__name__}")
+        self.external_draw()
+        self._pass_owner = owner
+        try:
+            yield self._pixel_viewport()
+        finally:
+            self._pass_owner = None
+            self._restore_pass_state()
+
+    def _restore_pass_state(self):
+        # 블렌드 사용·계수와 clear 색은 다음 그리기가 설정하므로 되돌리지 않는다.
+        self.external_draw()
+        self.UseProgram(0)
+        self.ActiveTexture(0x84C0)
+        self.BindTexture(TEXTURE_2D, 0)
+        self.BlendEquationSeparate(0x8006, 0x8006)
+        self.ColorMask(1, 1, 1, 1)
+        for flag in (0x0B44, 0x0B71):
+            self.Disable(flag)
+        self.Viewport(*self._pixel_viewport())
+        self._apply_clip()
+
+    @contextmanager
+    def mesh_state(self, texture_units, *, initializing=False):
+        """셰이더 패스 안에서 메시가 추가로 바꾸는 상태를 조회 없이 계약값으로 되돌린다.
+
+        SSBO는 바인딩 0·1, 텍스처는 유닛 0부터 texture_units개를 다룬다.
+        initializing은 자원 생성에서 배열 버퍼와 렌더버퍼를 바꾸는 경우다.
+        """
+        if self._pass_owner is None:
+            raise RuntimeError("메시 상태는 셰이더 패스 안에서만 연다.")
+        try:
+            yield
+        finally:
+            self._restore_mesh_state(texture_units, initializing)
+
+    def _restore_mesh_state(self, texture_units, initializing):
+        # 인덱스 바인딩을 비우면 일반 SSBO 바인딩도 0이 된다.
+        for index in range(2):
+            self.BindBufferBase(0x90D2, index, 0)
+        self.BindVertexArray(self.default_vao.value)
+        self.BindFramebuffer(0x8CA9, self.target.framebuffer if self.target else 0)
+        if initializing:
+            self.BindBuffer(0x8892, 0)
+            self.BindRenderbuffer(0x8D41, 0)
+        for unit in reversed(range(texture_units)):
+            self.ActiveTexture(0x84C0 + unit)
+            self.BindTexture(TEXTURE_2D, 0)
+            self.BindTexture(0x8C1A, 0)
+        for flag in (0x0B71, 0x0B44, 0x8037):
+            self.Disable(flag)
+        self.DepthFunc(0x0201)
+        self.DepthMask(1)
+        self.CullFace(0x0405)
+        self.FrontFace(0x0901)
+        self.ClearDepth(1.0)
 
     def _apply_clip(self, viewport=None):
         if self.state.clip is None:
@@ -394,9 +456,15 @@ class NativeGlRenderer:
 
     @contextmanager
     def _bind_texture(self, texture):
-        active = self.integer(0x84E0)
-        self.ActiveTexture(0x84C0)
-        bound = self.integer(0x8069)
+        if self._pass_owner is None:
+            # 패스 밖의 활성 유닛은 0이다. 유닛 0은 기본 그리기가 기록한 텍스처 말고는 이어 쓰지 않는다.
+            active = 0x84C0
+            bound = (self._actual_texture or 0) if self._draw_ready else 0
+            self.ActiveTexture(0x84C0)
+        else:
+            active = self.integer(0x84E0)
+            self.ActiveTexture(0x84C0)
+            bound = self.integer(0x8069)
         self.BindTexture(TEXTURE_2D, texture)
         try:
             yield
@@ -410,8 +478,12 @@ class NativeGlRenderer:
         swap_bytes = 0x0D00 if pack else 0x0CF0
         first = 0x0D02 if pack else 0x0CF2
         options = (swap_bytes, *range(first, first + 4))
-        previous = [self.integer(option) for option in options]
-        buffer = self.integer(buffer_binding)
+        if pack:
+            previous = [self.integer(option) for option in options]
+            buffer = self.integer(buffer_binding)
+        else:
+            # unpack은 업로드 범위 밖에서 GL 기본값(정렬 4)이고 버퍼를 바인딩하지 않는다.
+            previous, buffer = (0, 0, 0, 0, 4), 0
         self.BindBuffer(buffer_target, 0)
         for option, value in zip(options, (0, row_length, 0, 0, 1)):
             self.PixelStorei(option, value)

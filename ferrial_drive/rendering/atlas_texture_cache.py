@@ -481,7 +481,7 @@ def bind_atlas_textures(sampler, cache, entries, bindings=None, *, restore_unit_
                 target = entry.get("gl_target", 0x0DE1)
                 # 바깥 패스가 열리면서 저장한 2D 유닛 0은 패스 종료 때 복원한다.
                 if not use_stack and (restore_unit_zero or unit != 0 or target != 0x0DE1):
-                    previous.append((unit, target, s.integer(entry.get("gl_binding", 0x8069))))
+                    previous.append((unit, target, s.outer_binding(entry.get("gl_binding", 0x8069))))
                 if "gl_texture" in entry:
                     s.glBindTexture(target, entry["gl_texture"])
                 else:

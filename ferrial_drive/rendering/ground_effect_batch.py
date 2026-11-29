@@ -121,10 +121,10 @@ class GroundEffectBatch(SdlOpenGLPass):
 
     def _save_upload_state(self):
         self.glActiveTexture(0x84C1)
-        old_texture = self.integer(0x8069)
+        old_texture = self.outer_binding(0x8069)
         keys = (0x0CF5, 0x0CF2, 0x0CF3, 0x0CF4)
-        unpack = tuple(self.integer(key) for key in keys)
-        return old_texture, keys, unpack, self.integer(0x88EF)
+        unpack = tuple(self.outer_binding(key) for key in keys)
+        return old_texture, keys, unpack, self.outer_binding(0x88EF)
 
     def _upload_instances(self, keys):
         self.glBindBuffer(0x88EC, 0)

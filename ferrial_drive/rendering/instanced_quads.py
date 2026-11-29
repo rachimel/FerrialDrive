@@ -161,8 +161,8 @@ class InstancedQuads(SdlOpenGLPass):
     def upload_rows(self, table, width, height, rows):
         old_texture = self.integer(0x8069)
         settings = (0x0CF5, 0x0CF2, 0x0CF3, 0x0CF4)
-        unpack = tuple(self.integer(key) for key in settings)
-        buffer = self.integer(0x88EF)
+        unpack = tuple(self.outer_binding(key) for key in settings)
+        buffer = self.outer_binding(0x88EF)
         try:
             self.glBindBuffer(0x88EC, 0)
             for key, value in zip(settings, (1, 0, 0, 0)):

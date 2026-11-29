@@ -10,10 +10,18 @@ from .gl_program import FRAGMENT_STAGE, VERTEX_STAGE, ShaderProgram
 
 COLOR_BUFFER_STATE = 0x00004000
 SCISSOR_STATE = 0x00080000
-VIEWPORT_STATE = 0x00000800
-ENABLE_STATE = 0x00002000
 COLOR_AND_SCISSOR_STATE = COLOR_BUFFER_STATE | SCISSOR_STATE
 TEXTURE_STATE = 0x00040000
+VERTEX_ARRAY_BINDING = 0x85B5
+
+# native_gl 셰이더 패스 안의 지역 스코프가 시작될 때의 값이다. 실행 중 실제 값을 감사한 이름만 둔다.
+# 2D 텍스처는 바깥 지역 스코프가 같은 유닛을 쓰지 않는 호출에만 outer_binding을 사용한다.
+NATIVE_OUTER_BINDINGS = {
+    0x8069: 0,  # 2D 텍스처
+    0x8894: 0, 0x88EF: 0,  # 배열 버퍼, 픽셀 unpack 버퍼
+    0x0CF0: 0, 0x0CF2: 0, 0x0CF3: 0, 0x0CF4: 0, 0x0CF5: 4,  # 픽셀 unpack 설정(GL 기본값)
+    0x90D3: 0, 0x8F43: 0, 0x8F36: 0, 0x8F37: 0,  # SSBO, 간접 그리기, 복사 읽기·쓰기
+}
 
 
 def flush_sdl_renderer(pico):
@@ -69,8 +77,6 @@ class SdlOpenGLPass:
             'glBindTexture': (None, [uint, uint]), 'glBlendFuncSeparate': (None, [uint, uint, uint, uint]),
             'glBlendEquationSeparate': (None, [uint, uint]), 'glViewport': (None, [integer]*4),
             'glScissor': (None, [integer]*4),
-            'glGetBooleanv': (None, [uint, pointer]), 'glGetFloatv': (None, [uint, pointer]),
-            'glColorMask': (None, [ct.c_ubyte]*4), 'glClearColor': (None, [floating]*4),
         }
         for name, (result, arguments) in signatures.items():
             setattr(self, name, bind_gl(self.pico, name, result, arguments))
@@ -79,6 +85,24 @@ class SdlOpenGLPass:
         value = (ct.c_int * count)()
         self.glGetIntegerv(name, value)
         return tuple(value) if count > 1 else value[0]
+
+    def outer_binding(self, name):
+        """지역 스코프가 끝날 때 되돌릴 값. native는 감사한 계약값이고 그 밖에는 조회한다."""
+        native = getattr(self.pico, "fdrive_native_gl", None)
+        if native is not None:
+            if name == VERTEX_ARRAY_BINDING:
+                return native.default_vao.value
+            if name in NATIVE_OUTER_BINDINGS:
+                return NATIVE_OUTER_BINDINGS[name]
+        return self.integer(name)
+
+    def outer_storage_binding(self, index):
+        """인덱스 SSBO 바인딩의 되돌릴 값. native 패스 안에서는 비어 있다."""
+        if getattr(self.pico, "fdrive_native_gl", None) is not None:
+            return 0
+        value = ct.c_int()
+        self.glGetIntegeri_v(0x90D3, index, ct.byref(value))
+        return value.value
 
     @contextmanager
     def _preserve_blend_and_clip(self):
@@ -96,49 +120,9 @@ class SdlOpenGLPass:
             self.glScissor(*scissor)
 
     @contextmanager
-    def _preserve_state(self, mask):
-        """속성 스택 비트가 다루던 상태 중 프로젝트가 바꾸는 항목을 조회해 복원한다."""
-        color = mask & COLOR_BUFFER_STATE
-        scissor = mask & (SCISSOR_STATE | ENABLE_STATE)
-        enable = mask & ENABLE_STATE
-        if mask & TEXTURE_STATE:
-            raise RuntimeError("직접 OpenGL 경로는 텍스처 바인딩을 명시적으로 복원한다.")
-        saved_viewport = self.integer(0x0BA2, 4) if mask & VIEWPORT_STATE else None
-        flags = [0x0BE2] if color or enable else []
-        if scissor:
-            flags.append(0x0C11)
-        if enable:
-            flags += [0x0B71, 0x0B44]
-        enabled = [(flag, self.glIsEnabled(flag)) for flag in flags]
-        box = self.integer(0x0C10, 4) if mask & SCISSOR_STATE else None
-        if color:
-            factors = tuple(self.integer(key) for key in (0x80C9, 0x80C8, 0x80CB, 0x80CA))
-            equations = self.integer(0x8009), self.integer(0x883D)
-            write_mask = (ct.c_ubyte * 4)()
-            self.glGetBooleanv(0x0C23, write_mask)
-            clear = (ct.c_float * 4)()
-            self.glGetFloatv(0x0C22, clear)
-        try:
-            yield
-        finally:
-            if color:
-                self.glBlendFuncSeparate(*factors)
-                self.glBlendEquationSeparate(*equations)
-                self.glColorMask(*write_mask)
-                self.glClearColor(*clear)
-            for flag, value in enabled:
-                (self.glEnable if value else self.glDisable)(flag)
-            if box is not None:
-                self.glScissor(*box)
-            if saved_viewport is not None:
-                self.glViewport(*saved_viewport)
-
-    @contextmanager
     def _preserve_raster_attributes(self, mask):
         if getattr(self.pico, "fdrive_native_gl", None) is not None:
-            with self._preserve_state(mask):
-                yield
-            return
+            raise RuntimeError("직접 OpenGL 경로에는 속성 스택이 없다. 렌더러의 shader_pass를 사용한다.")
         # SDL OpenGL 렌더러(호환 프로필)는 SDL이 캐시한 상태를 속성 스택으로 되돌린다.
         if self._push_attrib is None:
             push = bind_gl(self.pico, "glPushAttrib", None, [ct.c_uint])
@@ -196,6 +180,7 @@ class SdlOpenGLPass:
 
     @contextmanager
     def batch(self, *, raster_attributes=0):
+        """프로그램과 타깃 좌표를 설정한다. raster_attributes는 SDL 경로의 속성 스택에만 쓴다."""
         if self.depth:
             self.depth += 1
             try:
@@ -203,61 +188,70 @@ class SdlOpenGLPass:
             finally:
                 self.depth -= 1
             return
-        p = self.pico
-        native = getattr(p, "fdrive_native_gl", None)
-        owned = None
-        if native is None:
-            # SDL의 지연된 viewport/clip 상태를 화면 밖 점으로 먼저 확정한다.
-            p.SDL_RenderDrawPoint(p.renderer, -1000000, -1000000)
-            p.SDL_RenderFlush(p.renderer)
-        else:
-            owned = native.leave_canvas_draw()
-            # 직접 경로에서는 SDL과 분리된 동일 컨텍스트의 래스터 상태를 복구한다.
-            raster_attributes = raster_attributes or COLOR_AND_SCISSOR_STATE
-        if owned is not None:
-            viewport, texture = owned
-            program, active = 0, 0x84C0
-        else:
-            program, active = self.integer(0x8B8D), self.integer(0x84E0)
-            viewport, texture = self.integer(0x0BA2, 4), None
-        if native is not None:
+        native = getattr(self.pico, "fdrive_native_gl", None)
+        scope = self._sdl_batch(raster_attributes) if native is None else self._native_batch(native)
+        with scope:
+            yield
+
+    @contextmanager
+    def _native_batch(self, native):
+        with native.shader_pass(self) as viewport:
             width, height = native.target_size()
-            target = native.target is not None
+            self._set_target_geometry(viewport, width, height, native.target is not None)
+            with self._bound_program():
+                yield
+
+    @contextmanager
+    def _sdl_batch(self, raster_attributes):
+        p = self.pico
+        # SDL의 지연된 viewport/clip 상태를 화면 밖 점으로 먼저 확정한다.
+        p.SDL_RenderDrawPoint(p.renderer, -1000000, -1000000)
+        p.SDL_RenderFlush(p.renderer)
+        program, active = self.integer(0x8B8D), self.integer(0x84E0)
+        viewport = self.integer(0x0BA2, 4)
+        out_w, out_h = ct.c_int(), ct.c_int()
+        target = p.SDL_GetRenderTarget(p.renderer)
+        if target:
+            p.SDL_QueryTexture(target, None, None, ct.byref(out_w), ct.byref(out_h))
         else:
-            out_w, out_h = ct.c_int(), ct.c_int()
-            target = p.SDL_GetRenderTarget(p.renderer)
-            if target:
-                p.SDL_QueryTexture(target, None, None, ct.byref(out_w), ct.byref(out_h))
-            else:
-                p.SDL_GetRendererOutputSize(p.renderer, ct.byref(out_w), ct.byref(out_h))
-            width, height = out_w.value, out_h.value
-        self.output_size = width, height
-        self.target_flip = -1 if target else 1
-        self.viewport = (viewport[0], height - viewport[1] - viewport[3] if not target else viewport[1],
-                         viewport[2], viewport[3])
+            p.SDL_GetRendererOutputSize(p.renderer, ct.byref(out_w), ct.byref(out_h))
+        self._set_target_geometry(viewport, out_w.value, out_h.value, target)
         raster = (self._preserve_raster_attributes(raster_attributes) if raster_attributes
                   else self._preserve_blend_and_clip())
         with raster:
             if active != 0x84C0:
                 self.glActiveTexture(0x84C0)
-            if texture is None:
-                texture = self.integer(0x8069)
-            self.depth = 1
+            texture = self.integer(0x8069)
             try:
-                self.glUseProgram(self.program)
-                self.glEnable(0x0BE2)
-                self.glBlendEquationSeparate(0x8006, 0x8006)
-                self.glBlendFuncSeparate(0x0302, 0x0303, 1, 0x0303)
-                self.glViewport(0, 0, width, height)
-                self.glUniform2f(self.uniforms['outputSize'], width, height)
-                self.glUniform1f(self.uniforms['targetFlip'], self.target_flip)
-                yield
+                with self._bound_program():
+                    yield
             finally:
-                self.depth = 0
                 self.glUseProgram(program)
                 self.glBindTexture(0x0DE1, texture)
                 self.glActiveTexture(active)
                 self.glViewport(*viewport)
+
+    def _set_target_geometry(self, viewport, width, height, target):
+        self.output_size = width, height
+        self.target_flip = -1 if target else 1
+        self.viewport = (viewport[0], height - viewport[1] - viewport[3] if not target else viewport[1],
+                         viewport[2], viewport[3])
+
+    @contextmanager
+    def _bound_program(self):
+        width, height = self.output_size
+        self.depth = 1
+        try:
+            self.glUseProgram(self.program)
+            self.glEnable(0x0BE2)
+            self.glBlendEquationSeparate(0x8006, 0x8006)
+            self.glBlendFuncSeparate(0x0302, 0x0303, 1, 0x0303)
+            self.glViewport(0, 0, width, height)
+            self.glUniform2f(self.uniforms['outputSize'], width, height)
+            self.glUniform1f(self.uniforms['targetFlip'], self.target_flip)
+            yield
+        finally:
+            self.depth = 0
 
 
 class TexturedQuadPass(SdlOpenGLPass):
@@ -350,7 +344,7 @@ class TexturedQuadPass(SdlOpenGLPass):
     def submit_quad(self, vertices, clip):
         """위치와 텍스처 좌표 네 꼭짓점을 삼각형 띠로 그리고 이전 VAO·배열 버퍼를 복원한다."""
         self.quad_vertices[:] = [value for vertex in vertices for value in vertex]
-        previous_vao, previous_buffer = self.integer(0x85B5), self.integer(0x8894)
+        previous_vao, previous_buffer = self.outer_binding(VERTEX_ARRAY_BINDING), self.outer_binding(0x8894)
         try:
             if not self.quad_vao.value:
                 self.glGenVertexArrays(1, ct.byref(self.quad_vao))

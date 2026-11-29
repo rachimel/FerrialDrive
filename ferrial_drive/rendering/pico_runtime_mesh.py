@@ -1,7 +1,6 @@
 """스킨 메시를 OpenGL 깊이 타깃에서 합성한다."""
 
 from collections import OrderedDict
-from contextlib import contextmanager
 import ctypes as ct
 from dataclasses import dataclass
 import hashlib
@@ -284,69 +283,12 @@ def _geometry(asset, materials, skeleton, group):
 MESH_TEXTURE_UNITS = 4  # 색·재질 배열 0~1, 환경 2, 광원 깊이 3
 
 
-def _save_mesh_raster_state(get_integer):
-    """메시 패스가 바꾸는 텍스처 유닛·깊이·컬링 상태를 저장하고 복원 함수를 반환한다."""
-    def read(name):
-        value = ct.c_int()
-        get_integer(name, ct.byref(value))
-        return value.value
-
-    active = read(gl.GL_ACTIVE_TEXTURE)
-    textures = []
-    for unit in range(MESH_TEXTURE_UNITS):
-        gl.glActiveTexture(gl.GL_TEXTURE0 + unit)
-        textures.append((read(gl.GL_TEXTURE_BINDING_2D), read(gl.GL_TEXTURE_BINDING_2D_ARRAY)))
-    gl.glActiveTexture(active)
-    enabled = [(flag, bool(gl.glIsEnabled(flag)))
-               for flag in (gl.GL_DEPTH_TEST, gl.GL_CULL_FACE, gl.GL_POLYGON_OFFSET_FILL)]
-    depth_func, depth_mask = read(gl.GL_DEPTH_FUNC), read(gl.GL_DEPTH_WRITEMASK)
-    cull_mode, front_face = read(gl.GL_CULL_FACE_MODE), read(gl.GL_FRONT_FACE)
-    clear_depth = (ct.c_float * 1)()
-    gl.glGetFloatv(gl.GL_DEPTH_CLEAR_VALUE, clear_depth)
-
-    def restore():
-        for unit, (texture, array) in enumerate(textures):
-            gl.glActiveTexture(gl.GL_TEXTURE0 + unit)
-            gl.glBindTexture(gl.GL_TEXTURE_2D, texture)
-            gl.glBindTexture(gl.GL_TEXTURE_2D_ARRAY, array)
-        gl.glActiveTexture(active)
-        for flag, value in enabled:
-            (gl.glEnable if value else gl.glDisable)(flag)
-        gl.glDepthFunc(depth_func)
-        gl.glDepthMask(bool(depth_mask))
-        gl.glCullFace(cull_mode)
-        gl.glFrontFace(front_face)
-        gl.glClearDepth(clear_depth[0])
-
-    return restore
-
-
-@contextmanager
-def _mesh_bindings(get_integer, get_indexed, *, initializing=False):
-    vao, fbo, ssbo = ct.c_int(), ct.c_int(), ct.c_int()
-    matrix, material = ct.c_int(), ct.c_int()
-    get_integer(gl.GL_VERTEX_ARRAY_BINDING, ct.byref(vao))
-    get_integer(gl.GL_DRAW_FRAMEBUFFER_BINDING, ct.byref(fbo))
-    get_integer(gl.GL_SHADER_STORAGE_BUFFER_BINDING, ct.byref(ssbo))
-    get_indexed(gl.GL_SHADER_STORAGE_BUFFER_BINDING, 0, ct.byref(matrix))
-    get_indexed(gl.GL_SHADER_STORAGE_BUFFER_BINDING, 1, ct.byref(material))
-    if initializing:
-        array, rbo = ct.c_int(), ct.c_int()
-        get_integer(gl.GL_ARRAY_BUFFER_BINDING, ct.byref(array))
-        get_integer(gl.GL_RENDERBUFFER_BINDING, ct.byref(rbo))
-    restore_raster = _save_mesh_raster_state(get_integer)
-    try:
-        yield
-    finally:
-        gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 0, matrix.value)
-        gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 1, material.value)
-        gl.glBindBuffer(gl.GL_SHADER_STORAGE_BUFFER, ssbo.value)
-        gl.glBindVertexArray(vao.value)
-        gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, fbo.value)
-        if initializing:
-            gl.glBindBuffer(gl.GL_ARRAY_BUFFER, array.value)
-            gl.glBindRenderbuffer(gl.GL_RENDERBUFFER, rbo.value)
-        restore_raster()
+def _mesh_bindings(mesh, *, initializing=False):
+    """batch 안에서 열고 메시가 바꾼 바인딩과 래스터 상태를 되돌린다."""
+    native = getattr(mesh.pico, "fdrive_native_gl", None)
+    if native is None:
+        raise RuntimeError("런타임 메시에는 직접 OpenGL이 필요하다.")
+    return native.mesh_state(MESH_TEXTURE_UNITS, initializing=initializing)
 
 
 class RuntimeMeshDraw:
@@ -490,8 +432,6 @@ class PicoRuntimeMesh:
         self.motion_paths = {name: package_path(path) for name, path in self.catalog["motions"].items()}
         self.materials = MeshMaterials()
         try:
-            self.get_integer = bind_gl(pico, "glGetIntegerv", None, [ct.c_uint, ct.POINTER(ct.c_int)])
-            self.get_indexed = bind_gl(pico, "glGetIntegeri_v", None, [ct.c_uint, ct.c_uint, ct.POINTER(ct.c_int)])
             self.submit_elements = bind_gl(pico, "glDrawElements", None,
                                            [ct.c_uint, ct.c_int, ct.c_uint, ct.c_void_p])
             self.update_buffer = bind_gl(pico, "glBufferSubData", None,
@@ -508,7 +448,7 @@ class PicoRuntimeMesh:
             self.ground_pass = TexturedQuadPass(pico, fragment_shader=GROUND_FRAGMENT,
                 extra_uniforms=(*SHADOW_UNIFORMS, "groundOrigin", "groundRight", "groundDown", "groundForward",
                                 "opacity", "softness"))
-            with self.pass_.batch(), _mesh_bindings(self.get_integer, self.get_indexed, initializing=True):
+            with self.pass_.batch(), _mesh_bindings(self, initializing=True):
                 if pico.SDL_GL_BindTexture(environment["texture"], None, None):
                     raise RuntimeError("플레이어 환경 텍스처를 OpenGL과 연결할 수 없다.")
                 self.environment = gl.glGetIntegerv(gl.GL_TEXTURE_BINDING_2D)
@@ -760,7 +700,7 @@ class PicoRuntimeMesh:
 
     def draw_shadow(self, draws, x, y, scale, opacity, softness, *, reuse_for_body=True):
         if draws is not self.depth_pose:
-            with self.timings.scope(self.mesh_scope + ".shadow_depth"), self.pass_.batch(), _mesh_bindings(self.get_integer, self.get_indexed):
+            with self.timings.scope(self.mesh_scope + ".shadow_depth"), self.pass_.batch(), _mesh_bindings(self):
                 self._begin_target(self.light_fbo, (self.shadow_size, self.shadow_size))
                 gl.glUniform1i(self.pass_.uniforms["depthOnly"], 1)
                 self.shadow_draws += self._draw_pose(draws)
@@ -800,7 +740,7 @@ class PicoRuntimeMesh:
     def paint(self, draws, x, y, scale, *, energy_color=(1., 1., 1.), rim=(0., 0., 0., 0.), fade=None,
               opacity=1., tint=(1., 1., 1.), tint_mix=0., brightness=1.):
         p = self.pico
-        with self.timings.scope(self.mesh_scope + ".submit"), self.pass_.batch(), _mesh_bindings(self.get_integer, self.get_indexed):
+        with self.timings.scope(self.mesh_scope + ".submit"), self.pass_.batch(), _mesh_bindings(self):
             self._begin_target(self.fbo, self.size)
             self._color_state(energy_color, self_shadow=draws is self.shadowed, rim=rim, fade=fade,
                               tint=tint, tint_mix=tint_mix, brightness=brightness)
@@ -862,8 +802,7 @@ class PicoRuntimeMesh:
             try:
                 draws = self.body(name, seconds, False, angles, upper_held=("weapon_sword",),
                                   back=back, group_visibility=group_visibility)
-                with self.timings.scope(self.mesh_scope + ".echo_prepare"), self.pass_.batch(), _mesh_bindings(
-                        self.get_integer, self.get_indexed):
+                with self.timings.scope(self.mesh_scope + ".echo_prepare"), self.pass_.batch(), _mesh_bindings(self):
                     self._begin_target(self.fbo, self.size)
                     self._color_state(energy_color, tint=tint, tint_mix=tint_mix)
                     submissions = self._draw_pose(draws)

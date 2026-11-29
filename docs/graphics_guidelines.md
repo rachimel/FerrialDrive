@@ -30,7 +30,12 @@ Ferrial Drive의 렌더링, 셰이더, GPU 자원, 아틀라스, 화면 합성 �
 
 `native_gl`은 OpenGL 4.3 Core 프로필 컨텍스트를 만든다. ADV와 `--render-driver opengl`은 SDL의 호환 프로필 렌더러를 쓰며, 공통 렌더 코드는 두 컨텍스트에서 동작해야 한다.
 
-- 즉시 모드, 고정 행렬·고정 배열, `GL_QUADS`, 속성 스택을 `native_gl` 경로에 추가하지 않는다. `glPushAttrib`와 `GL_TEXTURE_2D` 활성화 전환은 `fdrive_native_gl`이 없는 SDL 경로에서만 쓴다. `native_gl`은 바꿀 상태를 조회해 복원한다.
+- 즉시 모드, 고정 행렬·고정 배열, `GL_QUADS`, 속성 스택을 `native_gl` 경로에 추가하지 않는다. `glPushAttrib`와 `GL_TEXTURE_2D` 활성화 전환은 `fdrive_native_gl`이 없는 SDL 경로에서만 쓴다.
+- `native_gl`의 셰이더 패스는 `NativeGlRenderer.shader_pass`로 감싼다(`SdlOpenGLPass.batch`와 `EnemyGlSheet.frame`이 사용한다). 패스 경계에서는 상태를 조회하지 않고 [고정 계약과 렌더러 값](world_render_restructure.md#0단계-감사-결과)으로 되돌린다. 서로 다른 객체의 패스 중첩은 오류다. 패스 종료가 되돌리는 항목은 프로그램, 유닛 0의 2D 바인딩, 블렌드 식, 색 마스크, 깊이·컬링 끔, 뷰포트, 시저다. 그 밖의 계약 상태(VAO·버퍼·SSBO·다른 텍스처 유닛·깊이 함수 등)와 직접 바꾼 FBO는 **바꾼 코드가 패스 안에서 되돌린다.** 블렌드 사용·계수와 clear 색은 이전 값에 기대지 말고 쓰기 전에 설정한다.
+- `native_gl`의 메시 그리기는 패스 안에서 `NativeGlRenderer.mesh_state`(`_mesh_bindings`)를 연다. 런타임 메시는 직접 OpenGL 전용이다. SSBO 바인딩 0·1, VAO, 그리기 FBO, 텍스처 유닛 0~3, 깊이·컬링·폴리곤 오프셋 설정을 조회 없이 계약값으로 되돌린다. 메시 패스가 이 범위 밖의 상태를 바꾸면 `mesh_state`의 범위를 함께 넓힌다.
+- 패스 안의 지역 저장·복원은 `SdlOpenGLPass.outer_binding`·`outer_storage_binding`으로 되돌릴 값을 얻는다. native는 `gl_pass.NATIVE_OUTER_BINDINGS`의 감사한 값, SDL과 표에 없는 이름은 조회다. 바깥 지역 스코프가 같은 대상을 바인딩한 채 부르는 곳에서는 쓰지 않고 `integer`로 조회한다(`AtlasTextureBindings.apply`, `InstancedQuads.upload_rows`의 텍스처). 표에 이름이나 호출처를 추가할 때는 실제 값을 대조한다.
+- `native_gl`의 픽셀 unpack 설정은 업로드 범위 밖에서 GL 기본값(정렬 4, 나머지 0)이고 unpack 버퍼는 0이다. 바꾼 코드는 그 범위에서 되돌린다. `ComputeParticles`(SSBO 0~6)는 군집 경로의 SSBO 바인딩(6번 이후) 안에서 열지 않는다.
+- 군집 SSBO·간접 버퍼 바인딩, 그림자 `depth_pass`, 로딩·드문 업로드는 계속 조회한다.
 - `native_gl`은 컨텍스트 생성 때 기본 VAO를 바인딩한다. VAO를 바꾼 코드는 `0`이 아니라 `NativeGlRenderer.default_vao` 또는 조회해 둔 이전 값으로 복원한다. 기본 그리기 중 프로그램이나 VAO를 바꾼 코드는 `_end_draw`로 상태를 다시 준비하게 한다.
 - 캔버스 좌표로 그리는 셰이더는 `NativeGlRenderer._projection`을 uniform으로 받는다.
 - GLSL은 `#version 330 core` 또는 `430 core`로 쓰고 바이트 문자열에는 ASCII만 쓴다. 이 PC의 Intel 드라이버는 `330 core`의 `gl_FragColor`도 컴파일하므로 컴파일 성공을 규격 준수의 근거로 삼지 않는다.

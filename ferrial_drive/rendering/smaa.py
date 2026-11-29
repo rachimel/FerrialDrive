@@ -153,7 +153,7 @@ class Smaa1x:
     @contextmanager
     def bind_input(self, sampler, unit, texture, *, sdl=False):
         sampler.glActiveTexture(0x84C0 + unit)
-        previous = sampler.integer(0x8069)
+        previous = sampler.outer_binding(0x8069)
         try:
             if sdl:
                 if self.pico.SDL_GL_BindTexture(texture, None, None):

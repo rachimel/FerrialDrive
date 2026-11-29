@@ -558,7 +558,7 @@ class PartShadowMap:
     @contextmanager
     def bind_texture(self, sampler, unit_index, texture):
         sampler.glActiveTexture(0x84C0 + unit_index)
-        old = sampler.integer(0x8069)
+        old = sampler.outer_binding(0x8069)
         try:
             sampler.glBindTexture(0x0DE1, texture.value)
             sampler.glActiveTexture(0x84C0)

@@ -212,11 +212,8 @@ class ComputeSwordTrail(SdlOpenGLPass):
 
     @contextmanager
     def state(self):
-        generic,indexed = self.integer(SSBO_BINDING),[]
-        for index in range(3):
-            value = ct.c_int()
-            self.glGetIntegeri_v(SSBO_BINDING,index,ct.byref(value))
-            indexed.append(value.value)
+        generic = self.outer_binding(SSBO_BINDING)
+        indexed = [self.outer_storage_binding(index) for index in range(3)]
         try:
             for index,name in enumerate(self.buffers):
                 self.glBindBufferBase(SSBO,index,name)

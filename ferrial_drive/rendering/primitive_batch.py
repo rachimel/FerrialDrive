@@ -94,8 +94,8 @@ class PrimitiveInstances(SdlOpenGLPass):
     @contextmanager
     def _packed_float_rows(self):
         values = ((0x0CF5, 4), (0x0CF2, 0), (0x0CF3, 0), (0x0CF4, 0), (0x0CF0, 0))
-        previous = tuple((key, self.integer(key)) for key, _ in values)
-        buffer = self.integer(0x88EF)
+        previous = tuple((key, self.outer_binding(key)) for key, _ in values)
+        buffer = self.outer_binding(0x88EF)
         try:
             self.glBindBuffer(0x88EC, 0)
             for key, value in values:
