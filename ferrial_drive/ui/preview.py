@@ -127,10 +127,10 @@ class HudPreview:
             enemy = self.enemies[self.selected_target_id]
             target = TargetInfo(enemy["name"], enemy["health"])
         px, py = self.player_world
-        contacts = tuple(RadarContact((entry["position"][0] - px) / settings["aim_range_pixels"],
-                                      (py - entry["position"][1]) / settings["aim_range_pixels"],
-                                      *entry["position"])
-                         for entry in self.enemies.values() if entry["health"].current > 0)
+        contacts = tuple(RadarContact((x - px) / settings["aim_range_pixels"],
+                                      (py - y) / settings["aim_range_pixels"], x, y)
+                         for target_id, entry in self.enemies.items() if entry["health"].current > 0
+                         for x, y in (self.target_position(target_id),))
         loadouts = tuple(LoadoutInfo(WeaponInfo(**entry["melee"]), WeaponInfo(**entry["ranged"]))
                          for entry in data["loadouts"])
         hud = HudState(Health(**data["player_health"]), target, data["combo_count"],
@@ -222,7 +222,7 @@ class HudPreview:
             return
         width, height = self.preset["target_body_size_pixels"]
         width, height = width * amount, height * amount
-        x, y = self.camera.world_to_screen(self.enemies[self.selected_target_id]["position"])
+        x, y = self.camera.world_to_screen(self.target_position(self.selected_target_id))
         body = Rect(x - width / 2, y - 12 * amount, width, height)
         self.state = replace(self.state, target_body=body)
 
@@ -244,6 +244,26 @@ class HudPreview:
         self.target_hit.clear()
         self.lock_motion.select(self.selected_target_id, self.state.target_body)
 
+    # 표적 좌표는 아래 네 함수로 읽는다. 저장 위치를 바꿀 때 이 함수만 교체한다.
+    def target_position(self, target_id):
+        """표적 중심의 월드 화면 좌표."""
+        return self.enemies[target_id]["position"]
+
+    def target_anchor(self, target_id):
+        """록온·브레이크 표시 기준. 본체 좌표가 없으면 중심이다."""
+        entry = self.enemies[target_id]
+        return entry.get("body_position", entry["position"])
+
+    def target_bounds(self, target_id, default=None):
+        """표시 사각형. 없으면 default, default도 없으면 중심의 1×1 사각형이다."""
+        entry = self.enemies[target_id]
+        bounds = entry.get("world_bounds", default)
+        return (*entry["position"], 1, 1) if bounds is None else bounds
+
+    def target_position_m(self, target_id):
+        """지면 미터 좌표. 없는 표적은 None이다."""
+        return self.enemies[target_id].get("position_m")
+
     def nearest_visible_lookup(self):
         """최근접 표적의 배열 계산. 배열 좌표가 없는 HUD는 None이다."""
         return None
@@ -255,14 +275,14 @@ class HudPreview:
             self.camera.update(self.player_world, self.mouse, delta_seconds)
         current = self.enemies.get(self.selected_target_id)
         mouse_world = (self.camera.screen_to_world(self.mouse, include_feedback=False) if self.mouse is not None else
-                       current["position"] if current is not None else self.player_world)
+                       self.target_position(self.selected_target_id) if current is not None else self.player_world)
         if active_visible_ids is not None:
             selected = self.auto_target.selected_id
             entry = self.enemies.get(selected)
             retained = (self.targets_enabled and entry is not None and selected not in excluded_target_ids
                         and self.target_is_active(entry))
             target_id = self.auto_target.update_visible(
-                self.enemies, active_visible_ids if self.targets_enabled else (), retained,
+                self.target_position, active_visible_ids if self.targets_enabled else (), retained,
                 mouse_world, delta_seconds, preferred_id, switch_delay_seconds,
                 nearest_of=self.nearest_visible_lookup())
         else:
@@ -270,7 +290,7 @@ class HudPreview:
             keys = self.enemies if acquisition_ids is None else acquisition_ids
             if acquisition_ids is not None and selected in self.enemies and selected not in keys:
                 keys = (*keys, selected)
-            candidates = ((key, entry["position"]) for key in keys
+            candidates = ((key, self.target_position(key)) for key in keys
                                if key not in excluded_target_ids and (entry := self.enemies.get(key)) is not None
                                and self.target_is_active(entry)) if self.targets_enabled else ()
             if acquisition_ids is None:
@@ -295,21 +315,21 @@ class HudPreview:
             px, py = self.player_world
             extent = limit * max(1, self.config.data["radar"]["range_units"])
             radar_contacts = tuple(RadarContact((x - px) / limit, (py - y) / limit, *self.camera.world_to_screen((x, y)))
-                                  for entry in self.enemies.values() if self.target_is_active(entry)
-                                  for x, y in (entry["position"],)
+                                  for key, entry in self.enemies.items() if self.target_is_active(entry)
+                                  for x, y in (self.target_position(key),)
                                   if abs(x - px) <= extent and abs(y - py) <= extent)
         self.set_hud(radar_contacts=radar_contacts)
         for track in self.lock_motion.tracks:
             if track.target_id in self.enemies:
-                track.body = self.lock_body_rect(track, self.enemies[track.target_id])
+                track.body = self.lock_body_rect(track, track.target_id)
         for track in self.defeated_targets.tracks:
-            x, y = self.camera.world_to_screen(self.enemies[track['target_id']]['position'])
+            x, y = self.camera.world_to_screen(self.target_position(track['target_id']))
             body = track['body']
             track['body'] = Rect(x - body.width / 2, y - 12 * body.width / self.preset['target_body_size_pixels'][0],
                                  body.width, body.height)
 
-    def lock_body_rect(self, track, entry):
-        x, y = self.camera.world_to_screen(entry["position"])
+    def lock_body_rect(self, track, target_id):
+        x, y = self.camera.world_to_screen(self.target_position(target_id))
         width, height = track.body.width, track.body.height
         return Rect(x - width / 2, y - 12 * width / self.preset["target_body_size_pixels"][0], width, height)
 
@@ -466,8 +486,9 @@ class HudPreview:
         channel, left, right = self.energy_geometry()
         ratio = EnergyCharge.from_state(self.state).arrival_ratio
         destination = tuple(a + (b - a) * ratio for a, b in zip(left, right))
-        enemy = self.enemies.get(self.selected_target_id if target_id is None else target_id)
-        start = self.camera.world_to_screen(enemy["position"]) if enemy else self.config.actor_anchor("target")
+        source_id = self.selected_target_id if target_id is None else target_id
+        enemy = self.enemies.get(source_id)
+        start = self.camera.world_to_screen(self.target_position(source_id)) if enemy else self.config.actor_anchor("target")
         side = 1 if start[0] > self.camera.world_to_screen(self.player_world)[0] else -1
         bend_x = max(left[0] + 18, min(right[0] - 18, destination[0] + side * settings['approach_offset_pixels']))
         below = min(self.config.window['height'] - 12,
@@ -526,7 +547,7 @@ class HudPreview:
                 group = groups.group_by_target[target_id]
                 amounts[group] = amounts.get(group, 0) + applied
             else:
-                position = enemy["position"]
+                position = self.target_position(target_id)
                 direction = tuple(a - b for a, b in zip(position, self.player_world))
                 self.damage_numbers.add(target_id, applied, *position, direction=direction if any(direction) else None,
                                         immediate_group=popup_group)
@@ -877,7 +898,7 @@ class HudPreview:
 
     def actor(self, owner, opacity):
         r, c = self.renderer, self.config.colors
-        x, y = self.camera.world_to_screen(self.player_world if owner == "player" else self.enemies[owner]["position"])
+        x, y = self.camera.world_to_screen(self.player_world if owner == "player" else self.target_position(owner))
         if owner == "player" and self.player_interpolator is not None:
             playback = self.player_combo if self.player_combo.active else self.player_idle
             settings = self.config.data["v2"]["player_asset"]

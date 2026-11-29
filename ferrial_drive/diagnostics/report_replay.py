@@ -99,7 +99,7 @@ class ReportReplay:
         mouse = (w * (.5 + .25 * cos(i * .018)), h * (.5 + .2 * sin(i * .018)))
         entry = app.hud.enemies.get(target)
         if entry is not None and app.hud.target_is_active(entry):
-            x, y = app.camera.world_to_screen(entry["position"], include_feedback=False)
+            x, y = app.camera.world_to_screen(app.hud.target_position(target), include_feedback=False)
             mouse = max(0, min(w - 1, round(x))), max(0, min(h - 1, round(y)))
         keys = []
         if motion in ("약출력 대시", "강출력 대시", "부스트"):

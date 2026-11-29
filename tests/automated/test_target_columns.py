@@ -1,5 +1,6 @@
 """표적 배열 경로가 dict 경로와 같은 시야·레이더 결과를 내는지 창 없이 검사한다."""
 
+from contextlib import contextmanager
 from dataclasses import replace
 from math import hypot
 import os
@@ -31,6 +32,18 @@ class TargetColumnTests(unittest.TestCase):
         app.bind_hud_world()
         return app
 
+    @contextmanager
+    def dict_oracle(self, hud):
+        """dict 반복 경로를 비교 기준으로 쓰는 동안만 항목에 접근 함수의 좌표를 채운다."""
+        values = {key: (hud.target_position(key), hud.target_bounds(key)) for key in hud.enemies}
+        for key, (position, bounds) in values.items():
+            hud.enemies[key].update(position=position, world_bounds=bounds)
+        try:
+            yield
+        finally:
+            for key in values:
+                del hud.enemies[key]["position"], hud.enemies[key]["world_bounds"]
+
     def assert_same(self, hud):
         columns = hud.target_columns
         self.assertTrue(columns.matches(hud.enemies))
@@ -38,12 +51,13 @@ class TargetColumnTests(unittest.TestCase):
         for with_radar in (False, True):
             hud._visible_geometry = None
             found = MovementHud._world_contacts(hud, with_radar)
-            hud.target_columns = None
-            try:
-                hud._visible_geometry = None
-                expected = MovementHud._world_contacts(hud, with_radar)
-            finally:
-                hud.target_columns, hud._visible_geometry = columns, None
+            with self.dict_oracle(hud):
+                hud.target_columns = None
+                try:
+                    hud._visible_geometry = None
+                    expected = MovementHud._world_contacts(hud, with_radar)
+                finally:
+                    hud.target_columns, hud._visible_geometry = columns, None
             self.assertEqual(found, expected)
             counts.append((len(found[0]), len(found[1])))
         return counts[1]
@@ -129,23 +143,25 @@ class TargetColumnTests(unittest.TestCase):
                         hud.distance_switch.update(far_ratio=far_ratio, near_ratio=0.0, closer_ratio=closer_ratio)
                         results = []
                         for backend in (columns, None):
-                            hud.target_columns = backend
-                            hud.selected_target_id = selected
-                            hud.distance_switch_active = active
-                            hud.manual_lock_remaining_seconds = 0
-                            preferred, found, delay = hud.distance_switch_preference(set(visible), 0)
-                            results.append((preferred, set(found), delay, hud.distance_switch_active))
+                            with self.dict_oracle(hud):
+                                hud.target_columns = backend
+                                hud.selected_target_id = selected
+                                hud.distance_switch_active = active
+                                hud.manual_lock_remaining_seconds = 0
+                                preferred, found, delay = hud.distance_switch_preference(set(visible), 0)
+                                results.append((preferred, set(found), delay, hud.distance_switch_active))
+                                hud.target_columns = columns
                         hud.target_columns = columns
                         self.assertEqual(results[0], results[1], (selected, far_ratio, closer_ratio, active))
                         outcomes.add((results[0][0] is None, results[0][0] == selected, len(results[0][1])))
         self.assertGreater(len(outcomes), 3)
 
         # 커서 최근접. 적 위치와 정확히 같은 점, 두 적의 중점, 화면 밖을 포함한다.
-        positions = [hud.enemies[key]["position"] for key in ordered]
+        positions = [hud.target_position(key) for key in ordered]
         cursors = [positions[0], positions[-1], tuple((a + b) / 2 for a, b in zip(positions[0], positions[1])),
                    (0.0, 0.0), tuple(hud.player_world)]
         for mx, my in cursors:
-            expected = min((hypot(hud.enemies[key]["position"][0] - mx, hud.enemies[key]["position"][1] - my), key)
+            expected = min((hypot(hud.target_position(key)[0] - mx, hud.target_position(key)[1] - my), key)
                            for key in visible)
             self.assertEqual(columns.nearest(visible, mx, my), expected)
         self.assertIsNone(columns.nearest(set(), 0, 0))
@@ -166,18 +182,19 @@ class TargetColumnTests(unittest.TestCase):
         columns = app.hud.target_columns
         keys = set(columns.keys[:40])
         origin_x, origin_y, zoom, half_width, half_height = 13.25, -7.5, 2.5, 960.0, 540.0
-        exact = {key: hypot((app.hud.enemies[key]["position"][0] - origin_x) * zoom / half_width,
-                            (app.hud.enemies[key]["position"][1] - origin_y) * zoom / half_height) for key in keys}
+        exact = {key: hypot((app.hud.target_position(key)[0] - origin_x) * zoom / half_width,
+                            (app.hud.target_position(key)[1] - origin_y) * zoom / half_height) for key in keys}
         projection = origin_x, origin_y, zoom, half_width, half_height
         self.assertEqual(columns.nearest(keys, *projection), min((value, key) for key, value in exact.items()))
         limit = sorted(exact.values())[len(exact) // 2]
         self.assertEqual(columns.ids_closer_than(keys, limit, *projection),
                          {key for key, value in exact.items() if value < limit})
 
-    def test_small_encounter_uses_dict_path(self):
+    def test_small_encounter_keeps_columns(self):
         app = self.make_app(20)
-        self.assertFalse(app.hud.target_columns.matches(app.hud.enemies))
-        self.assertTrue(app.hud._world_contacts(True)[0])
+        visible, contacts = self.assert_same(app.hud)
+        self.assertTrue(visible)
+        self.assertTrue(contacts)
 
 
 if __name__ == "__main__":

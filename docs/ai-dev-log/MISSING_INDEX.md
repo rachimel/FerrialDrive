@@ -1539,6 +1539,13 @@
 - REASON(U2) [[FDLOG_MISSING_REASON:FDLOG-20261130-humanoid-batch64:U2]]. 검색 단서: `AOT로 실행하지마`.
 - CAUSE(I2) [[FDLOG_MISSING_CAUSE:FDLOG-20261130-humanoid-batch64:I2]]. 검은 캡처의 원인.
 
+## FDLOG-20261130-hud-target-accessors
+
+- [HUD 표적 읽기 창구](2026-11-30-hud-target-accessors.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-hud-target-accessors:scope]]. 개별 발언 시각. 검색 단서: `그러면 array로 하자`.
+- REASON(U2) [[FDLOG_MISSING_REASON:FDLOG-20261130-hud-target-accessors:U2]]. 캐시 최적화를 요청한 이유. 검색 단서: `GPU 캐시 미스`.
+- ACCEPTANCE(A1-A2) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261130-hud-target-accessors:A1-A2]]. 2·3단계와 캐시 계획의 수용.
+- ACCEPTANCE(A3) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261130-hud-target-accessors:A3]]. 표적 후보의 배열 질의 방식.
+
 ## FDLOG-20261130-gpuview
 
 - [GPUView 분석](2026-11-30-gpuview-combat-stall.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-gpuview:scope]]. 검색 단서: `캡쳐 끝 나옴`.

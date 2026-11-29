@@ -44,15 +44,15 @@ class NewCombatActionsTests(unittest.TestCase):
         target = app.find_sword_target(enemy.enemy_id)
         app.bind_hud_world()
         self.assertIs(app.sword_targets, unchanged)
-        bounds = app.hud.enemies[enemy.enemy_id]["world_bounds"]
+        bounds = app.hud.target_bounds(enemy.enemy_id)
         app.enemy_sprite_bounds = {enemy.profile.kind: (-5, -10, 10, 14)}
         app.bind_hud_world()
         self.assertIs(app.find_sword_target(enemy.enemy_id), target)
-        self.assertNotEqual(app.hud.enemies[enemy.enemy_id]["world_bounds"], bounds)
-        bounds = app.hud.enemies[enemy.enemy_id]["world_bounds"]
+        self.assertNotEqual(app.hud.target_bounds(enemy.enemy_id), bounds)
+        bounds = app.hud.target_bounds(enemy.enemy_id)
         app.enemy_sprite_bounds[enemy.profile.kind] = (-8, -12, 16, 20)
         app.bind_hud_world()
-        self.assertNotEqual(app.hud.enemies[enemy.enemy_id]["world_bounds"], bounds)
+        self.assertNotEqual(app.hud.target_bounds(enemy.enemy_id), bounds)
         center = app.targets_by_id[enemy.enemy_id].center_xy
         enemy.profile = replace(enemy.profile, height_pixels=enemy.profile.height_pixels + 3)
         app.bind_hud_world()
@@ -63,8 +63,8 @@ class NewCombatActionsTests(unittest.TestCase):
         self.assertNotEqual(target.position_m, enemy.position_xy)
         self.assertEqual(app.find_sword_target(enemy.enemy_id).position_m, enemy.position_xy)
         live = app.targets_by_id[enemy.enemy_id]
-        self.assertIs(app.hud.enemies[enemy.enemy_id]["position"], live.center_xy)
-        self.assertIs(app.hud.enemies[enemy.enemy_id]["position_m"], live.position_m)
+        self.assertEqual(app.hud.target_position(enemy.enemy_id), live.center_xy)
+        self.assertEqual(app.hud.target_position_m(enemy.enemy_id), live.position_m)
         previous_center = live.center
         for _ in range(3):
             enemy.position_m += Vec2(2, -1)
