@@ -60,6 +60,10 @@ class MapLayout:
     guard_drone: tuple
     arena_spawn_area: tuple
     size_m: tuple
+    # 바닥 라이트맵과 문 그림자의 설정. 없으면 조명을 그리지 않는다. `texture`는 절대 경로다.
+    lighting: dict | None = None
+    # 이 맵에서 HUD 미니맵 패널의 가로·세로에 곱하는 배율.
+    minimap_scale: float = 1.0
 
     def zone_at(self, point_m):
         """지점을 포함하는 첫 구역. 어느 구역에도 없으면 None."""
@@ -196,7 +200,7 @@ def load_layout(path):
     walls = data["walls"]
     if min(walls[key] for key in ("height_m", "gate_height_m", "thickness_pixels", "edge_pixels",
                                   "segment_pixels", "bay_pixels", "pillar_pixels",
-                                  "door_lead_pixels", "door_body_pixels")) <= 0 or min(walls["side_height_m"], walls["front_height_m"]) < 0 or walls["gate_open_seconds"] <= 0:
+                                  "door_lead_pixels", "door_body_pixels")) <= 0 or min(walls["side_height_m"], walls["front_height_m"], walls["gate_open_stub_m"]) < 0 or walls["gate_open_seconds"] <= 0:
         raise ValueError("벽 높이와 두께가 유효하지 않다.")
     zones = tuple(surface(entry) for entry in data["zones"])
     ids = [zone.surface_id for zone in zones]
@@ -206,7 +210,22 @@ def load_layout(path):
     if min(min(value) for value in everything) < 0:
         raise ValueError("구역 좌표는 맵 원점의 오른쪽 아래에 있어야 한다.")
     points = {name: tuple(point(value) for value in data[name]) for name in POINT_LISTS}
+    lighting = data.get("lighting")
+    if lighting is not None:
+        positive = ("texel_pixels", "shadow_blur_pixels", "ao_blur_pixels", "gate_feather_pixels")
+        # 문 그림자의 방향·진하기는 구운 벽 라이트맵과 따로 정한다.
+        strengths = lighting["shadow_strength"], lighting["ao_strength"], lighting["gate_shadow_strength"]
+        casts = lighting["cast_m"], lighting["gate_cast_m"]
+        if (min(lighting[key] for key in positive) <= 0 or not all(0 <= value < 1 for value in strengths)
+                or not all(len(cast) == 2 and all(isfinite(value) for value in cast) for cast in casts)):
+            raise ValueError("바닥 조명 설정이 유효하지 않다.")
+        lighting = {**lighting, "texture": (path.parent / lighting["texture"]).resolve()}
+    minimap_scale = data.get("minimap_scale", 1.0)
+    if not (isfinite(minimap_scale) and minimap_scale > 0):
+        raise ValueError("minimap_scale은 양수여야 한다.")
     return MapLayout(
+        minimap_scale=minimap_scale,
+        lighting=lighting,
         materials=materials,
         background_color=data["background_color"],
         border=border,

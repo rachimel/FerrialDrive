@@ -70,7 +70,8 @@ class MovementApplication:
     def __init__(self, config_path, *, demo=False, capture=None, capture_frame=1, report=None, script=None, profile=None,
                  record_directory=None, record_step=2, settings_file=None, mute=False, theme_file=None,
                  preview_frame=None, preview_control=None, preview_hidden=False,
-                 mesh_catalog=None, mesh_texture_size=None, balance_overrides=None, ultimate_save=None):
+                 mesh_catalog=None, mesh_texture_size=None, balance_overrides=None, ultimate_save=None,
+                 map_path=None):
         self.config_path = Path(config_path).resolve()
         self.config = read_json(self.config_path)
         balance_overrides = balance_overrides or {}
@@ -142,6 +143,14 @@ class MovementApplication:
         self.entities = EntityRegistry()
         self.projectile_storage = projectile_storage(self.entities)
         self.controller = LocomotionController(movement, registry=self.entities)
+        self.stage = None
+        if map_path is not None:
+            from ferrial_drive.level.combat_stage import CombatStage
+
+            self.stage = CombatStage(map_path, player_radius_m=movement.radius_m, textured=not demo)
+            self.controller.constraint = self.stage.constrain
+            self.controller.spawn_m = self.stage.player_start
+            self.controller.reset()
         split = self.config.get("upper_lower", {})
         self.aim_follow = (AimFollow(AimFollowSettings(**split["follow"]), yaw_degrees=45)
                            if split.get("enabled", False) else None)
@@ -377,9 +386,15 @@ class MovementApplication:
             if self.sword_effects:
                 self.sword_effects.trajectory = PoseBladeTrajectory(self.pose_tracks, self.sword_effects.trajectory)
         self.loading_progress(0.93, "훈련장 준비")
-        self.ground = TrainingGroundView(self.renderer, self.projection, self.style,
-                                        None if self.demo else self.path("ground"),
-                                        sample_colors=self.ground_effects is not None or bool(self.sword_effects))
+        if self.stage:
+            self.stage.open(self.renderer, self.projection, self.controller)
+            if self.hud:
+                self.stage.bind_minimap(self.hud)
+            self.ground = self.stage
+        else:
+            self.ground = TrainingGroundView(self.renderer, self.projection, self.style,
+                                            None if self.demo else self.path("ground"),
+                                            sample_colors=self.ground_effects is not None or bool(self.sword_effects))
         if self.mesh_data is not None:
             self.weapon_durations.update({name: row["duration_seconds"] for name, row in self.mesh_data.combat_motions.items()})
             self.sword_swap_trajectory = BladeTrajectory.load(self.mesh_data.path("sword_swap.json"))
@@ -507,6 +522,8 @@ class MovementApplication:
         if self.sound_cues:
             self.sound_cues.reset()
         self.rim_elapsed_seconds = 0
+        if self.stage:
+            self.stage.reset()
         self.controller.reset()
         if self.aim_follow:
             self.aim_follow.reset(45)
@@ -1566,6 +1583,10 @@ class MovementApplication:
                     self.show_shadow = not self.show_shadow
                 elif self.debug_controls and event.key == p.SDLK_i:
                     self.interpolation_enabled = not self.interpolation_enabled
+                elif (self.stage and self.debug_controls and not self.paused
+                      and event.key in (p.SDLK_6, p.SDLK_7, p.SDLK_8, p.SDLK_9, p.SDLK_0)):
+                    # 1~4는 에너지·레벨 확인 키라 맵의 게이트 1~5는 6~0을 쓴다.
+                    self.stage.toggle_gate((p.SDLK_6, p.SDLK_7, p.SDLK_8, p.SDLK_9, p.SDLK_0).index(event.key))
                 elif self.debug_controls and event.key in (p.SDLK_1, p.SDLK_2, p.SDLK_3) and not self.paused:
                     self.set_energy_level(event.key - p.SDLK_1 + 1)
                 elif (event.key == p.SDLK_SPACE and not self.paused and not self.casting_ultimate and not self.break_assault
@@ -1678,6 +1699,8 @@ class MovementApplication:
             self.controller.update(dt, movement, self.aim(), dash=options["dash"], face_movement=False)
         else:
             (self.combat or self.controller).update(dt, movement, self.aim(), **options)
+        if self.stage:
+            self.stage.update(dt)
         if self.aim_follow:
             target = self.controller.facing if casting or assault else self.aim()
             yaw = degrees(atan2(target[1],target[0])) if any(target) else self.aim_follow.upper_yaw_degrees
@@ -2167,6 +2190,8 @@ class MovementApplication:
             self.draw_demo(x, y)
             yaw = self.upper_lower_angles()[0]
         self.draw_world_effects(x, y, sprite_scale, yaw)
+        if self.stage:
+            self.stage.draw_front(self.camera, self.window_size)
         return x, y
 
     def draw_world_effects(self, x, y, sprite_scale, yaw):

@@ -8,6 +8,7 @@ from math import hypot
 
 from .border import border_tiles, boundary_loops, fitted_tiles, screen_offset, threshold_tiles
 from .layout import tile_polygon
+from .lighting import gate_shadow_layers, lightmap_pieces
 
 
 def rgba(color, alpha=255):
@@ -54,11 +55,16 @@ class MapFloorView:
         self.textures = {}
         self.missing_textures = []
         self.batches = []
+        self.lightmap = self.lightmap_batch = None
+        self.gate_shadows = []
+        # 조명은 조명 설정이 있는 맵의 재질 표시에서만 그린다.
+        self.lit = textured and layout.lighting is not None
         try:
             if textured:
                 self._load_textures()
             self._build_batches()
             self._build_edges()
+            self.set_openness({gate.gate_id: 0.0 for gate in layout.gates})
         except BaseException:
             self.close()
             raise
@@ -76,6 +82,28 @@ class MapFloorView:
                 raise OSError(f"바닥 텍스처를 열 수 없다: {material.texture}")
             p.SDL_SetTextureScaleMode(texture, p.SDL_ScaleModeLinear)
             self.textures[name] = texture
+        if self.layout.lighting is not None:
+            self._load_lightmap(self.layout.lighting["texture"])
+
+    def _load_lightmap(self, path):
+        p = self.pico
+        if not path.is_file():
+            self.missing_textures.append("lightmap")
+            return
+        self.lightmap = p.IMG_LoadTexture(p.renderer, str(path).encode("utf-8"))
+        if not self.lightmap:
+            raise OSError(f"라이트맵을 열 수 없다: {path}")
+        p.SDL_SetTextureScaleMode(self.lightmap, p.SDL_ScaleModeLinear)
+        p.SDL_SetTextureBlendMode(self.lightmap, p.SDL_BLENDMODE_BLEND)
+        self.lightmap_batch = TriangleBatch(p, lightmap_pieces(self.layout), (255, 255, 255, 255))
+
+    def set_openness(self, openness):
+        """`{게이트 id: 0~1}`에 맞춰 문짝이 바닥에 드리우는 그림자를 다시 만든다."""
+        if not self.lit:
+            return
+        self.gate_shadows = [TriangleBatch(self.pico, [(points, ((0, 0),) * len(points)) for points in pieces],
+                                           (0, 0, 0, alpha))
+                             for pieces, alpha in gate_shadow_layers(self.layout, openness) if pieces]
 
     def _build_batches(self):
         # 구역을 모두 그린 뒤 바닥 표시를 겹친다.
@@ -135,6 +163,17 @@ class MapFloorView:
                 batch.color = previous
             else:
                 self.submit(texture, batch, project, wide)
+        if not flat:
+            self._draw_lighting(project, wide)
+
+    def _draw_lighting(self, project, visible_m):
+        """바닥을 모두 그린 뒤 검은색의 알파 합성으로 어둡게 한다. 벽과 기체는 이 뒤에 그린다."""
+        if self.lightmap_batch is not None:
+            self.submit(self.lightmap, self.lightmap_batch, project, visible_m)
+        if self.gate_shadows:
+            self.pico.SDL_SetRenderDrawBlendMode(self.pico.renderer, self.pico.SDL_BLENDMODE_BLEND)
+            for batch in self.gate_shadows:
+                self.submit(None, batch, project, visible_m)
 
     def submit(self, texture, batch, project, visible_m):
         vertex_count, index_count = batch.build(project, visible_m)
@@ -148,6 +187,10 @@ class MapFloorView:
         for texture in self.textures.values():
             self.pico.SDL_DestroyTexture(texture)
         self.textures.clear()
+        if self.lightmap:
+            self.pico.SDL_DestroyTexture(self.lightmap)
+        self.lightmap = self.lightmap_batch = None
+        self.gate_shadows = []
         self.batches = []
 
 

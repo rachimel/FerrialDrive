@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "completed_text": "훈련 구간 완료",
+  "objectives": [
+    {"id": "leave_start", "text": "START 출구 통과", "area": [[465, 195], [520, 295]]},
+    {"id": "move_markers", "text": "이동 훈련 지점 통과", "area": [[650, 195], [700, 295]]},
+    {"id": "enter_training", "text": "무장·방어 훈련장 진입", "area": [[782, 195], [880, 295]]},
+    {"id": "enter_arena", "text": "종합 평가장 진입", "area": [[1310, 195], [1390, 295]]},
+    {"id": "reach_end", "text": "END 구역 도착", "area": [[1380, 1250], [1840, 1477.5]]}
+  ]
+}
