@@ -787,6 +787,7 @@ class MovementApplication:
             repeated_intensity = min(1., (5 / cast.attack.hit_count) ** .5)
         damage_hits = []
         damage_by_index = {}
+        effect_hits = []
         for index, target_id, hit_index in due_hits:
             entry = self.hud.enemies.get(target_id)
             if entry is None or (entry["health"].current == 0 and not entry.get("defeat_deferred")):
@@ -802,11 +803,16 @@ class MovementApplication:
                 intensity = 1.0 if hit_index == 0 else repeated_intensity
                 position = Vec2(*self.hud.target_position(target_id))
                 angle = cut_angle + .37 * (index % 3 - 1) + .29 * hit_index
-                lifetime = self.ultimate_visuals.emit_hit(effects, position, angle, intensity)
-                if hit_index == 0:
-                    lifetime = max(lifetime, self.emit_ultimate_hit_accents(position, angle, target_id))
-                cast.hit_effect_end_seconds = max(cast.hit_effect_end_seconds, cast.elapsed_seconds + lifetime)
+                effect_hits.append((target_id, position, angle, intensity, hit_index == 0))
                 shake = True
+        if effect_hits:
+            # 효과는 프레임 단위로 모아 생성 수를 제한한다. 피해·소리는 모든 타격에 적용한다.
+            contact = self.sword_effects.contact_effects if self.sword_effects else None
+            lifetime = self.ultimate_visuals.emit_frame(
+                effects, effect_hits, cast.elapsed_seconds, accent=self.emit_ultimate_hit_accents,
+                contact=contact, level=self.ultimate.level(self.hud.state.hud.active_loadout_index),
+                priority_id=self.hud.selected_target_id)
+            cast.hit_effect_end_seconds = max(cast.hit_effect_end_seconds, cast.elapsed_seconds + lifetime)
         if damage_hits:
             cast.killed |= self.hud.damage_targets(damage_hits, overkill=True, groups=cast.damage_groups)
         if cast.damage_groups is not None and not cast.target_hit_schedule:
@@ -833,10 +839,11 @@ class MovementApplication:
                                      ultimate_cooldown_duration_seconds=duration)
             self.sync_ultimate_hud()
 
-    def emit_ultimate_hit_accents(self, position, angle, target_id):
+    def emit_ultimate_hit_accents(self, position, angle, target_id, *, energy=True, sparks=True):
         contact = self.sword_effects.contact_effects if self.sword_effects else None
         level = self.ultimate.level(self.hud.state.hud.active_loadout_index)
-        return self.ultimate_visuals.emit_accents(position, angle, target_id, contact, level)
+        return self.ultimate_visuals.emit_accents(position, angle, target_id, contact, level,
+                                                  energy=energy, sparks=sparks)
 
     def resolve_ultimate_defeats(self, target_ids):
         self.hud.resolve_ultimate_defeats(target_ids)

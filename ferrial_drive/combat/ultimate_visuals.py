@@ -8,14 +8,19 @@ from math import atan2, cos, hypot, radians, sin
 from random import Random
 
 from ferrial_drive.animation import smooth_step
+from ferrial_drive.combat.effect_budget import EffectBudget, select_requests
 from ferrial_drive.combat.geometry import Vec2
-from ferrial_drive.combat.hit_shockwaves import ENERGY_PARTICLE_LIFETIME_SECONDS
+from ferrial_drive.combat.hit_shockwaves import (ENERGY_PARTICLE_LIFETIME_SECONDS, MAX_ENERGY_PARTICLES,
+                                                 SWORD_ENERGY_PARTICLES)
 from ferrial_drive.combat.locomotion import direction_name
+from ferrial_drive.rendering.pico_ultimate_effects import HIT_LIFETIME_SECONDS
 from ferrial_drive.ui.components import Rect
 from ferrial_drive.ui.energy import energy_color
 
 LINE_HEIGHT_PIXELS = 54
 DEFAULT_SWORD_ANCHOR = (21, -66)
+# 섬광 렌더러에는 보관 상한이 없어 궁극기에서 동시에 유지할 목표 수를 정한다.
+MAX_HIT_FLASHES = 768
 
 
 def rgb(color):
@@ -35,6 +40,7 @@ class UltimateVisuals:
         self.player_blur = config.get("ultimate_player_blur")
         self.effect_color = self.accent_color = self.colors[0]
         self.impact_frame = None
+        self._budgets = {}
 
     def begin(self, level, *, sword_cast, overdrive_red=None):
         """시전 레벨의 효과색을 고른다. Overdrive 검 궁극기는 강조색을 붉게 섞는다."""
@@ -43,6 +49,7 @@ class UltimateVisuals:
         if sword_cast and overdrive_red is not None:
             self.accent_color = energy_color(self.effect_color, overdrive_red, 1)
         self.impact_frame = None
+        self._budgets = {}
 
     def line(self, cast):
         return tuple(Vec2(*self.projection.project((point.x, point.y))) + Vec2(0, -LINE_HEIGHT_PIXELS)
@@ -72,24 +79,84 @@ class UltimateVisuals:
         dx, dy = self.projection.project((cast.direction.x, cast.direction.y))
         return atan2(dy, dx), (dx, dy)
 
+    def _select(self, name, capacity, lifetime_seconds, count, now_seconds, priority):
+        budget = self._budgets.get(name)
+        if budget is None or (budget.capacity, budget.lifetime_seconds) != (capacity, lifetime_seconds):
+            budget = self._budgets[name] = EffectBudget(capacity, lifetime_seconds)
+        return select_requests(budget, count, now_seconds, priority)
+
+    def emit_frame(self, effects, hits, now_seconds, *, accent, contact, level, priority_id=None):
+        """한 프레임의 타격 효과를 예산 안에서 만들고 가장 긴 남은 수명을 돌려준다.
+
+        hits는 (표적 ID, 위치, 각도, 강도, 첫 타 여부)다. accent(위치, 각도, ID, energy=, sparks=)는
+        첫 타의 보조 효과를 만든다. 생략한 효과도 수명에는 반영해 연출 종료 시점을 앞당기지 않는다.
+        """
+        if not hits:
+            return 0
+        shockwaves = self.hit_shockwaves
+        wave_lifetime = shockwaves.profiles["sword_ultimate"]["lifetime_seconds"]
+        priority = [index for index, hit in enumerate(hits) if hit[0] == priority_id]
+        flashes = self._select("flash", MAX_HIT_FLASHES, HIT_LIFETIME_SECONDS, len(hits), now_seconds, priority)
+        waves = (self._select("wave", shockwaves.max_count, wave_lifetime, len(hits), now_seconds, priority)
+                 if shockwaves.enabled else set())
+        lifetime = HIT_LIFETIME_SECONDS
+        if shockwaves.enabled:
+            lifetime = max(lifetime, wave_lifetime)
+        for index, (_, position, angle, intensity, _) in enumerate(hits):
+            if index in flashes:
+                lifetime = max(lifetime, self.emit_flash(effects, position, angle, intensity))
+            if index in waves:
+                self.emit_wave(position)
+        first = [hit for hit in hits if hit[4]]
+        if not first:
+            return lifetime
+        priority = [index for index, hit in enumerate(first) if hit[0] == priority_id]
+        energy = self._select("energy", MAX_ENERGY_PARTICLES // SWORD_ENERGY_PARTICLES,
+                              ENERGY_PARTICLE_LIFETIME_SECONDS[1], len(first), now_seconds, priority)
+        sparks, has_sparks = set(), bool(contact and contact.settings.get("enabled", True))
+        if has_sparks:
+            spark_seconds = contact.settings["spark_seconds"]
+            capacity = max(1, contact.settings["max_sparks"] // contact.settings["sparks_per_hit"])
+            sparks = self._select("sparks", capacity, spark_seconds, len(first), now_seconds, priority)
+        for index, (target_id, position, angle, _, _) in enumerate(first):
+            if index in energy or index in sparks:
+                lifetime = max(lifetime, accent(position, angle, target_id,
+                                                energy=index in energy, sparks=index in sparks))
+            if has_sparks and index not in sparks:
+                lifetime = max(lifetime, contact.metal_spark_lifetime(self.spark_random(target_id)))
+        return max(lifetime, ENERGY_PARTICLE_LIFETIME_SECONDS[1])
+
+    @staticmethod
+    def spark_random(target_id):
+        """불꽃 난수는 표적 이름으로 고정한다."""
+        return Random(sum(map(ord, target_id)))
+
+    def emit_flash(self, effects, position, angle, intensity):
+        return effects.emit_hit(position, angle, rgb(self.effect_color), intensity)
+
+    def emit_wave(self, position):
+        return self.hit_shockwaves.emit((position.x, position.y), source="sword_ultimate", color=self.accent_color)
+
     def emit_hit(self, effects, position, angle, intensity):
         """베기 자국과 궁극기 충격파를 내고 남은 효과 수명을 돌려준다."""
-        lifetime = effects.emit_hit(position, angle, rgb(self.effect_color), intensity)
-        if self.hit_shockwaves.emit((position.x, position.y), source="sword_ultimate", color=self.accent_color):
+        lifetime = self.emit_flash(effects, position, angle, intensity)
+        if self.emit_wave(position):
             lifetime = max(lifetime, self.hit_shockwaves.profiles["sword_ultimate"]["lifetime_seconds"])
         return lifetime
 
-    def emit_accents(self, position, angle, target_id, contact, level):
+    def emit_accents(self, position, angle, target_id, contact, level, *, energy=True, sparks=True):
         """첫 타의 에너지 구슬과 금속 불꽃. 불꽃 난수는 표적 이름으로 고정한다."""
-        ring_radius = self.hit_shockwaves.profiles["sword_ultimate"]["radius_pixels"]
-        self.hit_shockwaves.emit_energy_particles(
-            (position.x, position.y), self.accent_color, sword=True,
-            reach_pixels=ring_radius * self.orb_reach_multiplier, radius_multiplier=self.orb_radius_multiplier)
-        lifetime = ENERGY_PARTICLE_LIFETIME_SECONDS[1]
-        if contact:
+        lifetime = 0
+        if energy:
+            ring_radius = self.hit_shockwaves.profiles["sword_ultimate"]["radius_pixels"]
+            self.hit_shockwaves.emit_energy_particles(
+                (position.x, position.y), self.accent_color, sword=True,
+                reach_pixels=ring_radius * self.orb_reach_multiplier, radius_multiplier=self.orb_radius_multiplier)
+            lifetime = ENERGY_PARTICLE_LIFETIME_SECONDS[1]
+        if contact and sparks:
             level = min(level, len(contact.level_size_scales))
             axis = Vec2(cos(angle), sin(angle))
-            spark_lifetime = contact.emit_metal_sparks(position, axis, Random(sum(map(ord, target_id))),
+            spark_lifetime = contact.emit_metal_sparks(position, axis, self.spark_random(target_id),
                                                        level_scale=contact.level_size_scales[level - 1])
             lifetime = max(lifetime, spark_lifetime)
         return lifetime

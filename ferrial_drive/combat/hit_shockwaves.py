@@ -6,6 +6,9 @@ from random import Random
 
 
 ENERGY_PARTICLE_LIFETIME_SECONDS = (.22, .43)
+MAX_ENERGY_PARTICLES = 4096
+# 검 명중 한 번의 에너지 오브 수
+SWORD_ENERGY_PARTICLES = 48
 
 
 @dataclass(frozen=True)
@@ -110,7 +113,7 @@ class HitShockwaves:
 
     def emit_energy_particles(self, origin, color, *, sword, collect=False, reach_pixels=None, radius_multiplier=1):
         rng = self.particle_random
-        count = 48 if sword else 24
+        count = SWORD_ENERGY_PARTICLES if sword else 24
         reach = (180 if sword else 124.5) if reach_pixels is None else reach_pixels
         if not isfinite(reach) or reach <= 0 or not isfinite(radius_multiplier) or radius_multiplier <= 0:
             raise ValueError("에너지 오브 확산 거리와 크기 배율은 양수 유한값이어야 한다.")
@@ -127,8 +130,8 @@ class HitShockwaves:
             group.append(EnergyParticle(origin, (cos(angle)*distance, sin(angle)*distance),
                                                  radius, self.time_seconds,
                                                  rng.uniform(*ENERGY_PARTICLE_LIFETIME_SECONDS), color, rgb))
-        if len(self.particles) > 4096:
-            del self.particles[:-4096]
+        if len(self.particles) > MAX_ENERGY_PARTICLES:
+            del self.particles[:-MAX_ENERGY_PARTICLES]
         return tuple(carriers)
 
     def emit(self, origin, *, source="enemy", color="#9DDFEA", key=None, direction=(1, 0),
