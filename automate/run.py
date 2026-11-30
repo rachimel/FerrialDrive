@@ -9,6 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 ROUTES = {
+    "setup-env": "automate/setup_env.py",
     "render-batch": "automate/build_render_batch.py",
     "audio-engine": "automate/build_audio_engine.py",
     "enemy-crowd-atlas": "automate/enemy_crowd_atlas.py",

@@ -62,7 +62,26 @@ JRPG식 3/4 Top-Down 화면과 사전 렌더링한 2D 에셋을 사용한다.
 
 루트 `Unit Test Runner.lnk`를 열고 `tests/sword_movement_test.py`를 선택하거나 열린 Runner 창에 드롭한다. `python tests/sword_movement_test.py`로도 직접 실행한다. [실행·입력·설정](samples/sword_movement/README.md)을 따른다.
 
-UI와 전투 실행 환경은 Python 3.11 이상에서 `python -m pip install -r requirements-ui.txt`로 준비한다. 전투 오디오와 WAV 미리보기는 CMake와 C 컴파일러를 설치한 환경에서 `python automate/run.py audio-engine`으로 한 번 빌드한다. Windows에서는 x64 Visual Studio C++ 빌드 도구를 사용한다. 플레이어 메시 렌더러는 NumPy를 사용한다. Pico2D는 창·입력을 맡고 Numba와 orjson은 전투 수치 계산과 아틀라스 JSON 읽기에 사용한다. [역할별 폰트와 이용 조건](data/fonts/README.md)은 저장소에 포함한다.
+## 실행 환경 설치 (Windows x64)
+
+필요한 것은 **Python 3.13(64비트, `py` 실행기 포함)** 이다. 네이티브 확장까지 빌드하려면 CMake 3.20 이상(PATH에 등록)과 Visual Studio의 `C++를 사용한 데스크톱 개발`도 설치한다. 저장소 루트에서 `setup.bat`을 실행한다.
+
+```powershell
+.\setup.bat
+```
+
+`setup.bat`은 `.venv`를 만들고 [`requirements.txt`](requirements.txt)를 설치한 뒤, 없는 네이티브 확장(오디오 엔진, C++ 군집 렌더 확장)을 빌드하고 확인 결과를 출력한다. 설치에는 인터넷 연결이 필요하다. 오디오 엔진의 첫 빌드는 고정 버전 miniaudio 원본을 GitHub에서 받아 SHA-256을 확인한다. 확장 빌드에 실패해도 게임은 실행할 수 있으며, 오디오 엔진이 없으면 효과음·음악이 나오지 않고 렌더 확장이 없으면 Python 경로를 사용한다.
+
+| 옵션 | 동작 |
+| --- | --- |
+| `--check` | 설치·빌드 없이 현재 상태만 확인 |
+| `--tools` | 제작 도구 의존성([`requirements-tools.txt`](requirements-tools.txt))까지 설치 |
+| `--skip-native` | 네이티브 확장 빌드 생략 |
+| `--rebuild-native` | 이미 있는 확장도 다시 빌드 |
+
+다른 가상환경 폴더를 쓰려면 환경 변수 `FDRIVE_VENV`에 지정한다. 설치 후 `.venv\Scripts\python.exe main.py`로 실행한다. **게임 에셋(`data/`)은 저장소에 포함하지 않으므로** 에셋이 없으면 `main.py --demo`를 사용한다.
+
+UI와 전투 실행 환경의 나머지 구성은 다음과 같다. 플레이어 메시 렌더러는 NumPy를 사용한다. Pico2D는 창·입력을 맡고 Numba와 orjson은 전투 수치 계산과 아틀라스 JSON 읽기에 사용한다. [역할별 폰트와 이용 조건](data/fonts/README.md)은 저장소에 포함한다.
 
 공통 실행기는 Pico2D가 설치된 Python으로 실행한다. 파일 인자 없이 실행하면 대기 GUI가 열린다. 그 창에 `samples/unit_test_runner/basic_flow.py`를 드롭해 두 화면 샘플을 실행한다. 이 샘플은 위 UI 메뉴·전투 HUD와 별개다.
 

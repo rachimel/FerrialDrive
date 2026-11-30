@@ -1,0 +1,7 @@
+# -*- coding: utf-8 -*-
+# 제작 도구까지 쓸 때의 의존성. `setup.bat --tools`가 설치한다.
+# Blender·Unreal 자체와 Unreal용 런타임(automate/README.md)은 포함하지 않는다.
+-r requirements.txt
+-r Tools/portrait_editor/requirements.txt
+-r Tools/font_variant/requirements.txt
+-r Tools/blender_pipeline/requirements.txt
