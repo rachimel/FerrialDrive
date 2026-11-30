@@ -8,7 +8,7 @@ from pathlib import Path
 def launch_movement_test(*, description, application_type=None, encounter_path=None, window_title=None, mesh_catalog=None,
                          settings_file=None):
     from csv import Error as CsvError
-    from ferrial_drive.combat.balance_csv import load_combat_balance_csv
+    from ferrial_drive.combat.balance_csv import DEFAULT_BALANCE_CSV, load_combat_balance_csv
     from ferrial_drive.combat.movement_application import MovementApplication
     from ferrial_drive.rendering.canvas import default_game_render_driver
     from ferrial_drive.runtime import run_application
@@ -16,8 +16,11 @@ def launch_movement_test(*, description, application_type=None, encounter_path=N
     root = Path(__file__).resolve().parents[2]
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--config", type=Path, default=root / "samples/sword_movement/movement_config.json")
-    parser.add_argument("--balance-csv", type=Path, nargs="?", const=root / "combat_balance.csv",
-                        help="시작 시 전투 수치를 덮어쓸 CSV. 경로를 생략하면 프로젝트 루트의 combat_balance.csv를 쓴다.")
+    balance = parser.add_mutually_exclusive_group()
+    balance.add_argument("--balance-csv", type=Path, nargs="?", default=DEFAULT_BALANCE_CSV, const=DEFAULT_BALANCE_CSV,
+                         help="시작 시 전투 수치를 덮어쓸 CSV. 기본값은 프로젝트 루트의 combat_balance.csv다.")
+    balance.add_argument("--no-balance-csv", dest="balance_csv", action="store_const", const=None,
+                         help="CSV를 읽지 않고 설정 JSON의 전투 수치를 쓴다.")
     parser.add_argument("--ultimate-save", type=Path, help="로드아웃별 필살기 성장 저장 파일")
     parser.add_argument("--demo", action="store_true", help="게임 에셋 없는 기본 도형 시연")
     if application_type is None and encounter_path is None:

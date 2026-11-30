@@ -37,6 +37,14 @@
     "decay_margin_seconds": 2,
     "decay_per_second": 0.5
   },
+  "guard": {
+    "reduction_ratio": 0.5,
+    "energy_cost_per_damage": 1,
+    "limit_lv1": 25,
+    "limit_lv2": 35,
+    "limit_lv3": 50,
+    "break_threshold": 150
+  },
   "overdrive": {
     "standby_seconds": 3,
     "cooldown_seconds": 30,

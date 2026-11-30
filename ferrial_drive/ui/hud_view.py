@@ -782,7 +782,7 @@ class UiV2View(UiView):
         return Rect(left - pad, top - pad, right - left + pad * 2, bottom - top + pad * 2)
 
     @themed_widget("health")
-    def player_health(self, hud, geometry, opacity, trailing_ratio, damage_flashes, hit_visual):
+    def player_health(self, hud, geometry, opacity, trailing_ratio, damage_flashes, hit_visual, guard_status=""):
         r, c = self.renderer, self.config.colors
         dx, dy = self.health_hit_offset(hit_visual)
         shape = tuple((x + dx, y + dy) for x, y in geometry.hp_shape)
@@ -796,6 +796,20 @@ class UiV2View(UiView):
                    shape=shape, border=border, damage_flashes=damage_flashes)
         r.text(value, x, top - value_height - gap, "v2_hp", c["text"], opacity)
         r.text("HP", x + value_width + 9, top - hp_height - gap, "hud_small", c["muted"], opacity)
+        if guard_status:
+            self.guard_icon(guard_status, geometry, (dx, dy), opacity)
+
+    def guard_icon(self, status, geometry, offset, opacity):
+        """레벨 칸 위의 가드 방패. 꺼짐·고갈은 흐리게, 돌파는 파손 문양으로 표시한다."""
+        settings = self.style["guard_icon"]
+        size = settings["size_pixels"]
+        broken = status == "broken"
+        left = max(x for x, _ in geometry.level_shape) - settings["right_inset_pixels"] - size + offset[0]
+        top = min(y for _, y in geometry.level_shape) - settings["gap_pixels"] - size + offset[1]
+        alpha = opacity * (settings["inactive_opacity"] if status in ("off", "depleted") else 1)
+        self.renderer.image(self.config.path.parent / settings["images"]["broken" if broken else "intact"],
+                            Rect(left, top, size, size), alpha,
+                            tint=self.config.colors["warning" if broken else "text"])
 
     def resource_blur_is_local(self, speed):
         settings = self.style['resource_hit_blur']
@@ -815,7 +829,8 @@ class UiV2View(UiView):
             velocity = hit_visual.velocity_pixels_per_second
             local = (abs(velocity[0]) > 1 or abs(velocity[1]) > 1) and self.resource_blur_is_local(hypot(*velocity))
             if not local:
-                self.player_health(state.hud, geometry, opacity, trailing_ratio, damage_flashes, HealthHitVisual())
+                self.player_health(state.hud, geometry, opacity, trailing_ratio, damage_flashes, HealthHitVisual(),
+                                   state.guard_status)
                 self.panel_layer(geometry.energy_body, self.config.colors["panel"], opacity,
                                  grain=True, effect_surface=geometry.energy_channel)
             elif self._panel_y_ranges is None:
@@ -850,7 +865,8 @@ class UiV2View(UiView):
         r, c = self.renderer, self.config.colors
         geometry = resource_geometry(self.layout, self.style["level_bevel_pixels"])
         if self._panel_draw_phase != "content":
-            self.player_health(state.hud, geometry, opacity, player_trailing_ratio, damage_flashes, hit_visual)
+            self.player_health(state.hud, geometry, opacity, player_trailing_ratio, damage_flashes, hit_visual,
+                               state.guard_status)
         x, y, width, height = self.layout["energy_bar"]
         outline, channel = geometry.energy_outline, geometry.energy_channel
         charge = 1 if state.overdrive else state.overdrive_charge_ratio
