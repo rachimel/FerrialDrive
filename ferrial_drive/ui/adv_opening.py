@@ -44,21 +44,41 @@ class AdvOpeningBackground:
             self.sampler.release()
             self.sampler = None
 
+    def _cover(self, canvas_size):
+        """비율을 유지해 화면을 채우는 대상 사각형."""
+        width, height = canvas_size
+        image_width, image_height = self.size
+        scale = max(width / image_width, height / image_height)
+        target_width, target_height = round(image_width * scale), round(image_height * scale)
+        return self.pico.SDL_Rect((width - target_width) // 2, (height - target_height) // 2,
+                                  target_width, target_height)
+
+    def draw_into(self, target, source=None, opacity=1.0):
+        """원본의 source 영역(기본 전체)을 화면의 target 영역에 그린다."""
+        if not self.texture:
+            return
+        pico = self.pico
+        source = source or self.source
+        with shadow_opacity(pico, self.texture, opacity):
+            if self.sampler:
+                self.sampler.draw(self.texture, self.size, source, target)
+            else:
+                pico.SDL_RenderCopy(pico.renderer, self.texture, byref(source), byref(target))
+
+    def draw_strip(self, canvas_size, top, height, offset_x, opacity):
+        """화면의 가로 띠 한 줄을 옆으로 밀어 다시 그린다."""
+        if not self.texture:
+            return
+        cover = self._cover(canvas_size)
+        image_width, image_height = self.size
+        ratio = image_height / cover.h
+        source_top = max(0, min(image_height - 1, round((top - cover.y) * ratio)))
+        source_height = max(1, min(image_height - source_top, round(height * ratio)))
+        source = self.pico.SDL_Rect(0, source_top, image_width, source_height)
+        self.draw_into(self.pico.SDL_Rect(cover.x + offset_x, top, cover.w, height), source, opacity)
+
     def draw(self, renderer, canvas_size, elapsed_seconds):
         opacity = smooth_step(elapsed_seconds / OPENING_FADE_SECONDS)
-        if opacity <= 0:
+        if opacity <= 0 or not self.texture:
             return
-        width, height = canvas_size
-        pico = self.pico
-        target = pico.SDL_Rect(0, 0, width, height)
-        if self.texture:
-            image_width, image_height = self.size
-            scale = max(width / image_width, height / image_height)
-            target_width, target_height = round(image_width * scale), round(image_height * scale)
-            target = pico.SDL_Rect((width - target_width) // 2, (height - target_height) // 2,
-                                   target_width, target_height)
-            with shadow_opacity(pico, self.texture, opacity):
-                if self.sampler:
-                    self.sampler.draw(self.texture, self.size, self.source, target)
-                else:
-                    pico.SDL_RenderCopy(pico.renderer, self.texture, byref(self.source), byref(target))
+        self.draw_into(self._cover(canvas_size), opacity=opacity)
