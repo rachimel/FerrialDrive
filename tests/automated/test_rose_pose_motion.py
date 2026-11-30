@@ -52,7 +52,7 @@ class RosePoseMotionTest(unittest.TestCase):
         self.assertTrue(set(seen) <= {0.0, 1.0})
         self.assertEqual(seen[-1], 0.0)
 
-    def test_body_angles_stay_inside_limit_while_overshooting(self):
+    def test_body_angles_stay_inside_soft_limit(self):
         player = new_player()
         peak = 0.0
         for index in (1, 2, 3, 4, 5, 6, 7, 0):
@@ -115,6 +115,41 @@ class RosePoseMotionTest(unittest.TestCase):
             values += [frame[motion.FINGER_PARAM] for frame in play(player, frames)]
         # 내려치기는 빠르게 하되, 드는 쪽은 한 프레임에 튀지 않는다
         self.assertLess(max(b - a for a, b in zip(values, values[1:])), 0.35)
+
+    def test_transition_reaches_every_pose_and_stays(self):
+        player = new_player()
+        for index in range(len(player.poses)):
+            player.select(index)
+            play(player, 60)
+            for name, value in player.target.items():
+                self.assertAlmostEqual(player.current[name], value, delta=1e-6, msg=f'{index} {name}')
+
+    def test_transition_does_not_overshoot_or_swing_back(self):
+        for name in ('ParamAngleZ', 'ParamAngleX', 'ParamBodyAngleZ'):
+            player = new_player()
+            player.select(1)
+            values = [frame[name] for frame in play(player, 60)]
+            self.assertTrue(all(b >= a - 1e-6 for a, b in zip(values, values[1:])), name)
+            self.assertLessEqual(max(values), player.target[name] + 1e-6, name)
+
+    def test_transition_has_no_jump_when_interrupted(self):
+        player = new_player()
+        values = []
+        for index, frames in ((1, 12), (2, 9), (0, 15), (1, 60)):
+            player.select(index)
+            values += [frame['ParamAngleZ'] for frame in play(player, frames)]
+        steps = [b - a for a, b in zip(values, values[1:])]
+        # 한 프레임의 속도 변화가 작아야 방향 전환이 끊겨 보이지 않는다
+        self.assertLess(max(abs(b - a) for a, b in zip(steps, steps[1:])), 1.5)
+
+    def test_transition_swap_dips_once_and_returns(self):
+        player = new_player()
+        player.toggle_outfit()
+        values = [frame['ParamBodyAngleY'] for frame in play(player, 60)]
+        self.assertLess(max(abs(b - a) for a, b in zip([0.0, *values], values)), 1.0)  # 첫 프레임부터 튀지 않는다
+        self.assertLess(min(values), -2.0)
+        self.assertLessEqual(max(values), 1e-6)
+        self.assertAlmostEqual(values[-1], 0.0, delta=1e-6)
 
     def test_unknown_hand_setting_is_rejected(self):
         with self.assertRaises(ValueError):
