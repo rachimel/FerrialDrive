@@ -55,6 +55,38 @@ class InteractiveCaptureTests(unittest.TestCase):
         self.assertEqual(summary["paths"]["report_sample"]["working_set_bytes_max_frame"], 30)
         self.assertIn("| report_sample |", render_report({"benchmark": result}))
 
+    def test_draw_stage_parts_sum_and_counters_split_by_phase(self):
+        usage = {"available": True, "working_set_bytes": 0, "private_bytes": 0}
+        cost = {"record": 0, "memory": 0}
+
+        def spend(record, memory):
+            cost["record"] += record * 1_000_000
+            cost["memory"] += memory * 1_000_000
+
+        app = SimpleNamespace(running=True, update=lambda dt: spend(2, 3), draw=lambda: spend(5, 7))
+        pico = SimpleNamespace(renderer=None, SDL_RenderFlush=lambda renderer: spend(11, 0))
+        canvas = SimpleNamespace(pico=pico, present=lambda: spend(100, 100))
+        with patch("ferrial_drive.runtime.poll_events", return_value=[]), \
+             patch("ferrial_drive.diagnostics.frame_benchmark.bind_gl", return_value=lambda: None), \
+             patch("ferrial_drive.diagnostics.frame_benchmark.process_memory", side_effect=usage.copy):
+            options = dict(interactive=True, frames=3, warmup=1, paced=False, measure_gpu_draw=False)
+            result = benchmark_program(app, canvas, record_cost_ns=lambda: cost["record"],
+                                       memory_read_ns=lambda: cost["memory"], **options)
+            plain = benchmark_program(app, canvas, **options)
+        for row in result["frames"]:
+            parts = row["draw_call_ms"] + row["draw_flush_ms"] + row["draw_measure_ms"]
+            self.assertAlmostEqual(parts, row["draw_submit_ms"], places=6)
+            self.assertEqual((row["update_record_ms"], row["draw_record_ms"],
+                              row["update_memory_read_ms"], row["draw_memory_read_ms"]), (2, 16, 3, 7))
+        report = render_report({"benchmark": result})
+        self.assertIn("## 그리기 단계 분해", report)
+        self.assertIn("| 그리기 단계 · 함수 구간 기록 | 16.00 | 16.00 | 16.00 | 16.00 |", report)
+        self.assertNotIn("record_ms", "".join(plain["frames"][0]))
+        self.assertIn("| 그리기 단계 · 함수 구간 기록 | 미측정 |", render_report({"benchmark": plain}))
+        for row in plain["frames"]:
+            del row["draw_call_ms"]
+        self.assertNotIn("## 그리기 단계 분해", render_report({"benchmark": plain}))
+
     def test_combat_events_follow_actual_calls_and_match_retained_frame(self):
         hud = SimpleNamespace(state=SimpleNamespace(hud=SimpleNamespace(active_loadout_index=0,
                                                                         active_weapon_kind="ranged")),

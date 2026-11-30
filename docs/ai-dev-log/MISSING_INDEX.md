@@ -1560,6 +1560,11 @@
 - [플레이어 자동 가드](2026-11-30-player-guard.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-player-guard:scope]]. 검색 단서: `자동 가드는 있어야함`.
 - CAUSE(I1) [[FDLOG_MISSING_CAUSE:FDLOG-20261130-player-guard:I1]]. 밸런스 CSV 값이 바뀐 경위. 검색 단서: 커밋 `3e3e110`.
 
+## FDLOG-20261130-draw-stage-split
+
+- [그리기 단계 분해](2026-11-30-draw-stage-split.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-draw-stage-split:scope]]. 개별 발언 시각. 검색 단서: `실제 렌더 제출이 13ms 인지`.
+- REASON(U2) [[FDLOG_MISSING_REASON:FDLOG-20261130-draw-stage-split:U2]]. 재그룹을 요청한 이유.
+
 ## FDLOG-20261130-swap-slot-icon
 
 - [백웨폰 전환 슬롯 아이콘·패널](2026-11-30-swap-slot-icon.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-swap-slot-icon:scope]]. 검색 단서: `백 웨폰 슬롯 아이콘`.

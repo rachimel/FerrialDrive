@@ -100,7 +100,8 @@ def combat_state_sample(program):
 def benchmark_program(program, canvas, *, target_fps=165, frames=600, warmup=120, paced=True,
                       before_step=None, interactive=False, sample_capacity=3600, on_status=None, on_sample=None,
                       measure_gpu_draw=True, should_continue=None, frame_trace=None, measure_phase_memory=False,
-                      replay_deltas=None, capture_frame=None, full_call_trace=None, draw_api_probe=None):
+                      replay_deltas=None, capture_frame=None, full_call_trace=None, draw_api_probe=None,
+                      record_cost_ns=None, memory_read_ns=None):
     """직접 조작은 실제 경과 시간·전체 입력을 사용한다. 창·enter/exit는 호출자가 소유한다."""
     from ferrial_drive.runtime import poll_events
 
@@ -160,6 +161,14 @@ def benchmark_program(program, canvas, *, target_fps=165, frames=600, warmup=120
             cycles_started = thread_cycles() if trace_update and thread_cycles else None
             thread_started = thread_time_ns() if trace_update else 0
             events_done = perf_counter()
+            # 누적 계측 카운터의 구간 차이로 갱신과 그리기의 비용을 나눈다.
+            counters = {}
+            if record_cost_ns is not None:
+                counters["record"] = record_cost_ns
+            if memory_read_ns is not None or phase_memory is not None:
+                counters["memory_read"] = lambda: ((memory_read_ns() if memory_read_ns is not None else 0)
+                                                   + (phase_memory.read_ns if phase_memory is not None else 0))
+            before_update = {key: read() for key, read in counters.items()}
             update_dt = delta_seconds if interactive else 1 / target_fps
             if replay_deltas is not None and measured:
                 update_dt = replay_deltas[index - warmup]
@@ -168,6 +177,7 @@ def benchmark_program(program, canvas, *, target_fps=165, frames=600, warmup=120
             if not program.running:
                 break
             updated = perf_counter()
+            after_update = {key: read() for key, read in counters.items()}
             thread_updated = thread_time_ns() if trace_update else 0
             cycles_ended = thread_cycles() if cycles_started is not None else None
             if memory:
@@ -177,11 +187,15 @@ def benchmark_program(program, canvas, *, target_fps=165, frames=600, warmup=120
                 timer.begin(gpu_sink)
             with phase("draw_submit"):
                 with draw_api_probe.frame(number) if measured and draw_api_probe else nullcontext():
+                    call_started = perf_counter()
                     program.draw()
+                    call_done = perf_counter()
                     flush_sdl_renderer(pico)
+                    flushed = perf_counter()
             if measured and timer:
                 timer.end()
             drawn = perf_counter()
+            after_draw = {key: read() for key, read in counters.items()}
             thread_drawn = thread_time_ns() if trace_update else 0
             # 캡처는 present 전의 화면을 읽어야 한다. 걸린 시간은 모든 성능 구간에서 제외한다.
             if measured and capture_frame is not None:
@@ -213,6 +227,12 @@ def benchmark_program(program, canvas, *, target_fps=165, frames=600, warmup=120
                        "draw_submit_ms": (drawn-updated)*1000, "present_ms": (presented-captured)*1000,
                        "work_ms": (presented-started-capture_seconds)*1000,
                        "interval_ms": (ended-started-capture_seconds)*1000}
+                # 세 값의 합은 draw_submit_ms다. 계측 항목은 이 안에 포함된 값이라 더하지 않는다.
+                row.update(draw_call_ms=(call_done-call_started)*1000, draw_flush_ms=(flushed-call_done)*1000,
+                           draw_measure_ms=(call_started-updated + drawn-flushed)*1000)
+                for key in counters:
+                    row[f"update_{key}_ms"] = (after_update[key] - before_update[key]) / 1e6
+                    row[f"draw_{key}_ms"] = (after_draw[key] - after_update[key]) / 1e6
                 if capture_frame is not None:
                     row["capture_ms"] = capture_seconds*1000
                 # 단계 시간을 모두 잰 뒤에 읽는다. 계측 옵션과 무관하게 적 수별 구간을 나눈다.

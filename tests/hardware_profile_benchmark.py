@@ -378,6 +378,10 @@ def run_worker(args, applied, profile):
                                     measure_gpu_draw=not (args.gpu_passes or args.no_gpu_timer), frame_trace=frame_trace,
                                     measure_phase_memory=args.memory_paths,
                                     should_continue=within_commit_budget if commit_limit else None,
+                                    record_cost_ns=((lambda probe=probe: probe.instrumentation_ns)
+                                                    if probe.originals else None),
+                                    memory_read_ns=((lambda memory=probe.memory: memory.read_ns)
+                                                    if probe.originals and probe.memory else None),
                                     replay_deltas=replay.deltas if replay else None,
                                     capture_frame=capture_frame if checkpoints else None,
                                     full_call_trace=full_call_trace, draw_api_probe=draw_api_probe)
