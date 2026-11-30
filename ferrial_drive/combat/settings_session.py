@@ -37,8 +37,10 @@ class SettingsSession:
         quarter = self.audio_settings.get("volume_at_25_percent", maximum / 2)
         position = settings.effects_volume_percent
         if position <= 25:
-            return quarter * (position / 25)
-        return quarter + (maximum - quarter) * ((position - 25) / 75)
+            gain = quarter * (position / 25)
+        else:
+            gain = quarter + (maximum - quarter) * ((position - 25) / 75)
+        return gain * settings.output_scale("effects")
 
     def quality_changed(self, settings):
         return asset_quality(self.world_assets(settings)) != asset_quality(self.world_assets(self.current))

@@ -241,6 +241,21 @@ class GameSettingsTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 GameSettings(**invalid)
 
+    def test_effects_gain_follows_master_and_mute_and_reloads_the_running_mixer(self):
+        app = movement_application()
+        app.sound_player = Mock()
+        full = app.effects_volume(GameSettings())
+        self.assertAlmostEqual(app.effects_volume(GameSettings(master_volume_percent=50)), full / 2)
+        for channel in ("master", "effects"):
+            self.assertEqual(app.effects_volume(GameSettings(muted_channels=(channel,))), 0)
+        self.assertEqual(app.effects_volume(GameSettings(muted_channels=("music",))), full)
+        with app.prepare_settings(replace(app.game_settings, muted_channels=("music",))) as apply:
+            apply()
+        app.sound_player.set_volume.assert_not_called()
+        with app.prepare_settings(replace(app.game_settings, muted_channels=("effects",))) as apply:
+            apply()
+        app.sound_player.set_volume.assert_called_once_with(0)
+
     def test_running_loop_reads_the_current_fps_limit(self):
         from types import SimpleNamespace
         from ferrial_drive.runtime import _run_frames
