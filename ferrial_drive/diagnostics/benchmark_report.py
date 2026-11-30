@@ -300,6 +300,8 @@ def render_report(result, limits=None, *, flamegraph=False, ground_flamegraph=Fa
         ("군집 backend / 표적 backend",
          f"{result.get('crowd_backend', '미확인')} / {result.get('target_backend', '미확인')}"),
         ("군집 backend 대체 사유", result.get("crowd_backend_reason") or "없음"),
+        ("PyOpenGL 호출별 오류 검사",
+         {True: "켬", False: "끔"}.get(result.get("pyopengl_per_call_error_check"), "미확인")),
         ("계측 옵션", result.get("instrumentation", "미확인")),
         ("로딩 시간(초)", number(result.get("load_seconds"))),
     ):

@@ -7,6 +7,8 @@ from struct import Struct
 
 from OpenGL import GL
 
+from ferrial_drive.gl_error_check import raise_if_gl_error
+
 from ferrial_drive.diagnostics.gpu_profile import bind_gl
 from .crowd_backend import resolve_crowd_backend
 from .crowd_instance_frame import CrowdInstanceFrame
@@ -172,6 +174,7 @@ class CrowdComputeFrame(CrowdInstanceFrame):
             if self.backend != "python":
                 from .native_crowd_batch import NativeCrowdBatch
                 self.cpp_batch = NativeCrowdBatch(self)
+            raise_if_gl_error(GL, "군집 compute 버퍼")
         except BaseException:
             self.close()
             raise

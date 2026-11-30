@@ -6,6 +6,7 @@ import ctypes as ct
 from OpenGL import GL
 
 from ferrial_drive.diagnostics.gpu_profile import bind_gl
+from ferrial_drive.gl_error_check import raise_if_gl_error
 from .gl_program import FRAGMENT_STAGE, VERTEX_STAGE, ShaderProgram
 
 
@@ -64,6 +65,7 @@ class CrowdInstanceFrame:
             self.buffers = tuple(GL.glGenBuffers(2))
             self.vao = GL.glGenVertexArrays(1)
             self._upload(self.buffers[0], tiles, GL.GL_STATIC_DRAW)
+            raise_if_gl_error(GL, "군집 인스턴스 버퍼")
         except BaseException:
             self.close()
             raise

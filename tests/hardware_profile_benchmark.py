@@ -96,6 +96,7 @@ def run_worker(args, applied, profile):
     from ferrial_drive.diagnostics.gpu_profile import Uhd630Profile
     from ferrial_drive.diagnostics.draw_api_probe import DrawApiProbe
     from ferrial_drive.diagnostics.dxgi_memory import DxgiProcessMemory
+    from ferrial_drive.gl_error_check import per_call_check_active
     from ferrial_drive.diagnostics.texture_metrics import ProcessGpuMemory, bind_gl, process_memory, texture_cache_counter_status
     from ferrial_drive.rendering import PicoCanvas
     from ferrial_drive.settings import GameSettingsStore
@@ -196,6 +197,7 @@ def run_worker(args, applied, profile):
                 dxgi_memory = DxgiProcessMemory(result["actual_gl"]["vendor"])
                 result["gpu_hardware_texture_cache"] = texture_cache_counter_status(canvas.pico)
                 result["resource_samples"] = samples = []
+                result["pyopengl_per_call_error_check"] = per_call_check_active()
 
                 def sample_resources(frame, phase):
                     samples.append({"frame": frame, "phase": phase, "ram": process_memory(),
