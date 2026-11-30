@@ -14,6 +14,7 @@ from PIL import Image
 
 from ferrial_drive.diagnostics.gpu_profile import bind_gl
 
+from ferrial_drive.gl_error_check import raise_if_gl_error
 from .atlas_texture_cache import AtlasTextureCache
 from .gl_pass import SdlOpenGLPass, TexturedQuadPass
 from .part_pbr import PBR_FUNCTIONS, PBR_UNIFORMS
@@ -488,6 +489,7 @@ class PicoRuntimeMesh:
             for name in self.motion_paths:
                 mesh = "enemy" if enemy else {"back_deploy": "back", "missile": "missile"}.get(name, "player")
                 self.motion(name, mesh)
+            raise_if_gl_error(gl, "런타임 메시")
         except BaseException:
             self.close()
             raise

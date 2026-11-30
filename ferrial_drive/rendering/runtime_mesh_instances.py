@@ -6,6 +6,8 @@ from math import ceil
 import numpy as np
 from OpenGL import GL as gl
 
+from ferrial_drive.gl_error_check import raise_if_gl_error
+
 from ferrial_drive.diagnostics.gpu_profile import bind_gl
 from .enemy_part_batch import MAX_SHEET_HEIGHT, SHEET_WIDTH, UPSCALE_GUTTER, SheetLayout, SheetTarget
 from .instanced_quads import InstancedQuads
@@ -146,6 +148,7 @@ class RuntimeMeshInstances:
                 self.upscaler = PartSheetUpscaler(self.pico, "off")
             self.bone_buffer = gl.glGenBuffers(1)
             self._make_color()
+            raise_if_gl_error(gl, "인간형 인스턴스 색상 타깃")
         except BaseException:
             self.close()
             raise
@@ -194,6 +197,7 @@ class RuntimeMeshInstances:
             gl.glUniform1i(uniforms["lightDepth"], 0)
             gl.glUniform2f(uniforms["atlasSize"], *self.shadow_size)
             gl.glUniform2f(uniforms["groundSize"], *mesh.size)
+        raise_if_gl_error(gl, "인간형 인스턴스 그림자 타깃")
         self.storage_bytes += self.shadow_size[0] * self.shadow_size[1] * 4
 
     def begin_frame(self):
