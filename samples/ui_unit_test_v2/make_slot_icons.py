@@ -3,9 +3,100 @@
 """
 
 import json
+from math import hypot
 from pathlib import Path
 
 from PIL import Image, ImageDraw
+
+
+def glyph_center_y(config, canvas):
+    """문양은 패널보다 위에 그려지므로, 패널 중앙은 문양 좌표에서 그만큼 아래다."""
+    settings = config["v2"]["style"]["shared_swap_slot"]
+    drawn = settings["diameter_pixels"] - settings["glyph_inset_pixels"] * 2
+    return canvas / 2 + settings["glyph_lift_pixels"] * canvas / drawn
+
+
+def build_centered_missile_glyph(config, size, color):
+    """흐린 분사 꼬리를 뺀 또렷한 몸통의 중심을 패널 중앙에 맞춘다."""
+    canvas = 1000
+    glyph = build_missile_glyph(canvas, color)
+    left, top, right, bottom = glyph.getchannel("A").point(lambda value: 255 if value > 140 else 0).getbbox()
+    result = Image.new("RGBA", glyph.size)
+    offset = round(canvas / 2 - (left + right) / 2), round(glyph_center_y(config, canvas) - (top + bottom) / 2)
+    result.paste(glyph, offset)
+    return result.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def build_missile_glyph(size, color):
+    """장비 모양 대신 기능을 보여 주는 3연장 미사일. 가운데가 앞에 오고 양옆은 작고 흐리다."""
+    canvas = 1000
+    rgb = tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
+    image = Image.new("RGBA", (canvas, canvas))
+    for dx, dy, opacity, scale in ((-205, -45, .72, .86), (205, 85, .72, .86), (0, -20, 1, 1)):
+        piece = Image.new("RGBA", image.size)
+        draw = ImageDraw.Draw(piece)
+        ink = lambda alpha=1: (*rgb, round(255 * alpha))
+        draw.polygon(((500, 150), (556, 268), (556, 285), (444, 285), (444, 268)), fill=ink())
+        draw.rectangle((444, 305, 556, 610), fill=ink())
+        draw.polygon(((444, 500), (370, 645), (370, 690), (444, 635)), fill=ink())
+        draw.polygon(((556, 500), (630, 645), (630, 690), (556, 635)), fill=ink())
+        draw.polygon(((462, 635), (538, 635), (500, 700)), fill=ink(.8))
+        draw.polygon(((482, 722), (518, 722), (500, 880)), fill=ink(.5))
+        if scale != 1:
+            small = piece.resize((round(canvas * scale),) * 2, Image.Resampling.LANCZOS)
+            piece = Image.new("RGBA", image.size)
+            piece.alpha_composite(small, ((canvas - small.width) // 2,) * 2)
+        piece = piece.rotate(-38, resample=Image.Resampling.BICUBIC, translate=(dx, dy))
+        piece.putalpha(piece.getchannel("A").point(lambda value: round(value * opacity)))
+        image.alpha_composite(piece)
+    return image.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def build_counter_glyph(config, size, color):
+    """흐린 입사선이 바닥에 부딪혀 밝은 화살표로 튕겨 나간다. 특정 무기를 그리지 않는다.
+
+    긴 변은 번갈아 표시하는 미사일 문양의 영역에 맞추고 슬롯 패널의 중앙에 놓는다.
+    """
+    canvas = 1000
+    rgb = tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
+    image = Image.new("RGBA", (canvas, canvas))
+    draw = ImageDraw.Draw(image)
+
+    def ink(alpha=1):
+        return (*rgb, round(255 * alpha))
+
+    def band(a, b, width, fill):
+        length = hypot(b[0] - a[0], b[1] - a[1])
+        nx, ny = -(b[1] - a[1]) / length * width / 2, (b[0] - a[0]) / length * width / 2
+        draw.polygon(((a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny),
+                      (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)), fill=fill)
+
+    start, hit, tip = (190, 270), (445, 640), (840, 205)
+    band(start, hit, 62, ink(.55))
+    origin = hit[0] - 14, hit[1] + 10
+    length = hypot(tip[0] - origin[0], tip[1] - origin[1])
+    ux, uy = (tip[0] - origin[0]) / length, (tip[1] - origin[1]) / length
+    head, head_width = 215, 270
+    neck = tip[0] - ux * head, tip[1] - uy * head
+    band(origin, neck, 78, ink())
+    draw.polygon((tip, (neck[0] - uy * head_width / 2, neck[1] + ux * head_width / 2),
+                  (neck[0] + uy * head_width / 2, neck[1] - ux * head_width / 2)), fill=ink())
+    left, _, right, _ = image.getchannel("A").getbbox()
+    slant, y, height = 28, 755, 56
+    draw.polygon(((left + slant, y), (right, y), (right - slant, y + height), (left, y + height)), fill=ink())
+
+    def visible_box(source):
+        return source.getchannel("A").point(lambda value: 255 if value > 40 else 0).getbbox()
+
+    missile = visible_box(build_missile_glyph(canvas, color))
+    span = max(missile[2] - missile[0], missile[3] - missile[1])
+    piece = image.crop(visible_box(image))
+    scale = span / max(piece.size)
+    piece = piece.resize((round(piece.width * scale), round(piece.height * scale)), Image.Resampling.LANCZOS)
+    center_y = glyph_center_y(config, canvas)
+    result = Image.new("RGBA", image.size)
+    result.alpha_composite(piece, (round(canvas / 2 - piece.width / 2), round(center_y - piece.height / 2)))
+    return result.resize((size, size), Image.Resampling.LANCZOS)
 
 
 def build_slot_icon(config, kind, *, include_panel=True):
@@ -48,20 +139,9 @@ def build_slot_icon(config, kind, *, include_panel=True):
         image.alpha_composite(surface)
 
     if kind == "back_weapon":
-        for mirror in (False, True):
-            shape = tuple((1 - u if mirror else u, v) for u, v in
-                          ((.20, .26), (.27, .19), (.39, .24), (.41, .63), (.32, .72), (.23, .65)))
-            fill(shape, .14)
-            stroke(shape + shape[:1], .9)
-            for y in (.32, .44):
-                stroke(tuple((1 - u if mirror else u, v) for u, v in ((.24, y), (.37, y + .025))), .7)
-        fill(((.46, .36), (.54, .36), (.54, .77), (.46, .77)), .7)
-        for shape in (((.35, .61), (.46, .69)), ((.65, .61), (.54, .69))):
-            stroke(shape, .8)
+        image.alpha_composite(build_centered_missile_glyph(config, size, colors["text"]))
     elif kind == "counter":
-        shield = ((.27, .24), (.73, .24), (.68, .61), (.5, .8), (.32, .61))
-        stroke(shield + shield[:1], .85)
-        stroke(((.38, .56), (.61, .38)), 1)
+        image.alpha_composite(build_counter_glyph(config, size, colors["text"]))
     return image.resize((diameter * 2, diameter * 2), Image.Resampling.LANCZOS)
 
 

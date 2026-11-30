@@ -881,10 +881,11 @@
             ]
         ],
         "style": {
-            "shared_swap_slot": {"diameter_pixels": 120, "gap_pixels": 16, "bottom_margin_pixels": 14,
-                "offset_x_pixels": 42, "cooldown_dim_opacity": 0.22,
+            "shared_swap_slot": {"diameter_pixels": 76, "gap_pixels": 16, "bottom_margin_pixels": 20,
+                "offset_x_pixels": -50, "cooldown_dim_opacity": 0.22,
+                "accent_pixels": 4, "key_gap_pixels": 8, "glyph_lift_pixels": 2,
                 "icon_scale": 1.28, "icon_stroke_pixels": 2.5,
-                "panel_image": "icons/panel_slot.png", "glyph_kinds": ["back_weapon", "counter"], "glyph_inset_pixels": 4,
+                "panel_image": "icons/panel_slot.png", "glyph_kinds": ["back_weapon", "counter"], "glyph_inset_pixels": 3,
                 "images": {"back_weapon": "icons/back_weapon_glyph.png", "counter": "icons/counter_glyph.png", "empty": "icons/empty_slot.png"}},
             "guard_icon": {"size_pixels": 44, "gap_pixels": 6, "right_inset_pixels": 18, "inactive_opacity": 0.28, "broken_seconds": 0.8,
                 "images": {"intact": "icons/guard_glyph.png", "broken": "icons/guard_broken_glyph.png"}},

@@ -1559,3 +1559,7 @@
 
 - [플레이어 자동 가드](2026-11-30-player-guard.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-player-guard:scope]]. 검색 단서: `자동 가드는 있어야함`.
 - CAUSE(I1) [[FDLOG_MISSING_CAUSE:FDLOG-20261130-player-guard:I1]]. 밸런스 CSV 값이 바뀐 경위. 검색 단서: 커밋 `3e3e110`.
+
+## FDLOG-20261130-swap-slot-icon
+
+- [백웨폰 전환 슬롯 아이콘·패널](2026-11-30-swap-slot-icon.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-swap-slot-icon:scope]]. 검색 단서: `백 웨폰 슬롯 아이콘`.
