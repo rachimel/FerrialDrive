@@ -8,9 +8,11 @@ from time import perf_counter, sleep
 from PIL import Image
 
 from ferrial_drive.animation import ease_in_out_quint
-from ferrial_drive.ui.components import Rect
 from ferrial_drive.ui.loading import LoadingCancelled
 from ferrial_drive.ui.pico_renderer import PicoRenderer
+
+from .title_intro import PRESS_SECONDS, TRANSITION_SECONDS
+from .title_transition import draw_press_line
 
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -29,10 +31,11 @@ FINAL_HOLD_SECONDS = 0.10
 FADE_OUT_SECONDS = 0.60
 FADE_OUT_START_SECONDS = max(SLIDE_SECONDS, TURN_START_SECONDS + NAME_FADE_SECONDS) + FINAL_HOLD_SECONDS
 PROJECT_START_SECONDS = FADE_OUT_START_SECONDS + FADE_OUT_SECONDS
-PROJECT_SECONDS = 1.35
-PROJECT_FADE_OUT_SECONDS = 1.0
-TITLE_TRANSITION_SECONDS = 0.52
-TITLE_TRANSITION_START_SECONDS = PROJECT_START_SECONDS + PROJECT_SECONDS - TITLE_TRANSITION_SECONDS
+# 문구가 보이는 시간. 마지막 구간에서 중앙선으로 눌린다.
+PROJECT_SECONDS = 1.20
+TITLE_TRANSITION_START_SECONDS = PROJECT_START_SECONDS + PROJECT_SECONDS
+# 타이틀이 다 열리면 본편 루프가 같은 시간축을 이어받는다.
+TOTAL_SECONDS = TITLE_TRANSITION_START_SECONDS + TRANSITION_SECONDS
 PROJECT_LABEL = "2D Game Programming PROJECT"
 # 960×540 캡처에서 측정한 기존 좌우 빈칸 27px와 69px의 평균.
 SIGNATURE_GAP = 48
@@ -133,23 +136,21 @@ class GameSplash:
         cx, cy = self.width / 2, self.height / 2
         if elapsed_seconds >= PROJECT_START_SECONDS:
             elapsed = elapsed_seconds - PROJECT_START_SECONDS
-            reveal = ease_in_out_quint((elapsed_seconds - TITLE_TRANSITION_START_SECONDS) / TITLE_TRANSITION_SECONDS)
-            if reveal > 0:
-                self.draw_title(reveal, max(0.0, elapsed_seconds - TITLE_TRANSITION_START_SECONDS))
-                if reveal >= 1.0:
-                    return
-            else:
-                r.clear("#000000")
-            opacity = smooth(elapsed / .28) * smooth((PROJECT_SECONDS - elapsed) / PROJECT_FADE_OUT_SECONDS)
-            opacity *= 1 - reveal
+            transition = elapsed_seconds - TITLE_TRANSITION_START_SECONDS
+            if transition >= 0:
+                self.draw_title(transition)
+                return
+            r.clear("#000000")
+            press = min(1.0, max(0.0, 1 + transition / PRESS_SECONDS)) ** 3
+            squeeze = 1 - .97 * press
+            opacity = smooth(elapsed / .28) * min(1.0, -transition / .05)
             tracking = (2 + 9 * ease_in_out_quint(elapsed / PROJECT_SECONDS)) * s
             left = cx - (self.project_width + (len(PROJECT_LABEL) - 1) * tracking) / 2
             for index, char, offset in self.project_glyphs:
-                r.text(char, left + offset + index * tracking, cy - self.project_height / 2,
-                       "project", "#FFFFFF", opacity)
-            if reveal > 0:
-                r.rect(Rect(cx * (1 - reveal), cy, self.width * reveal, max(1, round(s))),
-                       "#C3EDF6", .62 * reveal * (1 - reveal) * 4)
+                r.text(char, left + offset + index * tracking, cy - self.project_height * squeeze / 2,
+                       "project", "#FFFFFF", opacity, scale_y=squeeze)
+            if press > 0:
+                draw_press_line(r, self.width, self.height, press)
             return
         slide = smooth(elapsed_seconds / SLIDE_SECONDS)
         thickness = max(1, round(2 * s))
@@ -202,17 +203,16 @@ class GameSplash:
         start = max(perf_counter(), self.first_present + LOGO_HOLD_SECONDS)
         # 로딩 중에 누른 입력으로는 건너뛰지 않는다.
         self.skip_requested = False
-        total = PROJECT_START_SECONDS + PROJECT_SECONDS
         while True:
             self.poll()
             elapsed = perf_counter() - start
             if self.skip_requested:
                 # 타이틀 등장이 끝난 상태로 넘긴다.
-                elapsed = total
-                self.draw_title(1.0, None)
+                elapsed = TOTAL_SECONDS
+                self.draw_title(None)
             else:
                 self.draw(elapsed)
-            done = elapsed >= total
+            done = elapsed >= TOTAL_SECONDS
             if done and before_present:
                 before_present()
             self.pico.SDL_RenderPresent(self.pico.renderer)

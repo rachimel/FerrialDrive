@@ -71,14 +71,18 @@ def draw_title_menu(view, opacity, offset_x, input_state, expansion, hover_amoun
     settings, c = config.data["title_menu"], config.colors
     # 진입 연출은 실행하는 쪽이 타이틀에만 연결한다. 클릭 영역은 옮기지 않는다.
     intro = getattr(view, "title_intro", None) if scene == "menu" else None
-    logo_slide, logo_amount = (0, 1) if intro is None else intro.logo()
     if view.pause_logo_path is not None:
-        r.image(view.pause_logo_path, Rect(*settings["logo_rect_pixels"]).translated(offset_x + logo_slide),
-                opacity * logo_amount, source_rect=Rect(*settings["logo_source_rect_pixels"]))
+        target = Rect(*settings["logo_rect_pixels"])
+        source = Rect(*settings["logo_source_rect_pixels"])
+        if intro is None or not intro.logo_animating():
+            r.image(view.pause_logo_path, target.translated(offset_x), opacity, source_rect=source)
+        else:
+            intro.draw_logo(r, view.pause_logo_path, target, source, offset_x, opacity)
     else:
         x, y = settings["fallback_logo_position_pixels"]
         r.text(config.labels["menu_title_first"] + " " + config.labels["menu_title_second"],
-               x + offset_x + logo_slide, y, settings["font_role"], c["text"], opacity * logo_amount)
+               x + offset_x, y, settings["font_role"], c["text"],
+               opacity * (1 if intro is None else intro.logo_sweep()))
     rows = sorted({button.rect.y for button in config.buttons[scene]}) if intro is not None else ()
     children = submenu_buttons(settings) if scene == "menu" else ()
     child_ids = {button.button_id for button in children}
@@ -88,6 +92,9 @@ def draw_title_menu(view, opacity, offset_x, input_state, expansion, hover_amoun
         if intro is not None and button.rect.y in rows:
             slide, amount = intro.menu_item(rows.index(button.rect.y))
             alpha *= amount
+            if 0 < amount < .98:
+                r.rect(Rect(button.rect.x + offset_x + slide, button.rect.y + settings["text_top_pixels"] + 44,
+                            240 * amount, 2), view.ui_accent, 1 - amount)
         box = button.rect.translated(offset_x + slide)
         hovered = button.enabled and input_state.hovered_id == button.button_id
         pressed = hovered and input_state.pressed_id == button.button_id
