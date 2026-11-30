@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [설정의 음향 채널별 음량](2026-11-30-audio-channels.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261130-audio-channels:U1]], 이유는 [[FDLOG_MISSING_REASON:FDLOG-20261130-audio-channels:U1]]. 검색 단서: “효과음 뿐만이 아니라”, “음소거 하는 버튼”. 후속 U2의 이유는 [[FDLOG_MISSING_REASON:FDLOG-20261130-audio-channels:U2]], 검색 단서: “(버튼) 음소거”.
 - [스플래시 연출 강화](2026-11-30-splash-underline.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261130-splash-underline:scope]], U3~U7의 별도 이유 [[FDLOG_MISSING_REASON:FDLOG-20261130-splash-underline:U3-U7]], A3와 최종 구현의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261130-splash-underline:A3]], [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261130-splash-underline:final]]. 검색 단서: “스플래시 연출만 강화”, “선은 밑에만”.
 
 - [타이틀 진입 연출](2026-11-30-title-intro-transition.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261130-title-intro-transition:scope]], 사용자의 실행 확인 범위 [[FDLOG_MISSING_RESULT:FDLOG-20261130-title-intro-transition:user-check]]. 검색 단서: “타이틀 입장 이랑 스플래시 로고”, “확정, 문서 갱신”.
