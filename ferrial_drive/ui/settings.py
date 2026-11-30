@@ -21,6 +21,9 @@ def frame_pacing_selection(settings):
 
 
 class GraphicsSettingsMenu:
+    # 드래그로 값을 바꾸는 버튼. 설정 필드는 `<버튼 id>_percent`다.
+    slider_ids = ("effects_volume",)
+
     def __init__(self, store):
         self.store = store
         self.saved = self.draft = store.load()
@@ -151,12 +154,13 @@ class GraphicsSettingsMenu:
             self.inputs.reset()
             return None
         buttons = self.buttons(config)
-        was_adjusting_volume = self.inputs.pressed_id == "effects_volume"
+        pressed_before = self.inputs.pressed_id
         result = self.inputs.handle(kind, x, y, buttons)
-        if self.inputs.pressed_id == "effects_volume" or (was_adjusting_volume and kind == "up"):
-            track = next(button.rect for button in buttons if button.action == "effects_volume")
+        slider = self.inputs.pressed_id or (pressed_before if kind == "up" else None)
+        if slider in self.slider_ids:
+            track = next(button.rect for button in buttons if button.button_id == slider)
             value = round(100 * (x - track.x) / track.width)
-            self.draft = replace(self.draft, effects_volume_percent=max(0, min(100, value)))
+            self.draft = replace(self.draft, **{f"{slider}_percent": max(0, min(100, value))})
             return None
         if result.action:
             return self.perform(result.action)
