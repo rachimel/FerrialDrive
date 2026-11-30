@@ -141,10 +141,10 @@ def draw_opening(renderer, width, height, seconds):
     shapes.submit(renderer)
 
 
-def draw_press_line(renderer, width, height, press):
-    """열리기 직전, 가운데에서 양옆으로 뻗는 선. press는 0~1이다."""
+def draw_glow_line(renderer, height, left, right, y, opacity, fade):
+    """스플래시의 연결선. 위치와 양끝 투명 길이는 px다."""
     shapes = _Triangles()
-    shapes.glow_line(width * (1 - press) / 2, width * (1 + press) / 2, height / 2, press, height / 1080)
+    shapes.glow_line(left, right, y, opacity, height / 1080, fade=min(fade, (right - left) / 2))
     shapes.submit(renderer)
 
 

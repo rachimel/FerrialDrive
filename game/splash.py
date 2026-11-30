@@ -8,11 +8,12 @@ from time import perf_counter, sleep
 from PIL import Image
 
 from ferrial_drive.animation import ease_in_out_quint
+from ferrial_drive.ui.components import Rect
 from ferrial_drive.ui.loading import LoadingCancelled
 from ferrial_drive.ui.pico_renderer import PicoRenderer
 
 from .title_intro import PRESS_SECONDS, TRANSITION_SECONDS
-from .title_transition import draw_press_line
+from .title_transition import draw_glow_line
 
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -26,17 +27,32 @@ SLIDE_SECONDS = 0.50
 CROSS_FADE_START_SECONDS = 0.18
 CROSS_FADE_SECONDS = 0.07
 TURN_START_SECONDS = 0.26
-NAME_FADE_SECONDS = 0.75
-FINAL_HOLD_SECONDS = 0.10
-FADE_OUT_SECONDS = 0.60
-FADE_OUT_START_SECONDS = max(SLIDE_SECONDS, TURN_START_SECONDS + NAME_FADE_SECONDS) + FINAL_HOLD_SECONDS
+# 제작자 이름은 글자별 시차를 두고 아래에서 올라온다. 마지막 글자는 약 1.01초에 도착한다.
+NAME_RISE_START_SECONDS = 0.30
+NAME_RISE_STAGGER_SECONDS = 0.045
+NAME_RISE_SECONDS = 0.40
+NAME_RISE_PIXELS = 42
+FADE_OUT_START_SECONDS = 1.47
+FADE_OUT_SECONDS = 0.50
 PROJECT_START_SECONDS = FADE_OUT_START_SECONDS + FADE_OUT_SECONDS
 # 문구가 보이는 시간. 마지막 구간에서 중앙선으로 눌린다.
-PROJECT_SECONDS = 1.20
+PROJECT_SECONDS = 1.34
+GLYPH_RISE_STAGGER_SECONDS = 0.017
+GLYPH_RISE_SECONDS = 0.44
+GLYPH_RISE_PIXELS = 30
+# 밑줄은 문구와 함께 나타나 길어지기만 한다. 눌리는 동안 중앙으로 올라와 화면 폭의 중앙선이 된다.
+UNDERLINE_OFFSET_PIXELS = 28
+UNDERLINE_SPREAD_SECONDS = 0.60
+UNDERLINE_MARGIN_PIXELS = 34
+UNDERLINE_APPEAR_SECONDS = 0.12
+UNDERLINE_DIM_START_SECONDS = 0.30
+UNDERLINE_DIM_SECONDS = 0.50
+UNDERLINE_FADE_PIXELS = 110
 TITLE_TRANSITION_START_SECONDS = PROJECT_START_SECONDS + PROJECT_SECONDS
 # 타이틀이 다 열리면 본편 루프가 같은 시간축을 이어받는다.
 TOTAL_SECONDS = TITLE_TRANSITION_START_SECONDS + TRANSITION_SECONDS
 PROJECT_LABEL = "2D Game Programming PROJECT"
+CREATOR_NAME = "Rachimel"
 # 960×540 캡처에서 측정한 기존 좌우 빈칸 27px와 69px의 평균.
 SIGNATURE_GAP = 48
 CROSS_RADIUS = 13
@@ -45,6 +61,15 @@ CROSS_RADIUS = 13
 def smooth(value):
     value = min(1.0, max(0.0, value))
     return value * value * (3 - 2 * value)
+
+
+def span(seconds, start, duration):
+    """start부터 duration 동안의 진행률(0~1)."""
+    return min(1.0, max(0.0, (seconds - start) / duration))
+
+
+def ease_out(value):
+    return 1 - (1 - value) ** 3
 
 
 class GameSplash:
@@ -58,14 +83,10 @@ class GameSplash:
                                      "project": max(1, round(24 * self.scale))})
         self.logo_texture = None
         self.project_width, self.project_height = self.renderer.text_size(PROJECT_LABEL, "project")
-        self.project_glyphs = []
-        for index, char in enumerate(PROJECT_LABEL):
-            if char != " ":
-                right = self.renderer.text_size(PROJECT_LABEL[:index + 1], "project")[0]
-                glyph_width = self.renderer.text_size(char, "project")[0]
-                self.project_glyphs.append((index, char, right - glyph_width))
-        self.name_height = self.renderer.text_size("Rachimel", "name")[1]
-        self.name_inset, self.name_width = self._ink_metrics("Rachimel")
+        self.project_glyphs = self._glyphs(PROJECT_LABEL, "project")
+        self.name_glyphs = self._glyphs(CREATOR_NAME, "name")
+        self.name_height = self.renderer.text_size(CREATOR_NAME, "name")[1]
+        self.name_inset, self.name_width = self._ink_metrics(CREATOR_NAME)
         self.logo_inset = 0
         if LOGO.is_file():
             try:
@@ -78,6 +99,15 @@ class GameSplash:
         self.first_present = None
         self.last_elapsed = 0.0
         self.skip_requested = False
+
+    def _glyphs(self, text, role):
+        """공백을 뺀 (순번, 글자, 왼쪽 위치 px)."""
+        glyphs = []
+        for index, char in enumerate(text):
+            if char != " ":
+                right = self.renderer.text_size(text[:index + 1], role)[0]
+                glyphs.append((index, char, right - self.renderer.text_size(char, role)[0]))
+        return glyphs
 
     def _ink_metrics(self, text):
         """실제 글리프의 왼쪽 여백과 불투명 픽셀이 차지하는 폭을 구한다."""
@@ -140,31 +170,68 @@ class GameSplash:
             if transition >= 0:
                 self.draw_title(transition)
                 return
-            r.clear("#000000")
-            press = min(1.0, max(0.0, 1 + transition / PRESS_SECONDS)) ** 3
-            squeeze = 1 - .97 * press
-            opacity = smooth(elapsed / .28) * min(1.0, -transition / .05)
-            tracking = (2 + 9 * ease_in_out_quint(elapsed / PROJECT_SECONDS)) * s
-            left = cx - (self.project_width + (len(PROJECT_LABEL) - 1) * tracking) / 2
-            for index, char, offset in self.project_glyphs:
-                r.text(char, left + offset + index * tracking, cy - self.project_height * squeeze / 2,
-                       "project", "#FFFFFF", opacity, scale_y=squeeze)
-            if press > 0:
-                draw_press_line(r, self.width, self.height, press)
+            self._draw_project(elapsed, transition)
             return
+        r.clear("#000000")
+        # 조합의 바깥 경계가 화면 중심을 기준으로 대칭이 되도록 기호를 배치한다.
+        # 기호의 중심 픽셀도 한 칸을 차지한다.
+        final_cross_x = round(cx + (self.logo_width - self.name_width - 1) / 2)
+        opacity = 1 - smooth((elapsed_seconds - FADE_OUT_START_SECONDS) / FADE_OUT_SECONDS)
+        self._draw_signature(elapsed_seconds, final_cross_x, opacity)
+
+    def _draw_project(self, elapsed, transition):
+        r, s = self.renderer, self.scale
+        cx, cy = self.width / 2, self.height / 2
+        r.clear("#000000")
+        press = min(1.0, max(0.0, 1 + transition / PRESS_SECONDS)) ** 3
+        squeeze = 1 - .97 * press
+        opacity = min(1.0, -transition / .05)
+        tracking = (2 + 9 * ease_in_out_quint(elapsed / PROJECT_SECONDS)) * s
+        total_width = self.project_width + (len(PROJECT_LABEL) - 1) * tracking
+        left = cx - total_width / 2
+
+        def label():
+            for order, (index, char, offset) in enumerate(self.project_glyphs):
+                amount = ease_out(span(elapsed, order * GLYPH_RISE_STAGGER_SECONDS, GLYPH_RISE_SECONDS))
+                if amount > 0:
+                    r.text(char, left + offset + index * tracking,
+                           cy - self.project_height * squeeze / 2 + (1 - amount) * GLYPH_RISE_PIXELS * s,
+                           "project", "#FFFFFF", opacity * min(1.0, amount * 1.5), scale_y=squeeze)
+
+        if elapsed >= (len(self.project_glyphs) - 1) * GLYPH_RISE_STAGGER_SECONDS + GLYPH_RISE_SECONDS:
+            label()
+        else:
+            # 글자는 밑줄 쪽에서 올라온다.
+            with r.clip(Rect(0, cy - 19 * s, self.width, 36 * s)):
+                label()
+        self._draw_underline(elapsed, total_width, press)
+
+    def _draw_underline(self, elapsed, total_width, press):
+        """밑줄은 짧아지거나 끊기지 않는다. press가 1이면 타이틀이 열리기 시작하는 중앙선과 같다."""
+        r, s = self.renderer, self.scale
+        cx, cy = self.width / 2, self.height / 2
+        full = total_width / 2 + UNDERLINE_MARGIN_PIXELS * s
+        reach = full * ease_out(span(elapsed, 0, UNDERLINE_SPREAD_SECONDS))
+        reach += (cx - reach) * press
+        opacity = span(elapsed, 0, UNDERLINE_APPEAR_SECONDS)
+        opacity *= .9 - .3 * span(elapsed, UNDERLINE_DIM_START_SECONDS, UNDERLINE_DIM_SECONDS)
+        opacity += (1 - opacity) * press
+        if reach > 0 and opacity > 0:
+            draw_glow_line(r, self.height, cx - reach, cx + reach,
+                           cy + UNDERLINE_OFFSET_PIXELS * s * (1 - press), opacity,
+                           UNDERLINE_FADE_PIXELS * s * (1 - press))
+
+    def _draw_signature(self, elapsed_seconds, final_cross_x, opacity):
+        r, s = self.renderer, self.scale
+        cx, cy = self.width / 2, self.height / 2
         slide = smooth(elapsed_seconds / SLIDE_SECONDS)
         thickness = max(1, round(2 * s))
         cross_half = round((CROSS_RADIUS * s + (thickness - 1) / 2) / sqrt(2))
         gap = round(SIGNATURE_GAP * s)
-        # 조합의 바깥 경계가 화면 중심을 기준으로 대칭이 되도록 기호를 배치한다.
-        # 기호의 중심 픽셀도 한 칸을 차지한다.
-        final_cross_x = round(cx + (self.logo_width - self.name_width - 1) / 2)
         cross_x = round(cx + slide * (final_cross_x - cx))
         start_left = cx - self.logo_width / 2
         end_left = final_cross_x - cross_half - gap - self.logo_width
-        opacity = 1 - smooth((elapsed_seconds - FADE_OUT_START_SECONDS) / FADE_OUT_SECONDS)
         left = start_left + slide * (end_left - start_left)
-        r.clear("#000000")
         if self.logo_texture:
             self.pico.SDL_SetTextureAlphaMod(self.logo_texture, round(255 * opacity))
             target = self.pico.SDL_Rect(round(left), round(cy - self.logo_height / 2),
@@ -176,9 +243,7 @@ class GameSplash:
         cross_opacity = smooth((elapsed_seconds - CROSS_FADE_START_SECONDS) / CROSS_FADE_SECONDS)
         start_name = cx - self.name_width / 2
         end_name = final_cross_x + cross_half + 1 + gap
-        name_left = start_name + slide * (end_name - start_name) - self.name_inset
-        name_opacity = smooth((elapsed_seconds - TURN_START_SECONDS) / NAME_FADE_SECONDS)
-        r.text("Rachimel", name_left, cy - self.name_height / 2, "name", "#FFFFFF", name_opacity * opacity)
+        self._draw_name(elapsed_seconds, start_name + slide * (end_name - start_name) - self.name_inset, opacity)
         if cross_opacity == 0:
             return
         for angle in (turn * pi / 4, turn * pi / 4 + pi / 2):
@@ -188,6 +253,21 @@ class GameSplash:
                 x, y = cross_x - dy * offset, cy + dx * offset
                 r.line(x - dx * CROSS_RADIUS * s, y - dy * CROSS_RADIUS * s,
                        x + dx * CROSS_RADIUS * s, y + dy * CROSS_RADIUS * s, "#FFFFFF", cross_opacity * opacity)
+
+    def _draw_name(self, elapsed_seconds, left, opacity):
+        r, s = self.renderer, self.scale
+        cy = self.height / 2
+        top = cy - self.name_height / 2
+        last_start = NAME_RISE_START_SECONDS + (len(CREATOR_NAME) - 1) * NAME_RISE_STAGGER_SECONDS
+        if elapsed_seconds >= last_start + NAME_RISE_SECONDS:
+            r.text(CREATOR_NAME, left, top, "name", "#FFFFFF", opacity)
+            return
+        with r.clip(Rect(0, cy - 25 * s, self.width, 48 * s)):
+            for index, char, offset in self.name_glyphs:
+                start = NAME_RISE_START_SECONDS + index * NAME_RISE_STAGGER_SECONDS
+                amount = ease_out(span(elapsed_seconds, start, NAME_RISE_SECONDS))
+                r.text(char, left + offset, top + (1 - amount) * NAME_RISE_PIXELS * s, "name", "#FFFFFF",
+                       opacity * min(1.0, amount * 1.6))
 
     def draw_last(self):
         self.draw(self.last_elapsed)
