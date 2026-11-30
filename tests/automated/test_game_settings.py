@@ -69,6 +69,9 @@ class GameSettingsTests(unittest.TestCase):
             config = UiConfig(ROOT / "samples/ui_unit_test_v2/ui_config.json")
             menu.enable_buttons(config)
             self.assertEqual(store.load().fps_limit, 60)
+            menu.open("display")
+            self.assertFalse([button for button in menu.buttons(config) if button.action.startswith("fps_")])
+            menu.perform("combo_fps")
             self.assertEqual(tuple(button.action for button in menu.buttons(config) if button.action.startswith("fps_")),
                              tuple(f"fps_{rate}" for rate in GAME_FPS_LIMITS))
             for rate in GAME_FPS_LIMITS:
@@ -84,6 +87,79 @@ class GameSettingsTests(unittest.TestCase):
         for invalid in (24, 0, 60.0, "120"):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 GameSettings(fps_limit=invalid)
+
+    def test_main_settings_combo_blocks_covered_buttons_and_switch_toggles_vsync(self):
+        from game.settings_menu import GameSettingsMenu
+
+        with tempfile.TemporaryDirectory() as folder:
+            menu = GameSettingsMenu(GameSettingsStore(Path(folder) / "preferences.json"))
+            config = UiConfig(ROOT / "samples/ui_unit_test_v2/ui_config.json")
+            menu.enable_buttons(config)
+            menu.open("display")
+            menu.update(1)
+
+            def click(button_id):
+                box = next(button.rect for button in menu.buttons(config) if button.button_id == button_id)
+                for kind in ("down", "up"):
+                    menu.pointer(kind, box.x + box.width / 2, box.y + box.height / 2, config)
+
+            click("vsync_switch")
+            self.assertTrue(menu.draft.vsync)
+            click("vsync_switch")
+            self.assertFalse(menu.draft.vsync)
+            click("combo_resolution")
+            click("resolution_1280x720")
+            self.assertEqual(menu.draft.screen_resolution, (1280, 720))
+            self.assertIsNone(menu.combo)
+            click("combo_resolution")
+            click("settings_save")
+            self.assertIsNone(menu.combo)
+            self.assertTrue(menu.opened and not menu.motion.closing)
+            click("combo_fps")
+            click("combo_fps")
+            self.assertIsNone(menu.combo)
+
+            menu.perform("tab_combat")
+            click("key_hints_toggle")
+            self.assertFalse(menu.draft.show_key_hints)
+            for action, single in (("damage_sum", True), ("damage_split", False)):
+                click("combo_damage")
+                click(action)
+                self.assertIs(menu.draft.damage_number_single, single)
+
+            menu.perform("tab_adv")
+            unread = menu.draft.adv.options.unread
+            click("skip_unread")
+            self.assertIs(menu.draft.adv.options.unread, not unread)
+            click("combo_text")
+            click("text_fast")
+            click("combo_auto")
+            click("auto_slow")
+            self.assertEqual((menu.draft.adv.text_speed, menu.draft.adv.auto_speed), ("fast", "slow"))
+
+    def test_relocated_dialogue_controls_hit_the_new_positions(self):
+        from types import SimpleNamespace
+        from ferrial_drive.adv_scene import AdvDialogueStyle
+        from game.settings_menu import ADV_FONT_BOX, ADV_SIZE_BOX, ADV_SLIDER_BOX
+        from ferrial_drive.ui.adv_dialogue_controls import AdvDialogueControls
+
+        applied = []
+        controls = AdvDialogueControls(lambda: (("suite", "SUITE"), ("s_core_dream", "S-Core Dream")), applied.append, Mock())
+        controls.place(ADV_FONT_BOX, ADV_SIZE_BOX, ADV_SLIDER_BOX)
+        pico = Mock(SDL_MOUSEBUTTONDOWN=1, SDL_MOUSEBUTTONUP=2, SDL_BUTTON_LEFT=1, SDL_WINDOWEVENT=3)
+        style = AdvDialogueStyle()
+
+        def mouse(kind, x, y):
+            return controls.handle_event(SimpleNamespace(type=kind, button=1, x=x, y=y), pico, style)
+
+        self.assertTrue(mouse(1, ADV_FONT_BOX.x + 5, ADV_FONT_BOX.y + 5))
+        row = list(controls.visible_font_rows())[1][2]
+        self.assertTrue(mouse(1, row.x + 5, row.y + 5))
+        self.assertEqual(applied[-1].font, "s_core_dream")
+        track = controls.slider_track()
+        self.assertTrue(mouse(1, track.x + track.width, track.y + 5))
+        self.assertTrue(mouse(2, track.x + track.width, track.y + 5))
+        self.assertEqual(applied[-1].transparency_percent, 100)
 
     def test_running_loop_reads_the_current_fps_limit(self):
         from types import SimpleNamespace

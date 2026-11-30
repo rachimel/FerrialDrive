@@ -45,6 +45,7 @@ TEXT_SPEED_LABELS = (("slow", "느림", "Slow"), ("normal", "보통", "Normal"),
 AUTO_SPEED_LABELS = (("fast", "빠름", "Fast"), ("normal", "보통", "Normal"), ("slow", "느림", "Slow"))
 TEXT_COLORS = {"narration": "#F1F2F4", "dialogue": "#FFFFFF", "quote": "#CBE5FA", "cue": "#D5CCA9"}
 DIALOGUE_BOTTOM_PIXELS = 1009
+PREVIEW_BOTTOM_PADDING_PIXELS = 12
 TEXT_AREA = Rect(200, 524, 1520, DIALOGUE_BOTTOM_PIXELS - 524)
 HISTORY_AREA = Rect(200, 210, 1520, 720)
 ADVANCE_HINT_AREA = Rect(1656, DIALOGUE_BOTTOM_PIXELS - 44, 64, 46)
@@ -736,19 +737,19 @@ class AdvApplication:
                                and self.scene_backdrop.texture is not None
                                and self.playback.position >= self.scene.backdrop.start_beat)
         width, height = self.window_size
-        ratio = viewport.width / width if viewport else 1.0
-        offset_x = viewport.x if viewport else 0
-        offset_y = viewport.y + viewport.height - height * ratio if viewport else 0
+        # 미리보기는 축소하지 않고 대사 영역을 잘라 본편과 같은 글자 크기로 보여 준다.
+        offset_x = viewport.x + (viewport.width - width) / 2 if viewport else 0
+        offset_y = (viewport.y + viewport.height - DIALOGUE_BOTTOM_PIXELS - PREVIEW_BOTTOM_PADDING_PIXELS
+                    if viewport else 0)
 
         def point(x, y):
-            return offset_x + x * ratio, offset_y + y * ratio
+            return offset_x + x, offset_y + y
 
         def text(value, x, y, role, color, *, scale=1, clip_rect=None, **options):
             if clip_rect:
-                left, top = point(clip_rect.x, clip_rect.y)
-                clip_rect = Rect(left, top, clip_rect.width * ratio, clip_rect.height * ratio)
+                clip_rect = clip_rect.translated(offset_x, offset_y)
             renderer.text(value, *point(x, y), role, color, clip_rect=clip_rect,
-                          scale_x=scale * ratio, scale_y=scale * ratio, **options)
+                          scale_x=scale, scale_y=scale, **options)
 
         if viewport:
             renderer.rect(viewport, "#344A5D")
@@ -763,8 +764,7 @@ class AdvApplication:
         with renderer.clip(viewport) if viewport else nullcontext():
             pico = renderer.pico
             left, top = point(0, GRADIENT_TOP_PIXELS)
-            target = pico.SDL_Rect(round(left), round(top), round(width * ratio),
-                                   round((height - GRADIENT_TOP_PIXELS) * ratio))
+            target = pico.SDL_Rect(round(left), round(top), width, height - GRADIENT_TOP_PIXELS)
             pico.SDL_RenderCopy(pico.renderer, self.gradient, None, byref(target))
             if self.playback is not None:
                 self._draw_lines(beat, text, point)
