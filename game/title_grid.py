@@ -26,7 +26,7 @@ class TitleGrid:
         self.next_pulse = 0.0
         self.pulses = []
 
-    def draw(self, r, width, height, seconds, zoom=1.0):
+    def draw(self, r, width, height, seconds, zoom=1.0, *, ink="#91B6C7", block="#8AC7DC"):
         # 진입 때는 한 지점을 중심으로 위치만 넓혀 그린다. 1이면 좌표를 바꾸지 않는다.
         def zoom_x(x):
             return x if zoom == 1 else width * .62 + (x - width * .62) * zoom
@@ -44,7 +44,6 @@ class TitleGrid:
             self.next_pulse = seconds + self.rng.uniform(*PULSE_INTERVAL_SECONDS)
         self.pulses[:] = [p for p in self.pulses if seconds < p.born + p.duration]
 
-        ink = "#91B6C7"
         stroke = max(1, height / 850)
         cross_stroke = 2 * stroke
         fade_left, fade_right = width * .30, width * .65
@@ -74,4 +73,4 @@ class TitleGrid:
             size = cell * .94 * (1 - shrink) * zoom
             x, y = zoom_x((pulse.column + dx + .5) * cell), zoom_y((pulse.row + dy + .5) * cell)
             alpha = .35 * smooth_step(phase / PULSE_RISE_END) * (1 - shrink) * visibility(x)
-            r.rect(Rect(x - size / 2, y - size / 2, size, size), "#8AC7DC", alpha)
+            r.rect(Rect(x - size / 2, y - size / 2, size, size), block, alpha)

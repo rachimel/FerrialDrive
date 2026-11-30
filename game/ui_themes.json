@@ -1,0 +1,47 @@
+{
+    "default": "steel",
+    "themes": {
+        "steel": {
+            "name": {"ko": "스틸 블루", "en": "Steel Blue"},
+            "colors": {
+                "background": "#0A1218", "panel": "#101E27", "surface": "#22343F", "line": "#2D4B55",
+                "text": "#DCEBF0", "muted": "#8FA9B8",
+                "menu_accent": "#91AEBB",
+                "sight_crosshair": "#F4FCFF", "sight_radar": "#8CCFE6", "sight_lock": "#FFD166", "sight_lock_label": "#FFF0C2",
+                "hud_trim": "#7894A2",
+                "hp_fill": "#CFE3E9", "hp_loss": "#A3262F", "energy_1": "#3FA9F5", "energy_2": "#72C9FF", "energy_3": "#AEE6FF", "energy_effect": "#9DDFEA", "energy_core": "#3B7180",
+                "enemy": "#F18775", "damage": "#FF625D", "warning": "#FFB547",
+                "adv_bg": "#324A5C", "adv_shade": "#04070B", "adv_speaker": "#8FD0EA", "adv_text": "#F2F5F7", "adv_cue": "#BFE3F7", "adv_menu": "#BCC8D2",
+                "title_bg": "#20262C", "title_grid": "#8FB4C6", "title_block": "#7FC4DA", "title_spark": "#B4EAF5", "title_spark_soft": "#D6DEE6"
+            }
+        },
+        "gunmetal": {
+            "name": {"ko": "건메탈 앰버", "en": "Gunmetal Amber"},
+            "colors": {
+                "background": "#0F1011", "panel": "#191B1D", "surface": "#26292C", "line": "#41454A",
+                "text": "#EDEBE6", "muted": "#A9A7A1",
+                "menu_accent": "#E2A24A",
+                "sight_crosshair": "#F5FBFF", "sight_radar": "#8FE3F0", "sight_lock": "#BDF3FF", "sight_lock_label": "#FFFFFF",
+                "hud_trim": "#B88A4C",
+                "hp_fill": "#E9E4D8", "hp_loss": "#A52A24", "energy_1": "#3E9FE8", "energy_2": "#6FC3F7", "energy_3": "#AADFFB", "energy_effect": "#8FD8E6", "energy_core": "#356A7A",
+                "enemy": "#F2705C", "damage": "#FF5A4F", "warning": "#FFE04D",
+                "adv_bg": "#34373B", "adv_shade": "#070707", "adv_speaker": "#E8AF5C", "adv_text": "#F3F1EC", "adv_cue": "#F2D7A8", "adv_menu": "#BDB9B0",
+                "title_bg": "#1B1C1E", "title_grid": "#8C8A84", "title_block": "#C99A55", "title_spark": "#F0CE96", "title_spark_soft": "#D5D2CA"
+            }
+        },
+        "cyan": {
+            "name": {"ko": "흑청 시안", "en": "Midnight Cyan"},
+            "colors": {
+                "background": "#080C12", "panel": "#101721", "surface": "#1B2634", "line": "#2E4258",
+                "text": "#EEF6FA", "muted": "#93A9BA",
+                "menu_accent": "#4FC3E8",
+                "sight_crosshair": "#A8FBFF", "sight_radar": "#5FE1FF", "sight_lock": "#FFD45C", "sight_lock_label": "#FFF2BD",
+                "hud_trim": "#4B86A6",
+                "hp_fill": "#E4F4FA", "hp_loss": "#A8243C", "energy_1": "#3FA9F5", "energy_2": "#72C9FF", "energy_3": "#AEE6FF", "energy_effect": "#9DDFEA", "energy_core": "#3B7180",
+                "enemy": "#FF7468", "damage": "#FF5C6C", "warning": "#FFB43D",
+                "adv_bg": "#243447", "adv_shade": "#03050A", "adv_speaker": "#6FD6F5", "adv_text": "#F3F8FB", "adv_cue": "#B7E8FA", "adv_menu": "#AFC0CD",
+                "title_bg": "#0F151E", "title_grid": "#4C8FB0", "title_block": "#4FC3E8", "title_spark": "#A5EAFB", "title_spark_soft": "#D2DEE6"
+            }
+        }
+    }
+}

@@ -23,6 +23,7 @@ from .settings_menu import GameSettingsMenu, GameUiView
 from .title_background import RETURN_INTRO_RATE, TitleBackground
 from .title_intro import INPUT_READY_SECONDS
 from .title_music import TitleMusic
+from .ui_theme import adv_colors, apply_hud_theme
 
 
 GAME_DIRECTORY = Path(__file__).resolve().parent
@@ -86,6 +87,16 @@ class GameHud(MovementHud):
         self.graphics_settings = GameSettingsMenu(self.graphics_settings.store)
         self.graphics_settings.enable_buttons(self.config)
         self.apply_language(self.graphics_settings.saved.language)
+        self.apply_ui_theme(self.graphics_settings.saved.ui_theme)
+
+    def apply_ui_theme(self, theme_id):
+        self.ui_theme = theme_id
+        apply_hud_theme(self, theme_id)
+
+    def enter(self, *args, **kwargs):
+        super().enter(*args, **kwargs)
+        # 교전 로딩이 HUD의 에너지 색을 덮어쓴 뒤이므로 화면 준비 후 다시 적용한다.
+        self.apply_ui_theme(self.ui_theme)
 
     def apply_language(self, language):
         from .menu_language import ENGLISH_SETTINGS, MENU_LABELS
@@ -119,6 +130,7 @@ class GameHud(MovementHud):
         action = super().pointer(event, pico, paused)
         if action == "settings_saved":
             self.apply_language(self.graphics_settings.saved.language)
+            self.apply_ui_theme(self.graphics_settings.saved.ui_theme)
         if title_input and action:
             self.entry_sound_pending = action in ("new_game", "continue", "load")
         if title_input and self.menu_audio:
@@ -313,7 +325,8 @@ class GameApplication(EncounterApplication):
             return
         adv = AdvApplication(self.game_settings.language, scene=scene, scenes=self.campaign.scenes,
                              save_dir=self.adv_save_dir, mute=self.mute, preferences=self.game_settings.adv,
-                             open_settings=lambda: self.hud.graphics_settings.open("adv"))
+                             open_settings=lambda: self.hud.graphics_settings.open("adv"),
+                             colors=adv_colors(self.hud.ui_theme))
         try:
             adv.enter()
         except BaseException:
@@ -496,6 +509,7 @@ class GameApplication(EncounterApplication):
             if event.type == self.pico.SDL_KEYDOWN and event.key == self.pico.SDLK_ESCAPE:
                 menu.cancel()
             elif self.hud.pointer(event, self.pico, self.paused) == "settings_saved" and self.adv:
+                self.adv.set_colors(adv_colors(menu.saved.ui_theme))
                 self.adv.apply_preferences(menu.saved.adv)
                 if menu.saved.language != self.adv.playback.language:
                     self.adv.set_language(menu.saved.language)

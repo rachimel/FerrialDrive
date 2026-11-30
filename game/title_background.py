@@ -139,9 +139,11 @@ class TitleBackground:
     def draw(self, view, width, height):
         r = view.renderer
         scan = view.style["panel_scanlines"]
-        r.clear("#222429")
+        colors = view.config.colors
+        r.clear(colors.get("title_bg", "#222429"))
         with view.draw_batch():
-            self.grid.draw(r, width, height, self.elapsed, self.intro.grid_zoom())
+            self.grid.draw(r, width, height, self.elapsed, self.intro.grid_zoom(),
+                           ink=colors.get("title_grid", "#91B6C7"), block=colors.get("title_block", "#8AC7DC"))
             if self.hover_glow > .01:
                 glow = r.rgba("#A2D8E6", .12 * self.hover_glow)
                 clear = (*glow[:3], 0)
@@ -157,7 +159,8 @@ class TitleBackground:
                 wind = .20 * sin(tau * x + .8 * int(progress))
                 alpha = (.32 + .44 * self.energy) * speed * smooth(rise / .035) * smooth((1 - rise) / .25)
                 size = max(1, height * .0015 * speed)
-                color = "#B5EBF4" if i % 4 == 0 else "#D8E0E7"
+                color = (colors.get("title_spark", "#B5EBF4") if i % 4 == 0
+                         else colors.get("title_spark_soft", "#D8E0E7"))
                 draw_drifting_spark(r, width, height, x, rise, .08 * cos(phase), wind,
                                     .30 * sin(phase), size, 1.8 + self.energy * 4, color, alpha)
             for spark in self.sparks:
