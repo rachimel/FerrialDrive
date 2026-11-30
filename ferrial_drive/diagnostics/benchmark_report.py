@@ -31,6 +31,41 @@ def budget_tier_details(benchmark):
     return lines + ["", "등급 판정은 프레임 작업 시간만 사용한다. 실측 FPS와 프레임 대기는 반영하지 않는다."]
 
 
+DRAW_PARTS = (("draw_submit_ms", "그리기 단계 전체"), ("draw_call_ms", "└ 게임 그리기 호출"),
+              ("draw_flush_ms", "└ flush"), ("draw_measure_ms", "└ 측정용 시작·종료 호출"))
+INCLUDED_COSTS = (("draw_record_ms", "그리기 단계 · 함수 구간 기록"),
+                  ("draw_memory_read_ms", "그리기 단계 · 메모리 카운터 조회"),
+                  ("update_record_ms", "갱신 · 함수 구간 기록"),
+                  ("update_memory_read_ms", "갱신 · 메모리 카운터 조회"))
+
+
+def draw_stage_details(benchmark):
+    """그리기 단계를 나누고 그 안에 섞인 계측 비용을 따로 보인다. 분해 값이 없는 원자료는 건너뛴다."""
+    frames = [row for row in benchmark.get("frames", ()) if "draw_call_ms" in row]
+    if not frames:
+        return []
+
+    def table_row(key, label):
+        values = [row[key] for row in frames if key in row]
+        if not values:
+            return f"| {label} | 미측정 | 미측정 | 미측정 | 미측정 |"
+        cells = (sum(values) / len(values), nearest_rank(values, .5), nearest_rank(values, .95), max(values))
+        return f"| {label} | " + " | ".join(number(value) for value in cells) + " |"
+
+    header = ["| 구간(ms) | 평균 | p50 | p95 | 최대 |", "| --- | ---: | ---: | ---: | ---: |"]
+    return ["", "## 그리기 단계 분해", "",
+            f"분포 표본 {len(frames)}프레임이다. `draw_submit_ms`는 순수한 렌더 제출 시간이 아니라 켜 둔 계측을 포함한 "
+            "그리기 단계 전체의 wall 시간이다. 아래 세 구간의 평균을 더하면 전체 평균이 된다. 백분위는 더하지 않는다.",
+            "", *header, *(table_row(key, label) for key, label in DRAW_PARTS), "",
+            "계측 비용 중 직접 잰 항목이다. 위 구간에 이미 포함돼 있으므로 더하지 않는다. "
+            "메모리 조회는 함수 구간 시간에도 포함된다.", "",
+            *header, *(table_row(key, label) for key, label in INCLUDED_COSTS), "",
+            "- 게임 그리기 호출에는 대상 선택·데이터 준비·업로드·GL 호출·드라이버 대기와 계측 비용이 섞여 있다.",
+            "- flush에는 남은 정점의 제출과 그 안의 드라이버 대기가 포함된다. GPU 실행 시간이 아니다.",
+            "- 감싼 함수의 진입·복귀, 보조 계측, 캐시·대기 변화는 분리하지 않았다. "
+            "표의 값을 빼도 계측 없는 실행 시간이 되지 않는다."]
+
+
 ALIVE_BUCKETS = (("0기", 0, 0), ("1기", 1, 1), ("2~10기", 2, 10), ("11~100기", 11, 100),
                  ("101~500기", 101, 500), ("501기 이상", 501, None))
 
@@ -348,6 +383,7 @@ def render_report(result, limits=None, *, flamegraph=False, ground_flamegraph=Fa
             values = values or {}
             lines.append("| " + label + " | " + " | ".join(number(values.get(key)) for key in ("mean", "p50", "p95", "p99", "max")) + " |")
         lines += budget_tier_details(benchmark)
+        lines += draw_stage_details(benchmark)
         lines += alive_bucket_details(benchmark)
         lines += drawn_bucket_details(benchmark)
         lines += worst_frame_details(benchmark)
@@ -431,6 +467,8 @@ def render_report(result, limits=None, *, flamegraph=False, ground_flamegraph=Fa
     if frames and measurements:
         lines += ["", "## 처리 구간", "", "부모와 자식의 inclusive wall 시간은 중복된다. "
                   "큰 값은 조사 후보이며 GPU 병목이나 제거 가능한 비용으로 확정하지 않는다.", "",
+                  f"전체 측정 {frames}프레임의 평균이며 일시정지·메뉴 프레임을 포함한다. "
+                  "프레임 분포 표본과 대상이 다르면 두 표의 값을 빼거나 비율로 만들지 않는다.", "",
                   "| 구간 | 호출/프레임 | 포함 ms/프레임 | 자체 ms/프레임 |",
                   "| --- | ---: | ---: | ---: |"]
         for row in measurements[:25]:

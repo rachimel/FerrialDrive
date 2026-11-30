@@ -2,6 +2,7 @@
 
 from collections import Counter
 from contextlib import contextmanager
+from time import perf_counter_ns
 
 from .texture_metrics import process_memory
 
@@ -25,16 +26,24 @@ class ScopeMemory:
         self.totals = {}
         self.valid_frames = 0
         self.missing_frames = 0
+        self.read_ns = 0  # 카운터 조회에 쓴 누적 시간. 래퍼와 집계 비용은 포함하지 않는다.
+
+    def _sample(self):
+        started = perf_counter_ns()
+        try:
+            return self.read()
+        finally:
+            self.read_ns += perf_counter_ns() - started
 
     def begin(self, owner=OUTSIDE):
-        self.previous = self.read()
+        self.previous = self._sample()
         self.valid = self.previous["available"]
         self.current = {}
         self.owner = owner
         self.active = True
 
     def boundary(self):
-        sample = self.read()
+        sample = self._sample()
         self.valid &= sample["available"]
         if self.valid and self.owner is not None:
             counts = self.current.setdefault(self.owner, Counter())
