@@ -6,12 +6,25 @@ import warnings
 
 
 MUSIC = Path(__file__).resolve().parents[1] / "data/source/audio/sources/bgm/credit/Atlas.mp3"
+BASE_GAIN = .28
 
 
 class TitleMusic:
     def __init__(self):
         self.handle = None
         self.lib = None
+        self.scale = 1.0
+
+    def set_scale(self, scale):
+        """곡의 기본 게인에 곱할 0~1 배율. 재생 중이면 바로 적용한다."""
+        if not 0 <= scale <= 1:
+            raise ValueError("음악 음량 배율은 0~1이어야 한다.")
+        if scale == self.scale:
+            return
+        self.scale = scale
+        if self.handle:
+            # fd_music의 첫 멤버가 fd_voice와 같은 ma_sound라서 효과음의 음량 함수를 함께 쓴다.
+            self.lib.fd_volume(self.handle, BASE_GAIN * scale)
 
     def start(self, mixer):
         if mixer is None or not MUSIC.is_file() or self.handle:
@@ -27,7 +40,7 @@ class TitleMusic:
         open_music.restype = ct.c_void_p
         close_music.argtypes = [ct.c_void_p]
         close_music.restype = None
-        self.handle = open_music(mixer.engine, str(MUSIC), .28)
+        self.handle = open_music(mixer.engine, str(MUSIC), BASE_GAIN * self.scale)
         if not self.handle:
             warnings.warn("Atlas 음악을 열 수 없다.")
 
