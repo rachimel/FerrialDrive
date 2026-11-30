@@ -40,6 +40,7 @@ class HudV2State:
     counter_cooldown_duration_seconds: float = 3
     ultimate_available: bool = True
     ultimate_level: int = 3
+    guard_status: str = ""
 
     @property
     def overdrive_ready(self):

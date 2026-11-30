@@ -886,6 +886,8 @@
                 "icon_scale": 1.28, "icon_stroke_pixels": 2.5,
                 "panel_image": "icons/panel_slot.png", "glyph_kinds": ["back_weapon", "counter"], "glyph_inset_pixels": 4,
                 "images": {"back_weapon": "icons/back_weapon_glyph.png", "counter": "icons/counter_glyph.png", "empty": "icons/empty_slot.png"}},
+            "guard_icon": {"size_pixels": 44, "gap_pixels": 6, "right_inset_pixels": 18, "inactive_opacity": 0.28, "broken_seconds": 0.8,
+                "images": {"intact": "icons/guard_glyph.png", "broken": "icons/guard_broken_glyph.png"}},
             "energy_level_colors": ["#50B8F2", "#78D0FF", "#A0E6FF"],
             "counter_visibility": {"enter_seconds": 0.24, "hold_seconds": 2.5, "exit_seconds": 0.28, "label_spacing_pixels": 5, "slide_pixels": 54},
             "text_flicker": {

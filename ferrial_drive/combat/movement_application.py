@@ -18,6 +18,7 @@ from ferrial_drive.combat.locomotion import LocomotionController, LocomotionPlay
 from ferrial_drive.combat.movement_combat import MovementCombat
 from ferrial_drive.combat.overdrive import OverdriveSettings
 from ferrial_drive.combat.energy import EnergySettings
+from ferrial_drive.combat.guard import GuardSettings, resolve_guard
 from ferrial_drive.combat.config import CombatConfig
 from ferrial_drive.combat.ranged_combat import RangedCombat, explosion_targets
 from ferrial_drive.combat.entity_storage import EntityRegistry
@@ -76,12 +77,15 @@ class MovementApplication:
         for path, value in balance_overrides.items():
             node = self.config
             for key in path[:-1]:
-                node = node.setdefault(key, {}) if key == "enemy_break" else node[key]
+                node = node.setdefault(key, {}) if key in ("enemy_break", "guard") else node[key]
             node[path[-1]] = value
             if path[-1] == "damage_per_hit" and (*path[:-1], "damage_total") not in balance_overrides:
                 node.pop("damage_total", None)
         self.overdrive_settings = OverdriveSettings(**self.config.get("overdrive", {}))
         self.energy_settings = EnergySettings(**self.config.get("energy", {}))
+        self.guard_settings = GuardSettings(**self.config["guard"]) if "guard" in self.config else None
+        self.guard_enabled = True
+        self.guard_broken_seconds = 0.0
         ultimate_rows = self.config.get("ultimates", ())
         self.ultimate = (UltimateCombat((UltimateLoadout.from_config(row) for row in ultimate_rows), save_path=ultimate_save)
                          if ultimate_rows else None)
@@ -475,6 +479,8 @@ class MovementApplication:
         self.pico.SDL_RenderPresent(self.pico.renderer)
 
     def reset(self):
+        self.guard_enabled = True
+        self.guard_broken_seconds = 0.0
         self.break_assault = None
         self.last_sword_orb_strike = None
         if self.ultimate:
@@ -652,9 +658,57 @@ class MovementApplication:
                 return
             amount = max(1, round(amount * self.break_assault.settings.damage_multiplier)) if amount else 0
         before = self.hud.state.hud.player_health.current
+        if self.guard_settings and before > 0:
+            amount = self.guard_player_damage(amount)
         self.hud.perform("damage_player", damage_amount=amount)
         if self.hud.state.hud.player_health.current < before:
             return self.emit_player_shockwave(direction)
+
+    def guard_free(self):
+        """Overdrive 대기·발동 중에는 가드의 에너지 비용만 면제한다."""
+        controller = self.hud.overdrive_controller
+        return controller.ready or controller.active
+
+    def guard_player_damage(self, amount):
+        """자동 가드를 적용한 HP 피해를 돌려주고 경감한 만큼 에너지를 쓴다."""
+        energy = self.hud.energy_amount
+        result = resolve_guard(self.guard_settings, amount, level=energy.level, energy=energy.amount,
+                               enabled=self.guard_enabled, free=self.guard_free())
+        # 고갈 상태에서는 깨질 방벽이 없으므로 파손을 표시하지 않는다.
+        if result.broken and self.guard_active():
+            self.guard_broken_seconds = self.hud.config.data["v2"]["style"]["guard_icon"]["broken_seconds"]
+        if result.energy_cost > 0:
+            self.hud.set_energy_amount(energy.consume(result.energy_cost))
+        self.sync_guard_status()
+        return result.damage
+
+    def toggle_guard(self):
+        if self.guard_settings:
+            self.guard_enabled = not self.guard_enabled
+            self.guard_broken_seconds = 0.0
+            self.sync_guard_status()
+
+    def guard_active(self):
+        """토글이 켜져 있고, 비용이 면제되거나 낼 에너지가 있는 상태."""
+        return self.guard_enabled and (
+            self.guard_free() or self.hud.energy_amount.amount >= self.guard_settings.energy_cost_per_damage)
+
+    def sync_guard_status(self):
+        """토글만 저장한다. 고갈 표시는 에너지가 돌아오면 자동으로 풀린다."""
+        if not self.hud:
+            return
+        if not self.guard_settings:
+            status = ""
+        elif not self.guard_enabled:
+            status = "off"
+        elif self.guard_broken_seconds > 0:
+            status = "broken"
+        elif self.guard_active():
+            status = "on"
+        else:
+            status = "depleted"
+        if self.hud.state.guard_status != status:
+            self.hud.state = replace(self.hud.state, guard_status=status)
 
     def emit_player_shockwave(self, direction=None):
         _, top, _, height = self.player_world_bounds()
@@ -1461,6 +1515,9 @@ class MovementApplication:
             if getattr(event, "repeat", False):
                 return
             if self.hud and not self.paused and not self.hud.blocking and event.type == p.SDL_KEYDOWN:
+                if event.key == p.SDLK_x:
+                    self.toggle_guard()
+                    return
                 if event.key == p.SDLK_q:
                     self.bind_hud_world()
                     self.hud.mouse = self.mouse
@@ -1950,6 +2007,9 @@ class MovementApplication:
                                          counter_cooldown_seconds=self.swap_actions.cooldown,
                                          counter_cooldown_duration_seconds=self.swap_actions.settings["counter_cooldown_seconds"])
             self.energy_level = self.hud.state.energy_level
+            if not self.paused and not self.hud.blocking:
+                self.guard_broken_seconds = max(0.0, self.guard_broken_seconds - delta_seconds)
+            self.sync_guard_status()
             if not (self.hud.state.overdrive or self.hud.state.overdrive_ready
                     or self.hud.overdrive_feedback.rim_ratio > 0):
                 self.rim_elapsed_seconds = 0

@@ -1554,3 +1554,8 @@
 
 - [궁극기 효과 상한](2026-11-30-ultimate-effect-budget.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-ultimate-effect-budget:scope]]. 검색 단서: `응, 구현해`.
 - RESULT(U1) [[FDLOG_MISSING_RESULT:FDLOG-20261130-ultimate-effect-budget:U1]]. 하락을 본 GPU와 적 수.
+
+## FDLOG-20261130-player-guard
+
+- [플레이어 자동 가드](2026-11-30-player-guard.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-player-guard:scope]]. 검색 단서: `자동 가드는 있어야함`.
+- CAUSE(I1) [[FDLOG_MISSING_CAUSE:FDLOG-20261130-player-guard:I1]]. 밸런스 CSV 값이 바뀐 경위. 검색 단서: 커밋 `3e3e110`.

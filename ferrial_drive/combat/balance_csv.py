@@ -1,8 +1,11 @@
-"""독립 전투 테스트에서 사용하는 밸런스 CSV 입력."""
+"""본편과 독립 전투 테스트가 기본으로 읽는 밸런스 CSV 입력."""
 
 import csv
 from math import isfinite
 from pathlib import Path
+
+
+DEFAULT_BALANCE_CSV = Path(__file__).resolve().parents[2] / "combat_balance.csv"
 
 
 # 런타임 설정 경로와 CSV에서 허용하는 수치형을 명시한다.
@@ -46,6 +49,10 @@ BALANCE_FIELDS = {
 for name in ("capacity", "duration_seconds", "recovery_immunity_seconds", "decay_delay_seconds",
              "decay_per_second", "pdw_impact", "shotgun_pellet_impact", "missile_impact"):
     BALANCE_FIELDS[f"break.{name}"] = (("enemy_break", name), float)
+
+for name in ("reduction_ratio", "energy_cost_per_damage", "limit_lv1", "limit_lv2", "limit_lv3",
+             "break_threshold"):
+    BALANCE_FIELDS[f"guard.{name}"] = (("guard", name), float)
 
 for level in range(3):
     BALANCE_FIELDS[f"missile.damage_lv{level + 1}"] = (("swap_actions", "missile_damage_by_energy_level", level), int)
