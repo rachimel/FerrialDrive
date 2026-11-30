@@ -106,7 +106,5 @@ Desktop.ini
 /docs/tutorial/Ferrial Drive 프로젝트 - 데모 줄거리.md
 /docs/tutorial/Ferrial_Drive_Prologue_*.md
 
-# 출처를 확인하지 못한 컨셉 이미지와 로컬 Git 감사 도구·보고서
+# 출처를 확인하지 못한 컨셉 이미지
 /concept/training-map-conceptpng.png
-/audit.py
-/git-audit-report.html
