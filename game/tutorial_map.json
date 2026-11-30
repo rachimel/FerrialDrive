@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "meters_per_unit": 0.5,
+  "origin_units": [-40, -53],
+  "materials": {
+    "deck": {"texture": "../data/runtime/images/textures/ambientcg/tutorial_floor/deck.png", "tile_m": [20, 62.325], "fallback_color": "#4D525B"},
+    "deck_dark": {"texture": "../data/runtime/images/textures/ambientcg/tutorial_floor/deck_dark.png", "tile_m": [20, 62.325], "fallback_color": "#363A41"},
+    "deck_end": {"texture": "../data/runtime/images/textures/ambientcg/tutorial_floor/deck_end.png", "tile_m": [20, 62.325], "fallback_color": "#626B76"},
+    "hazard": {"texture": "../data/runtime/images/textures/ambientcg/tutorial_floor/hazard.png", "tile_m": [10, 31.162], "fallback_color": "#B08E22"},
+    "wall": {"texture": "../data/runtime/images/textures/ambientcg/tutorial_floor/wall.png", "fallback_color": "#39404A"},
+    "gate": {"texture": "../data/runtime/images/textures/ambientcg/tutorial_floor/gate.png", "fallback_color": "#3B414B"},
+    "border": {"texture": "../data/runtime/images/textures/ambientcg/tutorial_floor/border.png", "tile_m": [2.5, 3.408], "fallback_color": "#737B87"}
+  },
+  "background_color": "#0B0E12",
+  "border": {"material": "border", "width_pixels": 28, "length_pixels": 64, "rim_pixels": 16, "edge_pixels": 3, "gate_segment_pixels": 128,
+             "pixels_per_meter": 25.6, "y_scale": 0.3209, "rim_color": "#20252C", "edge_color": "#8A94A3"},
+  "walls": {"height_m": 8, "side_height_m": 0, "front_height_m": 0, "gate_height_m": 8, "gate_open_seconds": 0.5, "thickness_pixels": 19, "edge_pixels": 3,
+            "segment_pixels": 128, "bay_pixels": 384, "pillar_pixels": 28,
+            "door_lead_pixels": 79, "door_body_pixels": 236},
+  "zones": [
+    {"id": "start", "label": "START", "label_at": [208, 15], "material": "deck_end",
+     "polygon": [[-12, -25], [430, -25], [430, 515], [-12, 515]]},
+    {"id": "move_corridor", "label": "이동 훈련", "label_at": [585, 330], "material": "deck",
+     "polygon": [[430, 195], [742, 195], [742, 295], [430, 295]]},
+    {"id": "training_room", "label": "무장·방어 훈련", "label_at": [885, 1060], "material": "deck",
+     "polygon": [[742, 195], [782, 70.35], [970, 70.35], [1010, 195], [1010, 975.35], [970, 1100], [782, 1100], [742, 975.35]]},
+    {"id": "arena_corridor", "label": "", "material": "deck",
+     "polygon": [[1010, 195], [1290, 195], [1290, 295], [1010, 295]]},
+    {"id": "arena", "label": "종합 평가", "label_at": [1572, 125], "material": "deck_dark",
+     "polygon": [[1290, 72.5], [1855, 72.5], [1855, 1152.5], [1290, 1152.5]]},
+    {"id": "exit_link", "label": "", "material": "deck_dark",
+     "polygon": [[1520, 1152.5], [1700, 1152.5], [1700, 1224.6625], [1520, 1224.6625]]},
+    {"id": "end", "label": "END", "label_at": [1610, 1348], "material": "deck_end",
+     "polygon": [[1380, 1224.6625], [1840, 1224.6625], [1840, 1477.5], [1380, 1477.5]]}
+  ],
+  "floor_marks": [
+    {"id": "gate_start_in", "material": "hazard", "polygon": [[440, 195], [452, 195], [452, 295], [440, 295]]},
+    {"id": "gate_training_entry_in", "material": "hazard", "polygon": [[717, 195], [729, 195], [729, 295], [717, 295]]},
+    {"id": "gate_training_in", "material": "hazard", "polygon": [[1018, 195], [1030, 195], [1030, 295], [1018, 295]]},
+    {"id": "gate_arena_in", "material": "hazard", "polygon": [[1273, 195], [1285, 195], [1285, 295], [1273, 295]]},
+    {"id": "gate_exit_in", "material": "hazard", "polygon": [[1520, 1162.325], [1700, 1162.325], [1700, 1209.6625], [1520, 1209.6625]]}
+  ],
+  "thresholds": [
+    [[430, 195], [430, 295]],
+    [[1520, 1224.6625], [1700, 1224.6625]]
+  ],
+  "gates": [
+    {"id": "gate_start", "polygon": [[452, 195], [457, 195], [457, 295], [452, 295]]},
+    {"id": "gate_training_entry", "polygon": [[729, 195], [734, 195], [734, 295], [729, 295]]},
+    {"id": "gate_training", "polygon": [[1030, 195], [1035, 195], [1035, 295], [1030, 295]]},
+    {"id": "gate_arena", "polygon": [[1285, 195], [1290, 195], [1290, 295], [1285, 295]]},
+    {"id": "gate_exit", "polygon": [[1520, 1209.6625], [1700, 1209.6625], [1700, 1224.6625], [1520, 1224.6625]]}
+  ],
+  "player_start": [140, 245],
+  "move_markers": [[500, 245], [580, 245], [660, 245]],
+  "gun_targets": [[847, 152], [950, 160], [795, 207], [905, 213]],
+  "melee_targets": [[812, 430], [925, 580], [830, 760], [925, 930]],
+  "guard_drone": [862, 298],
+  "arena_spawn_area": [[1340, 147.5], [1805, 147.5], [1805, 1077.5], [1340, 1077.5]]
+}
