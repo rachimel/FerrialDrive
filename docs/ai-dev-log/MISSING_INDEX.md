@@ -1563,3 +1563,8 @@
 ## FDLOG-20261130-swap-slot-icon
 
 - [백웨폰 전환 슬롯 아이콘·패널](2026-11-30-swap-slot-icon.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-swap-slot-icon:scope]]. 검색 단서: `백 웨폰 슬롯 아이콘`.
+
+## FDLOG-20261130-tutorial-map
+
+- [튜토리얼 맵 바닥·배치와 미니맵](2026-11-30-tutorial-map.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-tutorial-map:scope]]. 개별 발언 시각. 검색 단서: `바닥은 군 시설 느낌의 metal로`.
+- CAUSE(I5) [[FDLOG_MISSING_CAUSE:FDLOG-20261130-tutorial-map:I5]]. 맵 테스트의 끊김 원인. 검색 단서: `지금 좀 끊기는 현상`.

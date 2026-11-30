@@ -6,6 +6,7 @@ Pico2D가 설치된 Python으로 실행하거나 Unit Test Runner에서 파일�
 | --- | --- |
 | [`adv_scene_test.py`](../docs/unit-tests/adv_scene.md) | 한·영 프롤로그, 저장·스킵·AUTO·Backlog |
 | `sword_movement_test.py` | 이동·검 4타·부스트·보간·훈련 표적·UI v2·카타나/샷건 Break Assault |
+| [`tutorial_map_test.py`](../docs/unit-tests/tutorial_map.md) | 튜토리얼 맵 바닥·벽·자동문·이동 충돌·HUD 미니맵 |
 | `part_composition_test.py` | 저폴리 플레이어 메시·무장 부착·메시 그림자 비교 |
 | `combat_test_v1_5.py` | 30·180·1,000기 교전과 하드웨어 벤치마크 체크박스 |
 | `hardware_profile_benchmark.py` | 벤치마크 실행 엔진·직접 CLI 진입점 |

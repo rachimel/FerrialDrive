@@ -7,6 +7,7 @@ Blender에서 만든 형상은 Unreal에서 새로 리깅하고 애니메이션�
 ## 기획
 
 - [전투 테스트](../samples/combat_test_v1_5/README.md): 다수 적 교전 실행과 조작
+- [튜토리얼 맵](unit-tests/tutorial_map.md): 컨셉 배치의 금속 바닥·입체 벽·자동문·이동 충돌·미니맵과 남은 작업
 - [초기 1대1 전투 기록](unit-tests/combat_prototype.md): 도형 기체 교전 구현과 과거 검증 범위
 - [검 이동 Unit Test](unit-tests/sword_movement.md): 실제 검 장착 기체·1km 흙바닥·눈금·달리기/대시/부스트·그림자
 
