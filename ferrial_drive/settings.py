@@ -28,7 +28,7 @@ class GameSettings:
     screen_resolution: tuple[int, int] | None = None
     effects_volume_percent: int = 100
     upscale_aa: str = DEFAULT_UPSCALE_AA
-    ultimate_damage_single: bool = False
+    damage_number_single: bool = False
     language: str = "en"
     adv: AdvPreferences = AdvPreferences()
     fps_limit: int = DEFAULT_GAME_FPS_LIMIT
@@ -43,8 +43,8 @@ class GameSettings:
             raise ValueError("지원 언어는 en 또는 ko다.")
         if not isinstance(self.adv, AdvPreferences):
             raise ValueError("ADV 설정 형식이 올바르지 않다.")
-        if type(self.ultimate_damage_single) is not bool:
-            raise ValueError("필살기 피해 전체 합산은 bool이어야 한다.")
+        if type(self.damage_number_single) is not bool:
+            raise ValueError("피해 숫자 전체 합산은 bool이어야 한다.")
         if self.texture_quality not in TEXTURE_QUALITY_SCALES:
             raise ValueError("텍스처 품질은 high/medium/low 중 하나다.")
         if type(self.show_key_hints) is not bool:
@@ -95,7 +95,8 @@ class GameSettingsStore:
                             data.get("interface", {}).get("show_key_hints", True), resolution,
                             data.get("audio", {}).get("effects_volume_percent", 100),
                             data["graphics"].get("upscale_aa", DEFAULT_UPSCALE_AA),
-                            data.get("interface", {}).get("ultimate_damage_single", False),
+                            data.get("interface", {}).get("damage_number_single",
+                                data.get("interface", {}).get("ultimate_damage_single", False)),
                             language=data.get("interface", {}).get("language", "en"),
                             adv=AdvPreferences.from_document(data["adv"]) if "adv" in data else self.adv_defaults,
                             fps_limit=data["graphics"].get("fps_limit", DEFAULT_GAME_FPS_LIMIT),
@@ -111,7 +112,8 @@ class GameSettingsStore:
         data["graphics"]["vsync"] = settings.vsync
         data["graphics"]["upscale_aa"] = settings.upscale_aa
         data.setdefault("interface", {})["show_key_hints"] = settings.show_key_hints
-        data["interface"]["ultimate_damage_single"] = settings.ultimate_damage_single
+        data["interface"]["damage_number_single"] = settings.damage_number_single
+        data["interface"].pop("ultimate_damage_single", None)
         data["interface"]["language"] = settings.language
         data["adv"] = asdict(settings.adv)
         data.setdefault("audio", {})["effects_volume_percent"] = settings.effects_volume_percent

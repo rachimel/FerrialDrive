@@ -117,10 +117,10 @@ class GraphicsSettingsMenu:
                                   panel.y + layout["effects_volume_row_y_pixels"],
                                   content_width * .51, layout["button_height_pixels"])),)
         damage = ()
-        if "ultimate_damage_row_y_pixels" in layout:
-            value = labels.get("damage_sum", "전체 합계 1개") if self.draft.ultimate_damage_single else labels.get("damage_split", "최대 96개")
-            damage = (Button("ultimate_damage_toggle", "ultimate_damage_toggle", f"{labels.get('damage', '필살기 피해 표시')} · {value}",
-                             Rect(panel.x + padding, panel.y + layout["ultimate_damage_row_y_pixels"],
+        if "damage_number_row_y_pixels" in layout:
+            value = labels.get("damage_sum", "전체 합계 1개") if self.draft.damage_number_single else labels.get("damage_split", "최대 96개")
+            damage = (Button("damage_number_toggle", "damage_number_toggle", f"{labels.get('damage', '피해 숫자 표시')} · {value}",
+                             Rect(panel.x + padding, panel.y + layout["damage_number_row_y_pixels"],
                                   panel.width - padding * 2, layout["button_height_pixels"])),)
         pacing = ()
         if "frame_pacing_row_y_pixels" in layout:
@@ -179,8 +179,8 @@ class GraphicsSettingsMenu:
             self.draft = replace(self.draft, vsync=action == "vsync_on")
         elif action == "key_hints_toggle":
             self.draft = replace(self.draft, show_key_hints=not self.draft.show_key_hints)
-        elif action == "ultimate_damage_toggle":
-            self.draft = replace(self.draft, ultimate_damage_single=not self.draft.ultimate_damage_single)
+        elif action == "damage_number_toggle":
+            self.draft = replace(self.draft, damage_number_single=not self.draft.damage_number_single)
         elif action == "settings_cancel":
             self.cancel()
             return "settings_closed"

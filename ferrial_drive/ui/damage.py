@@ -54,15 +54,16 @@ class PendingDamage:
     direction: tuple[float, float] | None
 
 
-MAX_ULTIMATE_POPUPS = 96
+MAX_DAMAGE_POPUPS = 96
+TOTAL_OWNER = "total"
 
 
 class UltimateDamageGroups:
     """한 시전의 피격 위치를 균등 분할하고 묶음마다 같은 숫자를 갱신한다."""
 
-    def __init__(self, positions, *, single, damage_per_enemy):
+    def __init__(self, positions, *, damage_per_enemy):
         targets = sorted(positions, key=positions.__getitem__)
-        count = min(len(targets), 1 if single else MAX_ULTIMATE_POPUPS)
+        count = min(len(targets), MAX_DAMAGE_POPUPS)
         self.group_by_target = {}
         self.centers = []
         self.maximum_amounts = []
@@ -74,6 +75,7 @@ class UltimateDamageGroups:
             self.maximum_amounts.append(len(members) * damage_per_enemy)
 
     def show(self, numbers, amounts):
+        numbers.make_room(sum(group not in self.popups for group in amounts))
         for group, amount in amounts.items():
             popup = self.popups.get(group)
             if popup is None:
@@ -96,7 +98,7 @@ class DamageNumbers:
                  cone_half_angle_degrees=45.0, spawn_min_radius_pixels=48.0, spawn_max_radius_pixels=84.0,
                  cone_expand_hits=4,
                  width_expand_seconds: float = 0.10, height_expand_seconds: float = 0.12,
-                 accumulation_seconds: float = 0.0):
+                 accumulation_seconds: float = 0.0, total_offset_pixels=(120.0, -130.0)):
         if not isfinite(duration_seconds) or duration_seconds <= 0:
             raise ValueError("피해 숫자 표시 시간은 양수인 초 단위 값이어야 한다.")
         if not all(isfinite(value) and value >= 0 for value in (scatter_x_pixels, scatter_y_pixels)):
@@ -126,6 +128,11 @@ class DamageNumbers:
             raise ValueError("실제 표시 글꼴의 크기를 측정하는 함수가 필요하다.")
         if not isfinite(accumulation_seconds) or accumulation_seconds < 0:
             raise ValueError("피해 합산 구간은 0 이상의 유한한 초 단위 값이어야 한다.")
+        if len(total_offset_pixels) != 2 or not all(isfinite(value) for value in total_offset_pixels):
+            raise ValueError("합계 숫자의 플레이어 기준 위치는 유한한 두 픽셀 값이어야 한다.")
+        self.total_offset_pixels = tuple(total_offset_pixels)
+        self.single = False
+        self.total: DamagePopup | None = None
         self.accumulation_seconds = accumulation_seconds
         self.elapsed_seconds = 0.0
         self.pending: dict[str, PendingDamage] = {}
@@ -180,7 +187,42 @@ class DamageNumbers:
                 # 첫 명중의 마감과 위치를 고정해 연사 중에도 표시를 계속 미루지 않는다.
                 pending.amount += amount
             return
-        self._create_popup(owner, amount, x, y, offset_x_range, direction)
+        if self.make_room(1):
+            self._create_popup(owner, amount, x, y, offset_x_range, direction)
+
+    def set_single(self, single):
+        """표시 방식이 바뀌면 이전 방식의 숫자를 지운다."""
+        if single != self.single:
+            self.single = single
+            self.clear()
+
+    def add_total(self, amount):
+        """적에게 준 피해를 숫자 하나에 누적한다. 재적중은 수명을 갱신하고 사라진 뒤에는 새로 센다."""
+        if amount <= 0:
+            return
+        total = self.total
+        if total is None:
+            # 좌표는 플레이어 화면 위치에서의 간격이며 표시하는 쪽이 플레이어 위치를 더한다.
+            total = self.total = DamagePopup(TOTAL_OWNER, 0, *self.total_offset_pixels,
+                ScalarAnimation(0, 1, self.duration_seconds), 1.0, 0, 0, (0, 0))
+        else:
+            total.animation.elapsed_seconds = min(total.animation.elapsed_seconds,
+                self.width_expand_seconds + self.height_expand_seconds)
+        total.amount += amount
+        total.font_scale = self.digit_scale(total.amount)
+
+    def make_room(self, count):
+        """오래된 숫자부터 지워 자리를 비우고 만들 수 있는 개수를 반환한다. 갱신 중인 묶음은 남긴다."""
+        excess = len(self.popups) + count - MAX_DAMAGE_POPUPS
+        if excess > 0:
+            idle = [popup for popup in self.popups
+                    if popup.live_group is None or popup.live_group() is None]
+            idle.sort(key=lambda popup: popup.animation.elapsed_seconds, reverse=True)
+            removed = {id(popup) for popup in idle[:excess]}
+            if removed:
+                self.popups = [popup for popup in self.popups if id(popup) not in removed]
+                self._rebuild_space()
+        return max(0, min(count, MAX_DAMAGE_POPUPS - len(self.popups)))
 
     def _add_immediate(self, owner, amount, x, y, offset_x_range, direction, group):
         key = owner, id(group)
@@ -193,6 +235,8 @@ class DamageNumbers:
                 popup.amount = amount
                 return
             # 커진 숫자는 새 자리를 예약하고 이전 예약은 다음 수명 갱신에서 회수한다.
+        elif not self.make_room(1):
+            return
         popup = self._create_popup(owner, amount, x, y, offset_x_range, direction)
         if index is None:
             self.immediate[key] = len(self.popups) - 1
@@ -333,6 +377,10 @@ class DamageNumbers:
             raise ValueError("피해 합산 갱신 시간은 0 이상의 유한한 초 단위 값이어야 한다.")
         self.elapsed_seconds += accumulation_delta_seconds
         self._advance_popups(delta_seconds)
+        if self.total is not None:
+            self.total.animation.update(delta_seconds)
+            if self.total.animation.finished:
+                self.total = None
         self._release_pending(delta_seconds, accumulation_delta_seconds)
         self._prune_hit_counts()
 
@@ -347,15 +395,21 @@ class DamageNumbers:
             self._rebuild_space()
 
     def _release_pending(self, delta_seconds, accumulation_delta_seconds):
+        animation_speed = delta_seconds / accumulation_delta_seconds if accumulation_delta_seconds else 1
+        due = []
         for owner, pending in list(self.pending.items()):
             if self.elapsed_seconds + 1e-9 < pending.ready_seconds:
                 continue
             del self.pending[owner]
-            animation_speed = delta_seconds / accumulation_delta_seconds if accumulation_delta_seconds else 1
             overdue = max(0, self.elapsed_seconds - pending.ready_seconds) * animation_speed
-            if overdue >= self.duration_seconds:
-                continue
-            self._create_popup(owner, pending.amount, pending.x, pending.y,
+            if overdue < self.duration_seconds:
+                due.append((pending, overdue))
+        if not due:
+            return
+        # 한 프레임의 초과분은 만들지 않고 나중에 시작한 묶음을 남긴다.
+        slots = self.make_room(min(len(due), MAX_DAMAGE_POPUPS))
+        for pending, overdue in due[len(due) - slots:]:
+            self._create_popup(pending.owner, pending.amount, pending.x, pending.y,
                                pending.offset_x_range, pending.direction)
             self.popups[-1].animation.update(overdue)
 
@@ -370,6 +424,7 @@ class DamageNumbers:
         if owner is None:
             self.popups.clear()
             self.pending.clear()
+            self.total = None
             self.elapsed_seconds = 0.0
             self._directed_hit_counts.clear()
         else:
@@ -381,7 +436,8 @@ class DamageNumbers:
     @property
     def visuals(self) -> tuple[DamageVisual, ...]:
         visuals = []
-        for popup in self.popups:
+        popups = self.popups if self.total is None else (*self.popups, self.total)
+        for popup in popups:
             elapsed = popup.animation.elapsed_seconds
             # 남은 시간을 같은 펼침 곡선에 넣어 세로→가로 순서로 되감는다.
             phase_seconds = min(elapsed, self.duration_seconds - elapsed)

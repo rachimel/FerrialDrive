@@ -840,8 +840,9 @@ class MovementApplication:
             cast.capture_hit_targets([(target.target_id, position) for target, position in targets])
             positions = {key: self.hud.target_position(key) for key in cast.target_ids}
             damage_per_enemy = sum(cast.attack.damage_at(i) for i in range(cast.attack.hit_count))
-            cast.damage_groups = UltimateDamageGroups(positions, single=self.game_settings.ultimate_damage_single,
-                                                     damage_per_enemy=damage_per_enemy)
+            self.sync_damage_display()
+            cast.damage_groups = (None if self.game_settings.damage_number_single else
+                                  UltimateDamageGroups(positions, damage_per_enemy=damage_per_enemy))
             if cast.attack.travel_m:
                 self.ultimate_impact_frame = self.frame_ultimate_impact(target for target, _ in targets)
             else:
@@ -946,6 +947,10 @@ class MovementApplication:
         self.ultimate_visuals.draw(renderer, self.camera, cast,
                                    player_root=Vec2(*self.projection.project(self.controller.position_m)),
                                    sword_anchor=anchor, sprite_scale=sprite_scale, yaw=yaw)
+
+    def sync_damage_display(self):
+        if self.hud:
+            self.hud.damage_numbers.set_single(self.game_settings.damage_number_single)
 
     def apply_action_hit(self, target_id, amount, *, overkill=False, popup_group=None):
         target = self.hud.enemies.get(target_id)
@@ -1604,6 +1609,7 @@ class MovementApplication:
 
     def update(self, delta_seconds):
         self.apply_preview_control()
+        self.sync_damage_display()
         self.frame += 1
         scripted = (self._script_frames.get(self.frame, ()) if self.script is self._script_source
                     else (entry for entry in self.script if entry["frame"] == self.frame))

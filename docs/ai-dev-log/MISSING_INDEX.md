@@ -1550,6 +1550,11 @@
 
 - [GPUView 분석](2026-11-30-gpuview-combat-stall.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-gpuview:scope]]. 검색 단서: `캡쳐 끝 나옴`.
 
+## FDLOG-20261130-damage-number-cap
+
+- [피해 숫자 상한](2026-11-30-damage-number-cap.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-damage-number-cap:scope]]. 개별 발언 시각. 검색 단서: `필살기가 아니라 데미지 연출`.
+- REASON(U1) [[FDLOG_MISSING_REASON:FDLOG-20261130-damage-number-cap:U1]]. 요청 배경.
+
 ## FDLOG-20261130-ultimate-effect-budget
 
 - [궁극기 효과 상한](2026-11-30-ultimate-effect-budget.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-ultimate-effect-budget:scope]]. 검색 단서: `응, 구현해`.

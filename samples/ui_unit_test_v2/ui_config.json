@@ -10,7 +10,7 @@
         "upscale_aa_row_y_pixels": 407,
         "key_hints_row_y_pixels": 484,
         "effects_volume_row_y_pixels": 554,
-        "ultimate_damage_row_y_pixels": 616,
+        "damage_number_row_y_pixels": 616,
         "frame_pacing_row_y_pixels": 726,
         "notice_y_pixels": 580,
         "restart_y_pixels": 790,
@@ -303,6 +303,7 @@
     },
     "damage_popup": {
         "accumulation_seconds": 0.1,
+        "total_offset_pixels": [120, -130],
         "width_expand_seconds": 0.025,
         "height_expand_seconds": 0.035,
         "digit_scales": [
