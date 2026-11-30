@@ -2,7 +2,7 @@
   "id": "scene_00",
   "revision": 2,
   "opening": {
-    "art": null,
+    "art": "scene00_attack_v21.png",
     "beats": 6
   },
   "backdrop": {"art": "street_unicorn_preview.jpg", "start_beat": 6},
