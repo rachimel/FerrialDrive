@@ -1,6 +1,10 @@
 {
   "id": "scene_01",
   "revision": 1,
+  "backdrop": {
+    "art": "scene01_hostel_v02.png",
+    "start_beat": 5
+  },
   "scripts": {
     "ko": [
       {

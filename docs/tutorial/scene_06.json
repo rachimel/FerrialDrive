@@ -1,6 +1,10 @@
 {
   "id": "scene_06",
   "revision": 1,
+  "backdrop": {
+    "art": "training_corridor_v01.png",
+    "start_beat": 0
+  },
   "scripts": {
     "ko": [
       {
