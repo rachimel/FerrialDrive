@@ -29,6 +29,12 @@ def release(obj):
     method(obj, 2, ct.c_ulong)(obj)
 
 
+def sample_if_pdh_missing(dxgi_memory, vram, *, always=False):
+    """조회가 메인 스레드를 막을 수 있어 PDH 값이 없을 때만 부른다. always는 프레임 밖의 표본에 쓴다."""
+    missing = vram.get("dedicated_bytes") is None and vram.get("shared_bytes") is None
+    return dxgi_memory.sample() if always or missing else {}
+
+
 class DxgiProcessMemory:
     def __init__(self, gl_vendor):
         self.adapters = []

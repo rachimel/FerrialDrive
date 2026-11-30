@@ -7,7 +7,7 @@ from time import perf_counter
 
 from ferrial_drive.ui.components import Rect
 
-from .dxgi_memory import DxgiProcessMemory
+from .dxgi_memory import DxgiProcessMemory, sample_if_pdh_missing
 from .texture_metrics import ProcessGpuMemory, bind_gl, process_memory
 
 
@@ -53,9 +53,8 @@ class LiveSystemStatus:
 
     def refresh(self):
         vram = self.gpu_memory.sample()
-        # DXGI 값은 PDH가 비었을 때만 표시한다. 조회가 메인 스레드를 막을 수 있어 필요할 때만 부른다.
-        needs_dxgi = vram.get("dedicated_bytes") is None and vram.get("shared_bytes") is None
-        self.labels = memory_labels(process_memory(), vram, self.dxgi_memory.sample() if needs_dxgi else {})
+        # DXGI 값은 PDH가 비었을 때만 표시한다.
+        self.labels = memory_labels(process_memory(), vram, sample_if_pdh_missing(self.dxgi_memory, vram))
         fps = f"{self.fps:.1f} FPS" if self.fps is not None else "FPS 준비 중"
         title = " | ".join((self.title, fps, *self.labels, f"CPU {self.cpu}", f"GPU {self.gpu}"))
         self.pico.SDL_SetWindowTitle(self.pico.window, title.encode("utf-8"))
