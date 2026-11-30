@@ -4,6 +4,7 @@
 from dataclasses import replace
 
 from ferrial_drive.adv_scene import AdvBeat, AdvScene
+from ferrial_drive.settings import AUDIO_CHANNELS
 from ferrial_drive.ui.adv_application import AdvApplication, AUTO_SPEED_LABELS, SKIP_SETTINGS, TEXT_SPEED_LABELS
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.ui.settings import GraphicsSettingsMenu, frame_pacing_choices, frame_pacing_selection
@@ -19,7 +20,7 @@ TABS = (("general", "일반", "General"), ("display", "디스플레이", "Displa
 TAB_ROWS = {
     "general": (("language", "language_"), ("ui_theme", "ui_theme_")),
     "display": (("screen_resolution", "resolution_"), ("fps_limit", "fps_"), ("vsync", "vsync_")),
-    "sound": (("effects_volume", "effects_volume"),),
+    "sound": tuple((f"{channel}_volume", f"{channel}_volume") for channel in AUDIO_CHANNELS),
     "combat": (("texture_quality", "texture_"), ("upscale_aa", "upscale_aa_"),
                ("key_hints", "key_hints_toggle"), ("damage", "damage_")),
 }
@@ -34,7 +35,11 @@ MENU_DIVIDER_X = 380
 CONTENT_X, CONTENT_RIGHT, CONTROL_WIDTH = 440, 1500, 520
 CONTROL_X = CONTENT_RIGHT - CONTROL_WIDTH
 ROW_Y, ROW_STEP = 220, 88
-VOLUME_VALUE_WIDTH = 100
+# 사운드 줄: 컨트롤 열에 슬라이더, 수치, 음소거 토글과 글자를 차례로 놓는다.
+VOLUME_TRACK_WIDTH, VOLUME_VALUE_RIGHT = 270, CONTROL_X + 364
+MUTE_WIDTH, MUTE_BOX_SIZE, MUTE_LABEL_GAP = 124, 32, 12
+CHANNEL_LABELS = {"master": ("마스터", "Master"), "music": ("배경", "Music"), "effects": ("효과음", "Effects"),
+                  "voice": ("보이스 (SE)", "Voice (SE)"), "ambient": ("환경 효과", "Ambience")}
 FOOTER_Y, FOOTER_WIDTH, FOOTER_HEIGHT = 1000, 176, 56
 
 SECTION_HEADER_OFFSET_PIXELS = 40
@@ -61,6 +66,8 @@ def _option_buttons(choices, x, y, width):
 
 
 class GameSettingsMenu(GraphicsSettingsMenu):
+    slider_ids = tuple(f"{channel}_volume" for channel in AUDIO_CHANNELS)
+
     def __init__(self, store):
         super().__init__(store)
         self.tab = "general"
@@ -139,10 +146,13 @@ class GameSettingsMenu(GraphicsSettingsMenu):
             }
             for index, (_, prefix) in enumerate(TAB_ROWS[self.tab]):
                 y = ROW_Y + ROW_STEP * index
-                if prefix == "effects_volume":
+                if prefix in self.slider_ids:
+                    channel = prefix.removesuffix("_volume")
                     # 슬라이더의 버튼 영역이 곧 입력 판정에 쓰는 트랙이다.
-                    rows.append(Button(prefix, prefix, labels["effects_volume"],
-                                       Rect(CONTROL_X, y, CONTROL_WIDTH - VOLUME_VALUE_WIDTH, 56)))
+                    rows.append(Button(prefix, prefix, self.label(*CHANNEL_LABELS[channel]),
+                                       Rect(CONTROL_X, y, VOLUME_TRACK_WIDTH, 56)))
+                    rows.append(Button(f"mute_{channel}", f"mute_{channel}", self.label("음소거", "Mute"),
+                                       Rect(CONTENT_RIGHT - MUTE_WIDTH, y, MUTE_WIDTH, 56)))
                     continue
                 choices = (listed[prefix] if prefix in listed
                            else tuple((button.action, button.label.strip("[]")) for button in layout_buttons[:-2]
@@ -172,7 +182,8 @@ class GameSettingsMenu(GraphicsSettingsMenu):
                 f"ui_theme_{draft.ui_theme}",
                 f"texture_{draft.texture_quality}", f"upscale_aa_{draft.upscale_aa}",
                 f"text_{draft.adv.text_speed}", f"auto_{draft.adv.auto_speed}",
-                "damage_sum" if draft.damage_number_single else "damage_split", *frame_pacing_selection(draft)}
+                "damage_sum" if draft.damage_number_single else "damage_split", *frame_pacing_selection(draft),
+                *(f"mute_{channel}" for channel in draft.muted_channels)}
 
     def _switch_states(self):
         options = self.draft.adv.options
@@ -255,6 +266,11 @@ class GameSettingsMenu(GraphicsSettingsMenu):
         if action.startswith("ui_theme_"):
             self.draft = replace(self.draft, ui_theme=action.removeprefix("ui_theme_"))
             return None
+        if action.startswith("mute_"):
+            # 목록 순서를 고정해 껐다 켠 값이 저장값과 같게 비교되도록 한다.
+            muted = set(self.draft.muted_channels) ^ {action.removeprefix("mute_")}
+            self.draft = replace(self.draft, muted_channels=tuple(c for c in AUDIO_CHANNELS if c in muted))
+            return None
         if action in ("damage_split", "damage_sum"):
             self.draft = replace(self.draft, damage_number_single=action == "damage_sum")
             return None
@@ -320,8 +336,10 @@ class GameSettingsMenu(GraphicsSettingsMenu):
                 popup.append(button)
             elif button.action.startswith("tab_"):
                 self._draw_tab(view, button, button.action in selected, opacity)
-            elif button.action == "effects_volume":
+            elif button.action in self.slider_ids:
                 self._draw_volume(view, button, opacity)
+            elif button.action.startswith("mute_"):
+                self._draw_mute(view, button, button.action in selected, opacity)
             elif button.button_id in switches:
                 self._draw_switch(view, button, switches[button.button_id], opacity)
             elif button.action.startswith("combo_"):
@@ -349,6 +367,7 @@ class GameSettingsMenu(GraphicsSettingsMenu):
         own = {"language": ("언어", "Language"), "damage": ("피해 숫자 표시", "Damage number display"),
                "ui_theme": ("UI 테마", "UI theme"),
                "key_hints": ("사용키 표시", "Show key hints")}
+        own |= {f"{channel}_volume": names for channel, names in CHANNEL_LABELS.items()}
         for index, (key, _) in enumerate(TAB_ROWS[self.tab]):
             label = self.label(*own[key]) if key in own else labels[key]
             y = ROW_Y + ROW_STEP * index
@@ -482,6 +501,20 @@ class GameSettingsMenu(GraphicsSettingsMenu):
             r.text(button.label.strip("[]"), box.x + 20, y, role, c["text"], opacity)
         r.rect(frame, accent, opacity, filled=False)
 
+    def _draw_mute(self, view, button, muted, opacity):
+        r, c, accent = view.renderer, view.config.colors, view.ui_accent
+        area = button.rect
+        # 글자까지 누를 수 있도록 버튼 영역은 넓게 두고 왼쪽에 네모 토글을 그린다.
+        box = Rect(area.x, area.y + (area.height - MUTE_BOX_SIZE) / 2, MUTE_BOX_SIZE, MUTE_BOX_SIZE)
+        hovered = self.inputs.hovered_id == button.button_id
+        r.rect(box, c["panel_surface"], opacity)
+        r.rect(box, accent if muted or hovered else c["line"], opacity, filled=False)
+        if muted:
+            r.rect(Rect(box.x + 7, box.y + 7, box.width - 14, box.height - 14), accent, opacity)
+        role = self._option_role(r)
+        y = area.y + (area.height - r.text_size(button.label, role)[1]) / 2
+        r.text(button.label, box.x + box.width + MUTE_LABEL_GAP, y, role, c["text"], opacity)
+
     def _draw_switch(self, view, button, enabled, opacity):
         r, c, accent = view.renderer, view.config.colors, view.ui_accent
         # 오른쪽 글자까지 누를 수 있도록 버튼 영역은 넓게 두고 왼쪽에 스위치를 그린다.
@@ -499,12 +532,15 @@ class GameSettingsMenu(GraphicsSettingsMenu):
     def _draw_volume(self, view, button, opacity):
         r, c = view.renderer, view.config.colors
         box = button.rect
-        value = self.draft.effects_volume_percent
-        self._draw_slider(view, box, value, opacity)
+        channel = button.action.removesuffix("_volume")
+        value = getattr(self.draft, f"{channel}_volume_percent")
+        # 이 채널이나 마스터를 음소거한 줄은 흐리게 보여 준다. 값은 계속 바꿀 수 있다.
+        silent = self.draft.output_scale(channel) == 0
+        self._draw_slider(view, box, value, opacity * (.4 if silent else 1))
         role = self._option_role(r)
         height = r.text_size("0", role)[1]
-        r.text(f"{value}%", CONTENT_RIGHT, box.y + (box.height - height) / 2, role, c["text"], opacity,
-               align="right")
+        r.text(f"{value}%", VOLUME_VALUE_RIGHT, box.y + (box.height - height) / 2, role,
+               c["muted" if silent else "text"], opacity, align="right")
 
 
 class GameUiView(UiV2View):

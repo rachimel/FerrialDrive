@@ -256,6 +256,46 @@ class GameSettingsTests(unittest.TestCase):
             apply()
         app.sound_player.set_volume.assert_called_once_with(0)
 
+    def test_main_sound_tab_drags_each_channel_and_toggles_mute(self):
+        from game.settings_menu import GameSettingsMenu
+        from ferrial_drive.settings import AUDIO_CHANNELS
+
+        with tempfile.TemporaryDirectory() as folder:
+            store = GameSettingsStore(Path(folder) / "preferences.json")
+            menu = GameSettingsMenu(store)
+            config = UiConfig(ROOT / "samples/ui_unit_test_v2/ui_config.json")
+            menu.enable_buttons(config)
+            menu.open("sound")
+            menu.update(1)
+
+            def rect(button_id):
+                return next(b.rect for b in menu.buttons(config) if b.button_id == button_id)
+
+            for index, channel in enumerate(AUDIO_CHANNELS):
+                track = rect(f"{channel}_volume")
+                y = track.y + track.height / 2
+                menu.pointer("down", track.x + track.width * .5, y, config)
+                # 드래그가 다른 줄 위로 벗어나도 처음 잡은 채널만 바뀐다.
+                menu.pointer("move", track.x + track.width * (.1 * (index + 1)), y + 88, config)
+                menu.pointer("up", track.x + track.width * (.1 * (index + 1)), y + 88, config)
+            self.assertEqual([getattr(menu.draft, f"{c}_volume_percent") for c in AUDIO_CHANNELS],
+                             [10, 20, 30, 40, 50])
+
+            def click(button_id):
+                box = rect(button_id)
+                for kind in ("down", "up"):
+                    menu.pointer(kind, box.x + box.width / 2, box.y + box.height / 2, config)
+
+            click("mute_voice")
+            click("mute_master")
+            self.assertEqual(menu.draft.muted_channels, ("master", "voice"))
+            click("mute_voice")
+            self.assertEqual(menu.draft.muted_channels, ("master",))
+            self.assertEqual(menu.draft.voice_volume_percent, 40)
+            click("settings_save")
+            self.assertEqual(store.load().muted_channels, ("master",))
+            self.assertEqual(store.load().ambient_volume_percent, 50)
+
     def test_dialogue_beep_and_title_music_apply_their_channel_gain(self):
         from struct import unpack
         from ferrial_drive.audio.adv_beep import dialogue_beep_pcm
