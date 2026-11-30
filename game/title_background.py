@@ -9,6 +9,10 @@ from ferrial_drive.animation import ease_in_quad
 from ferrial_drive.ui.components import Rect
 from .splash import TITLE_TRANSITION_SECONDS, smooth
 from .title_grid import TitleGrid
+from .title_intro import DONE_SECONDS, TitleIntro
+
+# 타이틀로 돌아올 때는 같은 등장을 빠르게 재생한다.
+RETURN_INTRO_RATE = 2.4
 
 
 @dataclass
@@ -55,6 +59,24 @@ class TitleBackground:
         self.rng = rng
         self.sparks = []
         self.spawn_credit = 0.0
+        self.intro = TitleIntro()
+        self.restart_intro()
+
+    def restart_intro(self, rate=1.0):
+        """배경 시간과 등장을 처음으로 되돌린다."""
+        self.elapsed = 0.0
+        self.intro_rate = rate
+        self.intro_skip_seconds = 0.0
+        self.intro.seconds = 0.0
+
+    def finish_intro(self):
+        """배경의 흐름은 유지하고 등장만 완료 상태로 넘긴다."""
+        self.intro_skip_seconds = DONE_SECONDS
+        self.intro.seconds = DONE_SECONDS
+
+    def advance_to(self, seconds):
+        """스플래시가 타이틀을 여는 동안 같은 시간축을 진행한다."""
+        self.update(max(0.0, seconds - self.elapsed), None)
 
     def update(self, dt, button):
         hovered = button.button_id if button else None
@@ -73,6 +95,7 @@ class TitleBackground:
         self.wave = min(1, self.wave + dt / .46)
         self.bar_pulse = min(1, self.bar_pulse + dt / .40)
         self.elapsed += dt
+        self.intro.seconds = min(DONE_SECONDS, self.elapsed * self.intro_rate + self.intro_skip_seconds)
         target = max(float(bool(hovered)), 1 - smooth(self.elapsed / 1.15))
         self.energy += (target - self.energy) * (1 - exp(-9 * dt))
         self.travel += dt * (.085 + .19 * self.energy)
@@ -118,7 +141,7 @@ class TitleBackground:
         scan = view.style["panel_scanlines"]
         r.clear("#222429")
         with view.draw_batch():
-            self.grid.draw(r, width, height, self.elapsed)
+            self.grid.draw(r, width, height, self.elapsed, self.intro.grid_reveal())
             if self.hover_glow > .01:
                 glow = r.rgba("#A2D8E6", .12 * self.hover_glow)
                 clear = (*glow[:3], 0)
@@ -181,7 +204,7 @@ class TitleBackground:
     def draw_overlay(self, view, width, height, *, opening=None):
         r = view.renderer
         if opening is None:
-            opening = ease_in_quad(self.elapsed / TITLE_TRANSITION_SECONDS)
+            opening = ease_in_quad(self.intro.seconds / TITLE_TRANSITION_SECONDS)
         if opening >= 1:
             return
         with view.draw_batch():

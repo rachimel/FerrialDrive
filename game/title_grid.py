@@ -26,7 +26,11 @@ class TitleGrid:
         self.next_pulse = 0.0
         self.pulses = []
 
-    def draw(self, r, width, height, seconds):
+    def draw(self, r, width, height, seconds, reveal=1.0):
+        # reveal이 1보다 작으면 세로선은 화면 가로 중앙선에서, 가로선은 격자 중심에서 뻗어 나간다.
+        def grown(distance):
+            return 1 - (1 - min(1.0, max(0.0, reveal * 1.8 - distance * .8))) ** 3
+
         cell = height / 19
         dx, dy = seconds * .23, seconds * .10
         cols = width / cell
@@ -47,8 +51,9 @@ class TitleGrid:
         for col in range(floor(fade_left / cell - dx), ceil(cols - dx)):
             x = (col + dx) * cell
             alpha = visibility(x)
-            r.rect(Rect(x, 0, stroke, height), ink, alpha * (.24 if col % 4 == 0 else .105))
-            if col % 8 == 0:
+            length = height * grown(abs(x - width * .65) / (width * .65))
+            r.rect(Rect(x, (height - length) / 2, stroke, length), ink, alpha * (.24 if col % 4 == 0 else .105))
+            if col % 8 == 0 and reveal >= 1:
                 for row in range(ceil(-dy / 8) * 8, ceil(19 - dy), 8):
                     y = (row + dy) * cell
                     cx, cy = x + stroke / 2, y + stroke / 2
@@ -57,10 +62,17 @@ class TitleGrid:
         for row in range(floor(-dy), ceil(19 - dy)):
             y = (row + dy) * cell
             alpha = .24 if row % 4 == 0 else .105
-            r.rect(Rect(fade_right, y, width - fade_right, stroke), ink, alpha)
-            points = ((fade_left, y), (fade_right, y), (fade_right, y + stroke), (fade_left, y + stroke))
+            span = grown(abs(y - height / 2) / (height / 2))
+            if span <= 0:
+                continue
+            right = fade_right + (width - fade_right) * span
+            r.rect(Rect(fade_right, y, right - fade_right, stroke), ink, alpha)
+            left = fade_right - (fade_right - fade_left) * span
+            points = ((left, y), (fade_right, y), (fade_right, y + stroke), (left, y + stroke))
             clear, bright = r.rgba(ink, 0), r.rgba(ink, alpha)
             r._geometry_polygon(points, bright, colors=(clear, bright, bright, clear))
+        if reveal < 1:
+            return
         for pulse in self.pulses:
             phase = (seconds - pulse.born) / pulse.duration
             shrink = smooth_step((phase - PULSE_SHRINK_START) / (1 - PULSE_SHRINK_START))

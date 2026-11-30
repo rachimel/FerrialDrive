@@ -20,7 +20,8 @@ from ferrial_drive.ui.loading import LoadingCancelled
 from ferrial_drive.ui.movement_hud import MovementHud
 from ferrial_drive.ui.title_menu import advance_menu_hover, submenu_buttons
 from .settings_menu import GameSettingsMenu, GameUiView
-from .title_background import TitleBackground
+from .title_background import RETURN_INTRO_RATE, TitleBackground
+from .title_intro import INPUT_READY_SECONDS
 from .title_music import TitleMusic
 
 
@@ -155,6 +156,7 @@ class GameApplication(EncounterApplication):
         self.grid = False
         self.title_background = TitleBackground()
         self.title_music = TitleMusic()
+        self.title_music_pending = True
         self.exit_fade_started = False
         self.skip_splash = False
         self.splash_title_open = False
@@ -186,6 +188,7 @@ class GameApplication(EncounterApplication):
 
     def on_reload(self):
         self.skip_splash = True
+        self.title_background.restart_intro(RETURN_INTRO_RATE)
 
     def enter(self):
         super().enter()
@@ -235,8 +238,12 @@ class GameApplication(EncounterApplication):
                 volume=self.effects_volume(self.game_settings), channels=8, warn_missing_files=False)
         self.draw_scene()
 
-    def _draw_splash_title(self, opening):
+    def _draw_splash_title(self, opening, intro_seconds):
         self.splash_title_open = opening >= 1.0
+        if intro_seconds is None:
+            self.title_background.finish_intro()
+        else:
+            self.title_background.advance_to(intro_seconds)
         self.draw_scene(title_opening=opening)
 
     def _fade_to_black(self, draw_frame, renderer):
@@ -339,7 +346,8 @@ class GameApplication(EncounterApplication):
             self.hud.scene = "menu"
             self.hud.inputs.reset()
             self.hud.title_menu_motion.reset()
-            self.title_background.elapsed = 0.0
+            self.title_background.restart_intro(RETURN_INTRO_RATE)
+            self.title_music_pending = True
             self.splash_title_open = False
 
     def _update_adv(self, delta_seconds):
@@ -414,7 +422,8 @@ class GameApplication(EncounterApplication):
                 self.hud.menu_audio.play("start")
             self.hud.entry_sound_pending = False
         if self.hud.scene == "menu":
-            if self.title_background.elapsed == 0 and self.hud.menu_audio:
+            if self.title_music_pending and self.hud.menu_audio:
+                self.title_music_pending = False
                 self.title_music.start(self.hud.menu_audio.mixer)
             hovered = None if self.hud.graphics_settings.opened or self.hud.credits_open else self.hud.inputs.hovered_id
             button = next((b for b in self.hud.config.buttons["menu"] if b.button_id == hovered), None) if hovered else None
@@ -482,6 +491,8 @@ class GameApplication(EncounterApplication):
             return
         if self.new_game_started_at is not None:
             return
+        if self._consume_title_intro_input(event):
+            return
         if menu.opened:
             if menu.handle_widgets(event, self.pico):
                 return
@@ -535,6 +546,18 @@ class GameApplication(EncounterApplication):
         if was_in_combat and self.hud.scene == "menu":
             self._return_to_title()
 
+    def _consume_title_intro_input(self, event):
+        """메뉴가 보이기 전의 입력은 막고, 키·클릭은 등장을 건너뛴다."""
+        if (self.adv is not None or self.hud.scene != "menu"
+                or self.title_background.intro.seconds >= INPUT_READY_SECONDS):
+            return False
+        p = self.pico
+        if event.type in (p.SDL_KEYDOWN, p.SDL_MOUSEBUTTONDOWN):
+            if not getattr(event, "repeat", False):
+                self.title_background.finish_intro()
+            return True
+        return event.type in (p.SDL_MOUSEMOTION, p.SDL_MOUSEBUTTONUP)
+
     def draw_scene(self, *, preview_due=False, title_opening=None):
         if self.hud.scene == "menu" and not self.hud.transition.active:
             w, h = self.window_size
@@ -548,7 +571,13 @@ class GameApplication(EncounterApplication):
                 self.renderer.text(back, w / 2, h * .64,
                                    "title_version", "#C4CCD0", align="center")
             else:
-                self.hud.draw(self.mouse, None)
+                intro = self.title_background.intro
+                # 일시정지 화면과 같은 view를 쓰므로 타이틀을 그리는 동안에만 연결한다.
+                self.hud.view.title_intro = intro if intro.active else None
+                try:
+                    self.hud.draw(self.mouse, None)
+                finally:
+                    self.hud.view.title_intro = None
             if title_opening is not None or not self.splash_title_open:
                 self.title_background.draw_overlay(self.hud.view, w, h, opening=title_opening)
             return 0, 0, None
