@@ -8,7 +8,6 @@ from .splash import smooth
 from .title_intro import DONE_SECONDS
 from .title_map import TitleMap
 from .title_ripple import ScanRipples
-from .title_stage import TitleStage
 from .title_transition import TitleEntrance
 from .title_weather import TitleWeather
 
@@ -22,7 +21,6 @@ class TitleBackground:
     def __init__(self):
         self.map = TitleMap()
         self.weather = TitleWeather()
-        self.stage = TitleStage()
         self.elapsed = 0.0
         self.ripples = ScanRipples()
         self.hovered = None
@@ -105,8 +103,6 @@ class TitleBackground:
                           block=colors.get("title_spark_soft", "#D8E0E7"), ripples=self.ripples)
             self.weather.draw(r, width, height, self.elapsed, soft=colors.get("title_spark_soft", "#D8E0E7"),
                               block=colors.get("title_block", "#8AC7DC"), hover=self.hover_glow)
-            self.stage.draw_figure(r, width, height, self.elapsed,
-                                   tint=colors.get("title_spark_soft", "#D8E0E7"))
             self.ripples.draw_rings(r, width, height, colors.get("title_spark", "#B5EBF4"))
             surface = ((0, 0), (width, 0), (width, height), (0, height))
             r.scanline_layer(surface, "#000000", .08, scan["spacing_pixels"], scan["thickness_pixels"], 0)
