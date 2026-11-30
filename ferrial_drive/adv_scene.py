@@ -12,6 +12,7 @@ ADV_AUTO_LINE_SECONDS = {"fast": 2.0, "normal": 3.0, "slow": 4.0}
 DEFAULT_ADV_AUTO_SPEED = "normal"
 ADV_DIALOGUE_FONTS = {"suite": "SUITE", "s_core_dream": "S-Core Dream"}
 ADV_DIALOGUE_FONT_SIZE_RANGE = (18, 64)
+ADV_OPENING_EFFECTS = (None, "tv_news")
 
 
 @dataclass(frozen=True)
@@ -26,12 +27,15 @@ class AdvBeat:
 class AdvOpening:
     art: str | None
     beats: int
+    effect: str | None = None
 
     def __post_init__(self):
         art = self.art
         if ((art is not None and (not isinstance(art, str) or not re.fullmatch(r"[a-z0-9_]+\.png", art)))
                 or type(self.beats) is not int or self.beats < 1):
             raise ValueError("ADV 도입부 이미지 또는 대사 범위 오류")
+        if self.effect not in ADV_OPENING_EFFECTS:
+            raise ValueError("ADV 도입부 화면 효과 오류")
 
 
 @dataclass(frozen=True)

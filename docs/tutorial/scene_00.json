@@ -3,7 +3,8 @@
   "revision": 2,
   "opening": {
     "art": "scene00_attack_v21.png",
-    "beats": 6
+    "beats": 6,
+    "effect": "tv_news"
   },
   "backdrop": {"art": "street_unicorn_preview.jpg", "start_beat": 6},
   "removed_leading_beats": 2,

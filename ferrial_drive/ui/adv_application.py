@@ -16,6 +16,9 @@ from ferrial_drive.audio.adv_beep import PicoAdvBeep
 from ferrial_drive.ui.adv_dialogue_controls import AdvDialogueControls
 from ferrial_drive.ui.adv_fonts import DialogueFont, DialogueFonts, FontFace
 from ferrial_drive.ui.adv_opening import AdvOpeningBackground, OPENING_FADE_SECONDS
+from ferrial_drive.ui.adv_tv_effect import (
+    OFF_TOTAL_SECONDS, TV_NEWS_EFFECT, AdvTvEffect, power_off_state,
+)
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.ui.pico_renderer import PicoRenderer
 
@@ -115,6 +118,8 @@ class AdvApplication:
         self.opening_background = None
         self.scene_backdrop = None
         self.opening_elapsed_seconds = OPENING_FADE_SECONDS
+        self.tv_effect = None
+        self.tv_off_seconds = None
         self.overlay = ""
         self.slots = {}
         self.history_entries = []
@@ -161,6 +166,9 @@ class AdvApplication:
         if self.scene_backdrop is not None:
             self.scene_backdrop.close()
             self.scene_backdrop = None
+        if self.tv_effect is not None:
+            self.tv_effect.close()
+            self.tv_effect = None
         if self.dialogue_controls is not None and self.renderer is not None:
             self.dialogue_controls.cancel(self.renderer.pico)
         if self.beep is not None:
@@ -303,8 +311,22 @@ class AdvApplication:
     def opening_active(self):
         return self.opening_background is not None and self.opening_elapsed_seconds < OPENING_FADE_SECONDS
 
+    @property
+    def tv_off_active(self):
+        return self.tv_off_seconds is not None
+
+    @property
+    def _tv_news_ready(self):
+        """뉴스 화면 효과를 쓸 수 있는지. 배경 이미지가 없으면 효과도 생략한다."""
+        return (self.tv_effect is not None and self.opening_background is not None
+                and self.opening_background.texture is not None)
+
     def _use_playback(self, playback, *, start_opening=False):
+        self.tv_off_seconds = None
         if self.playback is None or self.scene is not playback.scene:
+            if self.tv_effect is not None:
+                self.tv_effect.close()
+                self.tv_effect = None
             if self.opening_background is not None:
                 self.opening_background.close()
                 self.opening_background = None
@@ -315,6 +337,8 @@ class AdvApplication:
             if opening is not None and not self.preview:
                 path = OPENING_ART_DIR / opening.art if opening.art is not None else None
                 self.opening_background = AdvOpeningBackground(self.renderer.pico, path)
+                if opening.effect == TV_NEWS_EFFECT and self.opening_background.texture is not None:
+                    self.tv_effect = AdvTvEffect(self.renderer.pico, self.window_size[1])
             backdrop = playback.scene.backdrop
             if backdrop is not None and not self.preview:
                 path = OPENING_ART_DIR / backdrop.art
@@ -385,6 +409,11 @@ class AdvApplication:
         self.elapsed_seconds = 0.0
         keep_skipping = skipping and self.playback.can_skip(self.options)
         self._reset_text(complete=keep_skipping)
+        # 뉴스 마지막 대사에서 넘어갈 때만 TV를 끈다. SKIP과 불러오기에서는 생략한다.
+        if (self._tv_news_ready and not skipping and not self.ctrl_keys and self.mode != "skip"
+                and self.playback.current is not None
+                and self.playback.position == self.scene.opening.beats):
+            self.tv_off_seconds = 0.0
         if self.playback.current is None:
             self.finished = self.campaign
             if not self.campaign:
@@ -420,6 +449,11 @@ class AdvApplication:
             self.opening_elapsed_seconds += delta_seconds
             if was_opening:
                 return
+        if self.tv_off_seconds is not None:
+            self.tv_off_seconds += delta_seconds
+            if self.tv_off_seconds >= OFF_TOTAL_SECONDS:
+                self.tv_off_seconds = None
+            return
         menu_step = delta_seconds / MENU_SLIDE_SECONDS
         if MENU_TRIGGER_TOP_PIXELS <= self.mouse[1] < self.window_size[1]:
             self.menu_progress = min(1.0, self.menu_progress + menu_step)
@@ -580,7 +614,7 @@ class AdvApplication:
                 self.options = options
 
     def handle_event(self, event):
-        if self.opening_active:
+        if self.opening_active or self.tv_off_active:
             return
         pico = self.renderer.pico
         ctrl = (pico.SDLK_LCTRL, pico.SDLK_RCTRL)
@@ -777,8 +811,20 @@ class AdvApplication:
         else:
             renderer.clear("#000000" if show_backdrop or show_scene_backdrop else "#11161D" if opening
                            else self.colors["background"])
+        tv_off = power_off_state(self.tv_off_seconds) if viewport is None and self.tv_off_active else None
+        if tv_off is not None:
+            renderer.clear("#000000")
+            if tv_off["phase"] != "reveal":
+                self.tv_effect.draw_power_off(self.opening_background, self.window_size, tv_off)
+            elif show_scene_backdrop:
+                self.scene_backdrop.draw(renderer, self.window_size, tv_off["progress"] * OPENING_FADE_SECONDS)
+            return
         if show_backdrop:
             self.opening_background.draw(renderer, self.window_size, self.opening_elapsed_seconds)
+            if self._tv_news_ready:
+                self.tv_effect.draw_broadcast(self.opening_background, self.window_size,
+                                              self.opening_elapsed_seconds,
+                                              smooth_step(self.opening_elapsed_seconds / OPENING_FADE_SECONDS))
             if self.opening_active:
                 return
         elif show_scene_backdrop:
