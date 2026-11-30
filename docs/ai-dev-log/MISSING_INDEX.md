@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [로제 팔짱 가슴 맞춤과 포즈 전환 곡선](2026-11-30-rose-chest-match-transition.md)의 U1~U3 이유 [[FDLOG_MISSING_REASON:FDLOG-20261130-rose-chest-match-transition:U1-U3]]. 검색 단서: “가슴이 달라”, “더 손보자”, “가슴 크기를 오른쪽에 맞춰”.
 - [실행 환경 설치 스크립트](2026-11-30-setup-script.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261130-setup-script:U1]], 이유는 [[FDLOG_MISSING_REASON:FDLOG-20261130-setup-script:U1]]. 검색 단서: “bat 같은거 동봉하자”, “필요한 확장 모듈들”.
 - [타이틀 화면 배경](2026-11-30-title-background.md)의 U3~U5·U7 이유 [[FDLOG_MISSING_REASON:FDLOG-20261130-title-background:U3-U7]], 사용자의 실행 확인 범위 [[FDLOG_MISSING_RESULT:FDLOG-20261130-title-background:user-check]]. 검색 단서: “breathing”, “1번 스캔 파문”, “이식만”, “확정, 문서 갱신”.
 - [설정의 음향 채널별 음량](2026-11-30-audio-channels.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261130-audio-channels:U1]], 이유는 [[FDLOG_MISSING_REASON:FDLOG-20261130-audio-channels:U1]]. 검색 단서: “효과음 뿐만이 아니라”, “음소거 하는 버튼”. 후속 U2의 이유는 [[FDLOG_MISSING_REASON:FDLOG-20261130-audio-channels:U2]], 검색 단서: “(버튼) 음소거”.

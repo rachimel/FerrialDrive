@@ -37,7 +37,7 @@
 
 ## 로제 포즈 미리보기
 
-팔짱과 한 손 허리 포즈 8개를 역동적인 전환과 머리 물리로 재생하는 독립 테스트다. 재사용 부분은 `Tools/portrait_editor/rose_pose_motion.py`(창·Live2D를 import하지 않는 전환 동작, 화면 맞춤)와 `Tools/portrait_editor/rose_pose_values.json`(포즈 값), 실행부는 `tests/rose_pose_preview_test.py`다. 본편에는 연결하지 않았다.
+팔짱과 한 손 허리 포즈 8개를 전환 곡선과 머리 물리로 재생하는 독립 테스트다. 재사용 부분은 `Tools/portrait_editor/rose_pose_motion.py`(창·Live2D를 import하지 않는 전환 동작, 화면 맞춤)와 `Tools/portrait_editor/rose_pose_values.json`(포즈 값), 실행부는 `tests/rose_pose_preview_test.py`다. 본편에는 연결하지 않았다.
 
 ```powershell
 .\.venv-capability-test\Scripts\python.exe tests\rose_pose_preview_test.py
@@ -46,6 +46,7 @@
 - 필요 환경: `live2d-py`, pygame, PyOpenGL, numpy가 있는 Python. 기본 모델은 Git에서 제외한 로컬 v042 시험 후보 `data/source/rose_live2d/rose_parts_20261127/cubism_sample_20261130_v042_pose/`이며 `--model`로 지정할 수 있다. 모델과 생성 이미지는 공개하지 않으므로 이 파일들이 없는 PC에서는 실행할 수 없다. 모델을 만든 작업 스크립트도 로컬 전용이다.
 - Unit Test Runner는 자신을 실행한 Python으로 테스트를 시작한다. 위 환경이 아닌 Python이면 실행 명령을 안내하고 종료한다.
 - 조작: `1`~`8`·`←→` 포즈, `H` 상의만 교체, `A` 자동 순환, `F` 얼굴/전신, `I` 대기 동작, `S` 캡처, `Esc` 종료. 창 크기는 720×960으로 고정이며 상태와 조작은 창 제목에 표시한다. `3` 깔보기(경멸)·`5`·`7`이 한 손 허리다.
+- 포즈 전환은 정해진 시간에 속도 0으로 멈추는 5차 곡선이다. 반동·지나침·순간 충격은 넣지 않는다. 부위별 시작 지연과 이동 시간(초)은 모듈의 `TRANSITIONS`에 둔다. 전환 중에 다른 포즈를 고르면 새 이동이 시작될 때의 위치와 속도에서 이어 간다. 상의를 바꿀 때만 교체 시각을 가운데로 약 0.3초의 눌림(`SWAP_DIP`)을 한 번 더한다. 머리 흔들림은 이 곡선과 별개인 모델의 물리 설정이다. 가슴·볼 흔들림 파라미터는 두지 않는다.
 - 상의는 `ParamRosePose` 0/1을 포즈 선택 약 0.14초 뒤 한 번에 바꾼다. 중간값은 두 상의가 겹쳐 보인다. 두 상의는 벨트와 치마를 공유한다. 현재 모델의 팔은 몸통과 한 장이라 따로 움직이지 않으며, 포즈 값의 `ParamRoseArm`은 화면에 효과가 없다.
 - 팔짱 포즈(`1`·`2`·`4`·`6`·`8`)는 두 손이 움직인다. 팔 위의 손은 손가락 톡톡(`ParamRoseTap`, 장갑의 맨 위 손가락만 별도 파츠), 반대 손은 손가락 쥐기(`ParamRoseGrip`, 손 전체가 별도 파츠)다. 포즈 값의 `hands.tap`·`hands.grip`에 시작·주기·세기를 초 단위로 적고, 적지 않은 항목은 모듈의 기본값을 쓴다. 포즈를 바꾸면 직전 손 모양에서 0.3초 동안 이어 간다. 한 손 허리 포즈(`3`·`5`·`7`)도 같은 두 값을 쓴다. 허리 손은 새끼손가락을 두드리고(`ParamRoseTap`), 내린 손은 엄지를 뺀 네 손가락을 만다(`ParamRoseGrip`). 이 두 부분만 상의에서 분리한 파츠다. 손동작은 `I` 대기 동작과 별개다.
 - 포즈 값은 JSON에서 고친다. 모델에 없는 파라미터나 범위 밖 값은 시작할 때 거부한다. `--poses`로 다른 파일을 지정한다.

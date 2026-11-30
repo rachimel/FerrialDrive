@@ -1,6 +1,6 @@
 """로제 포즈 전환 동작. import만으로 창이나 Live2D를 시작하지 않는다.
 
-포즈 값(JSON)을 목표로 파라미터마다 스프링을 따라가고, 상의 교체와 대기 중 움직임을 더한다.
+포즈 값(JSON)을 목표로 파라미터마다 정해진 시간에 멈추는 5차 곡선을 따라가고, 상의 교체와 대기 중 움직임을 더한다.
 렌더·입력·시간 갱신은 실행하는 쪽에서 관리한다.
 """
 from __future__ import annotations
@@ -14,13 +14,8 @@ OUTFIT_PARAM = 'ParamRosePose'  # 0 팔짱, 1 한 손 허리. 중간값은 두 �
 EYE_PARAMS = ('ParamEyeLOpen', 'ParamEyeROpen')
 
 STEP_SEC = 1 / 240
-ANTICIPATE_SEC = 0.11
 BLINK_SEC = 0.16
-OUTFIT_SWAP_SEC = 0.14      # 몸이 빠르게 움직이는 시점에 상의를 바꾼다
-OUTFIT_SWAP_KICK = -70.0    # 교체 순간 몸이 눌렸다 올라오는 속도(ParamBodyAngleY)
-ARM_KICK = 4.5              # 포즈를 바꿀 때 팔짱이 한 번 들썩이는 속도
-POSE_HOP = -75.0            # 포즈를 바꿀 때 무릎을 눌렀다 올라오는 속도
-POSE_SWAY = 64.0            # 가려는 쪽으로 몸을 한 번 던지는 속도(ParamBodyAngleX)
+OUTFIT_SWAP_SEC = 0.14      # 눌림 한가운데에서 상의를 바꾼다
 SOFT_KNEE = 8.0             # 몸 각도는 이 값부터 완만하게 눌러 한계에 딱 부딪히지 않게 한다
 SOFT_LIMIT = 10.0
 IDLE_SCALE = 1.5
@@ -33,20 +28,44 @@ TAP_DEFAULTS = {'start': 0.9, 'cycle': 1.8, 'beats': (0.0, 0.34), 'raise': 0.17,
 GRIP_DEFAULTS = {'start': 1.6, 'cycle': 3.6, 'close': 0.35, 'hold': 0.45, 'release': 0.75,
                  'amount': 1.0, 'rest': 0.0}   # rest는 쥐지 않는 동안 유지하는 값
 
-# 이름 앞부분: (시작 지연 초, 진동수 Hz, 감쇠비, 예비동작 비율). 위에서부터 먼저 맞는 것을 쓴다.
-MOTION = (
-    ('ParamEyeBall', (0.00, 5.0, 1.00, 0.0)),
-    ('ParamEye', (0.04, 4.5, 1.00, 0.0)),
-    ('ParamBrow', (0.05, 3.5, 0.48, 0.0)),
-    ('ParamBodyAngle', (0.00, 2.2, 0.31, 0.32)),
-    ('ParamRoseStep', (0.02, 2.6, 0.46, 0.22)),
-    ('ParamAngle', (0.13, 2.3, 0.28, 0.32)),
-    ('ParamRoseArm', (0.18, 2.7, 0.24, 0.36)),
-    ('', (0.05, 3.0, 1.00, 0.0)),
-)
 # 대기 중 천천히 체중을 옮기는 흔들림: (파라미터, 크기, 주기 초, 위상)
 WEIGHT_SHIFT = (('ParamBodyAngleZ', 1.6, 3.4, 0.0), ('ParamBodyAngleX', 2.4, 4.6, 1.3),
                 ('ParamAngleX', 3.0, 4.6, 0.5), ('ParamAngleZ', 1.4, 2.9, 2.1))
+
+# 전환 곡선. 이름 앞부분: (시작 지연 초, 이동 시간 초). 위에서부터 먼저 맞는 것을 쓴다
+TRANSITIONS = (
+    ('ParamEyeBall', (0.00, 0.18)),
+    ('ParamEye', (0.03, 0.22)),
+    ('ParamBrow', (0.04, 0.30)),
+    ('ParamBodyAngle', (0.00, 0.55)),
+    ('ParamRoseStep', (0.00, 0.55)),
+    ('ParamAngle', (0.06, 0.52)),
+    ('ParamRoseArm', (0.06, 0.50)),
+    ('', (0.03, 0.40)),
+)
+SWAP_DIP = -3.0             # 상의를 바꾸는 순간을 가리는 눌림(ParamBodyAngleY). 한 번 내려갔다 돌아온다
+SWAP_DIP_SEC = 0.30         # 눌림의 가운데가 상의 교체 시각이다
+
+
+def quintic_segment(start, velocity, target, duration):
+    """(start, velocity)에서 출발해 duration 뒤 속도·가속도 0으로 target에 닿는 5차식 계수."""
+    distance = target - start
+    return (start, velocity, 0.0,
+            (10 * distance - 6 * velocity * duration) / duration ** 3,
+            (-15 * distance + 8 * velocity * duration) / duration ** 4,
+            (6 * distance - 3 * velocity * duration) / duration ** 5)
+
+
+def quintic_state(segment, time_sec):
+    """계수의 time_sec 시점 (위치, 속도)."""
+    position = sum(c * time_sec ** power for power, c in enumerate(segment))
+    velocity = sum(power * c * time_sec ** (power - 1) for power, c in enumerate(segment) if power)
+    return position, velocity
+
+
+def swap_dip(since_swap_sec):
+    part = since_swap_sec / SWAP_DIP_SEC + 0.5
+    return SWAP_DIP * math.sin(math.pi * part) ** 2 if 0.0 < part < 1.0 else 0.0
 
 
 def load_poses(path=POSE_FILE):
@@ -96,10 +115,6 @@ def finger_grip(elapsed_sec, spec):
     return rest + (spec['amount'] - rest) * part * part * (3.0 - 2.0 * part)
 
 
-def motion_of(name):
-    return next(settings for prefix, settings in MOTION if name.startswith(prefix))
-
-
 def soft_limit(value, knee=SOFT_KNEE, limit=SOFT_LIMIT):
     over = abs(value) - knee
     if over <= 0:
@@ -111,6 +126,9 @@ class PoseMotion:
     """포즈 전환 상태. defaults는 움직일 파라미터의 기본값, ranges는 (최소, 최대)다."""
 
     def __init__(self, defaults, ranges, config):
+        self.segments = {}   # 진행 중인 이동: 이름 -> [경과 초, 이동 시간, 계수]
+        self.pending = {}    # 시작을 기다리는 이동: 이름 -> [남은 지연 초, 이동 시간, 목표]
+        self.dipping = False
         self.defaults = dict(defaults)
         self.ranges = dict(ranges)
         self.poses = config['poses']
@@ -149,13 +167,9 @@ class PoseMotion:
         self.swap_pending = (OUTFIT_PARAM in self.target
                              and self.target[OUTFIT_PARAM] != self.start[OUTFIT_PARAM])
         changed = any(abs(self.target[name] - self.start[name]) > 1e-6 for name in self.target)
-        if changed:
-            if 'ParamRoseArm' in self.velocity:
-                self.velocity['ParamRoseArm'] += ARM_KICK
-            self.velocity['ParamBodyAngleY'] += POSE_HOP
-            lean = self.target['ParamBodyAngleZ'] - self.start['ParamBodyAngleZ']
-            if abs(lean) > 0.1:
-                self.velocity['ParamBodyAngleX'] += math.copysign(POSE_SWAY, lean)
+        self.dipping = self.swap_pending
+        self._plan([name for name in self.defaults if name != OUTFIT_PARAM
+                    and abs(self.target[name] - self.start[name]) > 1e-6])
         # 눈을 뜬 포즈끼리 바꿀 때만 깜빡임으로 시선 이동을 연다
         self.blink = changed and min(self.start[EYE_PARAMS[0]], self.target[EYE_PARAMS[0]]) > 0.5
 
@@ -166,17 +180,34 @@ class PoseMotion:
         self.hand_from = dict(self.hand_now)
         self.target = dict(self.target)
         self.target[OUTFIT_PARAM] = 0.0 if self.target[OUTFIT_PARAM] > 0.5 else 1.0
-        self.elapsed = OUTFIT_SWAP_SEC - 0.02
+        self.elapsed = OUTFIT_SWAP_SEC - SWAP_DIP_SEC / 2  # 눌림이 처음부터 재생되는 시각
         self.swap_pending = True
         self.blink = False
+        self.dipping = True
 
-    def _goal(self, name, delay, anticipate):
-        local = self.elapsed - delay
-        if local < 0:
-            return self.start[name]
-        if local < ANTICIPATE_SEC and anticipate:
-            return self.start[name] - anticipate * (self.target[name] - self.start[name])
-        return self.target[name]
+    def _plan(self, names):
+        """names의 새 이동을 예약한다. 시작 전까지는 진행 중인 이동을 이어 간다."""
+        for name in names:
+            delay, duration = next(timing for prefix, timing in TRANSITIONS if name.startswith(prefix))
+            self.pending[name] = [delay, duration, self.target[name]]
+
+    def _advance(self, name, h):
+        if name in self.pending:
+            wait = self.pending[name]
+            wait[0] -= h
+            if wait[0] <= 0:
+                del self.pending[name]
+                segment = quintic_segment(self.current[name], self.velocity[name], wait[2], wait[1])
+                self.segments[name] = [0.0, wait[1], segment]
+        moving = self.segments.get(name)
+        if moving is None:
+            return self.current[name], 0.0
+        moving[0] = min(moving[1], moving[0] + h)
+        position, velocity = quintic_state(moving[2], moving[0])
+        if moving[0] >= moving[1]:
+            del self.segments[name]
+            velocity = 0.0
+        return position, velocity
 
     def step(self, delta_sec):
         remaining = delta_sec
@@ -186,17 +217,12 @@ class PoseMotion:
             self.elapsed += h
             if self.swap_pending and self.elapsed >= OUTFIT_SWAP_SEC:
                 self.swap_pending = False
-                self.velocity['ParamBodyAngleY'] += OUTFIT_SWAP_KICK
             for name in self.defaults:
                 if name == OUTFIT_PARAM:
                     source = self.target if self.elapsed >= OUTFIT_SWAP_SEC else self.start
                     self.current[name] = source[name]
                     continue
-                delay, hz, damping, anticipate = motion_of(name)
-                omega = 2 * 3.141592653589793 * hz
-                x, v = self.current[name], self.velocity[name]
-                v += (omega * omega * (self._goal(name, delay, anticipate) - x) - 2 * damping * omega * v) * h
-                x += v * h
+                x, v = self._advance(name, h)
                 low, high = self.ranges[name]
                 if name.startswith('ParamBodyAngle'):
                     low, high = low * 1.6, high * 1.6  # 출력할 때 soft_limit으로 누른다
@@ -204,6 +230,8 @@ class PoseMotion:
                     x, v = min(high, max(low, x)), 0.0
                 self.current[name], self.velocity[name] = x, v
         values = dict(self.current)
+        if self.dipping and 'ParamBodyAngleY' in values:
+            values['ParamBodyAngleY'] += swap_dip(self.elapsed - OUTFIT_SWAP_SEC)
         for name in values:
             if name.startswith('ParamBodyAngle'):
                 values[name] = soft_limit(values[name])
