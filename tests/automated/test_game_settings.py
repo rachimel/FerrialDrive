@@ -328,13 +328,13 @@ class GameSettingsTests(unittest.TestCase):
             store.path.write_text('{"version":1,"graphics":{}}', encoding="utf-8")
             menu = GraphicsSettingsMenu(store)
             menu.open()
-            menu.perform("ultimate_damage_toggle")
+            menu.perform("damage_number_toggle")
             menu.cancel()
-            self.assertFalse(store.load().ultimate_damage_single)
+            self.assertFalse(store.load().damage_number_single)
             menu.open()
-            menu.perform("ultimate_damage_toggle")
+            menu.perform("damage_number_toggle")
             menu.perform("settings_save")
-            self.assertTrue(store.load().ultimate_damage_single)
+            self.assertTrue(store.load().damage_number_single)
 
     def test_key_hint_setting_rejects_non_boolean_values(self):
         for value in (0, 1, "false", None):

@@ -21,7 +21,7 @@ from ferrial_drive.combat.overdrive import OverdriveController
 from ferrial_drive.combat.energy import EnergyAmount, EnergyDecay, EnergySettings
 from ferrial_drive.ui.theme import DEFAULT_THEME_PATH, ThemeWatcher
 from ferrial_drive.ui.energy_fill import EnergyFillMotion
-from ferrial_drive.ui.damage import DamageNumbers
+from ferrial_drive.ui.damage import TOTAL_OWNER, DamageNumbers
 from ferrial_drive.ui.health import HealthTrail
 from ferrial_drive.ui.loadout_slide import LoadoutSlide
 from ferrial_drive.ui.pause import PauseState
@@ -535,6 +535,7 @@ class HudPreview:
     def damage_targets(self, hits, *, overkill=False, groups=None, carriers=None, popup_group=None):
         """개별 명중을 순서대로 확정하고 공통 카운터와 묶음 숫자는 프레임당 한 번 갱신한다."""
         count = total = 0
+        single = self.damage_numbers.single
         killed = False
         changes = {}
         amounts = {}
@@ -546,6 +547,8 @@ class HudPreview:
             killed |= enemy["health"].current == 0
             count += 1
             total += applied
+            if single:
+                continue
             if groups is not None:
                 group = groups.group_by_target[target_id]
                 amounts[group] = amounts.get(group, 0) + applied
@@ -559,7 +562,9 @@ class HudPreview:
             self.set_hud(combo_count=hud.combo_count + count, total_damage_dealt=hud.total_damage_dealt + total, **changes)
             self.hit_counter.set_value(self.state.hud.combo_count)
             self.damage_counter.set_value(self.state.hud.total_damage_dealt)
-            if groups is not None:
+            if single:
+                self.damage_numbers.add_total(total)
+            elif groups is not None:
                 groups.show(self.damage_numbers, amounts)
         return killed
 
@@ -976,7 +981,11 @@ class HudPreview:
                             self.actor(enemy_id, pose.opacity)
                 damage_visuals = []
                 for visual in self.damage_numbers.visuals:
-                    x, y = self.camera.world_to_screen((visual.x, visual.y))
+                    if visual.owner == TOTAL_OWNER:
+                        player_x, player_y = self.camera.world_to_screen(self.player_world)
+                        x, y = player_x + visual.x, player_y + visual.y
+                    else:
+                        x, y = self.camera.world_to_screen((visual.x, visual.y))
                     damage_visuals.append(replace(visual, x=x, y=y))
                 self.view.combat(self.state, tuple(damage_visuals), pose.opacity,
                                  counter_visual=self.damage_counter.visual,

@@ -113,6 +113,63 @@ class DamagePopupTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.make_numbers(accumulation_seconds=value)
 
+    def test_cap_replaces_oldest_for_direct_immediate_and_accumulated_numbers(self):
+        numbers = self.make_numbers()
+        for i in range(96):
+            numbers.add(str(i), 1, i * 200, 0)
+            numbers.update(.001)
+        numbers.add('new', 1, 0, 400)
+        owners = [popup.owner for popup in numbers.popups]
+        self.assertEqual((len(owners), owners[0], owners[-1]), (96, '1', 'new'))
+        group = object()
+        numbers.add('immediate', 1, 0, 600, immediate_group=group)
+        numbers.add('immediate', 1, 0, 600, immediate_group=group)
+        self.assertEqual(len(numbers.popups), 96)
+        self.assertEqual([p.amount for p in numbers.popups if p.owner == 'immediate'], [2])
+        self.assertNotIn('1', {popup.owner for popup in numbers.popups})
+
+        numbers = self.make_numbers(accumulation_seconds=.1)
+        for i in range(250):
+            numbers.add(str(i), 1, i * 200, 0)
+        numbers.update(.1)
+        self.assertFalse(numbers.pending)
+        self.assertEqual([popup.owner for popup in numbers.popups], [str(i) for i in range(154, 250)])
+
+    def test_cap_keeps_live_ultimate_groups_and_skips_when_all_are_live(self):
+        from ferrial_drive.ui.damage import UltimateDamageGroups
+        numbers = self.make_numbers()
+        for i in range(96):
+            numbers.add(str(i), 1, i * 200, 0)
+        groups = UltimateDamageGroups({i: (i * 200, 400) for i in range(200)}, damage_per_enemy=10)
+        groups.show(numbers, dict.fromkeys(range(96), 5))
+        self.assertEqual(len(numbers.popups), 96)
+        self.assertEqual({id(p) for p in numbers.popups}, {id(p) for p in groups.popups.values()})
+        numbers.add('blocked', 1, 0, 900)
+        self.assertEqual(len(numbers.popups), 96)
+        self.assertNotIn('blocked', {popup.owner for popup in numbers.popups})
+        groups.finish()
+        numbers.add('after', 1, 0, 900)
+        self.assertEqual((len(numbers.popups), numbers.popups[-1].owner), (96, 'after'))
+
+    def test_single_total_accumulates_refreshes_lifetime_and_restarts_after_expiry(self):
+        numbers = self.make_numbers(accumulation_seconds=.1, total_offset_pixels=(30, -40))
+        numbers.add('before', 1, 0, 0)
+        numbers.set_single(True)
+        self.assertFalse(numbers.pending)
+        numbers.add_total(25)
+        total = numbers.total
+        numbers.update(numbers.duration_seconds - .01)
+        numbers.add_total(13)
+        self.assertIs(numbers.total, total)
+        self.assertEqual([(v.owner, v.amount, v.x, v.y, v.height_progress) for v in numbers.visuals],
+                         [('total', 38, 30, -40, 1.0)])
+        numbers.update(numbers.duration_seconds)
+        self.assertFalse(numbers.visuals)
+        numbers.add_total(7)
+        self.assertEqual(numbers.total.amount, 7)
+        numbers.set_single(False)
+        self.assertFalse(numbers.visuals)
+
     def make_numbers(self, **kwargs):
         settings = dict(measure_text=lambda text: (len(text) * 20, 36),
                         digit_scales=(0.75, 1, 1.3, 1.6, 1.9), gap_pixels=6,

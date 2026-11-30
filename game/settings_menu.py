@@ -19,7 +19,7 @@ COMMON_ROWS = (("language", "language_", 254), ("screen_resolution", "resolution
                ("effects_volume", "effects_volume", 516), ("fps_limit", "fps_", 647),
                ("vsync", "vsync_", 778))
 COMBAT_ROWS = (("texture_quality", "texture_", 254), ("upscale_aa", "upscale_aa_", 385),
-               ("", "key_hints_toggle", 480), ("", "ultimate_damage_toggle", 568))
+               ("", "key_hints_toggle", 480), ("", "damage_number_toggle", 568))
 LEFT = 200
 WIDTH = 820
 SECTION_HEADER_OFFSET_PIXELS = 36

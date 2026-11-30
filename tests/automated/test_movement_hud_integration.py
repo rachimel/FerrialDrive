@@ -376,7 +376,7 @@ class MovementHudIntegrationTests(unittest.TestCase):
             with self.subTest(single=single):
                 app, hud = self.app, self.hud
                 hud.reset_training()
-                app.game_settings = replace(app.game_settings, ultimate_damage_single=single)
+                app.game_settings = replace(app.game_settings, damage_number_single=single)
                 attack = UltimateAttack(100, 25, damage_total=2400, hit_count=18)
                 timing = replace(app.ultimate.loadouts[0].timing, hit_effect_sweep_seconds=0)
                 cast = UltimateCast(attack, timing, Vec2(), Vec2(1, 0))
@@ -388,23 +388,27 @@ class MovementHudIntegrationTests(unittest.TestCase):
                 hud.hit_counter.set_value = Mock(wraps=hud.hit_counter.set_value)
                 cast.elapsed_seconds = timing.impact_start_seconds
                 app.apply_ultimate_hits(1)
-                popups = list(hud.damage_numbers.popups)
-                self.assertEqual(len(popups), 1 if single else 96)
+                numbers = hud.damage_numbers
+                popups = [numbers.total] if single else list(numbers.popups)
+                self.assertEqual(len(numbers.visuals), 1 if single else 96)
                 first = attack.damage_at(0)
                 self.assertEqual(sum(p.amount for p in popups), 200 * first)
                 expected_sizes = [200] if single else [2] * 88 + [3] * 8
                 self.assertEqual(sorted(p.amount // first for p in popups), expected_sizes)
-                hud.damage_numbers.update(10)
-                self.assertEqual(hud.damage_numbers.popups, popups)
+                if not single:
+                    # 갱신 중인 필살기 묶음은 시전이 끝날 때까지 남는다.
+                    numbers.update(10)
+                    self.assertEqual(numbers.popups, popups)
                 cast.elapsed_seconds = cast.impact_end_seconds + .001
                 app.apply_ultimate_hits(17)
-                self.assertEqual([id(p) for p in hud.damage_numbers.popups], [id(p) for p in popups])
+                current = [numbers.total] if single else numbers.popups
+                self.assertEqual([id(p) for p in current], [id(p) for p in popups])
                 self.assertEqual(sum(p.amount for p in popups), 200 * 2400)
                 self.assertEqual(hud.state.hud.combo_count - base, 3600)
                 self.assertEqual(hud.hit_counter.set_value.call_count, 2)
                 self.assertEqual(set(app.target_hits.values()), {18})
-                hud.damage_numbers.update(10)
-                self.assertFalse(hud.damage_numbers.popups)
+                numbers.update(10)
+                self.assertFalse(numbers.visuals)
 
     def test_unselected_hit_keeps_lock_and_pending_switch_and_damage_owner(self):
         self.hud.enemies["B"] = {**self.hud.enemies["A"], "position": (300, 200), "name": "B"}

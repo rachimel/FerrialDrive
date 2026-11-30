@@ -19,5 +19,5 @@ ENGLISH_SETTINGS = {
     "fps_limit": "FPS limit", "vsync": "VSync",
     "on": "On", "off": "Off", "high": "High · 100%", "medium": "Medium · 75%", "low": "Low · 50%",
     "restart": "Applies after restart", "applying": "Applying settings", "cancel": "Back", "save": "Save",
-    "damage": "Ultimate damage display", "damage_sum": "Combined", "damage_split": "Up to 96 numbers",
+    "damage": "Damage number display", "damage_sum": "Combined", "damage_split": "Up to 96 numbers",
 }
