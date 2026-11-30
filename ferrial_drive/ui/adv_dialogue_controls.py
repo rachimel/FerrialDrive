@@ -8,9 +8,8 @@ from .components import Rect
 
 
 FONT_BOX = Rect(1100, 256, 560, 62)
-FONT_POPUP = Rect(1100, 322, 560, 8 * 46)
 FONT_ROW_PIXELS = 46
-FONT_VISIBLE_ROWS = int(FONT_POPUP.height // FONT_ROW_PIXELS)
+FONT_VISIBLE_ROWS = 8
 SIZE_BOX = Rect(1100, 421, 180, 62)
 SLIDER_BOX = Rect(1100, 586, 480, 62)
 SLIDER_PAD_PIXELS = 14
@@ -28,6 +27,31 @@ class AdvDialogueControls:
         self.size_cursor = 0
         self.size_selected = False
         self.slider_value = None
+        self.place(FONT_BOX, SIZE_BOX, SLIDER_BOX)
+
+    def place(self, font_box, size_box, slider_box):
+        """입력 판정과 그리기가 함께 쓰는 위치를 바꾼다."""
+        self.font_box, self.size_box, self.slider_box = font_box, size_box, slider_box
+        self.font_popup = Rect(font_box.x, font_box.y + font_box.height + 4,
+                               font_box.width, FONT_VISIBLE_ROWS * FONT_ROW_PIXELS)
+
+    def slider_track(self):
+        box = self.slider_box
+        return Rect(box.x + SLIDER_PAD_PIXELS, box.y, box.width - 2 * SLIDER_PAD_PIXELS, box.height)
+
+    def visible_font_rows(self):
+        popup = self.font_popup
+        for offset, (key, name) in enumerate(self.font_rows[self.font_offset:self.font_offset + FONT_VISIBLE_ROWS]):
+            row = Rect(popup.x + 1, popup.y + offset * FONT_ROW_PIXELS, popup.width - 19, FONT_ROW_PIXELS)
+            yield key, name, row, self.font_offset + offset == self.font_index
+
+    def font_scroll_thumb(self):
+        if len(self.font_rows) <= FONT_VISIBLE_ROWS:
+            return None
+        popup = self.font_popup
+        height = max(28, popup.height * FONT_VISIBLE_ROWS / len(self.font_rows))
+        progress = self.font_offset / (len(self.font_rows) - FONT_VISIBLE_ROWS)
+        return Rect(popup.x + popup.width - 13, popup.y + (popup.height - height) * progress, 8, height)
 
     @property
     def editing_size(self):
@@ -120,22 +144,23 @@ class AdvDialogueControls:
                 self._scroll_fonts(min(self.font_index, max(self.font_offset, self.font_index - FONT_VISIBLE_ROWS + 1)))
             return True
         if event.type == pico.SDL_MOUSEBUTTONDOWN and event.button == pico.SDL_BUTTON_LEFT:
-            if FONT_POPUP.contains(event.x, event.y):
-                if event.x >= FONT_POPUP.x + FONT_POPUP.width - 18:
-                    progress = (event.y - FONT_POPUP.y) / FONT_POPUP.height
+            popup = self.font_popup
+            if popup.contains(event.x, event.y):
+                if event.x >= popup.x + popup.width - 18:
+                    progress = (event.y - popup.y) / popup.height
                     self._scroll_fonts(round(progress * max(0, len(self.font_rows) - FONT_VISIBLE_ROWS)))
                 else:
-                    index = self.font_offset + int((event.y - FONT_POPUP.y) // FONT_ROW_PIXELS)
+                    index = self.font_offset + int((event.y - popup.y) // FONT_ROW_PIXELS)
                     if index < len(self.font_rows):
                         self._pick_font(style, index)
                 return True
             self.font_rows = ()
-            return FONT_BOX.contains(event.x, event.y)
+            return self.font_box.contains(event.x, event.y)
         return False
 
-    @staticmethod
-    def _slider_percent(x):
-        ratio = (x - SLIDER_BOX.x - SLIDER_PAD_PIXELS) / (SLIDER_BOX.width - 2 * SLIDER_PAD_PIXELS)
+    def _slider_percent(self, x):
+        track = self.slider_track()
+        ratio = (x - track.x) / track.width
         return round(100 * max(0, min(1, ratio)))
 
     def handle_event(self, event, pico, style):
@@ -165,22 +190,23 @@ class AdvDialogueControls:
                 return True
         if event.type != pico.SDL_MOUSEBUTTONDOWN or event.button != pico.SDL_BUTTON_LEFT:
             return False
-        if SIZE_BOX.contains(event.x, event.y):
+        if self.size_box.contains(event.x, event.y):
             if not self.editing_size:
                 self.size_text = str(style.font_size)
                 self.size_cursor, self.size_selected = len(self.size_text), True
                 pico.SDL_StartTextInput()
-                target = pico.SDL_Rect(int(SIZE_BOX.x), int(SIZE_BOX.y), int(SIZE_BOX.width), int(SIZE_BOX.height))
+                box = self.size_box
+                target = pico.SDL_Rect(int(box.x), int(box.y), int(box.width), int(box.height))
                 pico.SDL_SetTextInputRect(byref(target))
             return True
         if self.editing_size:
             self._finish_size(pico, style, commit=True)
-        if FONT_BOX.contains(event.x, event.y):
+        if self.font_box.contains(event.x, event.y):
             self.font_rows = self.choices()
             self.font_index = next((i for i, (font, _) in enumerate(self.font_rows) if font == style.font), 0)
             self._scroll_fonts(self.font_index)
             return True
-        if SLIDER_BOX.contains(event.x, event.y):
+        if self.slider_box.contains(event.x, event.y):
             self.slider_value = self._slider_percent(event.x)
             return True
         return False
@@ -190,14 +216,14 @@ class AdvDialogueControls:
         r.text(label("글꼴", "Font"), 1100, 200, "small", "#A0ADBD")
         r.text(label("글꼴 크기 (18-64)", "Font size (18-64)"), 1100, 365, "small", "#A0ADBD")
         r.text(label("대화창 투명도", "Dialogue transparency"), 1100, 530, "small", "#A0ADBD")
-        for rect, focused in ((FONT_BOX, bool(self.font_rows)), (SIZE_BOX, self.editing_size)):
+        for rect, focused in ((self.font_box, bool(self.font_rows)), (self.size_box, self.editing_size)):
             r.rect(rect, "#192630")
             r.rect(rect, "#94C5DF" if focused else "#334552", filled=False)
-        r.text(font_label, FONT_BOX.x + 18, FONT_BOX.y + 15, "small", "#ECF8FF", max_width=FONT_BOX.width - 65)
-        arrow_x, arrow_y = FONT_BOX.x + FONT_BOX.width - 28, FONT_BOX.y + 26
+        r.text(font_label, self.font_box.x + 18, self.font_box.y + 15, "small", "#ECF8FF", max_width=self.font_box.width - 65)
+        arrow_x, arrow_y = self.font_box.x + self.font_box.width - 28, self.font_box.y + 26
         r.filled_triangle((arrow_x - 7, arrow_y), (arrow_x + 7, arrow_y), (arrow_x, arrow_y + 7), "#CBE5FA")
         value = self.size_text if self.editing_size else str(style.font_size)
-        x, y = SIZE_BOX.x + 18, SIZE_BOX.y + 15
+        x, y = self.size_box.x + 18, self.size_box.y + 15
         if self.editing_size and self.size_selected:
             r.rect(Rect(x - 3, y - 1, r.text_size(value, "small")[0] + 6, 35), "#334B5C")
         r.text(value, x, y, "small", "#ECF8FF")
@@ -206,25 +232,21 @@ class AdvDialogueControls:
             r.line(caret_x, y, caret_x, y + 31, "#94C5DF")
 
         percent = style.transparency_percent if self.slider_value is None else self.slider_value
-        left, right = SLIDER_BOX.x + SLIDER_PAD_PIXELS, SLIDER_BOX.x + SLIDER_BOX.width - SLIDER_PAD_PIXELS
-        center_y = SLIDER_BOX.y + SLIDER_BOX.height / 2
+        left, right = self.slider_box.x + SLIDER_PAD_PIXELS, self.slider_box.x + self.slider_box.width - SLIDER_PAD_PIXELS
+        center_y = self.slider_box.y + self.slider_box.height / 2
         thumb_x = left + (right - left) * percent / 100
         r.rect(Rect(left, center_y - 3, right - left, 6), "#334552")
         r.rect(Rect(left, center_y - 3, thumb_x - left, 6), "#739AB5")
         r.rect(Rect(thumb_x - 7, center_y - 13, 14, 26), "#CBE5FA")
-        r.text(f"{percent}%", SLIDER_BOX.x + SLIDER_BOX.width + 20, SLIDER_BOX.y + 15, "small", "#ECF8FF")
+        r.text(f"{percent}%", self.slider_box.x + self.slider_box.width + 20, self.slider_box.y + 15, "small", "#ECF8FF")
 
         if self.font_rows:
-            r.rect(FONT_POPUP, "#192630")
-            r.rect(FONT_POPUP, "#526C7D", filled=False)
-            for offset, (key, name) in enumerate(self.font_rows[self.font_offset:self.font_offset + FONT_VISIBLE_ROWS]):
-                row = Rect(FONT_POPUP.x + 1, FONT_POPUP.y + offset * FONT_ROW_PIXELS,
-                           FONT_POPUP.width - 19, FONT_ROW_PIXELS)
-                if key == style.font or self.font_offset + offset == self.font_index or row.contains(*mouse):
+            r.rect(self.font_popup, "#192630")
+            r.rect(self.font_popup, "#526C7D", filled=False)
+            for key, name, row, focused in self.visible_font_rows():
+                if key == style.font or focused or row.contains(*mouse):
                     r.rect(row, "#263847")
                 r.text(name, row.x + 17, row.y + 6, "small", "#ECF8FF", max_width=row.width - 35)
-            if len(self.font_rows) > FONT_VISIBLE_ROWS:
-                height = max(28, FONT_POPUP.height * FONT_VISIBLE_ROWS / len(self.font_rows))
-                progress = self.font_offset / (len(self.font_rows) - FONT_VISIBLE_ROWS)
-                r.rect(Rect(FONT_POPUP.x + FONT_POPUP.width - 13, FONT_POPUP.y + (FONT_POPUP.height - height) * progress,
-                            8, height), "#739AB5")
+            thumb = self.font_scroll_thumb()
+            if thumb:
+                r.rect(thumb, "#739AB5")

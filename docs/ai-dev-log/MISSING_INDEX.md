@@ -1,5 +1,7 @@
 # 대화 기록의 누락 인덱스
 
+- [본편 설정 화면 개편](2026-11-30-settings-layout.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261130-settings-layout:U1]]. 검색 단서: “설정이 너무 난잡해서”. 후속 U2의 이유는 [[FDLOG_MISSING_REASON:FDLOG-20261130-settings-layout:U2]], 검색 단서: “실제 폰트 사이즈로”.
+
 - [native GL 패스 상태 계약 1단계](2026-11-29-gl-pass-contract-stage1.md)의 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261129-gl-pass-stage1:scope]], U1의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261129-gl-pass-stage1:U1]], A2의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261129-gl-pass-stage1:A2]]. 검색 단서: “1단계 재개”.
 - [전수 호출 추적기 교체](2026-11-29-exhaustive-call-trace.md)의 개별 발언 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261129-exhaustive-trace:scope]]. 검색 단서: “옵션 부채는 최대한 줄일 수 있도록”.
 - [월드 그리기 분리와 세션 전후 성능](2026-11-28-world-draw-split-session-benchmark.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261128-world-draw-and-session-ab:U1]]. 검색 단서: “얼마만큼 최적화”.
@@ -1573,6 +1575,7 @@
 ## FDLOG-20261130-swap-slot-icon
 
 - [백웨폰 전환 슬롯 아이콘·패널](2026-11-30-swap-slot-icon.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-swap-slot-icon:scope]]. 검색 단서: `백 웨폰 슬롯 아이콘`.
+
 
 ## FDLOG-20261130-tutorial-map
 
