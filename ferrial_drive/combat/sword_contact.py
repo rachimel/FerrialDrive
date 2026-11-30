@@ -107,6 +107,18 @@ class SwordContactEffects:
             values.append(edge*edge*(3-2*edge))
         return sum(values)/samples
 
+    def metal_spark_lifetime(self, random):
+        """불꽃을 만들지 않고 emit_metal_sparks가 돌려줄 수명을 계산한다. 같은 난수 순서를 쓴다."""
+        if not self.settings.get("enabled", True):
+            return 0
+        lifetime = 0
+        for _ in range(self.settings["sparks_per_hit"]):
+            random.random()  # 각도
+            random.random()  # 속도
+            lifetime = max(lifetime, self.settings["spark_seconds"] * random.uniform(0.65, 1))
+            random.random()  # 폭
+        return lifetime
+
     def emit_metal_sparks(self, origin, axis, random, *, size_scale=1, level_scale=1):
         if not self.settings.get("enabled", True):
             return 0
