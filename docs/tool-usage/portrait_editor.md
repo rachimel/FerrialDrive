@@ -35,6 +35,23 @@
 - `--verify`는 고정 입력으로 물리 끔의 `Swing` 값이 0이고 켬의 각 값이 반응하는지 확인하며 `output/rose_physics_preview/`에 캡처와 `verification.json`을 저장한다. 외관 품질은 판정하지 않는다.
 - 현재 Python에 `live2d-py`가 없으면 실행 명령을 안내하고 종료한다. Unit Test Runner를 통한 실행은 확인하지 않았다. 사용자의 직접 조작·외관 승인은 별도다.
 
+## 로제 포즈 미리보기
+
+팔짱과 한 손 허리 포즈 8개를 역동적인 전환과 머리 물리로 재생하는 독립 테스트다. 재사용 부분은 `Tools/portrait_editor/rose_pose_motion.py`(창·Live2D를 import하지 않는 전환 동작, 화면 맞춤)와 `Tools/portrait_editor/rose_pose_values.json`(포즈 값), 실행부는 `tests/rose_pose_preview_test.py`다. 본편에는 연결하지 않았다.
+
+```powershell
+.\.venv-capability-test\Scripts\python.exe tests\rose_pose_preview_test.py
+```
+
+- 필요 환경: `live2d-py`, pygame, PyOpenGL, numpy가 있는 Python. 기본 모델은 Git에서 제외한 로컬 v042 시험 후보 `data/source/rose_live2d/rose_parts_20261127/cubism_sample_20261130_v042_pose/`이며 `--model`로 지정할 수 있다. 모델과 생성 이미지는 공개하지 않으므로 이 파일들이 없는 PC에서는 실행할 수 없다. 모델을 만든 작업 스크립트도 로컬 전용이다.
+- Unit Test Runner는 자신을 실행한 Python으로 테스트를 시작한다. 위 환경이 아닌 Python이면 실행 명령을 안내하고 종료한다.
+- 조작: `1`~`8`·`←→` 포즈, `H` 상의만 교체, `A` 자동 순환, `F` 얼굴/전신, `I` 대기 동작, `S` 캡처, `Esc` 종료. 창 크기는 720×960으로 고정이며 상태와 조작은 창 제목에 표시한다. `3` 깔보기(경멸)·`5`·`7`이 한 손 허리다.
+- 상의는 `ParamRosePose` 0/1을 포즈 선택 약 0.14초 뒤 한 번에 바꾼다. 중간값은 두 상의가 겹쳐 보인다. 새 상의의 두 팔은 따로 움직이지 않는다.
+- 팔짱 포즈(`1`·`2`·`4`·`6`·`8`)는 두 손이 움직인다. 팔 위의 손은 손가락 톡톡(`ParamRoseTap`, 장갑의 맨 위 손가락만 별도 파츠), 반대 손은 손가락 쥐기(`ParamRoseGrip`, 파츠 분리 없음)다. 포즈 값의 `hands.tap`·`hands.grip`에 시작·주기·세기를 초 단위로 적고, 적지 않은 항목은 모듈의 기본값을 쓴다. 포즈를 바꾸면 직전 손 모양에서 0.3초 동안 이어 간다. 한 손 허리 포즈(`3`·`5`·`7`)도 같은 두 값을 쓴다. 허리 손은 새끼손가락을 두드리고(`ParamRoseTap`), 내린 손은 엄지를 뺀 네 손가락을 만다(`ParamRoseGrip`). 이 두 부분만 상의에서 분리한 파츠다. 손동작은 `I` 대기 동작과 별개다.
+- 포즈 값은 JSON에서 고친다. 모델에 없는 파라미터나 범위 밖 값은 시작할 때 거부한다. `--poses`로 다른 파일을 지정한다.
+- `--verify`는 숨긴 창에서 8개 포즈의 목표 도달, 상의 중간값 없음, 화면이 비지 않음, 머리 물리 반응, `H`·`A`·`F`·`I` 키 처리를 확인하고 `output/rose_pose_preview/`에 캡처와 `verification.json`을 저장한다. 외관은 판정하지 않는다.
+- 창 없는 검사: `python -m unittest discover -s tests/automated -p 'test_rose_pose_motion.py'`. 모델 없이 공개 포즈 값만 사용한다.
+
 ## Layout 02
 
 - 로고와 상단 개별 작업 버튼을 제거하고 **파일 / 편집 / 보기** 메뉴로 정리했다. 곡선 복사·붙여넣기, 기준점 추가·삭제, 초기화는 **곡선 영역 우클릭 메뉴**에서 실행한다. 우클릭한 기준점이 삭제 대상으로 선택되고, 빈 곳의 [기준점 추가]는 우클릭한 가로 위치를 사용한다. 상단 편집 메뉴에는 곡선 전용 작업을 넣지 않는다.
