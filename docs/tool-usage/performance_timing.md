@@ -4,6 +4,8 @@
 
 PyOpenGL의 GL 호출별 오류 검사는 게임·직접 실행 테스트(Combat Test 포함)·벤치마크에서 끈다. 자동 검사(`python -m unittest`, 또는 `tests/automated`·`tests/rendering`의 파일 직접 실행)에서만 켠다. `FDRIVE_GL_ERROR_CHECK`를 지정하면 `0`은 끄고 그 밖의 값은 켜며 이 판정보다 우선한다. PowerShell 창에 지정한 값은 그 창의 이후 실행에도 남는다. 설정은 `ferrial_drive` 패키지를 불러올 때 적용되므로 그보다 먼저 `OpenGL.GL`을 불러온 프로그램에는 적용되지 않는다. 벤치마크 보고서의 **PyOpenGL 호출별 오류 검사** 항목은 설정값이 아니라 실제 연결 상태다. 끈 상태에서는 프레임 중의 PyOpenGL GL 오류가 예외가 되지 않는다. 런타임 메시·인간형 인스턴스 타깃·군집 버퍼를 만든 직후의 명시적 확인은 두 설정에서 모두 실행한다. 직접 묶은 GL 함수는 이 설정의 대상이 아니다. 끈 상태와 켠 상태의 보고서 ms는 서로 다른 조건이다.
 
+켬·끔 비교는 `python -m ferrial_drive.diagnostics.gl_error_check_ab`로 실행한다. 검 교전 고정 입력을 번갈아 재생하며 회차마다 순서를 뒤집는다. 기본 `--mode plain`은 상세 계측과 GPU 질의를 끄고 조건별 4회, 301~650프레임을 비교한다. `--mode detail`은 조건별 2회의 구간 구성이며 두 모드의 ms는 서로 비교하지 않는다. 전원 모드가 최고 성능이 아니면 시작하지 않는다. 미완료, 실제 검사 상태 불일치, 게임 상태 차이, 실행 중 전원 모드나 코드·설정 변경이 있는 실행은 비교에서 제외한다. 결과는 `output/performance/<시각>_glcheck_<mode>/summary.md`에 쓴다. `--dry-run`은 순서와 명령만 출력한다.
+
 상세 계측 없는 전체 프레임 대조는 하드웨어 벤치마크의 `--no-gpu-timer`로 전체 draw GPU 질의도 끈다. `--detail`, `--gpu-passes`, `--full-call-frames`, 체크포인트 캡처를 함께 사용하지 않는다. 기본 프레임 경과 측정·기록은 남으므로 문자 그대로 비용 0인 실행은 아니다. `gpu_timer_available=false`와 같은 입력·설정을 보고서에서 확인한다. GPU 패스와 전수 호출·픽셀 캡처는 별도 실행으로 분리한다.
 
 ## RenderDoc 인간형 타깃 진단
