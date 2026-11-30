@@ -1,0 +1,249 @@
+{
+  "idle": {
+    "angle_z_deg": 1.2,
+    "period_sec": 4.2,
+    "blink_every_sec": 3.8,
+    "blink_sec": 0.16
+  },
+  "poses": [
+    {
+      "id": "neutral",
+      "label": "기본",
+      "values": {},
+      "hands": {
+        "grip": {
+          "start": 2.4,
+          "cycle": 5.2,
+          "close": 0.5,
+          "hold": 0.5,
+          "release": 0.9,
+          "amount": 0.65
+        }
+      }
+    },
+    {
+      "id": "tilt",
+      "label": "갸웃",
+      "values": {
+        "ParamAngleZ": 19,
+        "ParamAngleX": 10,
+        "ParamEyeBallX": -0.15,
+        "ParamBrowLY": 0.5,
+        "ParamBrowRY": 0.5,
+        "ParamBodyAngleZ": 8.5,
+        "ParamRoseArm": 0.75,
+        "ParamRoseStepVR": 0.85,
+        "ParamBodyAngleX": 6
+      },
+      "hands": {
+        "tap": {
+          "start": 1.3,
+          "cycle": 3.2,
+          "beats": [
+            0.0
+          ],
+          "raise": 0.26,
+          "drop": 0.1,
+          "amount": 0.8
+        },
+        "grip": {
+          "start": 2.6,
+          "cycle": 4.8,
+          "amount": 0.6
+        }
+      }
+    },
+    {
+      "id": "look_down_on",
+      "label": "깔보기",
+      "values": {
+        "ParamAngleZ": -13,
+        "ParamAngleY": 18,
+        "ParamAngleX": -8,
+        "ParamEyeBallY": -0.55,
+        "ParamEyeLOpen": 0.68,
+        "ParamEyeROpen": 0.68,
+        "ParamBrowLY": -0.35,
+        "ParamBrowRY": -0.35,
+        "ParamBodyAngleZ": -8.5,
+        "ParamBodyAngleY": 8.5,
+        "ParamRoseArm": 0.75,
+        "ParamRoseStepVL": 0.9,
+        "ParamBodyAngleX": -5,
+        "ParamRosePose": 1,
+        "ParamRoseContempt": 1
+      },
+      "hands": {
+        "tap": {
+          "start": 1.4,
+          "cycle": 2.8,
+          "beats": [
+            0.0
+          ],
+          "raise": 0.3,
+          "drop": 0.12
+        },
+        "grip": {
+          "start": 2.2,
+          "cycle": 4.4,
+          "close": 0.55,
+          "hold": 0.6,
+          "release": 0.9,
+          "amount": 0.8
+        }
+      }
+    },
+    {
+      "id": "look_away",
+      "label": "외면",
+      "values": {
+        "ParamAngleX": -34,
+        "ParamAngleZ": -12,
+        "ParamAngleY": -5,
+        "ParamEyeBallX": -0.75,
+        "ParamRosePout": 1,
+        "ParamEyeLOpen": 0.72,
+        "ParamEyeROpen": 0.72,
+        "ParamBodyAngleX": -8.5,
+        "ParamBodyAngleZ": -8.5,
+        "ParamRoseArm": -0.7,
+        "ParamRoseStepVL": -0.7,
+        "ParamRoseStepVR": 0.8
+      },
+      "hands": {
+        "grip": {
+          "start": 0.8,
+          "cycle": 3.0,
+          "close": 0.22,
+          "hold": 1.1,
+          "release": 0.7,
+          "amount": 1.0,
+          "rest": 0.2
+        }
+      }
+    },
+    {
+      "id": "upright",
+      "label": "정면 응시",
+      "values": {
+        "ParamAngleZ": 18,
+        "ParamAngleX": 6,
+        "ParamAngleY": 3,
+        "ParamBodyAngleZ": 5,
+        "ParamBodyAngleY": 8.5,
+        "ParamRoseArm": 0.7,
+        "ParamRoseStepVL": 0.6,
+        "ParamRoseStepVR": 0.6,
+        "ParamRosePose": 1
+      },
+      "hands": {
+        "tap": {
+          "start": 1.0,
+          "cycle": 2.4,
+          "beats": [
+            0.0,
+            0.3
+          ]
+        },
+        "grip": {
+          "start": 2.8,
+          "cycle": 5.0,
+          "amount": 0.5
+        }
+      }
+    },
+    {
+      "id": "glare",
+      "label": "노려보기",
+      "values": {
+        "ParamAngleY": -20,
+        "ParamAngleZ": -8,
+        "ParamEyeBallY": 0.5,
+        "ParamRoseAngry": 1,
+        "ParamEyeLOpen": 0.8,
+        "ParamEyeROpen": 0.8,
+        "ParamBrowLY": -0.8,
+        "ParamBrowRY": -0.8,
+        "ParamBodyAngleY": -8.5,
+        "ParamBodyAngleZ": -7,
+        "ParamBodyAngleX": 7,
+        "ParamRoseArm": -0.75,
+        "ParamRoseStepVR": 0.9
+      },
+      "hands": {
+        "tap": {
+          "start": 0.7,
+          "cycle": 1.25,
+          "beats": [
+            0.0,
+            0.22,
+            0.44
+          ],
+          "raise": 0.12,
+          "drop": 0.05
+        },
+        "grip": {
+          "start": 0.5,
+          "cycle": 2.5,
+          "close": 0.25,
+          "hold": 1.4,
+          "release": 0.5,
+          "rest": 0.45
+        }
+      }
+    },
+    {
+      "id": "soft_smile",
+      "label": "옅은 미소",
+      "values": {
+        "ParamAngleZ": 13,
+        "ParamAngleX": 5,
+        "ParamRoseSmile": 1,
+        "ParamBodyAngleZ": 8.5,
+        "ParamBodyAngleX": 8,
+        "ParamRoseArm": 0.75,
+        "ParamRoseStepVL": -0.8,
+        "ParamRosePose": 1
+      },
+      "hands": {
+        "tap": {
+          "start": 1.1,
+          "cycle": 2.1,
+          "beats": [
+            0.0,
+            0.28
+          ],
+          "raise": 0.2,
+          "drop": 0.1,
+          "amount": 0.7
+        },
+        "grip": {
+          "start": 1.9,
+          "cycle": 3.8,
+          "close": 0.7,
+          "hold": 0.3,
+          "release": 1.1,
+          "amount": 0.7
+        }
+      }
+    },
+    {
+      "id": "sigh",
+      "label": "눈 감고 한숨",
+      "values": {
+        "ParamAngleY": -18,
+        "ParamAngleZ": -13,
+        "ParamEyeLOpen": 0,
+        "ParamEyeROpen": 0,
+        "ParamBodyAngleY": -8.5,
+        "ParamBodyAngleZ": -7,
+        "ParamRoseArm": -0.75,
+        "ParamRoseStepVR": -0.7
+      },
+      "hands": {
+        "tap": {},
+        "grip": {}
+      }
+    }
+  ]
+}
