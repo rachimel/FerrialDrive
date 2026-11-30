@@ -1,8 +1,12 @@
 """ADV 정적 배경의 표시 구간을 검사한다."""
 
 import unittest
+from pathlib import Path
 
-from ferrial_drive.adv_scene import AdvBackdrop
+from ferrial_drive.adv_scene import AdvBackdrop, AdvScene
+
+
+TUTORIAL = Path(__file__).resolve().parents[2] / "docs" / "tutorial"
 
 
 class AdvBackdropTests(unittest.TestCase):
@@ -18,6 +22,12 @@ class AdvBackdropTests(unittest.TestCase):
         for end in (3, 2, "5", True):
             with self.assertRaises(ValueError):
                 AdvBackdrop("art.png", 3, end)
+
+    def test_campaign_scenes_load_corridor_ranges(self):
+        third = AdvScene.load(TUTORIAL / "scene_03.json").backdrop
+        sixth = AdvScene.load(TUTORIAL / "scene_06.json").backdrop
+        self.assertEqual((third.start_beat, third.end_beat), (0, 11))
+        self.assertEqual((sixth.start_beat, sixth.end_beat), (0, None))
 
 
 if __name__ == "__main__":
