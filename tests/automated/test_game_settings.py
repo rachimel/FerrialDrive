@@ -220,6 +220,27 @@ class GameSettingsTests(unittest.TestCase):
         themed.set_colors(None)
         self.assertEqual(themed.text_colors, TEXT_COLORS)
 
+    def test_audio_channels_round_trip_and_master_and_mute_scale_gains(self):
+        from ferrial_drive.settings import AUDIO_CHANNELS
+
+        with tempfile.TemporaryDirectory() as folder:
+            store = GameSettingsStore(Path(folder) / "preferences.json")
+            store.path.write_text('{"version":1,"graphics":{},"audio":{"effects_volume_percent":75}}',
+                                  encoding="utf-8")
+            old = store.load()
+            self.assertEqual([old.channel_gain(c) for c in AUDIO_CHANNELS], [1, 1, .75, 1, 1])
+            saved = replace(old, master_volume_percent=50, music_volume_percent=40, voice_volume_percent=0,
+                            ambient_volume_percent=80, muted_channels=("ambient",))
+            store.save(saved)
+            self.assertEqual(store.load(), saved)
+        self.assertEqual([saved.channel_gain(c) for c in AUDIO_CHANNELS], [.5, .2, .375, 0, 0])
+        self.assertEqual(replace(saved, muted_channels=("master",)).channel_gain("music"), 0)
+        for invalid in ({"master_volume_percent": 101}, {"voice_volume_percent": 1.5},
+                        {"muted_channels": ("radio",)}, {"muted_channels": ("music", "music")},
+                        {"muted_channels": ["music"]}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                GameSettings(**invalid)
+
     def test_running_loop_reads_the_current_fps_limit(self):
         from types import SimpleNamespace
         from ferrial_drive.runtime import _run_frames

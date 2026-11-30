@@ -16,6 +16,8 @@ UPSCALE_AA_MODES = ("off", "smaa")
 DEFAULT_UPSCALE_AA = "smaa"
 UI_THEMES = ("steel", "gunmetal", "cyan")
 DEFAULT_UI_THEME = "steel"
+# 마스터는 나머지 채널 모두에 곱한다. 각 채널의 음량 필드는 `<채널>_volume_percent`다.
+AUDIO_CHANNELS = ("master", "music", "effects", "voice", "ambient")
 GAME_FPS_LIMITS = (60, 120, 144, 165)
 DEFAULT_GAME_FPS_LIMIT = 60
 HUMANOID_MOTION_FPS = 60
@@ -36,8 +38,22 @@ class GameSettings:
     fps_limit: int = DEFAULT_GAME_FPS_LIMIT
     vsync: bool = False
     ui_theme: str = DEFAULT_UI_THEME
+    master_volume_percent: int = 100
+    music_volume_percent: int = 100
+    voice_volume_percent: int = 100
+    ambient_volume_percent: int = 100
+    muted_channels: tuple[str, ...] = ()
 
     def __post_init__(self):
+        for channel in AUDIO_CHANNELS:
+            if channel == "effects":
+                continue
+            value = getattr(self, f"{channel}_volume_percent")
+            if type(value) is not int or not 0 <= value <= 100:
+                raise ValueError(f"{channel} 음량은 0~100의 정수여야 한다.")
+        if (type(self.muted_channels) is not tuple or len(set(self.muted_channels)) != len(self.muted_channels)
+                or not set(self.muted_channels) <= set(AUDIO_CHANNELS)):
+            raise ValueError("음소거 목록은 중복 없는 음향 채널 이름이어야 한다.")
         if self.ui_theme not in UI_THEMES:
             raise ValueError("UI 테마는 steel, gunmetal, cyan 중 하나다.")
         if type(self.fps_limit) is not int or self.fps_limit not in GAME_FPS_LIMITS:
@@ -64,6 +80,19 @@ class GameSettings:
             raise ValueError("효과음 음량은 0~100의 정수여야 한다.")
         if self.upscale_aa not in UPSCALE_AA_MODES:
             raise ValueError("확대 안티앨리어싱은 off 또는 smaa여야 한다.")
+
+    def output_scale(self, channel):
+        """채널의 음량 값을 빼고 마스터 음량과 음소거만 반영한 0~1 배율."""
+        if channel not in AUDIO_CHANNELS:
+            raise ValueError(f"알 수 없는 음향 채널: {channel}")
+        if "master" in self.muted_channels or channel in self.muted_channels:
+            return 0.0
+        return self.master_volume_percent / 100
+
+    def channel_gain(self, channel):
+        """채널 음량까지 선형으로 곱한 0~1 배율. 효과음은 별도 곡선을 쓰므로 `output_scale`을 쓴다."""
+        percent = 100 if channel == "master" else getattr(self, f"{channel}_volume_percent")
+        return self.output_scale(channel) * percent / 100
 
     @property
     def texture_scale(self):
@@ -93,6 +122,10 @@ class GameSettingsStore:
 
     def load(self):
         data = self._document()
+        audio = data.get("audio", {})
+        muted = audio.get("muted_channels", [])
+        if isinstance(muted, list):
+            muted = tuple(muted)
         resolution = data["graphics"].get("screen_resolution")
         if isinstance(resolution, list):
             resolution = tuple(resolution)
@@ -106,7 +139,10 @@ class GameSettingsStore:
                             adv=AdvPreferences.from_document(data["adv"]) if "adv" in data else self.adv_defaults,
                             fps_limit=data["graphics"].get("fps_limit", DEFAULT_GAME_FPS_LIMIT),
                             vsync=data["graphics"].get("vsync", False),
-                            ui_theme=data.get("interface", {}).get("ui_theme", DEFAULT_UI_THEME))
+                            ui_theme=data.get("interface", {}).get("ui_theme", DEFAULT_UI_THEME),
+                            muted_channels=muted,
+                            **{f"{channel}_volume_percent": audio.get(f"{channel}_volume_percent", 100)
+                               for channel in ("master", "music", "voice", "ambient")})
 
     def save(self, settings):
         if not isinstance(settings, GameSettings):
@@ -123,7 +159,10 @@ class GameSettingsStore:
         data["interface"]["language"] = settings.language
         data["interface"]["ui_theme"] = settings.ui_theme
         data["adv"] = asdict(settings.adv)
-        data.setdefault("audio", {})["effects_volume_percent"] = settings.effects_volume_percent
+        audio = data.setdefault("audio", {})
+        for channel in AUDIO_CHANNELS:
+            audio[f"{channel}_volume_percent"] = getattr(settings, f"{channel}_volume_percent")
+        audio["muted_channels"] = list(settings.muted_channels)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = None
         try:
