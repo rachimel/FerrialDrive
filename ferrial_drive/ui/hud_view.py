@@ -435,9 +435,10 @@ class UiV2View(UiView):
             cooldown_box = Rect(box.x - size - 8, box.y + (box.height - size) / 2, size, size)
             self.swap_slot_face(loadout.ranged, cooldown_box, opacity, recovery_ratio)
         if self.show_key_hints:
-            label_y = box.y - self.renderer.text_size("E", "hud_small")[1] - 4
-            self.renderer.text("E", box.x + box.width / 2, label_y, "hud_small",
-                               self.config.colors["text"], opacity, align="center")
+            gap = self.style["shared_swap_slot"]["key_gap_pixels"]
+            label_y = box.y + box.height - self.renderer.text_size("E", "hud_small")[1]
+            self.renderer.text("E", box.x + box.width + gap, label_y, "hud_small",
+                               self.config.colors["text"], opacity)
 
     def swap_slot_face(self, weapon, box, opacity, recovery_ratio):
         from .weapon_card import draw_auxiliary_slot

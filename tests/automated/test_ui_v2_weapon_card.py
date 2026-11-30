@@ -104,7 +104,7 @@ class WeaponCardTests(unittest.TestCase):
         resource_right = max(point[0] for point in resource_geometry(self.view.layout, self.view.style["level_bevel_pixels"]).level_shape)
         settings = self.view.style["shared_swap_slot"]
         self.assertAlmostEqual(box.x + box.width / 2, (resource_right + raw_left) / 2 + settings["offset_x_pixels"])
-        self.assertEqual(self.config.window["height"] - box.y - box.height, 14)
+        self.assertEqual(self.config.window["height"] - box.y - box.height, 20)
         with patch("ferrial_drive.ui.weapon_card.draw_auxiliary_slot") as slot:
             self.view.shared_swap_slot(replace(state, active_weapon_kind="melee"), 0.6)
             self.assertEqual(slot.call_count, 1)
@@ -131,7 +131,7 @@ class WeaponCardTests(unittest.TestCase):
         state = HudPreview().state
         self.renderer.clip.side_effect = lambda *args: nullcontext()
         box = self.view.swap_slot_rect()
-        self.assertEqual((box.width, box.height), (120, 120))
+        self.assertEqual((box.width, box.height), (76, 76))
         hud = replace(state.hud, active_weapon_kind="melee")
         with patch("ferrial_drive.ui.weapon_card.draw_auxiliary_slot") as slot:
             self.view.shared_swap_slot(hud, 1., recovery_ratio=.25)
@@ -141,7 +141,7 @@ class WeaponCardTests(unittest.TestCase):
             main_position = slot.call_args_list[0].args[2:5]
             self.assertEqual(main_position, (box.x, box.y, box.width))
             key_position = self.renderer.text.call_args.args[1:3]
-            self.assertEqual(key_position, (box.x + box.width / 2, box.y - 24))
+            self.assertEqual(key_position, (box.x + box.width + 8, box.y + box.height - 20))
             slot.reset_mock()
             self.view.shared_swap_slot(replace(hud, active_weapon_kind="ranged"), 1., recovery_ratio=.25)
             self.assertEqual([call.args[1].auxiliary_kind for call in slot.call_args_list],
@@ -169,7 +169,7 @@ class WeaponCardTests(unittest.TestCase):
         self.assertEqual(self.renderer.clip.call_args_list[0].args[0].y, box.y + box.height * .5)
         self.assertEqual(self.renderer.clip.call_args_list[1].args[0].y,
                          box.y + box.height / 4 + box.height / 2 * .75)
-        self.assertEqual(box.x + box.width, 1406)
+        self.assertEqual(box.x + box.width, 1292)
 
     def test_missile_and_counter_use_one_cached_image_without_runtime_strokes(self):
         for kind in ("back_weapon", "counter"):
@@ -179,7 +179,7 @@ class WeaponCardTests(unittest.TestCase):
             self.renderer.image.assert_called_once()
             self.assertTrue(self.renderer.image.call_args.args[0].is_file())
             self.assertEqual(self.renderer.image.call_args.args[2], .6)
-            self.assertEqual(self.renderer.filtered_polygons.call_count, 2)
+            self.assertEqual(self.renderer.filtered_polygons.call_count, 2)  # 정사각 패널 면·아래 강조선
             stroke.assert_not_called()
             panel.assert_not_called()
 

@@ -1,27 +1,21 @@
 """무기 카드 시안의 내용 표시. 입력·전환 시간·게임 속성 판정을 소유하지 않는다."""
 
 from functools import lru_cache
-from math import cos, hypot, pi, sin
+from math import hypot
 
 from ferrial_drive.ui.components import Rect
 
 
 @lru_cache(maxsize=32)
-def _auxiliary_ring(left, top, diameter, border):
-    """원형 패널과 테두리 띠를 위치별로 한 번만 만든다. 필터 배치도 함께 둔다."""
+def _auxiliary_frame(left, top, size, accent):
+    """정사각 패널과 바로 아래 강조선을 위치별로 한 번만 만든다. 필터 배치도 함께 둔다."""
     from ferrial_drive.ui.hud_renderer import filter_geometry
 
-    radius = diameter / 2
-    circle = tuple((left + radius + cos(i * pi / 32) * radius,
-                    top + radius + sin(i * pi / 32) * radius) for i in range(64))
-    quads = []
-    for a, b in zip(circle, circle[1:] + circle[:1]):
-        length = hypot(b[0] - a[0], b[1] - a[1])
-        nx, ny = -(b[1] - a[1]) / length * border / 2, (b[0] - a[0]) / length * border / 2
-        quads.append(((a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny),
-                      (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)))
-    surface, outline = (circle,), tuple(quads)
-    return surface, filter_geometry(surface), outline, filter_geometry(outline)
+    def band(y, height):
+        return ((left, y), (left + size, y), (left + size, y + height), (left, y + height))
+
+    surface, strip = (band(top, size),), (band(top + size, accent),)
+    return tuple((polygons, filter_geometry(polygons)) for polygons in (surface, strip))
 
 
 def draw_attribute_icon(view, attribute, x, y, size, opacity):
@@ -39,19 +33,19 @@ def draw_attribute_icon(view, attribute, x, y, size, opacity):
 
 
 def draw_auxiliary_slot(view, weapon, left, top, diameter, opacity):
-    """이미지 캐시를 재사용하며 투명 문양은 공통 원형 패널 위에 합성한다."""
+    """이미지 캐시를 재사용하며 투명 문양은 공통 정사각 패널 위에 합성한다."""
     settings = view.style["shared_swap_slot"]
     kind = "empty" if weapon.auxiliary_image_path else weapon.auxiliary_kind or "empty"
     path = view.config.path.parent / settings["images"][kind]
     if kind in settings.get("glyph_kinds", []):
-        border = view.style["weapon_card"]["auxiliary_border_pixels"]
-        surface, surface_geometry, outline, outline_geometry = _auxiliary_ring(left, top, diameter, border)
-        view.renderer.filtered_polygons(surface, view.config.colors["panel_surface"],
-                                        opacity * view.style["surface_opacity"], 2, geometry=surface_geometry)
-        view.renderer.filtered_polygons(outline, view.ui_accent,
-            opacity * view.style["weapon_card"]["auxiliary_border_opacity"], 2, geometry=outline_geometry)
+        surface, strip = _auxiliary_frame(left, top, diameter, settings["accent_pixels"])
+        view.renderer.filtered_polygons(surface[0], view.config.colors["panel_surface"],
+                                        opacity * view.style["surface_opacity"], 2, geometry=surface[1])
+        view.renderer.filtered_polygons(strip[0], view.ui_accent, opacity, 2, geometry=strip[1])
         inset = settings["glyph_inset_pixels"]
-        view.renderer.image(path, Rect(left + inset, top + inset, diameter - inset * 2, diameter - inset * 2), opacity,
+        size = diameter - inset * 2
+        top += inset - settings["glyph_lift_pixels"]
+        view.renderer.image(path, Rect(left + inset, top, size, size), opacity,
                             tint=view.config.colors["text"] if view.hud_theme is not None else "#FFFFFF")
         return
     view.renderer.image(path, Rect(left, top, diameter, diameter), opacity)
