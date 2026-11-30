@@ -25,6 +25,7 @@ from ferrial_drive.level.floor_view import MapFloorView, TriangleBatch, rgba, st
 from ferrial_drive.level.gates import GateMotion
 from ferrial_drive.level.layout import load_layout
 from ferrial_drive.level.minimap import MinimapFit, map_walls
+from ferrial_drive.level.wall_mesh import body_screen_rect
 from ferrial_drive.level.wall_view import WallView
 from ferrial_drive.rendering.canvas import PicoCanvas, default_game_render_driver
 from ferrial_drive.ui.components import Rect
@@ -56,6 +57,8 @@ class MinimapPreview:
         config = UiConfig(HUD_CONFIG_PATH)
         self.renderer = PicoV2Renderer(config.font_paths, config.font_sizes)
         self.view = UiV2View(config, self.renderer)
+        x, y, width, height = self.view.layout["minimap"]
+        self.view.layout["minimap"] = [x, y, width * layout.minimap_scale, height * layout.minimap_scale]
         self.rect = Rect(*self.view.layout["minimap"])
         self.fit = MinimapFit(layout.size_m, (self.rect.width, self.rect.height))
         self.config = config
@@ -139,17 +142,18 @@ class MapPreview:
         lift_pixels = scale * sqrt(1 - self.y_scale ** 2)
         foot_x, foot_y = project(self.position)
         half, tall = PLAYER_RADIUS_M * scale, PLAYER_HEIGHT_M * lift_pixels
-        body = foot_x - half, foot_y - tall, foot_x + half, foot_y
-        depth = self.position[1]
-        self.walls.draw(project, lift_pixels, visible, depth_m=depth, front=False)
+        body = body_screen_rect((foot_x, foot_y), PLAYER_RADIUS_M, scale, tall)
+        position = tuple(self.position)
+        self.walls.draw(project, lift_pixels, visible, position_m=position, radius_m=PLAYER_RADIUS_M, front=False)
         p = self.pico
         p.SDL_SetRenderDrawBlendMode(p.renderer, p.SDL_BLENDMODE_BLEND)
-        rect = p.SDL_Rect(round(body[0]), round(body[1]), round(half * 2), round(tall))
+        rect = p.SDL_Rect(round(foot_x - half), round(foot_y - tall), round(half * 2), round(tall))
         p.SDL_SetRenderDrawColor(p.renderer, 214, 226, 240, 90)
         p.SDL_RenderFillRect(p.renderer, ct.byref(rect))
         p.SDL_SetRenderDrawColor(p.renderer, 255, 255, 255, 230)
         p.SDL_RenderDrawRect(p.renderer, ct.byref(rect))
-        self.walls.draw(project, lift_pixels, visible, depth_m=depth, front=True, body=body)
+        self.walls.draw(project, lift_pixels, visible, position_m=position, radius_m=PLAYER_RADIUS_M, front=True,
+                        body=body)
 
     def move(self, direction, speed_mps, delta_seconds):
         length = hypot(*direction)
@@ -179,6 +183,7 @@ class MapPreview:
 
     def refresh_gates(self):
         self.walls.set_openness(self.collision.openness)
+        self.floor.set_openness(self.collision.openness)
         # 미니맵은 열리기 시작하면 문 선을 지운다.
         self.minimap.set_open_gates({gate.gate_id for gate in self.layout.gates
                                      if self.gate_motion.is_opening(gate.gate_id)})
@@ -278,6 +283,7 @@ def main(argv=None):
         for number, ratio in args.openness:
             preview.collision.set_openness(layout.gates[int(number) - 1].gate_id, ratio)
         preview.walls.set_openness(preview.collision.openness)
+        preview.floor.set_openness(preview.collision.openness)
         try:
             if args.capture:
                 preview.draw(WINDOW_SIZE, font)

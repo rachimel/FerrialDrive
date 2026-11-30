@@ -63,6 +63,9 @@ class LocomotionController:
         self._transforms = DenseStorage(registry, PlayerTransform, 1)
         self._transforms.append(self.eid, self, PlayerTransform())
         self.health = None
+        # 고정 맵을 쓰는 실행부가 위치 제한 (이전, 목표) -> 실제 위치와 시작 지점을 지정한다.
+        self.constraint = None
+        self.spawn_m = None
         self.reset()
 
     def damage(self, amount):
@@ -72,7 +75,7 @@ class LocomotionController:
 
     def reset(self):
         self.speed_multiplier = 1.0
-        self.position_m = (self.settings.map_size_m / 2,) * 2
+        self.position_m = (self.settings.map_size_m / 2,) * 2 if self.spawn_m is None else tuple(self.spawn_m)
         self.facing = (1.0, 1.0)
         self.state = "idle"
         self.strong_dash = False
@@ -125,11 +128,14 @@ class LocomotionController:
         speed_mps *= self.speed_multiplier
         low, high = self.settings.radius_m, self.settings.map_size_m - self.settings.radius_m
         previous = self.position_m
-        self.position_m = tuple(max(low, min(high, value + axis * speed_mps * seconds))
-                                for value, axis in zip(previous, direction))
+        self.position_m = self._limit(previous, tuple(max(low, min(high, value + axis * speed_mps * seconds))
+                                                      for value, axis in zip(previous, direction)))
         distance = hypot(*(b - a for a, b in zip(previous, self.position_m)))
         self.distance_m += distance
         return distance
+
+    def _limit(self, previous_m, target_m):
+        return target_m if self.constraint is None else tuple(self.constraint(previous_m, target_m))
 
     def cancel_motion(self):
         self.boost_remaining_seconds = self.boost_prepare_remaining_seconds = 0.0
@@ -142,7 +148,7 @@ class LocomotionController:
         """고정 경로 동작을 맵 경계에서 제한하고 이동 거리에 반영한다."""
         low, high = self.settings.radius_m, self.settings.map_size_m - self.settings.radius_m
         previous = self.position_m
-        self.position_m = tuple(max(low, min(high, value)) for value in position_m)
+        self.position_m = self._limit(previous, tuple(max(low, min(high, value)) for value in position_m))
         distance = hypot(*(after - before for before, after in zip(previous, self.position_m)))
         self.distance_m += distance
         self.speed_mps = distance / seconds if seconds > 0 else 0.0

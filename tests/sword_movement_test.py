@@ -16,6 +16,7 @@ UNIT_TEST_PRESETS = (
     {"id": "mesh_lod_256", "label": "저폴리 플레이어 · 256²",
      "args": ["--mesh-catalog", "data/runtime/player_mesh/lod_r02_256/catalog.json", "--mesh-texture-size", "256"]},
     {"id": "balance", "label": "밸런스 CSV", "args": ["--balance-csv"]},
+    {"id": "tutorial_map", "label": "튜토리얼 맵 걷기 · 실제 기체", "args": ["--tutorial-map"]},
 )
 
 

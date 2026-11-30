@@ -20,7 +20,13 @@ DOOR_COLUMNS = {"door_lead": (768, 960), "gate_face": (960, 1536)}
 # 윗면 재질로 쓰는 앞면의 평평한 판(원본의 행·열 범위)과 표시등 색
 DOOR_PLATE = ((356, 444), (960, 1536))
 DOOR_LIGHT, DOOR_GLOW = (218, 246, 255), (104, 158, 176)
+# 세로 문의 남쪽 끝면은 폭 방향 가운데를 배경색으로 덮어 안쪽이 보이지 않게 막는다.
+# 끝면의 화면 폭은 64px이고 어둠은 가운데에서 36px 거리에서 사라진다.
+END_SHADE_COLOR, END_SHADE_ALPHA, END_SHADE_REACH = (11, 14, 18), 235 / 255, 36 / 64
 sys.path.insert(0, str(ROOT))
+MAP_PATH = ROOT / "game/tutorial_map.json"
+# 라이트맵은 한 텍셀을 이 배수로 나눠 계산한 뒤 면적 평균으로 줄인다.
+LIGHT_SAMPLES = 4
 
 # 타일 하나를 패널 4×4로 나눈다. 패널은 게임 화면에서 정사각형(확대 1.0에서 128px)이며,
 # 월드 크기는 맵 JSON의 tile_m이 바닥 투영에 맞춰 세로를 늘려 정한다.
@@ -327,6 +333,14 @@ def bake_door_top(shaded, door, width, height):
     return np.clip(body, 0, 1), np.clip(lead, 0, 1)
 
 
+def shade_door_end(face):
+    """문 끝면의 폭 방향 가운데를 가장 어둡게 한다."""
+    u = (np.arange(face.shape[1], dtype=np.float32) + 0.5) / face.shape[1]
+    t = np.clip(1 - np.abs(u - 0.5) / END_SHADE_REACH, 0, 1)
+    alpha = (END_SHADE_ALPHA * t * t * (3 - 2 * t))[None, :, None]
+    return face * (1 - alpha) + np.array(END_SHADE_COLOR, np.float32) / 255 * alpha
+
+
 def bake_wall_atlas(shaded, steel, ribbed, door=None):
     """벽면·기둥·윗면과 닫힌 게이트를 한 장에 쌓는다. 영역은 `wall_mesh.ATLAS_ROWS`를 따른다."""
     from ferrial_drive.level.wall_mesh import ATLAS_ROWS, ATLAS_SIZE
@@ -351,7 +365,73 @@ def bake_wall_atlas(shaded, steel, ribbed, door=None):
         art = door[DOOR_ROWS[0]:DOOR_ROWS[1]]
         for name, (left, right) in DOOR_COLUMNS.items():
             region(name)[:] = np.clip(area_resize(art[:, left:right], width, region(name).shape[0]), 0, 1)
+    region("gate_end")[:] = shade_door_end(region("gate_face"))
     return with_alpha(atlas * 255)
+
+
+def convex_mask(xs, ys, polygon):
+    """격자의 표본 중 볼록 다각형 안의 칸. `xs`·`ys`는 표본의 월드 좌표다."""
+    left = np.ones((len(ys), len(xs)), bool)
+    right = left.copy()
+    for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1]):
+        cross = (bx - ax) * (ys[:, None] - ay) - (by - ay) * (xs[None, :] - ax)
+        left &= cross >= -1e-7
+        right &= cross <= 1e-7
+    return left | right
+
+
+def gaussian_blur(image, sigma):
+    """축별로 나눈 가우시안 흐림. 가장자리 값은 연장한다."""
+    radius = max(1, round(sigma * 3))
+    kernel = np.exp(-0.5 * (np.arange(-radius, radius + 1) / sigma) ** 2).astype(np.float32)
+    kernel /= kernel.sum()
+    for axis in (0, 1):
+        padding = [(radius, radius) if other == axis else (0, 0) for other in (0, 1)]
+        padded = np.pad(image, padding, mode="edge")
+        result = np.zeros_like(image)
+        for offset, weight in enumerate(kernel):
+            window = [slice(None), slice(None)]
+            window[axis] = slice(offset, offset + image.shape[axis])
+            result += padded[tuple(window)] * weight
+        image = result
+    return image
+
+
+def bake_lightmap(layout):
+    """벽의 드리운 그림자와 벽 가까운 바닥의 음영. 색은 검정이고 알파가 어두운 정도다.
+
+    움직이는 문의 그림자는 굽지 않고 실행 중에 문짝을 따라 그린다.
+    모든 외곽 경계를 같은 높이의 벽으로 보고 `cast_m`만큼 그림자를 늘인다.
+    """
+    from ferrial_drive.level.lighting import lightmap_size
+
+    settings = layout.lighting
+    (columns, rows), (width_m, height_m) = lightmap_size(layout)
+    step_x, step_y = width_m / (columns * LIGHT_SAMPLES), height_m / (rows * LIGHT_SAMPLES)
+    cast_x, cast_y = settings["cast_m"][0] / step_x, settings["cast_m"][1] / step_y
+    sample_pixels = settings["texel_pixels"] / LIGHT_SAMPLES
+    reach = max(abs(cast_x), abs(cast_y), settings["ao_blur_pixels"] * 3 / sample_pixels)
+    pad = int(reach) + 2
+    xs = (np.arange(-pad, columns * LIGHT_SAMPLES + pad) + 0.5) * step_x
+    ys = (np.arange(-pad, rows * LIGHT_SAMPLES + pad) + 0.5) * step_y
+    floor = np.zeros((len(ys), len(xs)), bool)
+    for zone in layout.zones:
+        floor |= convex_mask(xs, ys, zone.polygon)
+    solid = ~floor
+    shadow = np.zeros_like(solid)
+    steps = int(max(abs(cast_x), abs(cast_y))) + 1
+    for index in range(1, steps + 1):
+        shift = round(cast_y * index / steps), round(cast_x * index / steps)
+        # 여백이 그림자 길이보다 커서 순환 이동의 반대쪽 값은 결과 범위에 들어오지 않는다.
+        shadow |= np.roll(solid, shift, (0, 1))
+    shadow = gaussian_blur(shadow.astype(np.float32), settings["shadow_blur_pixels"] / sample_pixels)
+    occlusion = gaussian_blur(solid.astype(np.float32), settings["ao_blur_pixels"] / sample_pixels)
+    occlusion = np.clip(occlusion * 2, 0, 1)
+    light = (1 - settings["shadow_strength"] * shadow) * (1 - settings["ao_strength"] * occlusion)
+    light = downsample(light[pad:-pad, pad:-pad, None], columns, rows)[..., 0]
+    result = np.zeros((rows, columns, 4), np.uint8)
+    result[..., 3] = np.clip((1 - light) * 255, 0, 255).round().astype(np.uint8)
+    return result
 
 
 def bake_hazard(pico):
@@ -380,6 +460,10 @@ def main():
             raise ValueError(f"자동문 원본 크기가 다르다: {door.shape[1]}x{door.shape[0]}")
     else:
         print(f"자동문 원본이 없어 절차 생성 문을 쓴다: {DOOR_SOURCE}")
+    from ferrial_drive.level.layout import load_layout
+
+    layout = load_layout(MAP_PATH)
+    save_rgba(pico, layout.lighting["texture"], bake_lightmap(layout))
     save_rgba(pico, OUTPUT / "wall.png",
               bake_wall_atlas(shaded, shade_material(pico, "DiamondPlate008C"),
                               shade_material(pico, "CorrugatedSteel005"), door))

@@ -4,19 +4,22 @@
 남쪽을 향한 면과 윗면만 보인다. `depth`가 작은 것부터 그리면 뒤에서 앞으로 겹친다.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import ceil
 
 from .border import boundary_loops, screen_offset
-from .gates import gate_rect, leaf_rects, long_axis
+from .gates import gate_rect, leaf_rects, leaf_travel, long_axis
 
 SIDE_PIECE_METERS = 4.0
 EPSILON = 1e-6
+# 가림 판정의 몸체 상자를 반지름보다 이만큼 줄인다. 충돌로 벽·문에 딱 붙으면 변이 맞닿아
+# 부동소수점 오차에 따라 겹침 판정이 프레임마다 바뀐다.
+COVER_MARGIN_M = 0.3
 # 벽 아틀라스의 영역별 (위, 아래) 픽셀 행. 굽기 도구와 그리기가 함께 쓴다.
-ATLAS_SIZE = (256, 928)
+ATLAS_SIZE = (256, 1120)
 ATLAS_ROWS = {"face": (0, 192), "cap": (192, 208), "edge": (208, 224), "gate_top": (224, 288), "gate_face": (288, 480),
               "pillar": (480, 672), "door_lead": (672, 864),
-              "door_top_lead": (864, 928)}
+              "door_top_lead": (864, 928), "gate_end": (928, 1120)}
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,9 @@ class WallQuad:
     region: str
     uv: tuple
     shade: float = 1.0
+    # 앞뒤 판정 기준. 벽과 가로 문은 지면의 벽선, 세로 문은 문짝의 북쪽 끝 y를 쓴다.
+    line: tuple | None = None
+    north: float | None = None
 
 
 def lift(point, height):
@@ -95,6 +101,7 @@ def wall_quads(layout):
             a, b, tall = loop[index], loop[following], heights[index]
             if tall <= 0:
                 continue
+            first = len(quads)
             if b[0] - a[0] > EPSILON:
                 # 방 안쪽으로 향한 뒤쪽 벽의 면. 비스듬한 벽은 조금 어둡게 한다.
                 shade = 1.0 if abs(b[1] - a[1]) <= EPSILON else 0.82
@@ -109,6 +116,7 @@ def wall_quads(layout):
                     quads.append(WallQuad(max(point[1], far[1]),
                                           (lift(point, tall), lift(far, tall), lift(far, heights[neighbor]),
                                            lift(point, heights[neighbor])), "cap", ((0.5, 0.5),) * 4, 0.8))
+            quads[first:] = [replace(quad, line=(a, b)) for quad in quads[first:]]
     return quads
 
 
@@ -125,14 +133,17 @@ def gate_quads(gate, layout, openness=0.0):
     axis = long_axis(rect, y_scale)
     low, high = rect[axis], rect[axis + 2]
     half = (high - low) / 2
-    shift = half * max(0.0, min(1.0, openness))
+    stub = settings["gate_open_stub_m"]
+    shift = leaf_travel(half, openness, stub)
     screen_scale = pixels_per_meter * (y_scale if axis else 1)
-    leaves = leaf_rects(rect, axis, openness)
+    leaves = leaf_rects(rect, axis, openness, stub)
     quads = []
 
-    def add_face(a, b, u0, u1, south, region="gate_face"):
+    gate_line = None if axis else ((left, top), (right, top))
+
+    def add_face(a, b, u0, u1, south, region="gate_face", north=None):
         quads.append(WallQuad(south, ((a, south, height), (b, south, height), (b, south, 0), (a, south, 0)),
-                              region, ((u0, 0), (u1, 0), (u1, 1), (u0, 1))))
+                              region, ((u0, 0), (u1, 0), (u1, 1), (u0, 1)), line=gate_line, north=north))
 
     def sliding(side, leaf, scale, body_pixels):
         """이음새 칸은 한 번, 몸통 칸은 바깥으로 반복해 문짝과 함께 민 뒤 남은 문짝 범위로 자른다."""
@@ -152,10 +163,11 @@ def gate_quads(gate, layout, openness=0.0):
             else:
                 points = (first, top), (last, top), (last, bottom), (first, bottom)
             quads.append(WallQuad(max(y for _, y in points), tuple(lift(point, height) for point in points),
-                                  "door_top_lead" if is_lead else "gate_top", ((u0, 0), (u1, 0), (u1, 1), (u0, 1))))
+                                  "door_top_lead" if is_lead else "gate_top", ((u0, 0), (u1, 0), (u1, 1), (u0, 1)),
+                                  line=gate_line, north=leaf[1] if axis else None))
         if axis:
             # 세로 문은 문짝마다 남쪽 끝면이 보인다. 위쪽 문짝의 끝면은 열릴수록 위로 올라간다.
-            add_face(left, right, 0.0, 1.0, leaf[3])
+            add_face(left, right, 0.0, 1.0, leaf[3], "gate_end", north=leaf[1])
         else:
             for first, last, u0, u1, is_lead in sliding(side, leaf, pixels_per_meter, settings["door_body_pixels"]):
                 add_face(first, last, u0, u1, bottom, "door_lead" if is_lead else "gate_face")
@@ -170,6 +182,29 @@ def leaf_face_spans(half, lead, body):
         spans.append((near, min(near + body, half), body, False))
         near += body
     return spans
+
+
+def in_front(quad, position_m, radius_m):
+    """지면 위치의 몸체보다 앞(카메라 쪽)에 그려야 하는 면이면 True.
+
+    비스듬한 벽은 한 면이 y로 수십 m에 걸치므로 대표 y가 아니라 몸체 x에서의 벽선 y와 비교한다.
+    세로 문은 문 옆에 선 몸체를 가리지 않는다. 문 폭 안에서 문짝 전체가 몸체보다 남쪽일 때만 앞이다.
+    """
+    x, y = position_m
+    if quad.line is not None:
+        (ax, ay), (bx, by) = quad.line
+        ratio = (max(min(ax, bx), min(max(ax, bx), x)) - ax) / (bx - ax)
+        return ay + (by - ay) * ratio > y
+    xs = [point[0] for point in quad.points]
+    reach = radius_m - COVER_MARGIN_M
+    return x + reach > min(xs) and x - reach < max(xs) and quad.north > y
+
+
+def body_screen_rect(foot, radius_m, pixels_per_meter_x, height_pixels):
+    """가림 판정에 쓰는 몸체의 화면 사각형. `foot`은 지면 위치의 화면 좌표다."""
+    half = (radius_m - COVER_MARGIN_M) * pixels_per_meter_x
+    margin = COVER_MARGIN_M * pixels_per_meter_x
+    return foot[0] - half, foot[1] - height_pixels, foot[0] + half, foot[1] - margin
 
 
 def covers(quad_screen, body_screen):

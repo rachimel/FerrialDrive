@@ -46,6 +46,8 @@ class MovementHud(HudPreview):
                                             else button for button in self.config.buttons["menu"])
         self.world_camera = None
         self.map_position = (0.5, 0.5)
+        # 고정 맵의 미니맵 환산. 없으면 정사각 훈련장 크기를 기준으로 한다.
+        self.map_fit = None
         self.read_break_ratio = None
         self.broken_ids = ()
         self.reset_training()
@@ -519,7 +521,8 @@ class MovementHud(HudPreview):
                                  radar_solid_ratio=self.radar_motion.solid_ratio.value,
                                  minimap_range=self.radar_motion.minimap_range.value)
         x, y = controller.position_m
-        self.map_position = x / controller.settings.map_size_m, y / controller.settings.map_size_m
+        self.map_position = (self.map_fit.point((x, y)) if self.map_fit
+                             else (x / controller.settings.map_size_m, y / controller.settings.map_size_m))
         if energy_level is not None and energy_level != self.state.energy_level:
             self.set_energy_charge(EnergyCharge(energy_level - 1))
         ready = controller.boost_remaining_seconds == 0 and not controller.boost_preparing

@@ -2,7 +2,7 @@
 
 from math import hypot
 
-from ferrial_drive.animation import ScalarAnimation, smooth_step
+from ferrial_drive.animation import ScalarAnimation, ease_out_quint
 
 EPSILON = 1e-6
 
@@ -18,12 +18,18 @@ def long_axis(rect, y_scale):
     return 1 if (bottom - top) * y_scale >= right - left else 0
 
 
-def leaf_rects(rect, axis, openness):
-    """중앙에서 갈라져 양 끝 벽 속으로 들어간 두 문짝의 남은 영역."""
-    if openness >= 1 - EPSILON:
-        return ()
+def leaf_travel(half, openness, stub_m):
+    """문짝 하나가 이음새에서 벽 쪽으로 이동한 거리. 다 열려도 `stub_m`은 문 자리에 남는다."""
+    return (half - min(stub_m, half)) * max(0.0, min(1.0, openness))
+
+
+def leaf_rects(rect, axis, openness, stub_m=0.0):
+    """중앙에서 갈라져 양 끝으로 물러난 두 문짝의 보이는 영역. 남기는 길이가 0이면 다 열렸을 때 없다."""
     low, high = rect[axis], rect[axis + 2]
-    remaining = (high - low) / 2 * (1 - max(0.0, openness))
+    half = (high - low) / 2
+    remaining = half - leaf_travel(half, openness, stub_m)
+    if remaining <= EPSILON:
+        return ()
     leaves = []
     for start, end in ((low, low + remaining), (high - remaining, high)):
         leaf = list(rect)
@@ -68,7 +74,7 @@ class GateMotion:
             return
         # 도중에 방향을 바꾸면 남은 거리에 비례한 시간으로 현재 위치에서 이어 간다.
         self.animations[gate_id] = ScalarAnimation(current, target, self.open_seconds * abs(target - current),
-                                                   easing=smooth_step)
+                                                   easing=ease_out_quint)
 
     def update(self, delta_seconds, *, position, radius):
         """움직인 게이트 id를 반환한다. 닫히는 문 사이에 몸체가 들어오면 다시 연다."""

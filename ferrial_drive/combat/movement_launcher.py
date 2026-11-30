@@ -25,6 +25,8 @@ def launch_movement_test(*, description, application_type=None, encounter_path=N
     parser.add_argument("--demo", action="store_true", help="게임 에셋 없는 기본 도형 시연")
     if application_type is None and encounter_path is None:
         parser.add_argument("--break-assault-shotgun", action="store_true", help="아킴보 샷건을 든 상태로 훈련 시작")
+        parser.add_argument("--tutorial-map", action="store_true",
+                            help="적 없이 튜토리얼 맵을 걷는다. 6~0 키로 게이트 1~5를 여닫는다.")
     if encounter_path is not None:
         parser.add_argument("--encounter", type=Path, default=encounter_path, help="적 종류·출현·전투 수치 JSON")
         parser.add_argument("--enemy-count", type=int, help="기본 출현 배치를 대체할 적 수")
@@ -51,6 +53,9 @@ def launch_movement_test(*, description, application_type=None, encounter_path=N
     parser.add_argument("--mesh-texture-size", type=int, choices=(256, 512), help="플레이어 메시 텍스처 해상도")
     args = parser.parse_args()
     practice_shotgun = getattr(args, "break_assault_shotgun", False)
+    tutorial_map = getattr(args, "tutorial_map", False)
+    if tutorial_map and practice_shotgun:
+        parser.error("튜토리얼 맵에서는 Break Assault 연습을 시작할 수 없다.")
     if practice_shotgun and args.demo:
         parser.error("샷건 Break Assault 연습은 플레이어 메시가 필요하다.")
     balance_overrides = None
@@ -69,6 +74,8 @@ def launch_movement_test(*, description, application_type=None, encounter_path=N
             parser.error("--player-hp는 양수 정수여야 한다.")
         encounter_options = dict(encounter_path=args.encounter, enemy_count=args.enemy_count,
                                  enemy_spacing_m=args.enemy_spacing_m, player_hp=args.player_hp)
+    elif tutorial_map:
+        encounter_options = {"map_path": root / "game/tutorial_map.json"}
     elif application_type is None and not args.demo:
         from ferrial_drive.combat.encounter_application import EncounterApplication
 

@@ -30,6 +30,7 @@ class MapCollision:
         self.gate_rects = {gate.gate_id: gate_rect(gate) for gate in layout.gates}
         self.gate_axes = {gate_id: long_axis(rect, layout.border["y_scale"])
                           for gate_id, rect in self.gate_rects.items()}
+        self.stub_m = layout.walls["gate_open_stub_m"]
         self.openness = {}
         self.leaves = {}
         for gate_id in self.gate_rects:
@@ -47,7 +48,7 @@ class MapCollision:
 
     def set_openness(self, gate_id, openness):
         """0 닫힘, 1 열림. 충돌은 남은 문짝 영역을 따른다."""
-        self.leaves[gate_id] = leaf_rects(self.gate_rects[gate_id], self.gate_axes[gate_id], openness)
+        self.leaves[gate_id] = leaf_rects(self.gate_rects[gate_id], self.gate_axes[gate_id], openness, self.stub_m)
         self.openness[gate_id] = openness
 
     def set_gate(self, gate_id, opened, *, position=None, radius=0):

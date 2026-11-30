@@ -1573,6 +1573,10 @@
 
 - [로제 한 손 허리 포즈·상의 교체](2026-11-30-rose-hip-pose-swap.md): REASON(U7-U11) [[FDLOG_MISSING_REASON:FDLOG-20261130-rose-hip-pose-swap:U7-U11]]. U7·U11의 제시 이유. 검색 단서: `손을 조금 밑으로 해볼까`, `굽힌쪽 선만 개선해볼까`.
 
+## FDLOG-20261130-tutorial-lighting
+
+- [튜토리얼 맵 라이트맵·문 가림 표현](2026-11-30-tutorial-lighting.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261130-tutorial-lighting:scope]]. 개별 발언 시각. 검색 단서: `여기는 검게 표시하는게`.
+
 ## FDLOG-20261130-rose-hair-bold-motion
 
 - [로제 머리 흔들림·역동 동작 강화](2026-11-30-rose-hair-bold-motion.md): REASON(U1-U2) [[FDLOG_MISSING_REASON:FDLOG-20261130-rose-hair-bold-motion:U1-U2]]. U1·U2의 제시 이유. 검색 단서: `머리카락 좀 더 찰랑거리게`, `더 세게`.

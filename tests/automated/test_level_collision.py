@@ -6,7 +6,7 @@ import unittest
 from ferrial_drive.level.collision import MapCollision, closest_on_rect, closest_on_segment
 from ferrial_drive.level.gates import GateMotion, leaf_rects
 from ferrial_drive.level.layout import load_layout
-from ferrial_drive.level.wall_mesh import gate_quads, wall_quads
+from ferrial_drive.level.wall_mesh import COVER_MARGIN_M, gate_quads, in_front, wall_quads
 
 ROOT = Path(__file__).resolve().parents[2]
 RADIUS = 2.5
@@ -141,6 +141,9 @@ class GateMotionTest(unittest.TestCase):
         self.assertEqual(leaf_rects((0, 0, 100, 5), 0, 0), ((0, 0, 50, 5), (50, 0, 100, 5)))
         self.assertEqual(leaf_rects((0, 0, 100, 5), 0, 0.5), ((0, 0, 25, 5), (75, 0, 100, 5)))
         self.assertEqual(leaf_rects((0, 0, 100, 5), 0, 1), ())
+        # 남기는 길이가 있으면 다 열려도 양 끝에 문짝이 보인다.
+        self.assertEqual(leaf_rects((0, 0, 100, 5), 0, 1, 4), ((0, 0, 4, 5), (96, 0, 100, 5)))
+        self.assertEqual(leaf_rects((0, 0, 100, 5), 0, 0, 4), ((0, 0, 50, 5), (50, 0, 100, 5)))
 
     def test_opening_takes_time_and_passes_once_the_gap_is_wide_enough(self):
         self.motion.command("gate_start", True, position=self.outside, radius=RADIUS)
@@ -150,10 +153,11 @@ class GateMotionTest(unittest.TestCase):
             return abs(self.collision.move(self.outside, target, RADIUS)[0] - target[0]) < 1e-6
 
         self.assertFalse(reaches())
-        self.run_for(0.5, self.outside)
-        self.assertAlmostEqual(self.collision.openness["gate_start"], 0.5, delta=0.02)
+        self.run_for(0.2, self.outside)
+        # easeOutQuint: 시간의 20%에서 거리의 약 67%를 연다.
+        self.assertAlmostEqual(self.collision.openness["gate_start"], 1 - 0.8 ** 5, delta=0.02)
         self.assertTrue(reaches())
-        self.run_for(0.6, self.outside)
+        self.run_for(0.9, self.outside)
         self.assertTrue(self.collision.is_open("gate_start"))
 
     def test_pushing_an_opening_door_does_not_drift_sideways(self):
@@ -181,7 +185,7 @@ class GateMotionTest(unittest.TestCase):
         gate = next(gate for gate in self.layout.gates if gate.gate_id == "gate_exit")
         xs = [x for x, _ in gate.polygon]
         center = (min(xs) + max(xs)) / 2
-        shift = (max(xs) - min(xs)) / 2 * 0.4
+        shift = ((max(xs) - min(xs)) / 2 - self.layout.walls["gate_open_stub_m"]) * 0.4
         leads = sorted((quad for quad in gate_quads(gate, self.layout, 0.4) if quad.region == "door_lead"),
                        key=lambda quad: quad.points[0][0])
         self.assertEqual(len(leads), 2)
@@ -196,18 +200,92 @@ class GateMotionTest(unittest.TestCase):
         self.assertAlmostEqual(leads[0].uv[1][0], 0)
         self.assertAlmostEqual(leads[1].uv[0][0], 0)
 
+    def test_fully_open_doors_stay_visible_and_solid_at_both_ends(self):
+        stub = self.layout.walls["gate_open_stub_m"]
+        self.assertGreater(stub, 0)
+        for gate in self.layout.gates:
+            self.collision.set_gate(gate.gate_id, True)
+            self.assertTrue(self.collision.is_open(gate.gate_id))
+            leaves, axis = self.collision.leaves[gate.gate_id], self.collision.gate_axes[gate.gate_id]
+            self.assertEqual(len(leaves), 2)
+            for leaf in leaves:
+                self.assertAlmostEqual(leaf[axis + 2] - leaf[axis], stub)
+            self.assertTrue(any(quad.region == "door_top_lead" for quad in gate_quads(gate, self.layout, 1.0)))
+        left, top, right, bottom = self.collision.gate_rects["gate_start"]
+        end = self.collision.move((left - 20, top + stub / 2), (right + 20, top + stub / 2), RADIUS)
+        self.assertLess(end[1] - top, stub + RADIUS + 1e-6 + 10)
+        self.assertFalse(any(abs(end[0] - leaf[0]) < RADIUS and leaf[1] < end[1] < leaf[3]
+                             for leaf in self.collision.leaves["gate_start"]))
+
     def test_sliding_quads_stay_inside_the_doorway(self):
         for gate in self.layout.gates:
             xs, ys = zip(*gate.polygon)
             for openness in (0.0, 0.25, 0.7, 0.999, 1.0):
                 quads = gate_quads(gate, self.layout, openness)
-                self.assertEqual(bool(quads), openness < 1)
+                self.assertTrue(quads, (gate.gate_id, openness))
                 self.assertLessEqual(len(quads), len(gate_quads(gate, self.layout)) + 2)
                 for quad in quads:
                     self.assertTrue(all(0 <= value <= 1 + 1e-9 for texel in quad.uv for value in texel))
                     for x, y, _ in quad.points:
                         self.assertTrue(min(xs) - 1e-6 <= x <= max(xs) + 1e-6
                                         and min(ys) - 1e-6 <= y <= max(ys) + 1e-6)
+
+
+class DrawOrderTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.layout = load_layout(ROOT / "game/tutorial_map.json")
+        cls.walls = wall_quads(cls.layout)
+
+    def pushed(self, start, direction, frames=90):
+        """대시 속도로 벽에 밀 때의 프레임별 위치."""
+        collision = MapCollision(self.layout)
+        position = start
+        for _ in range(frames):
+            position = collision.move(position, (position[0] + direction[0] * 100 / 60,
+                                                 position[1] + direction[1] * 100 / 60), RADIUS)
+            yield position
+
+    def test_walls_behind_a_body_pushed_into_them_never_come_forward(self):
+        """대각선 벽에 대시로 밀며 미끄러져도 벽선이 몸체보다 북쪽인 면은 앞으로 나오지 않는다."""
+        zones = {zone.surface_id: zone for zone in self.layout.zones}
+        xs, ys = zip(*zones["training_room"].polygon)
+        center = (min(xs) + max(xs)) / 2, min(ys) + 80
+        for direction in ((-1, 0), (1, 0), (-.7071, -.7071), (.7071, -.7071), (0, -1)):
+            for position in self.pushed(center, direction):
+                for quad in self.walls:
+                    (ax, ay), (bx, by) = quad.line
+                    if not min(ax, bx) <= position[0] <= max(ax, bx):
+                        continue
+                    wall_y = ay + (by - ay) * (position[0] - ax) / (bx - ax)
+                    if wall_y < position[1]:
+                        self.assertFalse(in_front(quad, position, RADIUS), (direction, position, quad.region))
+
+    def test_vertical_gate_beside_the_body_stays_behind(self):
+        gate = next(gate for gate in self.layout.gates if gate.gate_id == "gate_start")
+        left = min(x for x, _ in gate.polygon)
+        middle = sum(y for _, y in gate.polygon) / len(gate.polygon)
+        quads = gate_quads(gate, self.layout)
+        for position in self.pushed((left - 30, middle), (1, 0)):
+            self.assertFalse(any(in_front(quad, position, RADIUS) for quad in quads), position)
+        self.assertAlmostEqual(position[0], left - RADIUS, places=6)
+        self.assertGreater(COVER_MARGIN_M, 0)
+
+    def test_open_vertical_gate_puts_only_the_south_leaf_in_front(self):
+        gate = next(gate for gate in self.layout.gates if gate.gate_id == "gate_start")
+        xs, ys = zip(*gate.polygon)
+        position = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+        front = [quad for quad in gate_quads(gate, self.layout, 0.8) if in_front(quad, position, RADIUS)]
+        self.assertTrue(front)
+        self.assertTrue(all(quad.north > position[1] for quad in front))
+
+    def test_horizontal_gate_order_follows_the_side_of_the_body(self):
+        gate = next(gate for gate in self.layout.gates if gate.gate_id == "gate_exit")
+        xs, ys = zip(*gate.polygon)
+        x = (min(xs) + max(xs)) / 2
+        quads = gate_quads(gate, self.layout)
+        self.assertTrue(all(in_front(quad, (x, min(ys) - RADIUS), RADIUS) for quad in quads))
+        self.assertFalse(any(in_front(quad, (x, max(ys) + RADIUS), RADIUS) for quad in quads))
 
 
 class WallMeshTest(unittest.TestCase):
@@ -268,7 +346,7 @@ class WallMeshTest(unittest.TestCase):
         self.assertGreaterEqual(self.layout.walls["gate_height_m"], self.layout.walls["height_m"])
         for gate in self.layout.gates:
             xs = [x for x, _ in gate.polygon]
-            faces = [quad for quad in gate_quads(gate, self.layout) if quad.region in ("gate_face", "door_lead")]
+            faces = [quad for quad in gate_quads(gate, self.layout) if quad.region in ("gate_face", "door_lead", "gate_end")]
             edges = {}
             for quad in faces:
                 edges.setdefault(round(quad.depth, 6), []).append(quad.points[1][0] - quad.points[0][0])
@@ -281,7 +359,7 @@ class WallMeshTest(unittest.TestCase):
         for gate in self.layout.gates:
             xs, ys = zip(*gate.polygon)
             quads = gate_quads(gate, self.layout)
-            self.assertLessEqual({quad.region for quad in quads}, {"gate_top", "door_top_lead", "gate_face", "door_lead"})
+            self.assertLessEqual({quad.region for quad in quads}, {"gate_top", "door_top_lead", "gate_face", "door_lead", "gate_end"})
             for quad in quads:
                 for x, y, z in quad.points:
                     self.assertTrue(min(xs) - 1e-6 <= x <= max(xs) + 1e-6 and min(ys) - 1e-6 <= y <= max(ys) + 1e-6)

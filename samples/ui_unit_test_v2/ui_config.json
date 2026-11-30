@@ -78,6 +78,18 @@
             "path": "../../data/fonts/ferrial_hud_square_wide/FerrialHudSquareWide-Regular.otf",
             "size": 48
         },
+        "objective_label": {
+            "path": "../../data/fonts/SUITE-otf/SUITE-Bold.otf",
+            "size": 15
+        },
+        "objective_text": {
+            "path": "../../data/fonts/SUITE-otf/SUITE-Bold.otf",
+            "size": 22
+        },
+        "objective_distance": {
+            "path": "../../data/fonts/SUITE-otf/SUITE-Regular.otf",
+            "size": 18
+        },
         "pause_brand": {
             "path": "../../data/fonts/SUITE-otf/SUITE-Bold.otf",
             "size": 34

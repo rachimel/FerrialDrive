@@ -25,6 +25,10 @@ def ease_in_quad(progress: float) -> float:
     return progress * progress
 
 
+def ease_out_quint(progress: float) -> float:
+    return 1 - (1 - linear(progress)) ** 5
+
+
 def ease_in_out_quint(progress: float) -> float:
     progress = linear(progress)
     if progress < 0.5:

@@ -48,6 +48,9 @@ SAMPLE_DIRECTORY = PROJECT_ROOT / "samples/ui_unit_test_v2"
 
 
 class HudPreview:
+    # 교전 HUD 위에 덧그릴 `(view, opacity)` 함수. 맵 목표처럼 실행부가 연결하는 표시에 쓴다.
+    combat_overlay = None
+
     view_type = UiV2View
 
     def __init__(self, config_path=None, *, initial_scene=None, capture_path=None, particle_backend=None, settings_file=None, preset_path=None, theme_file=None, overdrive_settings=None, energy_settings=None, continuation=None):
@@ -1005,6 +1008,8 @@ class HudPreview:
                                  player_screen=self.camera.world_to_screen(self.player_world, include_feedback=False),
                                  minimap_player_position=getattr(self, "map_position", (0.5, 0.5)),
                                  minimap_player_facing=self.minimap_facing())
+                if self.combat_overlay is not None:
+                    self.combat_overlay(self.view, pose.opacity)
         pause_opacity = self.pause.opacity * (1 - self.graphics_settings.motion.opacity)
         if pause_opacity > 0:
             self.view.pause(pause_opacity, self.inputs,

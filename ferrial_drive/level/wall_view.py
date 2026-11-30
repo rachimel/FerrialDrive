@@ -3,11 +3,12 @@
 from ctypes import c_int
 
 from .floor_view import rgba
-from .wall_mesh import ATLAS_ROWS, ATLAS_SIZE, covers, gate_quads, wall_quads
+from .wall_mesh import ATLAS_ROWS, ATLAS_SIZE, covers, gate_quads, in_front, wall_quads
 
 COVER_ALPHA = 105
 FALLBACK_COLORS = {"face": "#3A414C", "pillar": "#5A6472", "cap": "#20252C", "edge": "#8A94A3", "gate_top": "#333B45",
-                   "gate_face": "#2E353E", "door_lead": "#3D454F", "door_top_lead": "#4A535E"}
+                   "gate_face": "#2E353E", "door_lead": "#3D454F", "door_top_lead": "#4A535E",
+                   "gate_end": "#1C2128"}
 
 
 class WallView:
@@ -48,7 +49,7 @@ class WallView:
         else:
             color = tuple(round(value * quad.shade) for value in rgba(FALLBACK_COLORS[quad.region])[:3])
         xs, ys, zs = zip(*quad.points)
-        return quad.depth, (min(xs), min(ys), max(xs), max(ys), max(zs)), quad.points, tuple(uv), color
+        return quad, (min(xs), min(ys), max(xs), max(ys), max(zs)), tuple(uv), color
 
     def _gate_pieces(self, gate_id):
         return [self._prepare(quad)
@@ -58,7 +59,7 @@ class WallView:
         quads = list(self.static)
         for pieces in self.gates.values():
             quads += pieces
-        self.quads = tuple(sorted(quads, key=lambda quad: quad[0]))
+        self.quads = tuple(sorted(quads, key=lambda row: row[0].depth))
 
     def set_openness(self, openness):
         """`{게이트 id: 0~1}`. 값이 바뀐 문만 다시 만든다."""
@@ -69,8 +70,8 @@ class WallView:
         if changed:
             self._sort()
 
-    def draw(self, project, lift_pixels, visible_m, *, depth_m, front, body=None):
-        """`depth_m`(플레이어의 지면 y)보다 뒤(`front=False`) 또는 앞의 면을 그린다.
+    def draw(self, project, lift_pixels, visible_m, *, position_m, radius_m, front, body=None):
+        """플레이어의 지면 위치보다 뒤(`front=False`) 또는 앞의 면을 그린다.
 
         `lift_pixels`는 높이 1m의 화면 픽셀이다. 앞쪽 면이 화면의 `body` 사각형과 겹치면 반투명하게 그린다.
         """
@@ -78,14 +79,14 @@ class WallView:
         origin = project((0, 0))
         meters_per_screen_y = project((0, 1))[1] - origin[1]
         used = count = 0
-        for depth, bounds, points, uv, color in self.quads:
-            if (depth > depth_m) != front:
+        for quad, bounds, uv, color in self.quads:
+            if in_front(quad, position_m, radius_m) != front:
                 continue
             x0, y0, x1, y1, tall = bounds
             if x1 < left or x0 > right or y1 < top or y0 - tall * lift_pixels / meters_per_screen_y > bottom:
                 continue
             screen = []
-            for x, y, z in points:
+            for x, y, z in quad.points:
                 sx, sy = project((x, y))
                 screen.append((sx, sy - z * lift_pixels))
             alpha = COVER_ALPHA if front and body is not None and covers(screen, body) else 255
