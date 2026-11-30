@@ -26,7 +26,7 @@ CROSS_FADE_SECONDS = 0.07
 TURN_START_SECONDS = 0.26
 NAME_FADE_SECONDS = 0.75
 FINAL_HOLD_SECONDS = 0.10
-FADE_OUT_SECONDS = 2.00
+FADE_OUT_SECONDS = 0.60
 FADE_OUT_START_SECONDS = max(SLIDE_SECONDS, TURN_START_SECONDS + NAME_FADE_SECONDS) + FINAL_HOLD_SECONDS
 PROJECT_START_SECONDS = FADE_OUT_START_SECONDS + FADE_OUT_SECONDS
 PROJECT_SECONDS = 1.35
@@ -74,6 +74,7 @@ class GameSplash:
             self.logo_inset, self.logo_width = self._ink_metrics("한국공학대학교")
         self.first_present = None
         self.last_elapsed = 0.0
+        self.skip_requested = False
 
     def _ink_metrics(self, text):
         """실제 글리프의 왼쪽 여백과 불투명 픽셀이 차지하는 폭을 구한다."""
@@ -117,6 +118,9 @@ class GameSplash:
             if (event.type == self.pico.SDL_QUIT or
                     (event.type == self.pico.SDL_KEYDOWN and event.key.keysym.sym == self.pico.SDLK_F10)):
                 raise LoadingCancelled()
+            if ((event.type == self.pico.SDL_KEYDOWN and not event.key.repeat)
+                    or event.type == self.pico.SDL_MOUSEBUTTONDOWN):
+                self.skip_requested = True
             if (event.type == self.pico.SDL_WINDOWEVENT
                     and event.window.event == self.pico.SDL_WINDOWEVENT_SIZE_CHANGED):
                 native = getattr(self.pico, "fdrive_native_gl", None)
@@ -131,7 +135,7 @@ class GameSplash:
             elapsed = elapsed_seconds - PROJECT_START_SECONDS
             reveal = ease_in_out_quint((elapsed_seconds - TITLE_TRANSITION_START_SECONDS) / TITLE_TRANSITION_SECONDS)
             if reveal > 0:
-                self.draw_title(reveal)
+                self.draw_title(reveal, max(0.0, elapsed_seconds - TITLE_TRANSITION_START_SECONDS))
                 if reveal >= 1.0:
                     return
             else:
@@ -196,11 +200,19 @@ class GameSplash:
         if progress < 1:
             return
         start = max(perf_counter(), self.first_present + LOGO_HOLD_SECONDS)
+        # 로딩 중에 누른 입력으로는 건너뛰지 않는다.
+        self.skip_requested = False
+        total = PROJECT_START_SECONDS + PROJECT_SECONDS
         while True:
             self.poll()
             elapsed = perf_counter() - start
-            self.draw(elapsed)
-            done = elapsed >= PROJECT_START_SECONDS + PROJECT_SECONDS
+            if self.skip_requested:
+                # 타이틀 등장이 끝난 상태로 넘긴다.
+                elapsed = total
+                self.draw_title(1.0, None)
+            else:
+                self.draw(elapsed)
+            done = elapsed >= total
             if done and before_present:
                 before_present()
             self.pico.SDL_RenderPresent(self.pico.renderer)

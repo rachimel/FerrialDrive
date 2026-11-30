@@ -69,18 +69,26 @@ def advance_menu_hover(phases, buttons, hovered_id, delta_seconds, duration):
 def draw_title_menu(view, opacity, offset_x, input_state, expansion, hover_amounts=None, *, scene="menu"):
     config, r = view.config, view.renderer
     settings, c = config.data["title_menu"], config.colors
+    # 진입 연출은 실행하는 쪽이 타이틀에만 연결한다. 클릭 영역은 옮기지 않는다.
+    intro = getattr(view, "title_intro", None) if scene == "menu" else None
+    logo_slide, logo_amount = (0, 1) if intro is None else intro.logo()
     if view.pause_logo_path is not None:
-        r.image(view.pause_logo_path, Rect(*settings["logo_rect_pixels"]).translated(offset_x), opacity,
-                source_rect=Rect(*settings["logo_source_rect_pixels"]))
+        r.image(view.pause_logo_path, Rect(*settings["logo_rect_pixels"]).translated(offset_x + logo_slide),
+                opacity * logo_amount, source_rect=Rect(*settings["logo_source_rect_pixels"]))
     else:
         x, y = settings["fallback_logo_position_pixels"]
         r.text(config.labels["menu_title_first"] + " " + config.labels["menu_title_second"],
-               x + offset_x, y, settings["font_role"], c["text"], opacity)
+               x + offset_x + logo_slide, y, settings["font_role"], c["text"], opacity * logo_amount)
+    rows = sorted({button.rect.y for button in config.buttons[scene]}) if intro is not None else ()
     children = submenu_buttons(settings) if scene == "menu" else ()
     child_ids = {button.button_id for button in children}
 
     def label(button, role, alpha):
-        box = button.rect.translated(offset_x)
+        slide = 0
+        if intro is not None and button.rect.y in rows:
+            slide, amount = intro.menu_item(rows.index(button.rect.y))
+            alpha *= amount
+        box = button.rect.translated(offset_x + slide)
         hovered = button.enabled and input_state.hovered_id == button.button_id
         pressed = hovered and input_state.pressed_id == button.button_id
         # SUITE는 위쪽 좌표로 표시한다. 클릭 영역은 글자와 같은 행을 사용한다.
@@ -110,4 +118,4 @@ def draw_title_menu(view, opacity, offset_x, input_state, expansion, hover_amoun
     right, y = settings["version_position_pixels"]
     footer = settings["version_label"] if scene == "menu" else config.labels["pause_heading"]
     r.text(footer, right + offset_x, y, settings["version_font_role"],
-           c["muted"], opacity, align="right")
+           c["muted"], opacity * (1 if intro is None else intro.version_opacity()), align="right")
