@@ -44,6 +44,9 @@ TEXT_SPEED_LABELS = (("slow", "느림", "Slow"), ("normal", "보통", "Normal"),
                      ("fast", "고속", "Fast"), ("none", "없음", "None"))
 AUTO_SPEED_LABELS = (("fast", "빠름", "Fast"), ("normal", "보통", "Normal"), ("slow", "느림", "Slow"))
 TEXT_COLORS = {"narration": "#F1F2F4", "dialogue": "#FFFFFF", "quote": "#CBE5FA", "cue": "#D5CCA9"}
+# 색을 공급하지 않는 단독 실행의 대화 화면 색
+DEFAULT_COLORS = {"background": "#344A5D", "shade": "#030508", "speaker": "#96CEE6", "text": None,
+                  "cue": "#CBE5FA", "menu": "#C8CFD8"}
 DIALOGUE_BOTTOM_PIXELS = 1009
 PREVIEW_BOTTOM_PADDING_PIXELS = 12
 TEXT_AREA = Rect(200, 524, 1520, DIALOGUE_BOTTOM_PIXELS - 524)
@@ -81,7 +84,8 @@ class AdvApplication:
     render_driver = "opengl"
 
     def __init__(self, language=None, *, save_dir=SAVE_DIR, mute=False, scene=None, scenes=None,
-                 preferences=None, open_settings=None, preview=False):
+                 preferences=None, open_settings=None, preview=False, colors=None):
+        self._use_colors(colors)
         self.scene = scene if scene is not None else AdvScene.load(SCENE_PATH)
         self.storage = AdvStorage(save_dir, self.scene, scenes=scenes)
         self.preferences = preferences
@@ -169,6 +173,22 @@ class AdvApplication:
             self.renderer.close()
             self.renderer = None
 
+    def _use_colors(self, colors):
+        self.colors = DEFAULT_COLORS | (colors or {})
+        self.text_colors = dict(TEXT_COLORS)
+        if self.colors["text"] is not None:
+            self.text_colors.update(narration=self.colors["text"], dialogue=self.colors["text"],
+                                    quote=self.colors["cue"])
+
+    def set_colors(self, colors):
+        """실행 중 대화 화면 색을 바꾼다. 투명도는 이어지는 대화창 설정 적용에서 다시 맞춘다."""
+        self._use_colors(colors)
+        if self.gradient:
+            self.renderer.pico.SDL_DestroyTexture(self.gradient)
+            self.gradient = None
+            self._create_gradient()
+            self._apply_dialogue_style(self.dialogue_style)
+
     def _create_gradient(self):
         pico = self.renderer.pico
         height = self.window_size[1] - GRADIENT_TOP_PIXELS
@@ -177,10 +197,11 @@ class AdvApplication:
         )
         if not self.gradient:
             raise RuntimeError("ADV 그라데이션 텍스처 생성 실패")
+        shade = bytes.fromhex(self.colors["shade"].removeprefix("#"))
         pixels = create_string_buffer(bytes(
             value
             for row in range(height)
-            for value in (3, 5, 8, round(255 * (row / (height - 1)) ** 1.35))
+            for value in (*shade, round(255 * (row / (height - 1)) ** 1.35))
         ))
         if (pico.SDL_UpdateTexture(self.gradient, None, pixels, 4) != 0
                 or pico.SDL_SetTextureBlendMode(self.gradient, pico.SDL_BLENDMODE_BLEND) != 0):
@@ -485,7 +506,7 @@ class AdvApplication:
             if self.history_entries:
                 y += BACKLOG_ENTRY_GAP_PIXELS
             lines = [(_display_speaker(beat.speaker), "#94C5DF")] if beat.speaker else []
-            lines.extend((line, TEXT_COLORS[beat.kind]) for line in self._wrap(beat.text, text_width, "small"))
+            lines.extend((line, self.text_colors[beat.kind]) for line in self._wrap(beat.text, text_width, "small"))
             height = 2 * BACKLOG_PADDING_Y_PIXELS + len(lines) * BACKLOG_LINE_PIXELS
             self.history_entries.append((Rect(HISTORY_AREA.x, y, HISTORY_AREA.width, height), lines))
             y += height
@@ -669,7 +690,7 @@ class AdvApplication:
         for button in self._buttons():
             selected = button.action == self.mode or button.action in selected_settings
             hovered = button.enabled and button.rect.contains(*self.mouse)
-            color = "#C8CFD8" if button.enabled else "#667282"
+            color = self.colors["menu"] if button.enabled else "#667282"
             rect = button.rect.translated(*offset) if offset != (0, 0) else button.rect
             if selected or hovered:
                 color = "#ECF8FF"
@@ -752,9 +773,10 @@ class AdvApplication:
                           scale_x=scale, scale_y=scale, **options)
 
         if viewport:
-            renderer.rect(viewport, "#344A5D")
+            renderer.rect(viewport, self.colors["background"])
         else:
-            renderer.clear("#000000" if show_backdrop or show_scene_backdrop else "#11161D" if opening else "#344A5D")
+            renderer.clear("#000000" if show_backdrop or show_scene_backdrop else "#11161D" if opening
+                           else self.colors["background"])
         if show_backdrop:
             self.opening_background.draw(renderer, self.window_size, self.opening_elapsed_seconds)
             if self.opening_active:
@@ -774,13 +796,13 @@ class AdvApplication:
         y = TEXT_AREA.y + TEXT_AREA.height - DIALOGUE_LINE_COUNT * DIALOGUE_LINE_PIXELS
         if beat is None:
             completed = self._label("장면 완료", "Scene complete")
-            text(completed, TEXT_AREA.x, y, self.dialogue_fonts.body_role(completed), "#F2F4F6")
+            text(completed, TEXT_AREA.x, y, self.dialogue_fonts.body_role(completed), self.text_colors["narration"])
             return
         if beat.speaker:
             name = _display_speaker(beat.speaker)
             _, height = renderer.text_size(name, self.dialogue_speaker_role, bold=self.dialogue_speaker_bold)
             scale = min(1.0, 50 / height)
-            text(name, TEXT_AREA.x, y - 54, self.dialogue_speaker_role, "#96CEE6",
+            text(name, TEXT_AREA.x, y - 54, self.dialogue_speaker_role, self.colors["speaker"],
                           scale=scale, bold=self.dialogue_speaker_bold)
         body_role = self.dialogue_body_role
         scale = self.dialogue_scale
@@ -792,7 +814,7 @@ class AdvApplication:
             if remaining < len(line):
                 width, height = renderer.text_size(line[:remaining], body_role)
                 clip_rect = Rect(TEXT_AREA.x, y, width * scale, round(height * scale))
-            text(line, TEXT_AREA.x, y, body_role, TEXT_COLORS[beat.kind], clip_rect=clip_rect,
+            text(line, TEXT_AREA.x, y, body_role, self.text_colors[beat.kind], clip_rect=clip_rect,
                           scale=scale)
             remaining -= len(line) + 1
             y += DIALOGUE_LINE_PIXELS
@@ -804,12 +826,12 @@ class AdvApplication:
             _, label_height = renderer.text_size("AUTO", "indicator")
             label_y = arrow_top_y + (arrow_height - label_height) / 2
             text("AUTO", center_x - arrow_half_width - AUTO_INDICATOR_GAP_PIXELS,
-                          label_y, "indicator", "#CBE5FA", align="right")
+                          label_y, "indicator", self.colors["cue"], align="right")
         if self._text_complete:
             phase = tau * self.advance_hint_seconds / ADVANCE_HINT_PERIOD_SECONDS
             top_y = arrow_top_y + ADVANCE_HINT_FLOAT_PIXELS * sin(phase)
             renderer.filled_triangle(point(center_x - arrow_half_width, top_y), point(center_x + arrow_half_width, top_y),
-                                     point(center_x, top_y + arrow_height), "#CBE5FA")
+                                     point(center_x, top_y + arrow_height), self.colors["cue"])
 
     def draw_intro_menu(self, offset):
         self.renderer.clear("#000000")

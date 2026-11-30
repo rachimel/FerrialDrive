@@ -161,6 +161,65 @@ class GameSettingsTests(unittest.TestCase):
         self.assertTrue(mouse(2, track.x + track.width, track.y + 5))
         self.assertEqual(applied[-1].transparency_percent, 100)
 
+    def test_ui_theme_selection_saves_and_recolors_menu_and_hud_roles(self):
+        from types import SimpleNamespace
+        from ferrial_drive.settings import UI_THEMES
+        from ferrial_drive.ui.theme import resolve_widget_colors
+        from game.settings_menu import GameSettingsMenu
+        from game.ui_theme import CONFIG_ROLES, WIDGET_ROLES, apply_hud_theme, load_themes
+
+        themes = load_themes()
+        self.assertEqual(tuple(themes), UI_THEMES)
+        for theme in themes.values():
+            self.assertEqual(theme["colors"].keys(), themes["steel"]["colors"].keys())
+            self.assertTrue(set(CONFIG_ROLES.values()) <= theme["colors"].keys())
+        for role in ("energy_1", "energy_2", "energy_3", "energy_effect", "energy_core"):
+            self.assertEqual(themes["cyan"]["colors"][role], themes["steel"]["colors"][role])
+
+        with tempfile.TemporaryDirectory() as folder:
+            store = GameSettingsStore(Path(folder) / "preferences.json")
+            self.assertEqual(store.load().ui_theme, "steel")
+            menu = GameSettingsMenu(store)
+            config = UiConfig(ROOT / "samples/ui_unit_test_v2/ui_config.json")
+            menu.enable_buttons(config)
+            menu.open()
+            menu.update(1)
+            menu.perform("combo_ui_theme")
+            self.assertEqual([button.action for button in menu.buttons(config)
+                              if button.action.startswith("ui_theme_")],
+                             [f"ui_theme_{name}" for name in UI_THEMES])
+            menu.perform("ui_theme_cyan")
+            menu.perform("settings_save")
+            self.assertEqual(store.load().ui_theme, "cyan")
+        with self.assertRaises(ValueError):
+            GameSettings(ui_theme="olive")
+
+        view = SimpleNamespace(base_theme_colors={}, ui_accent="", hud_theme=None)
+        hud = SimpleNamespace(config=config, view=view)
+        for name in ("gunmetal", "cyan"):
+            apply_hud_theme(hud, name)
+            palette = themes[name]["colors"]
+            self.assertEqual(view.ui_accent, palette["menu_accent"])
+            self.assertEqual(config.colors["crosshair"], palette["sight_crosshair"])
+            for widget, role in (("global", "menu_accent"), ("radar", "sight_radar"), ("lock", "sight_lock"),
+                                 ("weapons", "hud_trim")):
+                colors = resolve_widget_colors(view.base_theme_colors, view.hud_theme, widget)
+                self.assertEqual(colors["ui_accent"], palette[role], (name, widget))
+        self.assertIn("lock", WIDGET_ROLES)
+
+    def test_adv_colors_default_to_the_standalone_look_and_follow_a_theme(self):
+        from ferrial_drive.ui.adv_application import AdvApplication, TEXT_COLORS
+        from game.ui_theme import adv_colors
+
+        standalone = AdvApplication("ko", mute=True)
+        self.assertEqual(standalone.text_colors, TEXT_COLORS)
+        self.assertEqual(standalone.colors["background"], "#344A5D")
+        themed = AdvApplication("ko", mute=True, colors=adv_colors("gunmetal"))
+        self.assertEqual(themed.text_colors["dialogue"], adv_colors("gunmetal")["text"])
+        self.assertEqual(themed.text_colors["cue"], TEXT_COLORS["cue"])
+        themed.set_colors(None)
+        self.assertEqual(themed.text_colors, TEXT_COLORS)
+
     def test_running_loop_reads_the_current_fps_limit(self):
         from types import SimpleNamespace
         from ferrial_drive.runtime import _run_frames

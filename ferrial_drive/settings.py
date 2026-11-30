@@ -14,6 +14,8 @@ SHADOW_QUALITY_SCALES = {"high": 0.5, "medium": 0.25, "low": 0.125}
 DEFAULT_TEXTURE_QUALITY = "low"
 UPSCALE_AA_MODES = ("off", "smaa")
 DEFAULT_UPSCALE_AA = "smaa"
+UI_THEMES = ("steel", "gunmetal", "cyan")
+DEFAULT_UI_THEME = "steel"
 GAME_FPS_LIMITS = (60, 120, 144, 165)
 DEFAULT_GAME_FPS_LIMIT = 60
 HUMANOID_MOTION_FPS = 60
@@ -33,8 +35,11 @@ class GameSettings:
     adv: AdvPreferences = AdvPreferences()
     fps_limit: int = DEFAULT_GAME_FPS_LIMIT
     vsync: bool = False
+    ui_theme: str = DEFAULT_UI_THEME
 
     def __post_init__(self):
+        if self.ui_theme not in UI_THEMES:
+            raise ValueError("UI 테마는 steel, gunmetal, cyan 중 하나다.")
         if type(self.fps_limit) is not int or self.fps_limit not in GAME_FPS_LIMITS:
             raise ValueError("게임 FPS 제한은 60, 120, 144, 165 중 하나다.")
         if type(self.vsync) is not bool:
@@ -100,7 +105,8 @@ class GameSettingsStore:
                             language=data.get("interface", {}).get("language", "en"),
                             adv=AdvPreferences.from_document(data["adv"]) if "adv" in data else self.adv_defaults,
                             fps_limit=data["graphics"].get("fps_limit", DEFAULT_GAME_FPS_LIMIT),
-                            vsync=data["graphics"].get("vsync", False))
+                            vsync=data["graphics"].get("vsync", False),
+                            ui_theme=data.get("interface", {}).get("ui_theme", DEFAULT_UI_THEME))
 
     def save(self, settings):
         if not isinstance(settings, GameSettings):
@@ -115,6 +121,7 @@ class GameSettingsStore:
         data["interface"]["damage_number_single"] = settings.damage_number_single
         data["interface"].pop("ultimate_damage_single", None)
         data["interface"]["language"] = settings.language
+        data["interface"]["ui_theme"] = settings.ui_theme
         data["adv"] = asdict(settings.adv)
         data.setdefault("audio", {})["effects_volume_percent"] = settings.effects_volume_percent
         self.path.parent.mkdir(parents=True, exist_ok=True)

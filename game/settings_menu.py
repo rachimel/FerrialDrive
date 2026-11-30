@@ -8,6 +8,7 @@ from ferrial_drive.ui.adv_application import AdvApplication, AUTO_SPEED_LABELS, 
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.ui.settings import GraphicsSettingsMenu, frame_pacing_choices, frame_pacing_selection
 from ferrial_drive.ui.hud_view import UiV2View
+from .ui_theme import adv_colors, theme_choices
 
 
 PREVIEW_TEXT = "이것은 테스트 문장입니다."
@@ -16,13 +17,13 @@ PREVIEW_SCENE = AdvScene("preview", 1, {"ko": PREVIEW_BEATS, "en": PREVIEW_BEATS
 TABS = (("general", "일반", "General"), ("display", "디스플레이", "Display"), ("sound", "사운드", "Sound"),
         ("combat", "전투", "Combat"), ("adv", "ADV", "ADV"))
 TAB_ROWS = {
-    "general": (("language", "language_"),),
+    "general": (("language", "language_"), ("ui_theme", "ui_theme_")),
     "display": (("screen_resolution", "resolution_"), ("fps_limit", "fps_"), ("vsync", "vsync_")),
     "sound": (("effects_volume", "effects_volume"),),
     "combat": (("texture_quality", "texture_"), ("upscale_aa", "upscale_aa_"),
                ("key_hints", "key_hints_toggle"), ("damage", "damage_")),
 }
-COMBO_PREFIXES = ("language_", "resolution_", "fps_", "damage_")
+COMBO_PREFIXES = ("language_", "resolution_", "fps_", "damage_", "ui_theme_")
 COMBO_OPTION_HEIGHT = 52
 SWITCH_WIDTH, SWITCH_HEIGHT = 92, 44
 
@@ -132,6 +133,7 @@ class GameSettingsMenu(GraphicsSettingsMenu):
             rows, popup = [], []
             labels = config.data["graphics_settings"]["labels"]
             listed = frame_pacing_choices(labels) | {
+                "ui_theme_": theme_choices(self.saved.language),
                 "damage_": (("damage_split", labels.get("damage_split", "최대 96개")),
                             ("damage_sum", labels.get("damage_sum", "전체 합계 1개"))),
             }
@@ -167,6 +169,7 @@ class GameSettingsMenu(GraphicsSettingsMenu):
         draft = self.draft
         width, height = draft.screen_resolution or (config.window["width"], config.window["height"])
         return {f"tab_{self.tab}", f"language_{draft.language}", f"resolution_{width}x{height}",
+                f"ui_theme_{draft.ui_theme}",
                 f"texture_{draft.texture_quality}", f"upscale_aa_{draft.upscale_aa}",
                 f"text_{draft.adv.text_speed}", f"auto_{draft.adv.auto_speed}",
                 "damage_sum" if draft.damage_number_single else "damage_split", *frame_pacing_selection(draft)}
@@ -192,7 +195,8 @@ class GameSettingsMenu(GraphicsSettingsMenu):
     def _open_preview(self):
         if self.preview is not None:
             return
-        preview = AdvApplication("ko", scene=PREVIEW_SCENE, preferences=self.draft.adv, mute=True, preview=True)
+        preview = AdvApplication("ko", scene=PREVIEW_SCENE, preferences=self.draft.adv, mute=True, preview=True,
+                                 colors=adv_colors(self.draft.ui_theme))
         try:
             preview.enter()
         except BaseException:
@@ -247,6 +251,9 @@ class GameSettingsMenu(GraphicsSettingsMenu):
             self.error = None
             if self.tab != "adv":
                 self.close_preview()
+            return None
+        if action.startswith("ui_theme_"):
+            self.draft = replace(self.draft, ui_theme=action.removeprefix("ui_theme_"))
             return None
         if action in ("damage_split", "damage_sum"):
             self.draft = replace(self.draft, damage_number_single=action == "damage_sum")
@@ -340,6 +347,7 @@ class GameSettingsMenu(GraphicsSettingsMenu):
     def _draw_row_labels(self, view, labels, opacity):
         r, c = view.renderer, view.config.colors
         own = {"language": ("언어", "Language"), "damage": ("피해 숫자 표시", "Damage number display"),
+               "ui_theme": ("UI 테마", "UI theme"),
                "key_hints": ("사용키 표시", "Show key hints")}
         for index, (key, _) in enumerate(TAB_ROWS[self.tab]):
             label = self.label(*own[key]) if key in own else labels[key]
