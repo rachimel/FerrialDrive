@@ -154,7 +154,8 @@ class GameApplication(EncounterApplication):
         if self.skip_splash:
             return None
         from .splash import GameSplash
-        return GameSplash(pico, self.window_size, draw_title=self._draw_splash_title)
+        return GameSplash(pico, self.window_size, draw_title=self._draw_splash_title,
+                          blur_renderer=lambda: self.renderer)
 
     def __init__(self, *, adv_script=CAMPAIGN_PATH, adv_save_dir=None, render_session=None, **options):
         self.render_session = render_session
