@@ -466,7 +466,7 @@ class MovementApplication:
     def _effects_volume_reloader(self, settings, quality_changed):
         def commit():
             if (self.sound_player is not None
-                    and settings.effects_volume_percent != self.game_settings.effects_volume_percent):
+                    and self.effects_volume(settings) != self.effects_volume(self.game_settings)):
                 self.sound_player.set_volume(self.effects_volume(settings))
         yield commit
 
