@@ -307,6 +307,9 @@ class GameApplication(EncounterApplication):
         if self.encounter_view is not None:
             return
         self.title_music.close()
+        if self.title_background.shade:
+            # 교전 중에는 타이틀 배경의 GPU 메모리를 반환한다. 타이틀로 돌아오면 다시 만든다.
+            self.title_background.close(self.pico)
         self.loading = super().create_loading_screen(self.pico, self.config["loading"])
         try:
             self.loading_progress(0, "교전 준비")

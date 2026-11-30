@@ -1,69 +1,41 @@
-"""본편 타이틀의 하단 입자·메뉴 음영·호버 파동을 그린다."""
+"""본편 타이틀의 전술 지도·구름·안개·메뉴 음영·호버 파동을 그린다."""
 
 from ctypes import c_char_p
-from dataclasses import dataclass
-from math import cos, exp, hypot, sin, tau
-from random import Random
+from math import exp, hypot, sin, tau
 
 from ferrial_drive.ui.components import Rect
 from .splash import smooth
-from .title_grid import TitleGrid
 from .title_intro import DONE_SECONDS
+from .title_map import TitleMap
+from .title_ripple import ScanRipples
+from .title_stage import TitleStage
 from .title_transition import TitleEntrance
+from .title_weather import TitleWeather
 
 # 타이틀로 돌아올 때는 같은 등장을 빠르게 재생한다.
 RETURN_INTRO_RATE = 2.4
-
-
-@dataclass
-class HoverSpark:
-    x: float
-    speed: float
-    drift: float
-    phase: float
-    born: float
-    fade_at: float
-
-
-def draw_drifting_spark(renderer, width, height, origin, rise, launch, wind, curl,
-                        size, length, color, alpha):
-    # 세로 속도는 서서히 줄고, 가로 속도는 발사 방향에서 바람 방향으로 이어진다.
-    bend = rise * (1 - rise)
-    drift = launch * rise + (wind - launch) * rise * rise / 2
-    x = width * (origin + drift + curl * bend * rise)
-    y = height * (1 - rise * (1.24 - .24 * rise))
-    vx = width * (launch + (wind - launch) * rise + curl * rise * (2 - 3 * rise))
-    vy = -height * (1.24 - .48 * rise)
-    step = size / hypot(vx, vy)
-    dx, dy = vx * step, vy * step
-    tx, ty = x - dx * length, y - dy * length
-    points = ((x - dy / 2, y + dx / 2), (x + dy / 2, y - dx / 2),
-              (tx + dy / 3, ty - dx / 3), (tx - dy / 3, ty + dx / 3))
-    renderer._geometry_polygon(points, renderer.rgba(color, alpha))
+# 파문이 시작하는 곳. 메뉴 버튼의 왼쪽 끝에서 글자 쪽으로 들어온 거리(px)다.
+RIPPLE_ORIGIN_X = 110
 
 
 class TitleBackground:
     def __init__(self):
-        self.grid = TitleGrid()
-        self.elapsed = self.travel = self.energy = 0.0
-        self.wave = 1.0
-        self.wave_origin_y = 0.0
+        self.map = TitleMap()
+        self.weather = TitleWeather()
+        self.stage = TitleStage()
+        self.elapsed = 0.0
+        self.ripples = ScanRipples()
         self.hovered = None
         self.hover_glow = 0.0
         self.bar_pulse = 1.0
         self.bar_button = None
         self.shade = None
-        rng = Random(37)
-        self.particles = [(rng.random(), rng.random(), rng.uniform(.45, 1.5), rng.random() * tau)
-                          for _ in range(94)]
-        self.rng = rng
-        self.sparks = []
-        self.spawn_credit = 0.0
         self.intro = TitleEntrance()
         self.restart_intro()
 
     def restart_intro(self, rate=1.0):
         """배경 시간과 등장을 처음으로 되돌린다."""
+        self.ripples.clear()
         self.elapsed = 0.0
         self.intro_rate = rate
         self.intro_skip_seconds = 0.0
@@ -80,34 +52,17 @@ class TitleBackground:
 
     def update(self, dt, button):
         hovered = button.button_id if button else None
-        if self.hovered and not hovered:
-            for spark in self.sparks:
-                spark.fade_at = min(spark.fade_at, self.elapsed)
-            self.spawn_credit = 0.0
+        self.ripples.update(dt)
         if hovered and hovered != self.hovered:
-            self.wave = 0.0
-            self.wave_origin_y = button.rect.y + button.rect.height / 2
+            self.ripples.spawn(button.rect.x + RIPPLE_ORIGIN_X, button.rect.y + button.rect.height / 2)
             self.bar_button = hovered
             self.bar_pulse = 0.0
         self.hovered = hovered
         glow_rate = 5 if hovered else 3
         self.hover_glow += (float(bool(hovered)) - self.hover_glow) * (1 - exp(-glow_rate * dt))
-        self.wave = min(1, self.wave + dt / .46)
         self.bar_pulse = min(1, self.bar_pulse + dt / .40)
         self.elapsed += dt
         self.intro.seconds = min(DONE_SECONDS, self.elapsed * self.intro_rate + self.intro_skip_seconds)
-        target = max(float(bool(hovered)), 1 - smooth(self.elapsed / 1.15))
-        self.energy += (target - self.energy) * (1 - exp(-9 * dt))
-        self.travel += dt * (.085 + .19 * self.energy)
-        self.sparks[:] = [spark for spark in self.sparks if self.elapsed < spark.fade_at + .9]
-        if hovered:
-            self.spawn_credit += dt * 30
-            count = int(self.spawn_credit)
-            self.spawn_credit -= count
-            for _ in range(count):
-                self.sparks.append(HoverSpark(
-                    self.rng.random(), self.rng.uniform(.21, .34), self.rng.uniform(-.10, .10),
-                    self.rng.random() * tau, self.elapsed, self.elapsed + self.rng.uniform(1.2, 2.0)))
 
     def _prepare_shade(self, p):
         # 정규화된 화면 좌표로 한 번 만들고 창 크기에 맞춰 선형 보간한다.
@@ -132,6 +87,9 @@ class TitleBackground:
         self.shade = texture
 
     def close(self, pico):
+        """GPU 자원을 반환한다. 다시 그리면 필요한 것만 새로 만든다."""
+        self.map.close(pico)
+        self.weather.close(pico)
         if self.shade:
             pico.SDL_DestroyTexture(self.shade)
             self.shade = None
@@ -140,48 +98,18 @@ class TitleBackground:
         r = view.renderer
         scan = view.style["panel_scanlines"]
         colors = view.config.colors
-        r.clear(colors.get("title_bg", "#222429"))
+        r.clear("#050709")
         with view.draw_batch():
-            self.grid.draw(r, width, height, self.elapsed, self.intro.grid_zoom(),
-                           ink=colors.get("title_grid", "#91B6C7"), block=colors.get("title_block", "#8AC7DC"))
-            if self.hover_glow > .01:
-                glow = r.rgba("#A2D8E6", .12 * self.hover_glow)
-                clear = (*glow[:3], 0)
-                top = height * .82
-                points = ((0, top), (width, top), (width, height), (0, height))
-                r._geometry_polygon(points, glow, colors=(clear, clear, glow, glow))
+            self.map.draw(r, width, height, self.elapsed, self.intro.grid_zoom(),
+                          wire=colors.get("title_block", "#8AC7DC"), glow=colors.get("title_spark", "#B5EBF4"),
+                          block=colors.get("title_spark_soft", "#D8E0E7"), ripples=self.ripples)
+            self.weather.draw(r, width, height, self.elapsed, soft=colors.get("title_spark_soft", "#D8E0E7"),
+                              block=colors.get("title_block", "#8AC7DC"), hover=self.hover_glow)
+            self.stage.draw_figure(r, width, height, self.elapsed,
+                                   tint=colors.get("title_spark_soft", "#D8E0E7"))
+            self.ripples.draw_rings(r, width, height, colors.get("title_spark", "#B5EBF4"))
             surface = ((0, 0), (width, 0), (width, height), (0, height))
-            for i, (x, delay, speed, phase) in enumerate(self.particles):
-                progress = self.travel * speed - delay * .36
-                if progress < 0:
-                    continue
-                rise = progress % 1
-                wind = .20 * sin(tau * x + .8 * int(progress))
-                alpha = (.32 + .44 * self.energy) * speed * smooth(rise / .035) * smooth((1 - rise) / .25)
-                size = max(1, height * .0015 * speed)
-                color = (colors.get("title_spark", "#B5EBF4") if i % 4 == 0
-                         else colors.get("title_spark_soft", "#D8E0E7"))
-                draw_drifting_spark(r, width, height, x, rise, .08 * cos(phase), wind,
-                                    .30 * sin(phase), size, 1.8 + self.energy * 4, color, alpha)
-            for spark in self.sparks:
-                age = self.elapsed - spark.born
-                wind = .42 * sin(tau * spark.x + .48 * spark.born)
-                alpha = smooth(age / .09) * (1 - smooth((self.elapsed - spark.fade_at) / .9))
-                size = max(1, height * .0018)
-                draw_drifting_spark(r, width, height, spark.x, age * spark.speed,
-                                    spark.drift / spark.speed, wind, .55 * sin(spark.phase),
-                                    size, 3.4, "#C3EDF6", alpha * .76)
-            r.scanline_layer(surface, "#000000", .22, scan["spacing_pixels"], scan["thickness_pixels"], 0)
-            if self.wave < 1:
-                (_, sy), (_, vy, _, _), _, _ = r.draw_transform()
-                band_height = max(2, round(height * sy * .009))
-                reach = max(self.wave_origin_y, height - self.wave_origin_y) + band_height / (2 * sy)
-                spread = smooth(self.wave) * reach
-                for direction in (-1, 1):
-                    top = (self.wave_origin_y + direction * spread + vy) * sy - band_height / 2
-                    r.scanline_layer(surface, "#FFFFFF", .34 * (1 - self.wave),
-                                     scan["spacing_pixels"], scan["thickness_pixels"], 0,
-                                     bright_band=(top, band_height))
+            r.scanline_layer(surface, "#000000", .08, scan["spacing_pixels"], scan["thickness_pixels"], 0)
         if self.bar_pulse < 1:
             button = next((b for b in view.config.buttons["menu"] if b.button_id == self.bar_button), None)
             if button:
