@@ -797,7 +797,7 @@ class AdvApplication:
                          and self.playback.position < self.scene.opening.beats)
         show_scene_backdrop = (viewport is None and self.playback is not None and self.scene_backdrop is not None
                                and self.scene_backdrop.texture is not None
-                               and self.playback.position >= self.scene.backdrop.start_beat)
+                               and self.scene.backdrop.visible_at(self.playback.position))
         width, height = self.window_size
         # 미리보기는 축소하지 않고 대사 영역을 잘라 본편과 같은 글자 크기로 보여 준다.
         offset_x = viewport.x + (viewport.width - width) / 2 if viewport else 0

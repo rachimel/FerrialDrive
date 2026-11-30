@@ -42,11 +42,17 @@ class AdvOpening:
 class AdvBackdrop:
     art: str
     start_beat: int
+    end_beat: int | None = None  # 이 항목부터는 배경을 표시하지 않는다. 없으면 씬 끝까지다.
 
     def __post_init__(self):
         if (not isinstance(self.art, str) or not re.fullmatch(r"[a-z0-9_]+\.(?:png|jpg)", self.art)
                 or type(self.start_beat) is not int or self.start_beat < 0):
             raise ValueError("ADV 배경 이미지 또는 시작 위치 오류")
+        if self.end_beat is not None and (type(self.end_beat) is not int or self.end_beat <= self.start_beat):
+            raise ValueError("ADV 배경 끝 위치 오류")
+
+    def visible_at(self, position):
+        return self.start_beat <= position and (self.end_beat is None or position < self.end_beat)
 
 
 @dataclass(frozen=True)
@@ -93,6 +99,9 @@ class AdvScene:
             raise ValueError("ADV 도입부 범위가 대사 수를 넘는다.")
         if backdrop and any(backdrop.start_beat >= len(beats) for beats in scripts.values()):
             raise ValueError("ADV 배경 시작 위치가 대사 수를 넘는다.")
+        if backdrop and backdrop.end_beat is not None and any(
+                backdrop.end_beat > len(beats) for beats in scripts.values()):
+            raise ValueError("ADV 배경 끝 위치가 대사 수를 넘는다.")
         if opening and backdrop and backdrop.start_beat < opening.beats:
             raise ValueError("ADV 배경 시작 위치가 도입부와 겹친다.")
         return cls(document["id"], document["revision"], scripts, opening, removed, backdrop)
