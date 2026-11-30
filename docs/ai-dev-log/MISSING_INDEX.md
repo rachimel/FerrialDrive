@@ -1595,3 +1595,7 @@
 ## FDLOG-20261130-rose-hair-bold-motion
 
 - [로제 머리 흔들림·역동 동작 강화](2026-11-30-rose-hair-bold-motion.md): REASON(U1-U2) [[FDLOG_MISSING_REASON:FDLOG-20261130-rose-hair-bold-motion:U1-U2]]. U1·U2의 제시 이유. 검색 단서: `머리카락 좀 더 찰랑거리게`, `더 세게`.
+
+## FDLOG-20261130-rose-uniform-redraw-viewer
+
+- [로제 포즈 Unit Test·손동작·상의 재작화](2026-11-30-rose-uniform-redraw-viewer.md): TIME(U6) [[FDLOG_MISSING_TIME:FDLOG-20261130-rose-uniform-redraw-viewer:U6]]. 캡처 여섯 장을 보낸 시각. 검색 단서: 16:33:32과 16:37:36 사이의 캡처. REASON(U1-U3) [[FDLOG_MISSING_REASON:FDLOG-20261130-rose-uniform-redraw-viewer:U1-U3]]. 검색 단서: `포즈 뷰어는 유닛테스트로`, `8번 포즈`.
