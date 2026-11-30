@@ -1,5 +1,6 @@
 # 자동화 실행 경로
 
+- 새 환경의 설치는 루트 `setup.bat`을 사용한다. 가상환경을 만든 뒤 [`setup_env.py`](setup_env.py)(`python automate/run.py setup-env`)로 의존성 설치, 없는 네이티브 확장 빌드와 확인을 수행한다. 시스템 Python과 3.13이 아닌 버전에는 설치하지 않는다. 의존성 버전은 루트 `requirements.txt`에서 관리하며 `tests/automated/test_setup_env.py`가 본편의 외부 import 누락을 검사한다.
 - C++ 군집 렌더 배치 후보는 `python automate/run.py render-batch`로 빌드한다. 현재 Python 개발 헤더·라이브러리, CMake 3.20 이상과 C++17 컴파일러가 필요하다. 소스는 `automate/render_batch/`, 빌드 출력은 `output/build/render_batch/`, 설치 바이너리는 Git 제외된 `automate/runtime/render_batch/`다. Python 버전·아키텍처 변경 시 다시 빌드한다. [에셋 없는 수치 시연](../samples/native_crowd_batch/README.md)
 
 - 플레이어와 인간형 적의 런타임 메시는 `unreal-units`의 `operation=runtime_mesh_export`로 출력한다. 요청의 `assets`에 게임 동작 또는 메시 이름과 Unreal 에셋 경로를 매핑한다. 새 `output/` 경로에 glTF, 버퍼와 재질 텍스처를 저장하고 `report`에 삼각형·동작 채널을 기록한다. Unreal glTF Exporter가 필요하다. 명령줄 전용 모드로 재질을 굽는 경우 렌더링을 허용한다. [런타임 카탈로그 연결](../docs/rendering.md#인간형-런타임-메시)

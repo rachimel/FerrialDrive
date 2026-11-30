@@ -1,0 +1,20 @@
+# -*- coding: utf-8 -*-
+# 본편과 Unit Test의 Python 의존성. Windows x64 · Python 3.13에서 확인한 버전으로 고정한다.
+# 설치는 setup.bat 또는 `python -m pip install -r requirements.txt`를 사용한다.
+
+# 창·입력·SDL
+pico2d==1.5.1
+PySDL2==0.9.17
+pysdl2-dll==2.32.10
+
+# 렌더링·이미지
+PyOpenGL==3.1.10
+pillow==13.0.0
+
+# 전투·타이틀 수치 계산. llvmlite는 numba와 함께 코드가 직접 불러온다.
+numpy==2.5.4
+numba==0.68.1
+llvmlite==0.50.0
+
+# 아틀라스 JSON 읽기
+orjson==3.13.0
