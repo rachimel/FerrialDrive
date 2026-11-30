@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from ferrial_drive.diagnostics import live_system_status
+from ferrial_drive.diagnostics.dxgi_memory import sample_if_pdh_missing
 from ferrial_drive.diagnostics.live_system_status import LiveSystemStatus
 
 
@@ -33,6 +34,14 @@ class LiveSystemStatusTests(unittest.TestCase):
         status = self.refresh({"available": False}, {"local_bytes": 5 * 2**20})
         status.dxgi_memory.sample.assert_called_once_with()
         self.assertEqual(status.labels, ["RAM 1 MiB", "GPU 로컬 5 MiB"])
+
+    def test_outside_frame_samples_always_query_dxgi(self):
+        dxgi = SimpleNamespace(sample=Mock(return_value={"local_bytes": 1}))
+        vram = {"dedicated_bytes": 2**20, "shared_bytes": 0}
+        self.assertEqual(sample_if_pdh_missing(dxgi, vram), {})
+        dxgi.sample.assert_not_called()
+        self.assertEqual(sample_if_pdh_missing(dxgi, vram, always=True), {"local_bytes": 1})
+        dxgi.sample.assert_called_once_with()
 
     def test_both_missing_reports_unmeasured(self):
         status = self.refresh({"available": False})

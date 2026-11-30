@@ -95,7 +95,7 @@ def run_worker(args, applied, profile):
     from ferrial_drive.diagnostics.interactive_frame_trace import InteractiveFrameTrace
     from ferrial_drive.diagnostics.gpu_profile import Uhd630Profile
     from ferrial_drive.diagnostics.draw_api_probe import DrawApiProbe
-    from ferrial_drive.diagnostics.dxgi_memory import DxgiProcessMemory
+    from ferrial_drive.diagnostics.dxgi_memory import DxgiProcessMemory, sample_if_pdh_missing
     from ferrial_drive.gl_error_check import per_call_check_active
     from ferrial_drive.diagnostics.texture_metrics import ProcessGpuMemory, bind_gl, process_memory, texture_cache_counter_status
     from ferrial_drive.rendering import PicoCanvas
@@ -197,11 +197,15 @@ def run_worker(args, applied, profile):
                 dxgi_memory = DxgiProcessMemory(result["actual_gl"]["vendor"])
                 result["gpu_hardware_texture_cache"] = texture_cache_counter_status(canvas.pico)
                 result["resource_samples"] = samples = []
+                result["dxgi_sampling"] = "outside_frames_or_pdh_missing"
                 result["pyopengl_per_call_error_check"] = per_call_check_active()
 
                 def sample_resources(frame, phase):
-                    samples.append({"frame": frame, "phase": phase, "ram": process_memory(),
-                                    "vram": gpu_memory.sample(), "dxgi": dxgi_memory.sample(),
+                    ram, vram = process_memory(), gpu_memory.sample()
+                    # 프레임 중의 DXGI 조회는 직접 조작을 멈추게 한다. 로딩 직후와 측정 종료 후는 항상 조회한다.
+                    dxgi = sample_if_pdh_missing(dxgi_memory, vram,
+                                                 always=phase in ("after_load", "after_benchmark"))
+                    samples.append({"frame": frame, "phase": phase, "ram": ram, "vram": vram, "dxgi": dxgi,
                                     "weapon": app.weapon_animation.kind, "switching_weapon": app.weapon_animation.switching,
                                     "atlas_gpu_storage_bytes": 0,
                                     "player_mesh_gpu_storage_bytes": app.player_mesh.storage_bytes if app.player_mesh else 0})

@@ -472,6 +472,9 @@ def render_report(result, limits=None, *, flamegraph=False, ground_flamegraph=Fa
         if not cache.get("available"):
             lines += ["", "GPU 하드웨어 텍스처 캐시 hit/miss 비율은 미수집. " + cell(cache.get("reason", ""))]
         lines += ["", "VRAM과 Private Bytes의 피크는 시작·종료 및 30프레임 간격의 표본 기준이다. 아틀라스 저장량은 텍스처 페이로드 기준이다."]
+        if result.get("dxgi_sampling") == "outside_frames_or_pdh_missing":
+            lines += ["", "DXGI는 로딩 직후·측정 종료 후와 PDH 값이 없는 표본에서만 조회한다. "
+                      "PDH 값이 있으면 DXGI 최대 표본은 프레임 중의 피크가 아니다."]
 
     limits = limits or {}
     ground_rows = [row for row in result.get("comparisons", [])
