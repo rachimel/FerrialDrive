@@ -5,11 +5,11 @@ from dataclasses import dataclass
 from math import cos, exp, hypot, sin, tau
 from random import Random
 
-from ferrial_drive.animation import ease_in_quad
 from ferrial_drive.ui.components import Rect
-from .splash import TITLE_TRANSITION_SECONDS, smooth
+from .splash import smooth
 from .title_grid import TitleGrid
-from .title_intro import DONE_SECONDS, TitleIntro
+from .title_intro import DONE_SECONDS
+from .title_transition import TitleEntrance
 
 # 타이틀로 돌아올 때는 같은 등장을 빠르게 재생한다.
 RETURN_INTRO_RATE = 2.4
@@ -59,7 +59,7 @@ class TitleBackground:
         self.rng = rng
         self.sparks = []
         self.spawn_credit = 0.0
-        self.intro = TitleIntro()
+        self.intro = TitleEntrance()
         self.restart_intro()
 
     def restart_intro(self, rate=1.0):
@@ -141,7 +141,7 @@ class TitleBackground:
         scan = view.style["panel_scanlines"]
         r.clear("#222429")
         with view.draw_batch():
-            self.grid.draw(r, width, height, self.elapsed, self.intro.grid_reveal())
+            self.grid.draw(r, width, height, self.elapsed, self.intro.grid_zoom())
             if self.hover_glow > .01:
                 glow = r.rgba("#A2D8E6", .12 * self.hover_glow)
                 clear = (*glow[:3], 0)
@@ -200,16 +200,3 @@ class TitleBackground:
         if self.shade is None:
             self._prepare_shade(p)
         p.SDL_RenderCopy(p.renderer, self.shade, None, None)
-
-    def draw_overlay(self, view, width, height, *, opening=None):
-        r = view.renderer
-        if opening is None:
-            opening = ease_in_quad(self.intro.seconds / TITLE_TRANSITION_SECONDS)
-        if opening >= 1:
-            return
-        with view.draw_batch():
-            edge = height * .5 * (1 - opening)
-            r.rect(Rect(0, 0, width, edge), "#000000")
-            r.rect(Rect(0, height - edge, width, edge), "#000000")
-            for y in (edge, height - edge):
-                r.rect(Rect(0, y, width, max(1, height / 540)), "#C3EDF6", .35 * (1 - opening))

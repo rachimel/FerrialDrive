@@ -159,7 +159,6 @@ class GameApplication(EncounterApplication):
         self.title_music_pending = True
         self.exit_fade_started = False
         self.skip_splash = False
-        self.splash_title_open = False
         self.new_game_started_at = None
         self.new_game_black_at = None
         script_path = Path(adv_script).resolve()
@@ -238,13 +237,12 @@ class GameApplication(EncounterApplication):
                 volume=self.effects_volume(self.game_settings), channels=8, warn_missing_files=False)
         self.draw_scene()
 
-    def _draw_splash_title(self, opening, intro_seconds):
-        self.splash_title_open = opening >= 1.0
+    def _draw_splash_title(self, intro_seconds):
         if intro_seconds is None:
             self.title_background.finish_intro()
         else:
             self.title_background.advance_to(intro_seconds)
-        self.draw_scene(title_opening=opening)
+        self.draw_scene()
 
     def _fade_to_black(self, draw_frame, renderer):
         self.exit_fade_started = True
@@ -348,7 +346,6 @@ class GameApplication(EncounterApplication):
             self.hud.title_menu_motion.reset()
             self.title_background.restart_intro(RETURN_INTRO_RATE)
             self.title_music_pending = True
-            self.splash_title_open = False
 
     def _update_adv(self, delta_seconds):
         if self.hud.graphics_settings.opened:
@@ -558,7 +555,7 @@ class GameApplication(EncounterApplication):
             return True
         return event.type in (p.SDL_MOUSEMOTION, p.SDL_MOUSEBUTTONUP)
 
-    def draw_scene(self, *, preview_due=False, title_opening=None):
+    def draw_scene(self, *, preview_due=False):
         if self.hud.scene == "menu" and not self.hud.transition.active:
             w, h = self.window_size
             self.title_background.draw(self.hud.view, w, h)
@@ -578,7 +575,6 @@ class GameApplication(EncounterApplication):
                     self.hud.draw(self.mouse, None)
                 finally:
                     self.hud.view.title_intro = None
-            if title_opening is not None or not self.splash_title_open:
-                self.title_background.draw_overlay(self.hud.view, w, h, opening=title_opening)
+            self.title_background.intro.draw_effects(self.renderer, w, h)
             return 0, 0, None
         return super().draw_scene(preview_due=preview_due)

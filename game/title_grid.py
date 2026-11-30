@@ -26,10 +26,13 @@ class TitleGrid:
         self.next_pulse = 0.0
         self.pulses = []
 
-    def draw(self, r, width, height, seconds, reveal=1.0):
-        # reveal이 1보다 작으면 세로선은 화면 가로 중앙선에서, 가로선은 격자 중심에서 뻗어 나간다.
-        def grown(distance):
-            return 1 - (1 - min(1.0, max(0.0, reveal * 1.8 - distance * .8))) ** 3
+    def draw(self, r, width, height, seconds, zoom=1.0):
+        # 진입 때는 한 지점을 중심으로 위치만 넓혀 그린다. 1이면 좌표를 바꾸지 않는다.
+        def zoom_x(x):
+            return x if zoom == 1 else width * .62 + (x - width * .62) * zoom
+
+        def zoom_y(y):
+            return y if zoom == 1 else height / 2 + (y - height / 2) * zoom
 
         cell = height / 19
         dx, dy = seconds * .23, seconds * .10
@@ -49,34 +52,26 @@ class TitleGrid:
             return smooth_step((x - fade_left) / (fade_right - fade_left))
 
         for col in range(floor(fade_left / cell - dx), ceil(cols - dx)):
-            x = (col + dx) * cell
+            x = zoom_x((col + dx) * cell)
             alpha = visibility(x)
-            length = height * grown(abs(x - width * .65) / (width * .65))
-            r.rect(Rect(x, (height - length) / 2, stroke, length), ink, alpha * (.24 if col % 4 == 0 else .105))
-            if col % 8 == 0 and reveal >= 1:
+            r.rect(Rect(x, 0, stroke, height), ink, alpha * (.24 if col % 4 == 0 else .105))
+            if col % 8 == 0:
                 for row in range(ceil(-dy / 8) * 8, ceil(19 - dy), 8):
-                    y = (row + dy) * cell
+                    y = zoom_y((row + dy) * cell)
                     cx, cy = x + stroke / 2, y + stroke / 2
                     r.rect(Rect(cx - cell * .085, cy - cross_stroke / 2, cell * .17, cross_stroke), ink, .60 * alpha)
                     r.rect(Rect(cx - cross_stroke / 2, cy - cell * .085, cross_stroke, cell * .17), ink, .60 * alpha)
         for row in range(floor(-dy), ceil(19 - dy)):
-            y = (row + dy) * cell
+            y = zoom_y((row + dy) * cell)
             alpha = .24 if row % 4 == 0 else .105
-            span = grown(abs(y - height / 2) / (height / 2))
-            if span <= 0:
-                continue
-            right = fade_right + (width - fade_right) * span
-            r.rect(Rect(fade_right, y, right - fade_right, stroke), ink, alpha)
-            left = fade_right - (fade_right - fade_left) * span
-            points = ((left, y), (fade_right, y), (fade_right, y + stroke), (left, y + stroke))
+            r.rect(Rect(fade_right, y, width - fade_right, stroke), ink, alpha)
+            points = ((fade_left, y), (fade_right, y), (fade_right, y + stroke), (fade_left, y + stroke))
             clear, bright = r.rgba(ink, 0), r.rgba(ink, alpha)
             r._geometry_polygon(points, bright, colors=(clear, bright, bright, clear))
-        if reveal < 1:
-            return
         for pulse in self.pulses:
             phase = (seconds - pulse.born) / pulse.duration
             shrink = smooth_step((phase - PULSE_SHRINK_START) / (1 - PULSE_SHRINK_START))
-            size = cell * .94 * (1 - shrink)
-            x, y = (pulse.column + dx + .5) * cell, (pulse.row + dy + .5) * cell
+            size = cell * .94 * (1 - shrink) * zoom
+            x, y = zoom_x((pulse.column + dx + .5) * cell), zoom_y((pulse.row + dy + .5) * cell)
             alpha = .35 * smooth_step(phase / PULSE_RISE_END) * (1 - shrink) * visibility(x)
             r.rect(Rect(x - size / 2, y - size / 2, size, size), "#8AC7DC", alpha)

@@ -41,4 +41,5 @@ Ferrial Drive의 렌더링, 셰이더, GPU 자원, 아틀라스, 화면 합성 �
 - 캔버스 좌표로 그리는 셰이더는 `NativeGlRenderer._projection`을 uniform으로 받는다.
 - GLSL은 `#version 330 core` 또는 `430 core`로 쓰고 바이트 문자열에는 ASCII만 쓴다. 이 PC의 Intel 드라이버는 `330 core`의 `gl_FragColor`도 컴파일하므로 컴파일 성공을 규격 준수의 근거로 삼지 않는다.
 - 확장 지원을 확장 문자열 한 번으로 조회하지 않는다. PyOpenGL이 확장 함수로 분류하는 호출(`glTexStorage2D`·`glTexStorage3D` 등)은 처음 해석할 때 Core에서 금지된 조회를 하므로 `bind_gl`로 바인딩한다.
+- SDL 함수를 대신하는 native 함수에 출력 인자를 넘길 때는 `byref`를 쓴다. `SDL_GetRenderDrawBlendMode`에 값이 0인 `c_int`를 그대로 넘기면 빈 포인터로 판단해 저장을 건너뛰고, 복원 단계가 블렌드를 끈다.
 - 컨텍스트 변경 검증은 디버그 출력 콜백의 오류 수로 확인한다. 실행이 끝난 것만으로 통과로 보지 않는다.

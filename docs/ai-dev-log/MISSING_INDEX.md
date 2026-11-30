@@ -1,5 +1,7 @@
 # 대화 기록의 누락 인덱스
 
+- [타이틀 진입 연출](2026-11-30-title-intro-transition.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261130-title-intro-transition:scope]], 사용자의 실행 확인 범위 [[FDLOG_MISSING_RESULT:FDLOG-20261130-title-intro-transition:user-check]]. 검색 단서: “타이틀 입장 이랑 스플래시 로고”, “확정, 문서 갱신”.
+
 - [본편 설정 화면 개편](2026-11-30-settings-layout.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261130-settings-layout:U1]]. 검색 단서: “설정이 너무 난잡해서”. 후속 U2의 이유는 [[FDLOG_MISSING_REASON:FDLOG-20261130-settings-layout:U2]], 검색 단서: “실제 폰트 사이즈로”.
 
 - [native GL 패스 상태 계약 1단계](2026-11-29-gl-pass-contract-stage1.md)의 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261129-gl-pass-stage1:scope]], U1의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261129-gl-pass-stage1:U1]], A2의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261129-gl-pass-stage1:A2]]. 검색 단서: “1단계 재개”.
