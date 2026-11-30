@@ -87,8 +87,9 @@ class AdvApplication:
     render_driver = "opengl"
 
     def __init__(self, language=None, *, save_dir=SAVE_DIR, mute=False, scene=None, scenes=None,
-                 preferences=None, open_settings=None, preview=False, colors=None):
+                 preferences=None, open_settings=None, preview=False, colors=None, voice_gain=1.0):
         self._use_colors(colors)
+        self.voice_gain = voice_gain
         self.scene = scene if scene is not None else AdvScene.load(SCENE_PATH)
         self.storage = AdvStorage(save_dir, self.scene, scenes=scenes)
         self.preferences = preferences
@@ -143,7 +144,7 @@ class AdvApplication:
         audio_unavailable = False
         if not self.mute:
             try:
-                self.beep = PicoAdvBeep(self.renderer.pico)
+                self.beep = PicoAdvBeep(self.renderer.pico, self.voice_gain)
             except OSError:
                 audio_unavailable = True
         settings_unavailable = False
@@ -180,6 +181,12 @@ class AdvApplication:
         if self.renderer is not None:
             self.renderer.close()
             self.renderer = None
+
+    def set_voice_gain(self, gain):
+        """대사 비프의 0~1 음량 배율을 바꾼다."""
+        self.voice_gain = gain
+        if self.beep is not None:
+            self.beep.set_gain(gain)
 
     def _use_colors(self, colors):
         self.colors = DEFAULT_COLORS | (colors or {})

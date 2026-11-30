@@ -256,6 +256,26 @@ class GameSettingsTests(unittest.TestCase):
             apply()
         app.sound_player.set_volume.assert_called_once_with(0)
 
+    def test_dialogue_beep_and_title_music_apply_their_channel_gain(self):
+        from struct import unpack
+        from ferrial_drive.audio.adv_beep import dialogue_beep_pcm
+        from game.title_music import BASE_GAIN, TitleMusic
+
+        def peak(pcm):
+            return max(abs(v) for v in unpack(f"<{len(pcm) // 2}h", pcm))
+
+        self.assertEqual(peak(dialogue_beep_pcm(0)), 0)
+        self.assertAlmostEqual(peak(dialogue_beep_pcm(.5)) * 2, peak(dialogue_beep_pcm()), delta=2)
+        music = TitleMusic()
+        music.set_scale(.5)
+        music.handle, music.lib = 123, Mock()
+        music.set_scale(.5)
+        music.lib.fd_volume.assert_not_called()
+        music.set_scale(0)
+        music.lib.fd_volume.assert_called_once_with(123, 0)
+        music.set_scale(1)
+        music.lib.fd_volume.assert_called_with(123, BASE_GAIN)
+
     def test_running_loop_reads_the_current_fps_limit(self):
         from types import SimpleNamespace
         from ferrial_drive.runtime import _run_frames

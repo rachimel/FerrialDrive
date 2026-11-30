@@ -326,7 +326,8 @@ class GameApplication(EncounterApplication):
         adv = AdvApplication(self.game_settings.language, scene=scene, scenes=self.campaign.scenes,
                              save_dir=self.adv_save_dir, mute=self.mute, preferences=self.game_settings.adv,
                              open_settings=lambda: self.hud.graphics_settings.open("adv"),
-                             colors=adv_colors(self.hud.ui_theme))
+                             colors=adv_colors(self.hud.ui_theme),
+                             voice_gain=self.game_settings.channel_gain("voice"))
         try:
             adv.enter()
         except BaseException:
@@ -424,6 +425,7 @@ class GameApplication(EncounterApplication):
         if self.adv is not None:
             self._update_adv(delta_seconds)
             return
+        self.title_music.set_scale(self.game_settings.channel_gain("music"))
         if self.hud.menu_audio:
             self.hud.menu_audio.set_volume(self.effects_volume(self.game_settings))
             self.hud.menu_audio.update(delta_seconds)
@@ -510,6 +512,7 @@ class GameApplication(EncounterApplication):
                 menu.cancel()
             elif self.hud.pointer(event, self.pico, self.paused) == "settings_saved" and self.adv:
                 self.adv.set_colors(adv_colors(menu.saved.ui_theme))
+                self.adv.set_voice_gain(menu.saved.channel_gain("voice"))
                 self.adv.apply_preferences(menu.saved.adv)
                 if menu.saved.language != self.adv.playback.language:
                     self.adv.set_language(menu.saved.language)
