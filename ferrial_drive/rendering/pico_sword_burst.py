@@ -1,6 +1,6 @@
 """검 명중 충격파를 Numba 정점으로 계산해 층마다 한 번씩 제출한다.
 
-금속 파편 앞뒤로 나눠 그린다. 뒤는 직선 검광(가로 쓸기), 앞은 베인 틈 → 직각 파열 → 섬광 → 속도선·불티 순이다.
+금속 파편 위에 베인 틈 → 직각 파열 → 섬광 → 불티 순으로 그린다.
 """
 
 import ctypes as ct
@@ -8,7 +8,7 @@ from math import atan2, cos, exp, pi, sin, sqrt, tau
 
 import numpy as np
 
-from ferrial_drive.combat.sword_burst import STREAK_COLORS, STRENGTHS, SWORD_BURST_SECONDS
+from ferrial_drive.combat.sword_burst import STRENGTHS, SWORD_BURST_SECONDS
 from .index_buffers import sequential_index_array
 
 try:
@@ -20,12 +20,8 @@ except ModuleNotFoundError as error:
 
 
 # 층 번호. 짝은 (가산 여부)로 정하며 번호 순서가 그리는 순서다.
-SMEAR_VEIL, SMEAR_CORE, SEAM, BURST, HALO, STREAK, HOT = range(7)
-ADDITIVE_LAYERS = (False, True, False, False, True, False, True)
-BACK_LAYERS = (SMEAR_VEIL, SMEAR_CORE)
-FRONT_LAYERS = (SEAM, BURST, HALO, STREAK, HOT)
-SMEAR_SECONDS = .22
-SMEAR_VEIL_COLOR = (196, 224, 255)
+SEAM, BURST, HALO, EMBER, HOT = range(5)
+ADDITIVE_LAYERS = (False, False, True, False, True)
 LANCE_SECONDS = .13
 LINE_SECONDS = .1
 SEAM_SECONDS = .24
@@ -37,19 +33,15 @@ SEAM_GAP_ALPHA = .34
 # 흰 선은 베임선 하나만 남긴다. 쐐기·파열선·불티 심은 옅은 금색, 쐐기 몸통은 짙은 주황이다.
 PALE_GOLD = 255, 222, 138
 DEEP_GOLD = 255, 148, 42
-# 직선 띠 단면: (길이 위치, 폭 비율)
-BAND_PROFILE = ((0., 0.), (.3, .45), (.68, 1.), (.88, .66), (1., 0.))
-# 가로 쓸기가 베임보다 불티·검광이 많으므로 모든 강도의 최댓값으로 버퍼를 잡는다.
-MAX_SMEARS, MAX_LANCES, MAX_LINES, MAX_SEAM_SPARKS, MAX_STREAKS, MAX_EMBERS = (
+# 버퍼는 모든 강도의 최댓값으로 잡는다.
+MAX_LANCES, MAX_LINES, MAX_SEAM_SPARKS, MAX_EMBERS = (
     max(getattr(strength, name) for strength in STRENGTHS)
-    for name in ("smear_count", "lance_count", "line_count", "seam_spark_count", "streak_count", "ember_count"))
+    for name in ("lance_count", "line_count", "seam_spark_count", "ember_count"))
 BIG_EMBERS = (MAX_EMBERS + 10) // 11
 # 충격파 하나가 층마다 쓸 수 있는 최대 정점 수. 큰 쐐기 둘을 더한 쐐기마다 세 겹이다.
 LAYER_VERTICES = (
-    MAX_SMEARS * 48, MAX_SMEARS * 48, 6,
-    MAX_SEAM_SPARKS * 6 + (MAX_LANCES + 2) * 18 + MAX_LINES * 6,
-    2 * 22 * 3 + BIG_EMBERS * 14 * 3, MAX_STREAKS * 6 + MAX_EMBERS * 6,
-    MAX_EMBERS * 6 + 22 * 3,
+    6, MAX_SEAM_SPARKS * 6 + (MAX_LANCES + 2) * 18 + MAX_LINES * 6,
+    2 * 22 * 3 + BIG_EMBERS * 14 * 3, MAX_EMBERS * 6, MAX_EMBERS * 6 + 22 * 3,
 )
 VERTEX_DTYPE = np.dtype({
     "names": ("x", "y", "red", "green", "blue", "alpha", "u", "v"),
@@ -101,23 +93,6 @@ def _lens(vertices, cursor, layer, view, x, y, angle, half_length, width, red, g
           x + ax * half_length, y + ay * half_length, x - nx * width, y - ny * width, red, green, blue, alpha)
 
 
-def _band(vertices, cursor, layer, view, profile, x, y, angle, start, end, width, red, green, blue, alpha):
-    """옆 가장자리만 부드러운 직선 띠. 양 끝은 뾰족하고 진행 방향 앞쪽이 가장 넓다."""
-    ax, ay = cos(angle), sin(angle)
-    nx, ny = -ay, ax
-    for segment in range(len(profile) - 1):
-        for lane in range(2):
-            # 삼각형 둘: (현재 a, 현재 b, 다음 b), (현재 a, 다음 b, 다음 a). 열 0·2는 투명한 가장자리다.
-            for row, column in ((0, 0), (0, 1), (1, 1), (0, 0), (1, 1), (1, 0)):
-                f = profile[segment + row, 0]
-                half = width * profile[segment + row, 1]
-                edge = lane + column - 1
-                distance = start + (end - start) * f
-                _vertex(vertices, cursor, layer, view, x + ax * distance + nx * half * edge,
-                        y + ay * distance + ny * half * edge, red, green, blue,
-                        alpha * min(1., f * 2.4) if edge == 0 else 0.)
-
-
 def _glow(vertices, cursor, layer, view, x, y, radius, segments, red, green, blue, alpha):
     for i in range(segments):
         _vertex(vertices, cursor, layer, view, x, y, red, green, blue, alpha)
@@ -126,27 +101,10 @@ def _glow(vertices, cursor, layer, view, x, y, radius, segments, red, green, blu
                     y + sin(tau * step / segments) * radius, red, green, blue, 0.)
 
 
-def _fill_burst(vertices, cursor, view, header, lances, lines, seam_sparks, streaks, embers, smears,
-                streak_colors, profile):
+def _fill_burst(vertices, cursor, view, header, lances, lines, seam_sparks, embers):
     """header는 (x, y, 베어 나가는 각, 베임선 각, 나이, 크기, 틈 배율, 섬광 배율, 섬광 불투명도)다."""
     x, y, cut, age, size = header[0], header[1], header[3], header[4], header[5]
     seam_scale, flash_scale, flash_opacity = header[6], header[7], header[8]
-    # 직선 검광
-    for i in range(len(smears)):
-        angle, length, width = smears[i, 0], smears[i, 1], smears[i, 2]
-        local = age - smears[i, 3]
-        if not 0 <= local < SMEAR_SECONDS:
-            continue
-        u = local / SMEAR_SECONDS
-        reach = length * size * (1 - (1 - min(1., u * 2.2)) ** 3)
-        tail = -length * size * .78 + reach * 1.5 * _smooth((u - .3) / .7)
-        bx, by = x - sin(angle) * smears[i, 4], y + cos(angle) * smears[i, 4]
-        fade = 1 - _smooth((u - .3) / .7)
-        _band(vertices, cursor, SMEAR_VEIL, view, profile, bx, by, angle, tail, reach,
-              width * size * (1.25 - .6 * u), SMEAR_VEIL_COLOR[0], SMEAR_VEIL_COLOR[1], SMEAR_VEIL_COLOR[2],
-              .72 * fade)
-        _band(vertices, cursor, SMEAR_CORE, view, profile, bx, by, angle, tail + 10, reach * .96,
-              width * size * .36 * (1 - u * .7), 255, 255, 255, .9 * fade)
     # 벌어지는 베인 틈. 화면의 베임선을 따른다.
     ax, ay = cos(cut), sin(cut)
     if age < SEAM_SECONDS:
@@ -204,19 +162,6 @@ def _fill_burst(vertices, cursor, view, header, lances, lines, seam_sparks, stre
         _glow(vertices, cursor, HALO, view, x, y, (120 + 60 * u) * size * flash_scale, 22, 255, 168, 112, .5 * fade)
         _glow(vertices, cursor, HALO, view, x, y, (58 + 28 * u) * size * flash_scale, 22, 255, 232, 206, .85 * fade)
         _glow(vertices, cursor, HOT, view, x, y, 26 * size * flash_scale * (1 - .5 * u), 22, 255, 255, 255, fade)
-    # 속도선
-    for i in range(len(streaks)):
-        life = streaks[i, 5]
-        local = age - streaks[i, 4]
-        if not 0 <= local < life:
-            continue
-        u = local / life
-        head = (streaks[i, 1] + streaks[i, 2] * (1 - (1 - min(1., u * 2.4)) ** 3) + 55 * u) * size
-        tail = head - streaks[i, 2] * size * (1 - u) ** .8
-        color = int(streaks[i, 6])
-        _wedge(vertices, cursor, STREAK, view, x, y, streaks[i, 0], tail, head, streaks[i, 3] * (1 - .5 * u), .72,
-               int(streak_colors[color, 0]), int(streak_colors[color, 1]), int(streak_colors[color, 2]),
-               (1 - u * u) * .92)
     # 흩날리는 불티. 속도 방향으로 늘어나며 식는다.
     for i in range(len(embers)):
         angle, speed, life, extent = embers[i, 0], embers[i, 1], embers[i, 2], embers[i, 3]
@@ -239,7 +184,7 @@ def _fill_burst(vertices, cursor, view, header, lances, lines, seam_sparks, stre
         cool = min(1., k * 1.3)
         green, blue = round(232 - 122 * cool), round(176 - 140 * cool)
         stretch = max(extent * 2.2, distance)
-        _wedge(vertices, cursor, STREAK, view, head_x, head_y, direction, -stretch, extent * 1.2, extent, .78,
+        _wedge(vertices, cursor, EMBER, view, head_x, head_y, direction, -stretch, extent * 1.2, extent, .78,
                255, green, blue, alpha)
         _wedge(vertices, cursor, HOT, view, head_x, head_y, direction, -stretch * .45, extent * .8, extent * .45,
                .72, PALE_GOLD[0], PALE_GOLD[1], PALE_GOLD[2], alpha)
@@ -254,7 +199,6 @@ if njit is not None and not config.DISABLE_JIT:
     _quad = njit(cache=True)(_quad)
     _wedge = njit(cache=True)(_wedge)
     _lens = njit(cache=True)(_lens)
-    _band = njit(cache=True)(_band)
     _glow = njit(cache=True)(_glow)
     _fill_burst = njit(cache=True)(_fill_burst)
 
@@ -265,8 +209,8 @@ def _rows(values, columns):
 
 def pack_burst(burst):
     """생성 뒤 바뀌지 않는 모양을 커널 입력 배열로 옮긴다."""
-    return (_rows(burst.lances, 4), _rows(burst.lines, 5), _rows(burst.seam_sparks, 6), _rows(burst.streaks, 7),
-            _rows(burst.embers, 8), _rows(burst.smears, 5))
+    return (_rows(burst.lances, 4), _rows(burst.lines, 5), _rows(burst.seam_sparks, 6),
+            _rows(burst.embers, 8))
 
 
 class PicoSwordBurst:
@@ -283,15 +227,12 @@ class PicoSwordBurst:
         self.cursor = np.zeros(len(LAYER_VERTICES), dtype=np.int64)
         self.starts = self.cursor.copy()
         self.shapes = {}
-        self.streak_colors = np.array(STREAK_COLORS, dtype=np.uint8)
-        self.profile = np.array(BAND_PROFILE, dtype=np.float64)
         self.stats = dict(bursts=0, submits=0)
         self._reserve(capacity)
         # 교전 중 첫 명중에서 컴파일하지 않도록 로딩에서 한 번 실행한다.
         self.cursor[:] = self.starts
         _fill_burst(self.packed, self.cursor, np.array((0., 0., 1.)), np.zeros(9), np.zeros((0, 4)),
-                    np.zeros((0, 5)), np.zeros((0, 6)), np.zeros((0, 7)), np.zeros((0, 8)), np.zeros((0, 5)),
-                    self.streak_colors, self.profile)
+                    np.zeros((0, 5)), np.zeros((0, 6)), np.zeros((0, 8)))
 
     def _reserve(self, count):
         if count <= self.capacity:
@@ -307,7 +248,7 @@ class PicoSwordBurst:
         self.indices = sequential_index_array(longest)
 
     def prepare(self, camera, bursts, now_seconds):
-        """살아 있는 충격파의 정점을 만든다. draw_back과 draw_front 전에 한 번 호출한다."""
+        """살아 있는 충격파의 정점을 만든다. draw 전에 한 번 호출한다."""
         alive = [item for item in bursts if 0 <= now_seconds - item.created_seconds < SWORD_BURST_SECONDS]
         self.stats = dict(bursts=len(alive), submits=0)
         self.shapes = {id(item): self.shapes.get(id(item)) or (item, pack_burst(item)) for item in alive}
@@ -321,19 +262,12 @@ class PicoSwordBurst:
             strength = item.strength
             header = np.array((*item.origin, item.along, item.cut, now_seconds - item.created_seconds, item.size,
                                strength.seam_scale, strength.flash_scale, strength.flash_opacity))
-            _fill_burst(self.packed, self.cursor, view, header, *self.shapes[id(item)][1],
-                        self.streak_colors, self.profile)
+            _fill_burst(self.packed, self.cursor, view, header, *self.shapes[id(item)][1])
         return len(alive)
 
-    def draw_back(self):
-        self._submit(BACK_LAYERS)
-
-    def draw_front(self):
-        self._submit(FRONT_LAYERS)
-
-    def _submit(self, layers):
-        counts = [(layer, int(self.cursor[layer] - self.starts[layer])) for layer in layers]
-        if not any(count for _, count in counts):
+    def draw(self):
+        counts = [int(self.cursor[layer] - self.starts[layer]) for layer in range(len(LAYER_VERTICES))]
+        if not any(counts):
             return
         pico = self.renderer.pico
         self.renderer.flush_batch()
@@ -341,7 +275,7 @@ class PicoSwordBurst:
         pico.SDL_GetRenderDrawBlendMode(pico.renderer, ct.byref(previous))
         vertex_size = ct.sizeof(pico.SDL_Vertex)
         try:
-            for layer, count in counts:
+            for layer, count in enumerate(counts):
                 if not count:
                     continue
                 pico.SDL_SetRenderDrawBlendMode(

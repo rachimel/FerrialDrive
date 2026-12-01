@@ -154,8 +154,6 @@ class SwordBurstBufferTests(unittest.TestCase):
         burst._reserve(8)
         limits = np.array(pico_sword_burst.LAYER_VERTICES) * burst.capacity
         view = np.array((0., 0., 1.))
-        colors = np.array(pico_sword_burst.STREAK_COLORS, dtype=np.uint8)
-        profile = np.array(pico_sword_burst.BAND_PROFILE, dtype=np.float64)
         for age in (0., .01, .02, .05, .09, .12, .2, .35):
             cursor = burst.starts.copy()
             for item in effects.sword_bursts.items:
@@ -163,7 +161,7 @@ class SwordBurstBufferTests(unittest.TestCase):
                 header = np.array((*item.origin, item.along, item.cut, age, item.size, strength.seam_scale,
                                    strength.flash_scale, strength.flash_opacity))
                 pico_sword_burst._fill_burst(burst.packed, cursor, view, header,
-                                             *pico_sword_burst.pack_burst(item), colors, profile)
+                                             *pico_sword_burst.pack_burst(item))
             self.assertTrue((cursor - burst.starts <= limits).all(), (age, cursor - burst.starts, limits))
 
 

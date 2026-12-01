@@ -351,9 +351,8 @@ class PicoHitShockwaves(_WaveBatch):
     def draw_overlay(self, camera, effects):
         """검 충격파와 금속 파편. 총기 명중 섬광 위, 검 베임선 아래에 그리도록 호출 시점은 실행부가 정한다."""
         self.bursts.prepare(camera, effects.sword_bursts.items, effects.time_seconds)
-        self.bursts.draw_back()
         self.draw_debris(camera, effects)
-        self.bursts.draw_front()
+        self.bursts.draw()
 
     def draw_debris(self, camera, effects):
         return self.debris.draw(camera, effects.debris, effects.time_seconds)
