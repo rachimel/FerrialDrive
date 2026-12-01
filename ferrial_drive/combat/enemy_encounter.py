@@ -1,7 +1,7 @@
 """소형 근접·중형 사격·인간형 복합 교전. 거리 m·시간 초이며 창을 소유하지 않는다."""
 
 from dataclasses import dataclass, field, replace
-from math import ceil, hypot, isfinite, isqrt
+from math import ceil, hypot, inf, isfinite, isqrt
 
 from .geometry import Vec2, _segment_circle_fraction, moving_circle_touches_polygon, segment_circle
 from .enemy_spacing import EnemySpacing
@@ -354,6 +354,26 @@ class EnemyEncounter:
         enemy.position_m = candidate
         if self._spacing is not None and enemy.alive:
             self._spacing.moved(enemy, candidate)
+
+    def advance_limit_m(self, origin_m, direction, *, lane_margin_m, stop_gap_m):
+        """단위 방향으로 전진할 때 진행선 위의 첫 적 앞에서 멈추기까지 남은 거리. 없으면 inf.
+
+        진행선은 적 반경에 좌우 여유를 더한 폭이다. 중심이 옆이나 뒤로 넘어간 적은 보지 않는다.
+        """
+        if self.movement_batch is not None:
+            return self.movement_batch.advance_limit_m(
+                self.enemies.storage, origin_m, direction, lane_margin_m=lane_margin_m,
+                stop_distance_m=self.player_radius_m + stop_gap_m)
+        limit = inf
+        for enemy in self.enemies.values():
+            if not enemy.alive:
+                continue
+            offset = enemy.position_m - origin_m
+            along = offset.x * direction.x + offset.y * direction.y
+            across = abs(offset.x * direction.y - offset.y * direction.x)
+            if along > 0 and across <= enemy.profile.radius_m + lane_margin_m:
+                limit = min(limit, max(0, along - enemy.profile.radius_m - self.player_radius_m - stop_gap_m))
+        return limit
 
     def knock_back(self, enemy_id, direction, *, source="sword", throw=None):
         """명중 한 번의 감속 이동. 총탄은 행동을 끊지 않으며 강한 검 넉백을 덮지 않는다."""

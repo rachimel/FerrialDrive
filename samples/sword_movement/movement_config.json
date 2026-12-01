@@ -296,7 +296,11 @@
       100
     ],
     "easing": "linear",
-    "acceleration": "constant"
+    "acceleration": "constant",
+    "approach_stop": {
+      "lane_margin_m": 2.5,
+      "stop_gap_m": 1.0
+    }
   },
   "sword_effects": {
     "standby_tint_ratio": 0.65,
