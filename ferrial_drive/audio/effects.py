@@ -150,8 +150,10 @@ class SoundEffects:
                 self.dropped_layers += 1
                 continue
             self.voices[channel] = {"event": name, "loop": loop, "gain": layer_gain, "handle": handle}
-            if not loop and selected in self.tail_mix_budgets:
-                self.voices[channel].update(tail_sample=selected, base_volume=volume, current_volume=volume)
+            # 기준 키는 파일명 또는 사건명이다. 사건명이면 같은 사건의 서로 다른 변주 파일이 한 기준을 공유한다.
+            tail_key = selected if selected in self.tail_mix_budgets else name if name in self.tail_mix_budgets else None
+            if not loop and tail_key is not None:
+                self.voices[channel].update(tail_sample=tail_key, base_volume=volume, current_volume=volume)
             if layer_cooldown:
                 self.last_played[key] = self.time_seconds
             self.layer_counts[selected] = self.layer_counts.get(selected, 0) + 1
