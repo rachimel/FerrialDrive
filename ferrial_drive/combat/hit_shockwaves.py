@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from math import atan2, cos, hypot, isfinite, sin, tau
 from random import Random
 
+import numpy as np
+
 from .metal_debris import MetalDebris
 from .sword_burst import SwordBursts
 
@@ -28,6 +30,93 @@ class EnergyParticle:
     lifetime: float
     color: str
     rgb: tuple
+
+
+# 오브 저장 행: 원점 x·y, 이동 x·y, 반경, 탄생(초), 수명(초), 색 r·g·b, 색 번호
+ORB_ORIGIN_X, ORB_ORIGIN_Y, ORB_TRAVEL_X, ORB_TRAVEL_Y, ORB_RADIUS, ORB_BIRTH, ORB_LIFETIME = range(7)
+ORB_RED, ORB_GREEN, ORB_BLUE, ORB_COLOR_ID = range(7, 11)
+ORB_COLUMNS = 11
+
+
+class EnergyParticleStore:
+    """오브 상태를 고정 열의 numpy 배열로 보관한다. 리스트처럼 순회·추가·길이 조회가 된다."""
+
+    def __init__(self, capacity=MAX_ENERGY_PARTICLES):
+        self.data = np.empty((capacity, ORB_COLUMNS))
+        self.count = 0
+        self.colors = []
+        self._color_ids = {}
+
+    def __len__(self):
+        return self.count
+
+    def __bool__(self):
+        return self.count > 0
+
+    @property
+    def rows(self):
+        """살아 있는 행의 뷰. 다음 갱신·추가 전까지만 유효하다."""
+        return self.data[:self.count]
+
+    def _make(self, row):
+        return EnergyParticle((row[ORB_ORIGIN_X], row[ORB_ORIGIN_Y]), (row[ORB_TRAVEL_X], row[ORB_TRAVEL_Y]),
+                              row[ORB_RADIUS], row[ORB_BIRTH], row[ORB_LIFETIME],
+                              self.colors[int(row[ORB_COLOR_ID])], (row[ORB_RED], row[ORB_GREEN], row[ORB_BLUE]))
+
+    def __iter__(self):
+        return (self._make(row) for row in self.rows.tolist())
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return [self._make(row) for row in self.rows[index].tolist()]
+        return self._make(self.rows[index].tolist())
+
+    def color_id(self, color):
+        found = self._color_ids.get(color)
+        if found is None:
+            found = self._color_ids[color] = len(self.colors)
+            self.colors.append(color)
+        return found
+
+    def _reserve(self, count):
+        if count > len(self.data):
+            grown = np.empty((max(count, len(self.data) * 2), ORB_COLUMNS))
+            grown[:self.count] = self.data[:self.count]
+            self.data = grown
+
+    def add_rows(self, block):
+        """(n, 열) 행을 뒤에 붙인다. 호출자가 수 상한을 관리한다."""
+        end = self.count + len(block)
+        self._reserve(end)
+        self.data[self.count:end] = block
+        self.count = end
+
+    def append(self, particle):
+        self.extend((particle,))
+
+    def extend(self, particles):
+        block = [(*p.origin, *p.travel, p.radius, p.birth, p.lifetime, *p.rgb, self.color_id(p.color))
+                 for p in particles]
+        if block:
+            self.add_rows(np.array(block, dtype=float))
+
+    def trim_oldest(self, limit):
+        """상한을 넘으면 오래된 것부터 버린다."""
+        if self.count > limit:
+            self.data[:limit] = self.data[self.count - limit:self.count]
+            self.count = limit
+
+    def prune(self, now_seconds):
+        """now - birth < lifetime 인 행만 순서를 유지한 채 남긴다."""
+        rows = self.rows
+        keep = now_seconds - rows[:, ORB_BIRTH] < rows[:, ORB_LIFETIME]
+        kept = int(np.count_nonzero(keep))
+        if kept != self.count:
+            self.data[:kept] = rows[keep]
+            self.count = kept
+
+    def clear(self):
+        self.count = 0
 
 
 @dataclass(frozen=True)
@@ -109,7 +198,7 @@ class HitShockwaves:
 
     def reset(self):
         self.time_seconds = 0
-        self.particles = []
+        self.particles = EnergyParticleStore()
         self.waves = []
         self.last_emission = {}
         self.debris.reset()
@@ -119,7 +208,7 @@ class HitShockwaves:
         if not isfinite(seconds) or seconds < 0:
             raise ValueError("충격파 갱신 시간은 0 이상의 유한한 초다.")
         self.time_seconds += seconds
-        self.particles = [p for p in self.particles if self.time_seconds - p.birth < p.lifetime]
+        self.particles.prune(self.time_seconds)
         self.waves = [wave for wave in self.waves
                       if self.time_seconds - wave.created_seconds < wave.lifetime_seconds]
         self.debris.prune(self.time_seconds)
@@ -137,7 +226,8 @@ class HitShockwaves:
         phase = rng.random() * tau
         chosen = set(rng.sample(range(count), 4 if sword else 2)) if collect else set()
         carriers = []
-        start = len(self.particles)
+        scattered = []
+        color_id = self.particles.color_id(color)
         for i in range(count):
             angle = phase + (i + rng.uniform(-.32, .32)) * tau / count
             distance = reach * rng.uniform(.12, 1.) ** .68
@@ -148,14 +238,19 @@ class HitShockwaves:
             if not carried:
                 birth += ENERGY_PARTICLE_DELAY_SECONDS
                 radius *= ENERGY_PARTICLE_RADIUS_SCALE
-            (carriers if carried else self.particles).append(EnergyParticle(
-                origin, (cos(angle)*distance, sin(angle)*distance), radius, birth,
-                rng.uniform(*ENERGY_PARTICLE_LIFETIME_SECONDS), color, rgb))
+            lifetime = rng.uniform(*ENERGY_PARTICLE_LIFETIME_SECONDS)
+            if carried:
+                carriers.append(EnergyParticle(origin, (cos(angle)*distance, sin(angle)*distance), radius,
+                                               birth, lifetime, color, rgb))
+            else:
+                scattered.append((origin[0], origin[1], cos(angle)*distance, sin(angle)*distance, radius,
+                                  birth, lifetime, *rgb, color_id))
         if sword:
             # 검은 흩어지는 잔광을 절반만 남긴다. 흡수되는 오브와 총의 오브 수는 줄이지 않는다.
-            self.particles[start:] = self.particles[start::2]
-        if len(self.particles) > MAX_ENERGY_PARTICLES:
-            del self.particles[:-MAX_ENERGY_PARTICLES]
+            scattered = scattered[::2]
+        if scattered:
+            self.particles.add_rows(np.array(scattered, dtype=float))
+        self.particles.trim_oldest(MAX_ENERGY_PARTICLES)
         return tuple(carriers)
 
     def emit(self, origin, *, source="enemy", color="#9DDFEA", key=None, direction=(1, 0),
