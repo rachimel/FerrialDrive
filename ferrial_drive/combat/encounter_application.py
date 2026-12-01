@@ -143,6 +143,10 @@ class EncounterApplication(MovementApplication):
                                         break_settings=BreakSettings(**break_values), bounds_m=enemy_bounds_m)
         if placement is not None:
             self.encounter.clear_wins = placement.clear_wins
+        approach_stop = self.config.get("combat", {}).get("approach_stop")
+        if self.combat and approach_stop:
+            self.combat.advance_limit = lambda position_m, direction: self.encounter.advance_limit_m(
+                Vec2(*position_m), Vec2(*direction), **approach_stop)
         self.encounter_view = None
         self.enemy_sprite_bounds = {}
         self.crowd_atlas_enabled = crowd_atlas_enabled

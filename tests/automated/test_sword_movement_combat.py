@@ -76,6 +76,30 @@ class MovementCombatTests(unittest.TestCase):
                             bridge.update(1 / fps, (0, 0), (1, 0), dash=dash)
                         self.assertAlmostEqual(bridge.controller.distance_m, speed * duration)
 
+    def test_normal_attack_stops_at_advance_limit_and_dash_or_boost_ignore_it(self):
+        for fps in (30, 60, 144):
+            bridge = combat(acceleration="constant")
+            start_x = bridge.controller.position_m[0]
+            stop_x = start_x + 6
+            bridge.advance_limit = lambda position, direction: max(0, stop_x - position[0])
+            bridge.request_attack((1, 0))
+            for _ in range(fps):
+                bridge.update(1 / fps, (0, 0), (1, 0))
+            self.assertAlmostEqual(bridge.controller.position_m[0], stop_x)
+
+        bridge = combat(acceleration="constant")
+        bridge.advance_limit = lambda position, direction: 0
+        bridge.request_attack((1, 0))
+        bridge.update(.1, (0, 0), (1, 0), dash=True)
+        self.assertGreater(bridge.controller.distance_m, 0)
+
+        bridge = combat(acceleration="constant")
+        bridge.advance_limit = lambda position, direction: 0
+        bridge.request_attack((1, 0))
+        bridge.request_boost((1, 0), (1, 0))
+        bridge.update(.1, (0, 0), (1, 0))
+        self.assertGreater(bridge.controller.distance_m, 0)
+
     def test_held_attack_repeats_all_four_strikes(self):
         bridge = combat()
         sequence = []
