@@ -104,12 +104,13 @@ class TrainingRun:
         self.director.advance()
         self._take_started()
 
-    def complete(self, objective_id):
-        """판정을 정하지 않은 목표(표적·드론 등)는 실행부가 직접 완료를 알린다."""
+    def complete(self, objective_id, *, failed=False):
+        """실행부가 목표의 끝을 알린다. 실패한 목표는 재시도 항목에서 다시 열리며 완료 시 문을 열지 않는다."""
         if objective_id in self.director.completed:
             return
-        self.director.complete(objective_id)
-        self.gate_commands += [(gate, True) for gate in self.objectives[objective_id].open_on_complete]
+        self.director.complete(objective_id, failed=failed)
+        if not failed:
+            self.gate_commands += [(gate, True) for gate in self.objectives[objective_id].open_on_complete]
         if self.latest == objective_id:
             self.latest = next(reversed(self.director.active), None)
         self._take_started()
@@ -121,8 +122,13 @@ class TrainingRun:
             if objective.event != event or (objective.enemy and objective.enemy != enemy_id):
                 continue
             if event == "defense":
-                self.director.set_flag(DEFENSE_FLAGS[bool(success)])
-            self.complete(objective_id)
+                # 실패하면 꾸중 대사 뒤 objective_retry 항목에서 다시 연다. 첫 시도 성공만 칭찬한다.
+                self.director.clear_flag(DEFENSE_FLAGS[False])
+                if not success:
+                    self.director.set_flag(DEFENSE_FLAGS[False])
+                elif objective_id not in self.director.retried:
+                    self.director.set_flag(DEFENSE_FLAGS[True])
+            self.complete(objective_id, failed=not success)
 
     def wants(self, event):
         """진행 중인 목표가 이 사건을 기다리면 참이다."""

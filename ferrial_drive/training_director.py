@@ -6,6 +6,7 @@
 - `none`: 표시하지 않는다.
 `objective_start`는 목표를 시작하고 바로 다음 항목으로 넘어간다. `objective_wait`는 그 목표가
 끝날 때까지 기다린다. `when` 조건은 항목에 도달한 순간의 플래그로 판정한다.
+`objective_retry`는 그 항목을 지날 때 목표가 실패로 끝났으면 목표를 다시 열고 대기 항목으로 돌아간다.
 """
 
 from dataclasses import dataclass
@@ -43,8 +44,15 @@ class TrainingDirector:
         self.started = []  # 시작 순서. 실행부가 pop_started()로 가져간다.
         self.active = {}  # 진행 중인 목표 id → 목표 문안
         self.completed = set()
+        self.failed = set()  # 실패로 끝난 목표. objective_retry 항목에서 다시 연다.
+        self.retried = set()  # 한 번 이상 다시 연 목표
+        self._start_texts = {}
         self.auto_remaining = 0.0
         self.step = None
+        for index, beat in enumerate(self.beats):
+            if beat.objective_retry and not any(earlier.objective_wait == beat.objective_retry
+                                                for earlier in self.beats[:index]):
+                raise ValueError(f"재시도 항목 앞에 같은 목표의 대기 항목이 없다: {beat.objective_retry}")
         self._settle()
 
     @property
@@ -62,10 +70,14 @@ class TrainingDirector:
     def clear_flag(self, name):
         self.flags.discard(name)
 
-    def complete(self, objective):
-        """실행부가 목표 달성을 알린다. 시작하지 않은 목표도 미리 완료로 기록한다."""
+    def complete(self, objective, *, failed=False):
+        """실행부가 목표의 끝을 알린다. 시작하지 않은 목표도 미리 완료로 기록한다.
+
+        `failed`면 다음 대사로 넘어가되, 이후 같은 목표의 `objective_retry` 항목에서 다시 연다.
+        """
         self.active.pop(objective, None)
         self.completed.add(objective)
+        (self.failed.add if failed else self.failed.discard)(objective)
         if self.step.mode == "wait" and self.step.objective == objective:
             self.position += 1
             self._settle()
@@ -77,8 +89,7 @@ class TrainingDirector:
     def advance(self):
         """ADV 대화창을 넘긴다. 다른 상태에서는 무시한다."""
         if self.step.mode == "adv":
-            self.position += 1
-            self._settle()
+            self._leave()
 
     def update(self, seconds):
         if not isfinite(seconds) or seconds < 0:
@@ -89,8 +100,23 @@ class TrainingDirector:
             seconds -= used
             if self.auto_remaining > 1e-9:
                 break
+            self._leave()
+
+    def _leave(self):
+        """보여 준 항목을 지난다. 재시도 항목이면 실패한 목표의 대기로 돌아간다."""
+        beat = self.beats[self.position]
+        objective = beat.objective_retry
+        if objective and objective in self.failed:
+            self.failed.discard(objective)
+            self.completed.discard(objective)
+            self.retried.add(objective)
+            self.active[objective] = self._start_texts.get(objective, "")
+            self.started.append(objective)
+            self.position = max(index for index in range(self.position)
+                                if self.beats[index].objective_wait == objective)
+        else:
             self.position += 1
-            self._settle()
+        self._settle()
 
     def _settle(self):
         """표시하지 않는 항목과 목표 시작을 처리하고 다음으로 보여 줄 항목에서 멈춘다."""
@@ -101,6 +127,7 @@ class TrainingDirector:
                 continue
             if beat.objective_start:
                 objective = beat.objective_start
+                self._start_texts[objective] = beat.text
                 if objective not in self.completed:
                     self.active[objective] = beat.text
                     self.started.append(objective)
@@ -111,6 +138,9 @@ class TrainingDirector:
                 self.position += 1
                 continue
             display = beat_display(beat)
+            if display == "none" and beat.objective_retry:
+                self._leave()
+                return
             if display == "adv":
                 self.step = TrainingStep("adv", beat)
                 return

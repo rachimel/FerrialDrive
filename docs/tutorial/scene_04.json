@@ -372,7 +372,8 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "다시.",
-        "when": "defense_failed"
+        "when": "defense_failed",
+        "objective_retry": "defense"
       },
       {
         "kind": "dialogue",
@@ -839,7 +840,8 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Again.",
-        "when": "defense_failed"
+        "when": "defense_failed",
+        "objective_retry": "defense"
       },
       {
         "kind": "dialogue",

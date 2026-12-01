@@ -114,6 +114,40 @@ class TrainingRunTests(unittest.TestCase):
         self.assertIn("봤는데 왜 맞아?", texts)
         self.assertNotIn("좋아. 공격은 제대로 읽었네.", texts)
 
+    def play_defense(self, results):
+        """방어 결과를 차례로 알리고, 방어 단계를 벗어날 때까지 본 ADV 대사를 반환한다."""
+        self.reach_wait("defense")
+        results, texts = list(results), []
+        for _ in range(300):
+            step = self.run.director.step
+            if step.mode == "adv":
+                texts.append(step.beat.text)
+                self.run.advance()
+            elif step.mode == "auto":
+                self.run.update(30, controller(self.start))
+            elif step.objective == "defense":
+                self.assertTrue(self.run.wants("defense"))
+                self.run.notify("defense", "D1", success=results.pop(0))
+            else:
+                break
+        self.assertEqual(results, [])
+        self.assertEqual(self.run.director.step.objective, "counter")
+        return texts
+
+    def test_failed_defense_repeats_until_success(self):
+        texts = self.play_defense([False, False, True])
+        self.assertEqual(texts.count("봤는데 왜 맞아?"), 2)
+        self.assertEqual(texts.count("다시."), 2)
+        # 다시 해서 성공하면 첫 시도 칭찬은 하지 않는다.
+        self.assertNotIn("좋아. 공격은 제대로 읽었네.", texts)
+        self.assertIn("defense", self.run.director.retried)
+        self.assertEqual(self.run.panel(self.start)[0], "드론에 반격")
+
+    def test_first_try_defense_is_praised_without_retry(self):
+        texts = self.play_defense([True])
+        self.assertIn("좋아. 공격은 제대로 읽었네.", texts)
+        self.assertNotIn("다시.", texts)
+
     def test_adv_dialogue_freezes_time(self):
         self.assertEqual(self.run.director.step.mode, "adv")
         beat = self.run.director.step.beat

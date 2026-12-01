@@ -80,6 +80,33 @@ class TrainingDirectorTests(unittest.TestCase):
         director.advance()
         self.assertEqual(director.step.beat.text, "잘 읽었네.")
 
+    def test_retry_reopens_a_failed_objective(self):
+        director = TrainingDirector([
+            beat("cue", "목표", objective_start="guard"),
+            beat("narration", "대기", objective_wait="guard"),
+            beat("dialogue", "왜 맞아?", when="failed"),
+            beat("dialogue", "다시.", when="failed", objective_retry="guard"),
+            beat("dialogue", "좋아."),
+        ])
+        director.pop_started()
+        director.set_flag("failed")
+        director.complete("guard", failed=True)
+        self.assertEqual(director.step.beat.text, "왜 맞아?")
+        director.advance()
+        director.advance()
+        self.assertEqual((director.step.mode, director.step.objective), ("wait", "guard"))
+        self.assertEqual(director.pop_started(), ["guard"])
+        self.assertEqual(director.active, {"guard": "목표"})
+        director.clear_flag("failed")
+        director.complete("guard")
+        self.assertEqual(director.step.beat.text, "좋아.")
+        self.assertEqual(director.retried, {"guard"})
+
+    def test_retry_needs_an_earlier_wait(self):
+        with self.assertRaises(ValueError):
+            TrainingDirector([beat("dialogue", "다시.", objective_retry="guard"),
+                              beat("narration", "대기", objective_wait="guard")])
+
     def test_invalid_time_is_rejected(self):
         director = TrainingDirector([beat("dialogue", "좋아.", display="auto")])
         for value in (-1, float("nan")):
