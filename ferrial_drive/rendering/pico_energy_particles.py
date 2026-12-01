@@ -49,6 +49,12 @@ ORB_ROW = Struct("=12f")  # 행 규격(12 float32). 패킹은 pack_orb_rows가 �
 ORB_BATCH_SIZE = 1024
 
 
+def quad_index_buffer(quads):
+    """사각형 quads개(정점 4개씩)의 삼각형 색인 int32 배열. 한 사각형은 0,1,2,0,2,3이다."""
+    corners = np.array((0, 1, 2, 0, 2, 3), dtype=np.int32)
+    return (np.arange(quads, dtype=np.int32)[:, None] * 4 + corners[None, :]).ravel()
+
+
 def pack_orb_rows(rows, now, origin, zoom, width, height):
     """오브 저장 행에서 화면에 보이는 인스턴스 행(float32, n x 12)을 순서대로 만든다."""
     dx, dy = origin
@@ -160,8 +166,7 @@ class PicoEnergyParticles:
             return
         self.capacity = max(32, count, self.capacity * 2)
         self.vertices = (p.SDL_Vertex * (8*self.capacity))()
-        self.indices = (c_int * (12*self.capacity))(*(
-            4*q+i for q in range(2*self.capacity) for i in (0, 1, 2, 0, 2, 3)))
+        self.indices = (c_int * (12*self.capacity)).from_buffer_copy(quad_index_buffer(2*self.capacity))
         for i, v in enumerate(self.vertices):
             v.tex_coord.x, v.tex_coord.y = ((0, 0), (1, 0), (1, 1), (0, 1))[i % 4]
 
