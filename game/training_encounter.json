@@ -6,6 +6,7 @@
     "sprite_scale": 1.25,
     "shared_frame_distance_m": 0,
     "enemy_primary_part_sprites": [
+      "../data/runtime/part_motion/enemy_combined_r04/enemy_parts.json",
       "../data/runtime/part_motion/enemy_combined_r03/enemy_parts.json",
       "../data/runtime/part_motion/enemy_combined_r01/enemy_parts.json"
     ],
@@ -45,7 +46,7 @@
       "melee_windup_seconds": 0.8, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6
     },
     "training_drone": {
-      "name": "Training Drone", "kind": "humanoid", "health": 4000, "passive": true,
+      "name": "Training Drone", "kind": "drone", "health": 4000, "passive": true,
       "radius_m": 2.5, "height_pixels": 48, "hit_radius_pixels": 34,
       "speed_mps": 24, "melee_reach_m": 11, "melee_damage": 40,
       "preferred_range_m": 9, "fire_range_m": 10, "shot_damage": 10,

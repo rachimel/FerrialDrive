@@ -791,7 +791,7 @@ class EncounterView:
             muzzle = (muzzle_x, muzzle_y) if placeholder else None
             self._draw_active_attack(enemy, zoom, muzzles, muzzle, ranged_effects)
         if self.show_enemy_labels:
-            top = y - (56 if profile.kind == "humanoid" else 38) * zoom
+            top = y - (56 if profile.kind in ("humanoid", "drone") else 38) * zoom
             phase = "move" if motion == "move" else "stagger" if motion == "hit" else enemy.phase
             labels.append((enemy, x, top if sprite_top is None else sprite_top - 7 * zoom, color, phase))
 
@@ -840,6 +840,12 @@ class EncounterView:
             self.polygon(points, color)
             for sign in (-1, 1):
                 r.line(x + sign * 12 * zoom, y, x + sign * 26 * zoom, foot + bob, color)
+        elif enemy.profile.kind == "drone":
+            # 동체와 좌우 덕트팬. 지면선과 떨어진 높이로 부양을 표시한다.
+            hover = y - 18 * zoom + bob
+            r.rect(Rect(x - 20 * zoom, hover - 16 * zoom, 40 * zoom, 30 * zoom), color, .9)
+            for sign in (-1, 1):
+                r.rect(Rect(x + sign * 34 * zoom - 12 * zoom, hover - 6 * zoom, 24 * zoom, 14 * zoom), "#5F717C")
         elif enemy.profile.kind == "medium":
             r.rect(Rect(x - 30 * zoom, y - 19 * zoom, 60 * zoom, 38 * zoom), color, .85)
             for sign in (-1, 1):

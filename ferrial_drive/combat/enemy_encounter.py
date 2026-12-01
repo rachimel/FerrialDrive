@@ -13,7 +13,7 @@ from .enemy_steering import MELEE_ATTACK, pursuit, ranged_recovery
 from .numeric_runtime import configure_combat_blas
 
 
-ENEMY_KINDS = ("small", "medium", "humanoid")
+ENEMY_KINDS = ("small", "medium", "humanoid", "drone")
 MIN_BATCH_ENEMIES = 8
 # 제압 타이머를 멈출 때 보장하는 남은 시간. 갱신 한 번에 풀리지 않을 만큼 크다.
 MIN_HELD_BREAK_SECONDS = .5
@@ -85,7 +85,7 @@ class EnemyProfile:
 
     def __post_init__(self):
         if self.kind not in ENEMY_KINDS:
-            raise ValueError("적 유형은 small/medium/humanoid다.")
+            raise ValueError("적 유형은 small/medium/humanoid/drone이다.")
         for name in ("health", "melee_damage", "shot_damage"):
             if type(getattr(self, name)) is not int or getattr(self, name) <= 0:
                 raise ValueError("적 HP·피해량은 양수 정수다.")
@@ -155,11 +155,11 @@ class EnemyEncounter:
         self.knockback_seconds = reaction.get("duration_seconds", .12)
         self.death_seconds = reaction.get("death_seconds", .22)
         self.sprite_death_seconds = {}
-        self.knockback_distances = {"small": 3, "medium": 1.4, "humanoid": .7,
+        self.knockback_distances = {"small": 3, "medium": 1.4, "humanoid": .7, "drone": .7,
                                    **reaction.get("distance_m_by_kind", {})}
         gun = settings.get("gun_knockback", {})
         self.gun_knockback_seconds = gun.get("duration_seconds", .06)
-        self.gun_knockback_distances = {"small": .3, "medium": .14, "humanoid": .07,
+        self.gun_knockback_distances = {"small": .3, "medium": .14, "humanoid": .07, "drone": .07,
                                        **gun.get("distance_m_by_kind", {})}
         if not all(isfinite(value) and value > 0 for value in
                    (self.knockback_seconds, self.death_seconds, *self.knockback_distances.values(),

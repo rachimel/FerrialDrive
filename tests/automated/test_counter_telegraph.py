@@ -30,7 +30,7 @@ class TelegraphTests(unittest.TestCase):
         for name in ("samples/combat_test_v1_5/encounter.json", "game/training_encounter.json"):
             settings = json.loads((ROOT / name).read_text(encoding="utf-8"))
             for profile in settings["profiles"].values():
-                expected = {"small": .7, "medium": .9, "humanoid": .8}[profile["kind"]]
+                expected = {"small": .7, "medium": .9, "humanoid": .8, "drone": .8}[profile["kind"]]
                 self.assertEqual((profile["melee_windup_seconds"], profile["cue_lead_seconds"]), (expected, .45))
         encounter = world()
         enemy = encounter.enemies["test"]
