@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [ADV 메뉴 아이콘](2026-12-01-adv-menu-icons.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-adv-menu-icons:scope]], U1의 원문 [[FDLOG_MISSING_SOURCE:FDLOG-20261201-adv-menu-icons:U1]], U2·U3의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-adv-menu-icons:U2]] [[FDLOG_MISSING_REASON:FDLOG-20261201-adv-menu-icons:U3]], 반영 크기의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261201-adv-menu-icons:U3]]. 검색 단서: “아이콘이 좀 있으면”, “C안 적용”, “해상도 좀 올려”.
 - [ADV 장소 자막](2026-12-01-adv-location-title.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-adv-location-title:scope]], U1·U2의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-adv-location-title:U1-U2]], A2·A3의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261201-adv-location-title:A2-A3]]. 검색 단서: “콜옵 식”, “A안으로 가자”.
 - [로제 팔짱 가슴 맞춤과 포즈 전환 곡선](2026-11-30-rose-chest-match-transition.md)의 U1~U3 이유 [[FDLOG_MISSING_REASON:FDLOG-20261130-rose-chest-match-transition:U1-U3]]. 검색 단서: “가슴이 달라”, “더 손보자”, “가슴 크기를 오른쪽에 맞춰”.
 - [실행 환경 설치 스크립트](2026-11-30-setup-script.md)의 요청 시각은 [[FDLOG_MISSING_TIME:FDLOG-20261130-setup-script:U1]], 이유는 [[FDLOG_MISSING_REASON:FDLOG-20261130-setup-script:U1]]. 검색 단서: “bat 같은거 동봉하자”, “필요한 확장 모듈들”.
