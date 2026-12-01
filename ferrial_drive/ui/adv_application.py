@@ -18,6 +18,9 @@ from ferrial_drive.ui.adv_fonts import DialogueFont, DialogueFonts, FontFace
 from ferrial_drive.ui.adv_location_title import (
     FONT_FILES as LOCATION_FONT_FILES, FONT_SIZES as LOCATION_FONT_SIZES, LocationTitle, draw_location_title,
 )
+from ferrial_drive.ui.adv_menu_icons import (
+    ICON_LABEL_GAP_PIXELS, ICON_LABEL_PIXELS, ICON_ONLY_PIXELS, AdvMenuIcons,
+)
 from ferrial_drive.ui.adv_opening import AdvOpeningBackground, OPENING_FADE_SECONDS
 from ferrial_drive.ui.adv_tv_effect import (
     OFF_TOTAL_SECONDS, TV_NEWS_EFFECT, AdvTvEffect, power_off_state,
@@ -115,6 +118,7 @@ class AdvApplication:
         self.dialogue_scale = 1.0
         self.dialogue_fonts = None
         self.dialogue_controls = None
+        self.menu_icons = None
         self.visible_characters = 0.0
         self.location_title = None
         self.advance_hint_seconds = 0.0
@@ -147,6 +151,8 @@ class AdvApplication:
             lambda: self._show_notice("글꼴 크기를 18~64로 입력한다.", "Enter a font size from 18 to 64."),
         )
         self._create_gradient()
+        if not self.preview:
+            self.menu_icons = AdvMenuIcons(self.renderer)
         self._apply_dialogue_style(AdvDialogueStyle())
         audio_unavailable = False
         if not self.mute:
@@ -185,6 +191,9 @@ class AdvApplication:
         if self.gradient:
             self.renderer.pico.SDL_DestroyTexture(self.gradient)
             self.gradient = None
+        if self.menu_icons is not None:
+            self.menu_icons.close()
+            self.menu_icons = None
         if self.renderer is not None:
             self.renderer.close()
             self.renderer = None
@@ -771,6 +780,17 @@ class AdvApplication:
             for index, (action, label) in enumerate(controls)
         ]
 
+    def _draw_menu_button(self, button, rect, label_y, color, *, expanded):
+        """평소에는 아이콘만, 호버하거나 켜 둔 항목은 아이콘과 이름을 함께 가운데에 둔다."""
+        size = ICON_LABEL_PIXELS if expanded else ICON_ONLY_PIXELS
+        width = size
+        if expanded:
+            width += ICON_LABEL_GAP_PIXELS + self.renderer.text_size(button.label, "menu")[0]
+        left = round(rect.x + (rect.width - width) / 2)
+        self.menu_icons.draw(button.action, left, rect.y + (rect.height - size) / 2, size, color)
+        if expanded:
+            self.renderer.text(button.label, left + size + ICON_LABEL_GAP_PIXELS, label_y, "menu", color)
+
     def _draw_controls(self, *, offset=(0, 0)):
         menu = self.playback is not None and not self.overlay
         role = "menu" if menu else "small"
@@ -791,6 +811,8 @@ class AdvApplication:
                 if getattr(self.options, button.action):
                     self.renderer.text("✓", box.x + 16, label_y, "small", color, align="center")
                 self.renderer.text(button.label, rect.x + 68, label_y, "small", color)
+            elif menu:
+                self._draw_menu_button(button, rect, label_y, color, expanded=selected or hovered)
             else:
                 self.renderer.text(button.label, rect.x + rect.width / 2, label_y, role, color, align="center")
 
