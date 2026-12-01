@@ -34,12 +34,25 @@ class CombatStage:
         objectives = Path(path).with_name(f"{Path(path).stem}_objectives.json")
         self.objectives = load_objectives(objectives, path) if objectives.is_file() else None
         self.hud = None
+        self._start = self.layout.player_start
         # 실행부의 바닥 자리를 대신하므로 지면색 표본이 있음을 알린다.
         self.colors = True
 
     @property
     def player_start(self):
-        return self.layout.player_start
+        return self._start
+
+    def begin_encounter(self, name):
+        """맵 JSON `encounters`의 배치로 시작점을 바꾸고 배치를 반환한다.
+
+        교전 배치는 훈련 목표 순서의 중간에서 시작하므로 목표 패널은 표시하지 않는다.
+        """
+        placement = self.layout.encounters.get(name)
+        if placement is None:
+            raise ValueError(f"맵에 교전 배치가 없다: {name}")
+        self._start = placement.player_start
+        self.objectives = None
+        return placement
 
     def constrain(self, position_m, target_m):
         """이동 조작기의 위치 제한. 벽과 문짝을 따라 미끄러진 위치를 반환한다."""

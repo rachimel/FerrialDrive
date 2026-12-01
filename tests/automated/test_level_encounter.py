@@ -1,0 +1,119 @@
+"""튜토리얼 맵의 평가 교전 배치와 적·적 탄환의 직사각형 경계를 확인한다."""
+
+import json
+from pathlib import Path
+import unittest
+
+from ferrial_drive.combat.enemy_encounter import EnemyEncounter, EnemyProjectile, _movement_batch
+from ferrial_drive.combat.geometry import Vec2
+from ferrial_drive.level.collision import MapCollision
+from ferrial_drive.level.layout import contains, load_layout
+
+ROOT = Path(__file__).resolve().parents[2]
+MAP = ROOT / "game/tutorial_map.json"
+GAME_ENCOUNTER = ROOT / "game/training_encounter.json"
+ENCOUNTER = ROOT / "samples/combat_test_v1_5/encounter.json"
+BOUNDS = (600.0, 50.0, 900.0, 400.0)
+
+
+def bounded(count, position=(880, 380)):
+    settings = json.loads(ENCOUNTER.read_text(encoding="utf-8"))
+    settings["spawns"] = [{"id": str(i), "profile": "small", "position_m": [position[0] - i * 3, position[1]]}
+                          for i in range(count)]
+    return EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5, bounds_m=BOUNDS)
+
+
+class EvaluationPlacementTests(unittest.TestCase):
+    def setUp(self):
+        self.layout = load_layout(MAP)
+        self.placement = self.layout.encounters["evaluation"]
+
+    def test_bounds_are_the_arena_rectangle(self):
+        arena = next(zone for zone in self.layout.zones if zone.surface_id == "arena")
+        xs, ys = [p[0] for p in arena.polygon], [p[1] for p in arena.polygon]
+        self.assertEqual(self.placement.enemy_bounds_m, (min(xs), min(ys), max(xs), max(ys)))
+
+    def test_player_starts_inside_the_arena_clear_of_walls(self):
+        start = self.placement.player_start
+        arena = next(zone for zone in self.layout.zones if zone.surface_id == "arena")
+        self.assertTrue(contains(arena.polygon, start))
+        collision = MapCollision(self.layout)
+        self.assertEqual(collision.move(start, start, 2.5), start)
+
+    def test_game_encounter_spawns_fit_the_arena(self):
+        settings = json.loads(GAME_ENCOUNTER.read_text(encoding="utf-8"))
+        settings["spawns"] = [dict(row) for row in self.placement.spawns]
+        encounter = EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5,
+                                   bounds_m=self.placement.enemy_bounds_m)
+        self.assertEqual(set(encounter.enemies), {"H1"})
+
+    def test_unknown_zone_is_rejected(self):
+        from tempfile import TemporaryDirectory
+
+        data = json.loads(MAP.read_text(encoding="utf-8"))
+        data["encounters"]["evaluation"]["enemy_zone"] = "missing"
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "map.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_layout(path)
+
+
+class EnemyBoundsTests(unittest.TestCase):
+    def test_default_bounds_are_the_whole_ground(self):
+        settings = json.loads(ENCOUNTER.read_text(encoding="utf-8"))
+        settings["spawns"] = [{"id": "a", "profile": "small", "position_m": [500, 500]}]
+        self.assertEqual(EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5).bounds_m,
+                         (0.0, 0.0, 1000, 1000))
+
+    def test_invalid_bounds_and_outside_spawns_are_rejected(self):
+        for bounds in ((900, 50, 600, 400), (0, 0, float("nan"), 10), (0, 0, 10)):
+            with self.subTest(bounds=bounds), self.assertRaises(ValueError):
+                settings = json.loads(ENCOUNTER.read_text(encoding="utf-8"))
+                settings["spawns"] = [{"id": "a", "profile": "small", "position_m": [5, 5]}]
+                EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5, bounds_m=bounds)
+        with self.assertRaises(ValueError):
+            bounded(1, position=(950, 200))
+
+    def check_chase_stays_inside(self, encounter):
+        # 경계 밖 남동쪽의 플레이어를 쫓아도 몸체는 경계 안쪽 반지름 위치에 멈춘다.
+        player = (980.0, 480.0)
+        for _ in range(240):
+            encounter.advance(1 / 60, player, player)
+        for enemy in encounter.enemies.values():
+            radius = enemy.profile.radius_m
+            x, y = enemy.position_m.x, enemy.position_m.y
+            self.assertTrue(BOUNDS[0] + radius - 1e-6 <= x <= BOUNDS[2] - radius + 1e-6, x)
+            self.assertTrue(BOUNDS[1] + radius - 1e-6 <= y <= BOUNDS[3] - radius + 1e-6, y)
+        self.assertTrue(any(abs(enemy.position_m.x - (BOUNDS[2] - enemy.profile.radius_m)) < 1e-6
+                            for enemy in encounter.enemies.values()))
+
+    def test_scalar_chase_stays_inside(self):
+        encounter = bounded(1)
+        self.assertIsNone(encounter.movement_batch)
+        self.check_chase_stays_inside(encounter)
+
+    def test_batch_chase_stays_inside(self):
+        encounter = bounded(8)
+        if encounter.movement_batch is None:
+            self.skipTest("Numba 배치 미사용")
+        self.check_chase_stays_inside(encounter)
+
+    def test_projectiles_expire_at_the_bounds_in_both_paths(self):
+        scalar = bounded(1)
+        native = bounded(1)
+        native.movement_batch = _movement_batch(8)
+        if native.movement_batch is None:
+            self.skipTest("Numba 배치 미사용")
+        for encounter in (scalar, native):
+            for name, x, y in (("inside", 700, 200), ("leaves", 898, 200), ("left", 601, 300)):
+                direction = Vec2(-1, 0) if name == "left" else Vec2(1, 0)
+                encounter.projectiles.append(EnemyProjectile(name, Vec2(x, y), Vec2(x, y), direction,
+                                                             300, 120, 17))
+            encounter._advance_projectiles(.05, Vec2(100, 900), Vec2(100, 900))
+        self.assertEqual([bullet.owner for bullet in scalar.projectiles], ["inside"])
+        self.assertEqual(list(scalar.projectiles), list(native.projectiles))
+
+
+if __name__ == "__main__":
+    unittest.main()

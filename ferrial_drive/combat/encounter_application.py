@@ -87,7 +87,8 @@ MELEE_CUE_AUDIBLE_MARGIN_M = 15
 
 class EncounterApplication(MovementApplication):
     def __init__(self, config_path, *, encounter_path, enemy_count=None, enemy_spacing_m=12,
-                 crowd_atlas_enabled=True, player_hp=None, enable_break_assault=False, practice_shotgun=False, **options):
+                 crowd_atlas_enabled=True, player_hp=None, enable_break_assault=False, practice_shotgun=False,
+                 map_encounter=None, **options):
         self.initial_player_health = Health(player_hp, player_hp) if player_hp is not None else None
         self.practice_shotgun = practice_shotgun
         super().__init__(config_path, **options)
@@ -100,6 +101,16 @@ class EncounterApplication(MovementApplication):
         self.config.get("sword_effects", {})["targets"] = []
         self.encounter_path = Path(encounter_path).resolve()
         settings = read_json(self.encounter_path)
+        enemy_bounds_m = None
+        if map_encounter is not None:
+            # 맵이 정한 위치에 교전 JSON의 적 능력치를 놓는다. 적과 적 탄환은 지정 구역 안에 머문다.
+            if self.stage is None:
+                raise ValueError("맵 교전 배치에는 map_path가 필요하다.")
+            placement = self.stage.begin_encounter(map_encounter)
+            settings["spawns"] = [dict(row) for row in placement.spawns]
+            enemy_bounds_m = placement.enemy_bounds_m
+            self.controller.spawn_m = placement.player_start
+            self.controller.reset()
         if enemy_count is not None:
             settings["spawns"] = crowd_spawns(settings["spawns"], enemy_count, enemy_spacing_m,
                                                self.controller.position_m, self.controller.settings.map_size_m)
@@ -118,7 +129,7 @@ class EncounterApplication(MovementApplication):
         self.encounter = EnemyEncounter(settings, map_size_m=self.controller.settings.map_size_m,
                                         player_radius_m=self.controller.settings.radius_m, registry=self.entities,
                                         projectiles=self.projectile_storage,
-                                        break_settings=BreakSettings(**break_values))
+                                        break_settings=BreakSettings(**break_values), bounds_m=enemy_bounds_m)
         self.encounter_view = None
         self.enemy_sprite_bounds = {}
         self.crowd_atlas_enabled = crowd_atlas_enabled
