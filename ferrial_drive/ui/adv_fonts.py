@@ -50,7 +50,7 @@ class DialogueFonts:
         for key in dict.fromkeys((font, "suite")):
             family = self.catalog[key]
             specs[self._role("body", key, size)] = family.regular, size
-            specs[self._role("speaker", key, size)] = family.bold or family.regular, round(size * 0.7)
+            specs[self._role("speaker", key, size)] = family.bold or family.regular, size
 
         pico, fonts = self.renderer.pico, self.renderer.fonts
         opened = {}

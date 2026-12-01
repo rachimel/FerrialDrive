@@ -39,7 +39,7 @@ OPENING_ART_DIR = ROOT / "data" / "runtime" / "adv"
 FONT_PATH = ROOT / "data" / "fonts" / "SUITE-otf" / "SUITE-Regular.otf"
 DIALOGUE_FONTS = {
     "suite": DialogueFont(ADV_DIALOGUE_FONTS["suite"], FontFace(FONT_PATH),
-                          FontFace(FONT_PATH.with_name("SUITE-Bold.otf"))),
+                          FontFace(FONT_PATH.with_name("SUITE-ExtraBold.otf"))),
     "s_core_dream": DialogueFont(
         ADV_DIALOGUE_FONTS["s_core_dream"], FontFace(FONT_PATH.parent.parent / "s_core_dream" / "SCDream4.otf"),
         FontFace(FONT_PATH.parent.parent / "s_core_dream" / "SCDream6.otf"),
@@ -76,6 +76,8 @@ SCENE_MENU_BUTTON_WIDTH_PIXELS = 140
 SCENE_MENU_GAP_PIXELS = 16
 DIALOGUE_LINE_COUNT = 3
 DIALOGUE_LINE_PIXELS = 60
+SPEAKER_MAX_HEIGHT_PIXELS = 60
+SPEAKER_OFFSET_PIXELS = 66
 ADVANCE_HINT_PERIOD_SECONDS = 1.2
 ADVANCE_HINT_FLOAT_PIXELS = 5
 ADVANCE_HINT_TOP_INSET_PIXELS = 23
@@ -994,8 +996,8 @@ class AdvApplication:
         if beat.speaker:
             name = _display_speaker(beat.speaker)
             _, height = renderer.text_size(name, self.dialogue_speaker_role, bold=self.dialogue_speaker_bold)
-            scale = min(1.0, 50 / height)
-            text(name, TEXT_AREA.x, y - 54, self.dialogue_speaker_role, self.colors["speaker"],
+            scale = min(1.0, SPEAKER_MAX_HEIGHT_PIXELS / height)
+            text(name, TEXT_AREA.x, y - SPEAKER_OFFSET_PIXELS, self.dialogue_speaker_role, self.colors["speaker"],
                           scale=scale, bold=self.dialogue_speaker_bold)
         body_role = self.dialogue_body_role
         scale = self.dialogue_scale
