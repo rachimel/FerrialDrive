@@ -4,6 +4,11 @@ from ctypes import byref, c_float, c_int, c_ubyte
 from math import hypot
 from struct import Struct
 
+import numpy as np
+
+from ferrial_drive.combat.hit_shockwaves import (
+    ORB_BIRTH, ORB_BLUE, ORB_GREEN, ORB_LIFETIME, ORB_ORIGIN_X, ORB_ORIGIN_Y, ORB_RADIUS, ORB_RED,
+    ORB_TRAVEL_X, ORB_TRAVEL_Y)
 from .canvas import renderer_name
 from .gl_pass import SdlOpenGLPass
 from .primitive_batch import PrimitiveInstances
@@ -40,8 +45,34 @@ void main() {
 """
 
 
-ORB_ROW = Struct("=12f")
+ORB_ROW = Struct("=12f")  # 행 규격(12 float32). 패킹은 pack_orb_rows가 한다.
 ORB_BATCH_SIZE = 1024
+
+
+def pack_orb_rows(rows, now, origin, zoom, width, height):
+    """오브 저장 행에서 화면에 보이는 인스턴스 행(float32, n x 12)을 순서대로 만든다."""
+    dx, dy = origin
+    t = (now - rows[:, ORB_BIRTH]) / rows[:, ORB_LIFETIME]
+    x = dx + rows[:, ORB_ORIGIN_X] * zoom
+    y = dy + rows[:, ORB_ORIGIN_Y] * zoom
+    travel_x = rows[:, ORB_TRAVEL_X] * zoom
+    travel_y = rows[:, ORB_TRAVEL_Y] * zoom
+    radius = rows[:, ORB_RADIUS] * zoom
+    remaining = 1 - t
+    spread = 1 - remaining * remaining
+    cx, cy = x + travel_x * spread, y + travel_y * spread
+    extent = radius * (1 - .25 * t)
+    visible = ((t >= 0) & ~((cx + extent < -1) | (cx - extent > width + 1)
+                            | (cy + extent < -1) | (cy - extent > height + 1)))
+    count = int(np.count_nonzero(visible))
+    packed = np.zeros((count, 12), dtype=np.float32)
+    packed[:, 0], packed[:, 1], packed[:, 2], packed[:, 3] = x[visible], y[visible], radius[visible], t[visible]
+    packed[:, 4], packed[:, 5] = travel_x[visible], travel_y[visible]
+    packed[:, 8] = rows[visible, ORB_RED]
+    packed[:, 9] = rows[visible, ORB_GREEN]
+    packed[:, 10] = rows[visible, ORB_BLUE]
+    packed[:, 11] = 1
+    return packed
 
 
 class OrbInstances(PrimitiveInstances):
@@ -51,31 +82,18 @@ class OrbInstances(PrimitiveInstances):
         SdlOpenGLPass.__init__(self, renderer.pico, vertex_shader=ORB_VERTEX, fragment_shader=ORB_FRAGMENT,
                                extra_uniforms=("instances", "transform"))
         self.rows = (c_float * (ORB_BATCH_SIZE * 12))()
+        self.row_view = np.frombuffer(self.rows, dtype=np.float32).reshape(ORB_BATCH_SIZE, 12)
+        # 6·7열(미사용)은 0, 11열은 1로 고정한다.
+        self.row_view[:, 6:8] = 0
+        self.row_view[:, 11] = 1
 
     def _pack_batches(self, particles, now, origin, zoom, width, height):
-        count = 0
-        dx, dy = origin
-        right, bottom = width + 1, height + 1
-        pack, rows = ORB_ROW.pack_into, self.rows
-        for orb in particles:
-            t = (now - orb.birth) / orb.lifetime
-            if t < 0:
-                continue
-            x, y = dx + orb.origin[0] * zoom, dy + orb.origin[1] * zoom
-            travel_x, travel_y = orb.travel[0] * zoom, orb.travel[1] * zoom
-            radius = orb.radius * zoom
-            spread = 1 - (1 - t) ** 2
-            cx, cy = x + travel_x * spread, y + travel_y * spread
-            extent = radius * (1 - .25 * t)
-            if cx + extent < -1 or cx - extent > right or cy + extent < -1 or cy - extent > bottom:
-                continue
-            pack(rows, count * ORB_ROW.size, x, y, radius, t, travel_x, travel_y, 0, 0, *orb.rgb, 1)
-            count += 1
-            if count == ORB_BATCH_SIZE:
-                yield count
-                count = 0
-        if count:
-            yield count
+        """보이는 오브만 골라 ORB_BATCH_SIZE 단위로 행 버퍼에 채우고 개수를 내준다."""
+        packed = pack_orb_rows(particles.rows, now, origin, zoom, width, height)
+        for start in range(0, len(packed), ORB_BATCH_SIZE):
+            chunk = packed[start:start + ORB_BATCH_SIZE]
+            self.row_view[:len(chunk)] = chunk
+            yield len(chunk)
 
     def draw(self, particles, now, origin, zoom, width, height):
         batches = self._pack_batches(particles, now, origin, zoom, width, height)
