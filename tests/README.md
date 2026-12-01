@@ -7,6 +7,7 @@ Pico2D가 설치된 Python으로 실행하거나 Unit Test Runner에서 파일�
 | [`adv_scene_test.py`](../docs/unit-tests/adv_scene.md) | 한·영 프롤로그, 저장·스킵·AUTO·Backlog |
 | `sword_movement_test.py` | 이동·검 4타·부스트·보간·훈련 표적·UI v2·카타나/샷건 Break Assault |
 | [`tutorial_map_test.py`](../docs/unit-tests/tutorial_map.md) | 튜토리얼 맵 바닥·벽·자동문·이동 충돌·HUD 미니맵 |
+| [`tutorial_training_test.py`](../docs/unit-tests/tutorial_map.md#튜토리얼만-플레이) | 본편 SCENE 04 맵 훈련만 플레이, TRAINING 02·03부터 시작 선택 |
 | `part_composition_test.py` | 저폴리 플레이어 메시·무장 부착·메시 그림자 비교 |
 | `combat_test_v1_5.py` | 30·180·1,000기 교전과 하드웨어 벤치마크 체크박스 |
 | `hardware_profile_benchmark.py` | 벤치마크 실행 엔진·직접 CLI 진입점 |
@@ -27,7 +28,7 @@ Combat Test Runner 선택창의 하드웨어 벤치마크 체크박스는 현재
 
 `automated/`는 화면을 직접 조작하는 프로그램 목록과 분리한 자동 검사다. Unreal 수치·이관 검사도 이 폴더에서 실행한다. `rendering/`은 실제 GPU 픽셀 검사를 담는다. 자동 검사 통과와 사용자 직접 조작·외관 승인은 구분한다.
 
-본편 렌더러 전환 검사는 `python -m unittest discover -s tests/rendering -p test_game_render_handoff.py -q`로 실행한다. 실제 창에서 타이틀·교전의 직접 OpenGL과 ADV의 Pico2D SDL 렌더러를 왕복하며 자원 수명을 확인한다.
+본편 렌더러 유지 검사는 `python -m unittest discover -s tests/rendering -p test_game_render_handoff.py -q`로 실행한다. 실제 창에서 타이틀→ADV→교전→ADV→타이틀이 같은 창과 `native_gl`로 이어지는지 확인한다.
 
 ## 자동 검사 실행
 

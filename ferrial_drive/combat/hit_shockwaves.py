@@ -245,6 +245,9 @@ class HitShockwaves:
             else:
                 scattered.append((origin[0], origin[1], cos(angle)*distance, sin(angle)*distance, radius,
                                   birth, lifetime, *rgb, color_id))
+        if sword:
+            # 검은 흩어지는 잔광을 절반만 남긴다. 흡수되는 오브와 총의 오브 수는 줄이지 않는다.
+            scattered = scattered[::2]
         if scattered:
             self.particles.add_rows(np.array(scattered, dtype=float))
         self.particles.trim_oldest(MAX_ENERGY_PARTICLES)
@@ -289,7 +292,7 @@ class HitShockwaves:
         self.waves.append(HitShockwave(tuple(origin), axis, self.time_seconds, color=(self.player_color
                           if source == "player" else color), source=source, **profile))
         if source in ("sword", "gun"):
-            self.debris.spawn(origin, axis, source, self.time_seconds)
+            self.debris.spawn(origin, axis, source, self.time_seconds, overdrive=overdrive)
         if source == "sword":
             # 베인 틈과 직각 파열은 화면의 베임선을, 속도선과 불티는 베어 나가는 방향을 따른다.
             cut_x, cut_y = cut_axis if cut_axis is not None and hypot(*cut_axis) > 1e-9 else axis

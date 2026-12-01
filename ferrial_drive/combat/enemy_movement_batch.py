@@ -28,6 +28,11 @@ FLOW_CELL_M = 8.
 GRID_BUCKETS_PER_BODY = 16
 
 
+def _float_bounds(bounds):
+    # 컴파일된 커널이 한 서명만 쓰도록 실수 네 개의 튜플로 맞춘다.
+    return tuple(float(value) for value in bounds)
+
+
 def open_ground_flow(map_size):
     cells = int(np.ceil(map_size / FLOW_CELL_M)) + 1
     # 매우 큰 사용자 맵은 기존 추적으로 처리한다.
@@ -43,7 +48,7 @@ def open_ground_flow(map_size):
 
 
 @njit(cache=True)
-def _projectile_step(records, indices, expired, seconds, sx, sy, mx, my, radius, map_size):
+def _projectile_step(records, indices, expired, seconds, sx, sy, mx, my, radius, bounds):
     count = 0
     for index in indices:
         row = records[index]
@@ -59,7 +64,7 @@ def _projectile_step(records, indices, expired, seconds, sx, sy, mx, my, radius,
         if not hit:
             row.previous_x, row.previous_y, row.x, row.y = x, y, end_x, end_y
             row.remaining -= distance
-            if row.remaining > 1e-9 and 0 <= end_x <= map_size and 0 <= end_y <= map_size:
+            if row.remaining > 1e-9 and bounds[0] <= end_x <= bounds[2] and bounds[1] <= end_y <= bounds[3]:
                 continue
         expired[count] = index + 1 if hit else -(index + 1)
         count += 1
@@ -186,15 +191,16 @@ def _separate(bodies, heads, links, candidates, index, x, y, cell_size):
 
 
 @register_jitable
-def _move(bodies, heads, links, index, mx, my, map_size, cell_size, candidates):
+def _move(bodies, heads, links, index, mx, my, bounds, cell_size, candidates):
     body = bodies[index]
     radius = body.radius
-    maximum = map_size - radius
-    x = max(radius, min(maximum, body.x + mx))
-    y = max(radius, min(maximum, body.y + my))
+    low_x, low_y = bounds[0] + radius, bounds[1] + radius
+    high_x, high_y = bounds[2] - radius, bounds[3] - radius
+    x = max(low_x, min(high_x, body.x + mx))
+    y = max(low_y, min(high_y, body.y + my))
     if body.health > 0:
         x, y = _separate(bodies, heads, links, candidates, index, x, y, cell_size)
-        x, y = max(radius, min(maximum, x)), max(radius, min(maximum, y))
+        x, y = max(low_x, min(high_x, x)), max(low_y, min(high_y, y))
         mask = len(heads) - 1
         old = _bucket(floor(body.x / cell_size), floor(body.y / cell_size), mask)
         new = _bucket(floor(x / cell_size), floor(y / cell_size), mask)
@@ -231,15 +237,15 @@ def _build_spacing(bodies, heads, links):
 
 
 @register_jitable
-def _move_grid(bodies, data, index, mx, my, map_size):
+def _move_grid(bodies, data, index, mx, my, bounds):
     heads, links, cell_size, candidates = data
-    return _move(bodies, heads, links, index, mx, my, map_size, cell_size, candidates)
+    return _move(bodies, heads, links, index, mx, my, bounds, cell_size, candidates)
 
 
 def _make_step(move):
     """공간 탐색 함수를 컴파일 시 고정하고 이동·공격 상태 갱신은 공유한다."""
     @njit(cache=True)
-    def step(bodies, pending, spatial_data, seconds, player_x, player_y, player_radius, map_size, reactions_only, flow):
+    def step(bodies, pending, spatial_data, seconds, player_x, player_y, player_radius, bounds, reactions_only, flow):
         count = 0
         for i in range(len(bodies)):
             body = bodies[i]
@@ -254,7 +260,7 @@ def _make_step(move):
                     body.push_remaining = 0.
                     if body.health > 0 and body.interrupts and body.phase != BREAK:
                         body.phase = MOVE
-                move(bodies, spatial_data, i, body.push_x * amount, body.push_y * amount, map_size)
+                move(bodies, spatial_data, i, body.push_x * amount, body.push_y * amount, bounds)
             if body.health <= 0:
                 body.death_remaining = max(0., body.death_remaining - seconds)
             if reactions_only or body.health <= 0:
@@ -276,7 +282,7 @@ def _make_step(move):
                     # 전투 거리·한 스텝 내 도달·목표 셀 근처에서는 연속 공간의 기존 판정을 사용한다.
                     if len(flow) and max(abs(dx), abs(dy)) > max(
                             melee_distance, body.fire_distance, body.radius + player_radius + max_step, 4 * FLOW_CELL_M
-                    ) and max(abs(dx), abs(dy)) <= map_size:
+                    ) and max(abs(dx), abs(dy)) <= (len(flow) - 2) * FLOW_CELL_M:
                         ix = round(abs(dx) / FLOW_CELL_M)
                         iy = round(abs(dy) / FLOW_CELL_M)
                         fx, fy = flow[ix, iy, 0], flow[ix, iy, 1]
@@ -292,7 +298,7 @@ def _make_step(move):
                 else:
                     mx, my = ranged_recovery(dx, dy, max_step, body.preferred)
                 if attack == NO_ATTACK:
-                    dx, dy, distance = move(bodies, spatial_data, i, mx, my, map_size)
+                    dx, dy, distance = move(bodies, spatial_data, i, mx, my, bounds)
                     if distance and movement_length(mx, my) > 1e-9:
                         body.walk += distance
                         body.walk_x += dx
@@ -332,10 +338,10 @@ class EnemyMovementBatch:
         # 실제 전투와 동일한 배열 서명을 로딩 중에 컴파일한다.
         empty = np.ctypeslib.as_array((EnemyRecord * 1)())[:0]
         self._build_spatial(empty)
-        _step(self.kernel, empty, self.pending, self.spatial_data, 0., 0., 0., 1., 1., False, self.flow)
+        _step(self.kernel, empty, self.pending, self.spatial_data, 0., 0., 0., 1., (0., 0., 1., 1.), False, self.flow)
         records = np.ctypeslib.as_array((ProjectileRecord * 1)())
         indices = np.empty(0, dtype=np.intp)
-        _projectile_step(records, indices, indices, 1., 0., 0., 0., 0., 1., 1.)
+        _projectile_step(records, indices, indices, 1., 0., 0., 0., 0., 1., (0., 0., 1., 1.))
 
     def _sync_projectile_rows(self, group):
         storage = group.storage
@@ -372,12 +378,13 @@ class EnemyMovementBatch:
             return zip((views[index].owner for index in indices[visible].tolist()), *points)
         return zip(*points)
 
-    def advance_projectiles(self, group, seconds, start, end, radius, map_size):
+    def advance_projectiles(self, group, seconds, start, end, radius, bounds):
+        """`bounds`는 적 탄환이 사라지는 (최소 x, 최소 y, 최대 x, 최대 y) 미터 경계다."""
         self._sync_projectile_rows(group)
         storage = group.storage
         count = _projectile_step(self._projectile_array, self._projectile_indices, self._expired,
                                  float(seconds), float(start.x), float(start.y), float(end.x - start.x),
-                                 float(end.y - start.y), float(radius), float(map_size))
+                                 float(end.y - start.y), float(radius), _float_bounds(bounds))
         # 삭제 시 밀집 행이 바뀌므로 발사 순서대로 공개 뷰를 먼저 잡는다.
         return [(storage.views[abs(index) - 1], index > 0) for index in self._expired[:count].tolist()]
 
@@ -463,7 +470,7 @@ class EnemyMovementBatch:
             cell_size = self._build_spatial(bodies)
         count = _step(self.kernel, bodies, self.pending, self.spatial_data, float(seconds),
                       float(end.x), float(end.y), float(world.player_radius_m),
-                      float(world.map_size_m), reactions_only, self.flow)
+                      _float_bounds(world.bounds_m), reactions_only, self.flow)
         if not count:
             return cell_size
         for index, attack in self.pending[:count].tolist():

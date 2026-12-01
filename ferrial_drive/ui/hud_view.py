@@ -52,7 +52,21 @@ def weapon_tab_shapes(x, y, width, count):
     return tuple(tabs)
 
 
+# 교전 HUD에서 따로 숨길 수 있는 부분. 맵 훈련이 단계별로 드러낸다.
+HUD_PARTS = ("resources", "ultimate", "minimap", "radar", "targets", "weapons", "loadout_tabs", "melee_card",
+             "ranged_card", "swap_slot", "counters", "damage", "cursor")
+
+
 class UiV2View(UiView):
+    # 숨길 HUD 부분(HUD_PARTS). 비우면 모두 그린다.
+    hidden_parts = frozenset()
+    # 맵 평면도를 그리는 미니맵에서 레이더 접촉 좌표 1을 미니맵 패널 픽셀로 바꾸는 (가로, 세로) 배율.
+    # 없으면 레이더 사거리 비율로 그린다(평면도 없는 훈련장).
+    minimap_contact_scale = None
+
+    def shows(self, part):
+        return part not in self.hidden_parts
+
     def text_flicker(self):
         return subtle_flicker(self._scanline_visual.elapsed_seconds, **self.style["text_flicker"])
 
@@ -677,11 +691,18 @@ class UiV2View(UiView):
                               (px - back * fx + back * fy, py - back * fy - back * fx),
                               (px - back * fx - back * fy, py - back * fy + back * fx), c["accent"], opacity)
             size, reach = hm.MINIMAP_CONTACT_SIZE, hm.MINIMAP_CONTACT_RANGE_RATIO
-            markers = ((px + contact.x * zoom * rect.width * reach - size / 2,
-                        py - contact.y * zoom * rect.height * reach - size / 2, size, size,
-                        c["enemy" if contact.kind == "enemy" else "accent"])
-                       for contact in hud.radar_contacts
-                       if abs(contact.x) <= range_scale and abs(contact.y) <= range_scale)
+            if self.minimap_contact_scale is not None:
+                # 평면도와 같은 맵 미터 배율로 놓는다. 패널 밖은 잘라 낸다.
+                sx, sy = self.minimap_contact_scale
+                markers = ((px + contact.x * zoom * sx - size / 2, py - contact.y * zoom * sy - size / 2, size, size,
+                            c["enemy" if contact.kind == "enemy" else "accent"])
+                           for contact in hud.radar_contacts)
+            else:
+                markers = ((px + contact.x * zoom * rect.width * reach - size / 2,
+                            py - contact.y * zoom * rect.height * reach - size / 2, size, size,
+                            c["enemy" if contact.kind == "enemy" else "accent"])
+                           for contact in hud.radar_contacts
+                           if abs(contact.x) <= range_scale and abs(contact.y) <= range_scale)
             draw_rects = getattr(type(r), "colored_rects", None)
             if draw_rects is not None:
                 draw_rects(r, markers, opacity)
@@ -943,6 +964,8 @@ class UiV2View(UiView):
         for i, (before, after) in enumerate(zip(old, new)):
             self.rolling_digit(level_visual, before, after, i * digit_width, number_height,
                                'v2_level', c['muted'], project, opacity, number_scale, viewport)
+        if not self.shows("ultimate"):
+            return
         cx, cy = geometry.icon_center
         radius = geometry.icon_radius
         self.ultimate_icon(state, geometry, color, opacity, ultimate_visual)
@@ -1116,7 +1139,7 @@ class UiV2View(UiView):
             layout = self.weapon_layout(hud, offset_x, loadout_visual, weapon_swap_visual)
         tabs, index, shift, fade, ranged_weight, motion, strength, maximum, samples = layout
         r, c = self.renderer, self.config.colors
-        for tab_index, (tx, ty, shape) in enumerate(tabs):
+        for tab_index, (tx, ty, shape) in enumerate(tabs if self.shows("loadout_tabs") else ()):
             alpha = opacity * (1 if tab_index == hud.active_loadout_index else hm.WEAPON_TAB_INACTIVE_ALPHA)
             if self._panel_draw_phase != "content":
                 self.panel_layer(shape, c["panel_surface"], alpha, fill_opacity=hm.WEAPON_TAB_FILL_ALPHA, grain=True)
@@ -1141,6 +1164,8 @@ class UiV2View(UiView):
         x, y, width, height = self.layout["weapons"]
         x += offset_x
         for index, (kind, weapon) in enumerate((("melee", loadout.melee), ("ranged", loadout.ranged))):
+            if not self.shows(f"{kind}_card"):
+                continue
             top = y + index * (height + hm.WEAPON_CARD_GAP)
             weight = ranged_weight if kind == "ranged" else 1 - ranged_weight
             alpha = opacity * (hm.WEAPON_CARD_INACTIVE_ALPHA + (1 - hm.WEAPON_CARD_INACTIVE_ALPHA) * weight)
@@ -1456,35 +1481,39 @@ class UiV2View(UiView):
         scale = self.style["hud_scale"]
         width, height = self.config.window["width"], self.config.window["height"]
         batch_panels = self.can_batch_combat_panels()
-        if not batch_panels:
+        if not batch_panels and self.shows("minimap"):
             with r.scaled(self.style["map_scale"], self.layout["minimap"][:2]):
                 self.minimap(hud, opacity, scanline_visual, player_position=minimap_player_position,
                              player_facing=minimap_player_facing, range_scale=state.minimap_range)
-        self.radar(hud.radar_contacts, opacity, center=player_screen,
-                   scale=state.radar_scale, solid_ratio=state.radar_solid_ratio)
+        if self.shows("radar"):
+            self.radar(hud.radar_contacts, opacity, center=player_screen,
+                       scale=state.radar_scale, solid_ratio=state.radar_solid_ratio)
+        if not self.shows("targets"):
+            lock_visuals, break_visuals, defeated_targets = (), (), ()
         body = state.target_body
         target_anchor = ((body.x + body.width / 2, body.y + body.height / 2)
                          if body is not None else self.config.actor_anchor("target"))
         active_break = next((visual for visual in break_visuals if visual.target_id == selected_target_id), None)
         broken_ids = {visual.target_id for visual in break_visuals if visual.marker is not None}
         break_bar_ids = {visual.target_id for visual in break_visuals}
-        with r.scaled(scale, target_anchor):
-            self.target(state, opacity, offset_x, draw_marker=lock_visuals is None and active_break is None)
-            x, y, bar_width, bar_height = self.layout["target_hp"]
-            dx, dy = self.layout["target_hp_offset_pixels"]
-            x, y = target_anchor[0] + dx, target_anchor[1] + dy
-            hit_x, hit_y = self.health_hit_offset(target_hit_visual)
-            x, y = x + hit_x, y + hit_y
-            target_rect = (x, y, bar_width, bar_height)
-            if hud.target and hud.target.health.current > 0:
-                with widget_colors(self, "target"):
-                    self.meter("target_hp", hud.target.health.ratio, "enemy", opacity, target_trailing_ratio,
-                               rect=target_rect, damage_flashes=target_damage_flashes)
-                    if active_break is not None:
-                        self.target_break_meter(active_break, target_rect, opacity)
-                    label_y = y + bar_height + (hm.TARGET_LABEL_GAP_WITH_BREAK if active_break is not None
-                                                else hm.TARGET_LABEL_GAP)
-                    r.text("TARGET", x + bar_width, label_y, "target_heading", c["muted"], opacity, align="right")
+        if self.shows("targets"):
+            with r.scaled(scale, target_anchor):
+                self.target(state, opacity, offset_x, draw_marker=lock_visuals is None and active_break is None)
+                x, y, bar_width, bar_height = self.layout["target_hp"]
+                dx, dy = self.layout["target_hp_offset_pixels"]
+                x, y = target_anchor[0] + dx, target_anchor[1] + dy
+                hit_x, hit_y = self.health_hit_offset(target_hit_visual)
+                x, y = x + hit_x, y + hit_y
+                target_rect = (x, y, bar_width, bar_height)
+                if hud.target and hud.target.health.current > 0:
+                    with widget_colors(self, "target"):
+                        self.meter("target_hp", hud.target.health.ratio, "enemy", opacity, target_trailing_ratio,
+                                   rect=target_rect, damage_flashes=target_damage_flashes)
+                        if active_break is not None:
+                            self.target_break_meter(active_break, target_rect, opacity)
+                        label_y = y + bar_height + (hm.TARGET_LABEL_GAP_WITH_BREAK if active_break is not None
+                                                    else hm.TARGET_LABEL_GAP)
+                        r.text("TARGET", x + bar_width, label_y, "target_heading", c["muted"], opacity, align="right")
         for visual in defeated_targets:
             if visual.target_id in break_bar_ids:
                 continue
@@ -1518,6 +1547,8 @@ class UiV2View(UiView):
                 if visual.marker is not None:
                     self.lock_marker(visual.marker, opacity, offset_x, broken=True)
         equipment_layout = self.weapon_layout(hud, offset_x, loadout_visual, weapon_swap_visual)
+        if not self.shows("damage"):
+            damage_visuals = ()
         if batch_panels:
             if damage_visuals:
                 self.draw_damage_popups(damage_visuals, opacity, offset_x)
@@ -1528,20 +1559,26 @@ class UiV2View(UiView):
                 player_trailing_ratio=player_trailing_ratio, player_damage_flashes=player_damage_flashes,
                 equipment_layout=equipment_layout)
         with self.panel_draw_phase("content" if batch_panels else None):
-            if batch_panels:
+            if batch_panels and self.shows("minimap"):
                 with r.scaled(self.style["map_scale"], self.layout["minimap"][:2]):
                     self.minimap(hud, opacity, scanline_visual, player_position=minimap_player_position,
                                  player_facing=minimap_player_facing, range_scale=state.minimap_range)
-            with r.scaled(scale, (width / 2, height)):
-                self.resources(state, opacity, offset_x, player_trailing_ratio, damage_flashes=player_damage_flashes,
-                               hit_visual=player_hit_visual, energy_flash=energy_flash, level_visual=level_visual,
-                               overdrive_visual=overdrive_visual, ultimate_visual=ultimate_visual,
-                               energy_tint_ratio=energy_tint_ratio, energy_visual=energy_visual)
-            with r.scaled(self.style["equipment_scale"], (width, height)):
-                self.weapons(hud, opacity, offset_x, layout=equipment_layout)
-            self.shared_swap_slot(hud, opacity, recovery_ratio=state.back_weapon_recovery_ratio,
-                                  counter_recovery_ratio=state.counter_recovery_ratio)
-            self.combat_counters(hud, opacity * counters_opacity, combo_visual, counter_visual, counter_motion_visual)
+            if self.shows("resources"):
+                with r.scaled(scale, (width / 2, height)):
+                    self.resources(state, opacity, offset_x, player_trailing_ratio,
+                                   damage_flashes=player_damage_flashes, hit_visual=player_hit_visual,
+                                   energy_flash=energy_flash, level_visual=level_visual,
+                                   overdrive_visual=overdrive_visual, ultimate_visual=ultimate_visual,
+                                   energy_tint_ratio=energy_tint_ratio, energy_visual=energy_visual)
+            if self.shows("weapons"):
+                with r.scaled(self.style["equipment_scale"], (width, height)):
+                    self.weapons(hud, opacity, offset_x, layout=equipment_layout)
+            if self.shows("swap_slot"):
+                self.shared_swap_slot(hud, opacity, recovery_ratio=state.back_weapon_recovery_ratio,
+                                      counter_recovery_ratio=state.counter_recovery_ratio)
+            if self.shows("counters"):
+                self.combat_counters(hud, opacity * counters_opacity, combo_visual, counter_visual,
+                                     counter_motion_visual)
             counter_alpha = float(state.counter) if counter_message_opacity is None else counter_message_opacity
             if counter_alpha > 0:
                 text_scale = self.style["counter_text_scale"]
@@ -1554,7 +1591,7 @@ class UiV2View(UiView):
                             (1 if state.overdrive else state.overdrive_charge_ratio) if energy_tint_ratio is None else energy_tint_ratio,
                             level=state.energy_level)
             self.dialogue(state.dialogue, opacity, scanline_visual, panel_visual=dialogue_visual)
-        if cursor_position is not None:
+        if cursor_position is not None and self.shows("cursor"):
             x, y = cursor_position
             with r.scaled(scale, (x, y)):
                 r.ring(x, y, hm.CROSSHAIR_RING_RADIUS, hm.CROSSHAIR_RING_WIDTH, c["crosshair"], opacity)

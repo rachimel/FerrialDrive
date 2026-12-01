@@ -34,12 +34,25 @@ class CombatStage:
         objectives = Path(path).with_name(f"{Path(path).stem}_objectives.json")
         self.objectives = load_objectives(objectives, path) if objectives.is_file() else None
         self.hud = None
+        self._start = self.layout.player_start
         # 실행부의 바닥 자리를 대신하므로 지면색 표본이 있음을 알린다.
         self.colors = True
 
     @property
     def player_start(self):
-        return self.layout.player_start
+        return self._start
+
+    def begin_encounter(self, name):
+        """맵 JSON `encounters`의 배치로 시작점을 바꾸고 배치를 반환한다.
+
+        교전 배치는 훈련 목표 순서의 중간에서 시작하므로 목표 패널은 표시하지 않는다.
+        """
+        placement = self.layout.encounters.get(name)
+        if placement is None:
+            raise ValueError(f"맵에 교전 배치가 없다: {name}")
+        self._start = placement.player_start
+        self.objectives = None
+        return placement
 
     def constrain(self, position_m, target_m):
         """이동 조작기의 위치 제한. 벽과 문짝을 따라 미끄러진 위치를 반환한다."""
@@ -106,6 +119,24 @@ class CombatStage:
         gate_id = self.layout.gates[index].gate_id
         accepted = self.gate_motion.command(gate_id, not self.gate_motion.is_opening(gate_id),
                                             position=self.controller.position_m, radius=self.radius_m)
+        if accepted:
+            self._refresh_gates()
+        return accepted
+
+    def open_gate(self, gate_id, *, instant=False):
+        """진행 이벤트가 문을 연다. 이미 열렸거나 열리는 중이면 그대로 둔다. `instant`면 연출 없이 연다."""
+        if self.gate_motion.is_opening(gate_id) and not instant:
+            return
+        if self.gate_motion.command(gate_id, True, position=self.controller.position_m, radius=self.radius_m,
+                                    instant=instant):
+            self._refresh_gates()
+
+    def close_gate(self, gate_id):
+        """진행 이벤트가 문을 닫는다. 문 자리에 기체가 있으면 닫지 않고 False를 반환한다."""
+        if not self.gate_motion.is_opening(gate_id):
+            return True
+        accepted = self.gate_motion.command(gate_id, False, position=self.controller.position_m,
+                                            radius=self.radius_m)
         if accepted:
             self._refresh_gates()
         return accepted

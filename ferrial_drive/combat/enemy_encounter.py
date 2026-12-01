@@ -1,6 +1,6 @@
 """소형 근접·중형 사격·인간형 복합 교전. 거리 m·시간 초이며 창을 소유하지 않는다."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import ceil, hypot, isfinite, isqrt
 
 from .geometry import Vec2, _segment_circle_fraction, moving_circle_touches_polygon, segment_circle
@@ -80,6 +80,8 @@ class EnemyProfile:
     windup_hold_fraction: float = 0
     # Break 상태에서 피니셔를 맞은 결과. 처치(kill) 또는 빈사(cripple)
     finisher_result: str = "kill"
+    # 참이면 움직이거나 공격하지 않는다(훈련 표적, 깨우기 전의 훈련 드론). 피해·Break는 받는다.
+    passive: bool = False
 
     def __post_init__(self):
         if self.kind not in ENEMY_KINDS:
@@ -94,6 +96,8 @@ class EnemyProfile:
                 raise ValueError(f"적 설정 {name}은 양수 유한값이다.")
         if self.fire_range_m < self.preferred_range_m:
             raise ValueError("사격 개시 거리는 유지 거리 이상이어야 한다.")
+        if type(self.passive) is not bool:
+            raise ValueError("passive는 참·거짓이다.")
         if self.finisher_result not in ("kill", "cripple"):
             raise ValueError("피니셔 결과는 kill 또는 cripple이다.")
         if not isfinite(self.melee_windup_seconds) or self.melee_windup_seconds < 0:
@@ -133,11 +137,19 @@ class BreakSettings:
 
 class EnemyEncounter:
     def __init__(self, settings, *, map_size_m, player_radius_m, registry=None, projectiles=None,
-                 break_settings=None):
+                 break_settings=None, bounds_m=None):
         self.settings = settings
         self.map_size_m, self.player_radius_m = map_size_m, player_radius_m
         if not all(isfinite(v) and v > 0 for v in (map_size_m, player_radius_m)):
             raise ValueError("훈련장 크기·플레이어 반경은 양수다.")
+        # 적 몸체와 적 탄환이 머무는 (최소 x, 최소 y, 최대 x, 최대 y) 미터 직사각형. 없으면 훈련장 전체다.
+        self.bounds_m = (0.0, 0.0, map_size_m, map_size_m) if bounds_m is None else tuple(bounds_m)
+        bounds = self.bounds_m
+        if not (len(bounds) == 4 and all(isfinite(v) for v in bounds)
+                and bounds[0] < bounds[2] and bounds[1] < bounds[3]):
+            raise ValueError("적 이동 경계는 최소가 최대보다 작은 유한한 직사각형이다.")
+        # 끄면 적이 모두 쓰러져도(또는 처음부터 없어도) 승리로 끝내지 않는다. 맵 훈련에서 쓴다.
+        self.clear_wins = True
         self.profiles = {key: EnemyProfile(**value) for key, value in settings["profiles"].items()}
         reaction = settings.get("knockback", {})
         self.knockback_seconds = reaction.get("duration_seconds", .12)
@@ -183,19 +195,31 @@ class EnemyEncounter:
             raise ValueError("방향장 비교 격자 크기 초과")
         self.pursuit_flow = self.movement_batch.flow = flow
 
+    def _spawn_enemy(self, row, taken):
+        profile = self.profiles[row["profile"]]
+        position = Vec2(*row["position_m"])
+        radius = profile.radius_m
+        low_x, low_y, high_x, high_y = self.bounds_m
+        if (row["id"] in taken or not row["id"]
+                or not (isfinite(position.x) and low_x + radius <= position.x <= high_x - radius)
+                or not (isfinite(position.y) and low_y + radius <= position.y <= high_y - radius)):
+            raise ValueError("적 ID 중복 또는 출현 위치 범위 오류")
+        return EncounterEnemy(row["id"], profile, position, profile.health)
+
     def reset(self):
-        spawns = {}
+        """`wave`가 없는 출현만 바로 만든다. `wave`가 있는 출현은 spawn_wave()가 부를 때 만든다."""
+        spawns, waves, taken = {}, {}, set()
         for row in self.settings["spawns"]:
-            profile = self.profiles[row["profile"]]
-            position = Vec2(*row["position_m"])
-            radius = profile.radius_m
-            if (row["id"] in spawns or not row["id"]
-                    or not all(isfinite(v) and radius <= v <= self.map_size_m - radius
-                               for v in (position.x, position.y))):
-                raise ValueError("적 ID 중복 또는 출현 위치 범위 오류")
-            spawns[row["id"]] = EncounterEnemy(row["id"], profile, position, profile.health)
-        if not spawns:
+            enemy = self._spawn_enemy(row, taken)
+            taken.add(row["id"])
+            if row.get("wave"):
+                waves.setdefault(row["wave"], []).append(row)
+            else:
+                spawns[row["id"]] = enemy
+        if not spawns and not waves and self.clear_wins:
             raise ValueError("교전에는 적이 한 기 이상 필요하다.")
+        # 아직 투입하지 않은 웨이브 이름 → 출현 행. 남아 있으면 적을 모두 쓰러뜨려도 승리가 아니다.
+        self.waves = waves
         self.enemies.clear()
         self.enemies.update(spawns)
         self.movement_batch = _movement_batch(len(spawns))
@@ -298,11 +322,38 @@ class EnemyEncounter:
     def update_result(self, player_health=None):
         if player_health is not None and player_health <= 0:
             self.result = "defeat"
-        elif self.result == "running" and not any(enemy.alive for enemy in self.enemies.values()):
+        elif (self.result == "running" and self.clear_wins and not self.waves
+              and not any(enemy.alive for enemy in self.enemies.values())):
             self.result = "victory"
         if self.result != "running":
             self.projectiles.clear()
             self._pending_throws = []
+
+    def spawn_wave(self, name):
+        """남은 웨이브의 적을 지금 만든다. 만든 적 ID를 출현 순서대로 반환한다."""
+        rows = self.waves.pop(name)
+        spawns = {row["id"]: self._spawn_enemy(row, set(self.enemies)) for row in rows}
+        self.enemies.update(spawns)
+        if self.movement_batch is None:
+            self._sync_spacing()
+        return list(spawns)
+
+    def set_passive(self, enemy_id, passive):
+        """적을 멈춰 두거나 다시 움직이게 한다. 이동 속도·공격 거리를 기록에 다시 쓴다."""
+        enemy = self.enemies[enemy_id]
+        if enemy.profile.passive != passive:
+            enemy.profile = replace(enemy.profile, passive=passive)
+
+    def carry(self, enemy_id, position_m):
+        """연출이 적을 정해진 위치로 옮긴다. 교전 구역 안으로 제한하고 간격 격자를 함께 갱신한다."""
+        enemy = self.enemies[enemy_id]
+        radius = enemy.profile.radius_m
+        low_x, low_y, high_x, high_y = self.bounds_m
+        candidate = Vec2(max(low_x + radius, min(high_x - radius, position_m.x)),
+                         max(low_y + radius, min(high_y - radius, position_m.y)))
+        enemy.position_m = candidate
+        if self._spacing is not None and enemy.alive:
+            self._spacing.moved(enemy, candidate)
 
     def knock_back(self, enemy_id, direction, *, source="sword", throw=None):
         """명중 한 번의 감속 이동. 총탄은 행동을 끊지 않으며 강한 검 넉백을 덮지 않는다."""
@@ -452,13 +503,14 @@ class EnemyEncounter:
     def _move(self, enemy, movement, *, locomotion=False):
         body = enemy._record
         radius = body.radius
-        maximum = self.map_size_m - radius
-        candidate = Vec2(max(radius, min(maximum, body.x + movement.x)),
-                         max(radius, min(maximum, body.y + movement.y)))
+        low_x, low_y, high_x, high_y = self.bounds_m
+        low_x, low_y, high_x, high_y = low_x + radius, low_y + radius, high_x - radius, high_y - radius
+        candidate = Vec2(max(low_x, min(high_x, body.x + movement.x)),
+                         max(low_y, min(high_y, body.y + movement.y)))
         if enemy.alive:
             resolved = self._spacing.separate(enemy, candidate)
             if resolved is not candidate:
-                candidate = Vec2(max(radius, min(maximum, resolved.x)), max(radius, min(maximum, resolved.y)))
+                candidate = Vec2(max(low_x, min(high_x, resolved.x)), max(low_y, min(high_y, resolved.y)))
             self._spacing.moved(enemy, candidate)
         dx, dy = candidate.x - body.x, candidate.y - body.y
         distance = hypot(dx, dy)
@@ -669,7 +721,7 @@ class EnemyEncounter:
             return
         if self.movement_batch is not None:
             expired = self.movement_batch.advance_projectiles(self.projectiles, seconds, start, end,
-                                                            self.player_radius_m + .35, self.map_size_m)
+                                                            self.player_radius_m + .35, self.bounds_m)
             for bullet, hit in expired:
                 if hit:
                     row = bullet._record
@@ -700,7 +752,8 @@ class EnemyEncounter:
                 continue
             row.previous_x, row.previous_y, row.x, row.y = x, y, dx, dy
             row.remaining -= distance
-            if row.remaining <= 1e-9 or not (0 <= dx <= self.map_size_m and 0 <= dy <= self.map_size_m):
+            low_x, low_y, high_x, high_y = self.bounds_m
+            if row.remaining <= 1e-9 or not (low_x <= dx <= high_x and low_y <= dy <= high_y):
                 expired.append(bullet)
         for bullet in expired:
             self.projectiles.discard(bullet)

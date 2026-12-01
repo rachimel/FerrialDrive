@@ -119,9 +119,11 @@ class EnemyView(EncounterEnemy):
         self._profile = profile
         EnemyView.profile_version += 1  # 종류 번호를 캐시하는 렌더 경로의 무효화 기준
         record = self._record
-        record.radius, record.speed = profile.radius_m, profile.speed_mps
-        record.melee_reach = profile.melee_reach_m if profile.kind != "medium" else -1.
-        record.fire_distance = profile.fire_range_m if profile.kind != "small" else -1.
+        passive = getattr(profile, "passive", False)
+        record.radius, record.speed = profile.radius_m, 0. if passive else profile.speed_mps
+        # 음수 거리는 그 공격을 쓰지 않는다는 뜻이다.
+        record.melee_reach = profile.melee_reach_m if profile.kind != "medium" and not passive else -1.
+        record.fire_distance = profile.fire_range_m if profile.kind != "small" and not passive else -1.
         record.preferred = profile.preferred_range_m
 
     @property

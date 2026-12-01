@@ -31,12 +31,20 @@ class MissileFlight:
         axis = Vec2(*self.projection.project((direction.x, direction.y))).normalized(Vec2(1, 0))
         return self.render_point(point, height) - axis * (12 * self.visual_scale), axis
 
-    def update(self, seconds, targets, player, facing, *, locked_target_id, energy_level, overdrive, hit):
-        """한 시뮬레이션 간격의 유도·발사·폭발을 처리하고 화면 흔들림 방향을 돌려준다."""
+    def update(self, seconds, targets, player, facing, *, locked_target_id, energy_level, overdrive, hit, sound=None):
+        """한 시뮬레이션 간격의 유도·발사·폭발을 처리하고 화면 흔들림 방향을 돌려준다.
+
+        ``sound(name)``을 넘기면 발사·탄착이 있는 간격마다 ``missile_launch``·``missile_blast``를 한 번 요청한다.
+        """
         swap, effects = self.swap, self.effects
         impacts, smoke = swap.steer(seconds, targets)
         launched = swap.launch(player, facing, targets.items(), seconds=seconds, energy_level=energy_level,
                                overdrive=overdrive, locked_target_id=locked_target_id)
+        if sound is not None:
+            if launched:
+                sound("missile_launch")
+            if impacts:
+                sound("missile_blast")
         for missile in launched:
             origin, axis = self.nozzle(missile.position, missile.height_pixels, missile.direction)
             effects.emit("missile_launch", origin)

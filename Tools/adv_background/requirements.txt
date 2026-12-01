@@ -1,0 +1,2 @@
+# ADV 배경 코어의 PSD 저장·대조. numpy·Pillow는 루트 requirements.txt를 따른다.
+psd-tools==1.27.0

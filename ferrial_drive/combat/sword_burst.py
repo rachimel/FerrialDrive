@@ -1,4 +1,6 @@
-"""검 명중 한 번의 충격파 모양. 벌어지는 베인 틈, 직각 파열, 직선 검광, 속도선, 불티로 이룬다.
+"""검 명중 한 번의 충격파 모양. 벌어지는 베인 틈, 직각 파열, 불티로 이룬다.
+
+흰 선은 베임선 하나만 남기므로 직선 검광과 속도선은 두지 않는다.
 
 판정·렌더링과 독립이다. 길이는 월드 픽셀, 속도는 월드 픽셀/초, 각도는 라디안, 시간은 초다.
 """
@@ -16,29 +18,21 @@ class BurstStrength:
     """평타와 강타의 차이. 개수와 크기 배율만 다르고 구성은 같다."""
     lance_count: int            # 큰 창 둘을 뺀 작은 쐐기 수(양옆 합)
     lance_scale: float
-    line_count: int             # 직각 파열의 속도선
+    line_count: int             # 직각 파열의 파열선
     seam_scale: float
     seam_spark_count: int
-    streak_count: int           # 베어 나가는 쪽에 모인 속도선
-    streak_scale: float
     ember_count: int
     ember_speed_scale: float
-    smear_count: int            # 직선 검광 띠
-    smear_scale: float
     flash_scale: float
     flash_opacity: float
 
 
-HEAVY = BurstStrength(lance_count=8, lance_scale=1., line_count=16, seam_scale=1., seam_spark_count=30,
-                      streak_count=96, streak_scale=1., ember_count=240, ember_speed_scale=1.,
-                      smear_count=4, smear_scale=1., flash_scale=1., flash_opacity=1.)
-NORMAL = BurstStrength(lance_count=4, lance_scale=.6, line_count=6, seam_scale=.66, seam_spark_count=12,
-                       streak_count=30, streak_scale=.62, ember_count=60, ember_speed_scale=.72,
-                       smear_count=1, smear_scale=.56, flash_scale=.55, flash_opacity=.7)
+HEAVY = BurstStrength(lance_count=3, lance_scale=1., line_count=5, seam_scale=1., seam_spark_count=8,
+                      ember_count=44, ember_speed_scale=1., flash_scale=1., flash_opacity=1.)
+NORMAL = BurstStrength(lance_count=2, lance_scale=.6, line_count=2, seam_scale=.66, seam_spark_count=3,
+                       ember_count=12, ember_speed_scale=.72, flash_scale=.55, flash_opacity=.7)
 
-# 직선 검광: (진행 방향과의 각 차이, 길이, 반폭, 지연, 옆으로 비킨 거리)
-SMEARS = ((0., 560, 62, 0., 0.), (.27, 480, 38, .01, 48), (-.3, 430, 28, .018, -40), (.1, 340, 15, .026, 86))
-STREAK_COLORS = ((255, 255, 255), (232, 244, 255), (255, 238, 214))
+STRENGTHS = (HEAVY, NORMAL)
 
 
 @dataclass(frozen=True)
@@ -52,9 +46,7 @@ class SwordBurst:
     lances: tuple               # (각, 길이, 폭, 지연)
     lines: tuple                # (각, 시작 거리, 길이, 폭, 지연)
     seam_sparks: tuple          # (베임선 위치 비율, 각, 속도, 수명, 길이, 폭)
-    streaks: tuple              # (각, 시작 거리, 길이, 폭, 지연, 수명, 색 번호)
     embers: tuple               # (각, 속도, 수명, 크기, 낙하, 위상, 지연, 큰 조각)
-    smears: tuple               # (각, 길이, 반폭, 지연, 옆으로 비킨 거리)
 
     @property
     def strength(self):
@@ -78,15 +70,7 @@ def _shape(random, along, cut, strength):
     seam_sparks = tuple((random.uniform(-.7, .7), cut + random.choice((-1, 1)) * (pi / 2) + random.uniform(-.5, .5),
                          random.uniform(170, 620), random.uniform(.08, .22), random.uniform(14, 40),
                          random.uniform(1.4, 3.2)) for _ in range(strength.seam_spark_count))
-    # 속도선과 불티는 약 70%를 베어 나가는 쪽에 몰고 나머지는 사방으로 흩는다.
-    streaks = []
-    for index in range(strength.streak_count):
-        forward = index < strength.streak_count * .69
-        angle = along + random.gauss(0, .42) if forward else random.uniform(0, tau)
-        length = random.uniform(70, 300) if forward else random.uniform(40, 130)
-        streaks.append((angle, random.uniform(14, 110) * strength.streak_scale, length * strength.streak_scale,
-                        random.uniform(.6, 2.3), random.uniform(0, .05), random.uniform(.09, .2),
-                        random.randrange(len(STREAK_COLORS))))
+    # 불티는 60% 남짓을 베어 나가는 쪽에 몰고 나머지는 사방으로 흩는다.
     embers = []
     for index in range(strength.ember_count):
         forward = index < strength.ember_count * .625
@@ -96,11 +80,7 @@ def _shape(random, along, cut, strength):
         embers.append((angle, speed * strength.ember_speed_scale, random.uniform(.16, .56),
                        random.uniform(5.5, 10) if big else random.uniform(1.2, 3.6), random.uniform(0, 80),
                        random.uniform(0, tau), random.uniform(0, .04), big))
-    scale = strength.smear_scale
-    smears = tuple((along + offset + random.uniform(-.06, .06), length * random.uniform(.9, 1.1) * scale,
-                    width * scale, delay, side * scale)
-                   for offset, length, width, delay, side in SMEARS[:strength.smear_count])
-    return tuple(lances), lines, seam_sparks, tuple(streaks), tuple(embers), smears
+    return tuple(lances), lines, seam_sparks, tuple(embers)
 
 
 class SwordBursts:

@@ -3,7 +3,7 @@
 좌표는 화면과 같은 방향(+x 오른쪽, +y 아래)이다. 렌더러와 독립이다.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import ceil, floor, hypot, isfinite
 from pathlib import Path
 
@@ -26,6 +26,18 @@ class Surface:
     polygon: tuple
     label: str = ""
     label_at: tuple = ()
+
+
+@dataclass(frozen=True)
+class EncounterPlacement:
+    """맵에서 여는 교전 한 개의 배치. 좌표는 모두 미터다."""
+    player_start: tuple
+    # 적 몸체와 적 탄환을 가두는 (최소 x, 최소 y, 최대 x, 최대 y). 지정한 구역의 외접 직사각형이다.
+    enemy_bounds_m: tuple
+    # 교전 JSON의 `spawns`와 같은 형식(`id`, `profile`, `position_m`)이다. 훈련처럼 비어 있을 수 있다.
+    spawns: tuple
+    # 거짓이면 적이 모두 쓰러져도 승리로 끝내지 않는다(훈련).
+    clear_wins: bool = True
 
 
 @dataclass(frozen=True)
@@ -64,6 +76,8 @@ class MapLayout:
     lighting: dict | None = None
     # 이 맵에서 HUD 미니맵 패널의 가로·세로에 곱하는 배율.
     minimap_scale: float = 1.0
+    # 이름별 교전 배치. 적 능력치는 교전 JSON에 두고 맵은 위치만 정한다.
+    encounters: dict = field(default_factory=dict)
 
     def zone_at(self, point_m):
         """지점을 포함하는 첫 구역. 어느 구역에도 없으면 None."""
@@ -223,7 +237,25 @@ def load_layout(path):
     minimap_scale = data.get("minimap_scale", 1.0)
     if not (isfinite(minimap_scale) and minimap_scale > 0):
         raise ValueError("minimap_scale은 양수여야 한다.")
+    encounters = {}
+    for name, entry in data.get("encounters", {}).items():
+        zone = next((zone for zone in zones if zone.surface_id == entry["enemy_zone"]), None)
+        if zone is None:
+            raise ValueError(f"교전 {name}의 적 구역이 없다: {entry['enemy_zone']}")
+        xs, ys = [value[0] for value in zone.polygon], [value[1] for value in zone.polygon]
+        start = point(entry["player_start"])
+        if not any(contains(candidate.polygon, start) for candidate in zones):
+            raise ValueError(f"교전 {name}의 플레이어 시작점이 바닥 밖이다.")
+        # `wave`가 있는 출현은 교전 시작 때 만들지 않고 진행이 그 웨이브를 부를 때 만든다.
+        spawns = tuple({"id": row["id"], "profile": row["profile"], "position_m": list(point(row["position"])),
+                        **({"wave": row["wave"]} if row.get("wave") else {})}
+                       for row in entry["spawns"])
+        clear_wins = entry.get("clear_wins", True)
+        if type(clear_wins) is not bool or (clear_wins and not spawns):
+            raise ValueError(f"교전 {name}: 적이 없으면 clear_wins를 false로 둔다.")
+        encounters[name] = EncounterPlacement(start, (min(xs), min(ys), max(xs), max(ys)), spawns, clear_wins)
     return MapLayout(
+        encounters=encounters,
         minimap_scale=minimap_scale,
         lighting=lighting,
         materials=materials,

@@ -43,7 +43,10 @@
     {"id": "gate_training_entry_in", "material": "hazard", "polygon": [[717, 195], [729, 195], [729, 295], [717, 295]]},
     {"id": "gate_training_in", "material": "hazard", "polygon": [[1018, 195], [1030, 195], [1030, 295], [1018, 295]]},
     {"id": "gate_arena_in", "material": "hazard", "polygon": [[1273, 195], [1285, 195], [1285, 295], [1273, 295]]},
-    {"id": "gate_exit_in", "material": "hazard", "polygon": [[1520, 1162.325], [1700, 1162.325], [1700, 1209.6625], [1520, 1209.6625]]}
+    {"id": "gate_exit_in", "material": "hazard", "polygon": [[1520, 1162.325], [1700, 1162.325], [1700, 1209.6625], [1520, 1209.6625]]},
+    {"id": "gate_dash_1_in", "material": "hazard", "polygon": [[513, 195], [525, 195], [525, 295], [513, 295]]},
+    {"id": "gate_dash_2_in", "material": "hazard", "polygon": [[583, 195], [595, 195], [595, 295], [583, 295]]},
+    {"id": "gate_dash_3_in", "material": "hazard", "polygon": [[653, 195], [665, 195], [665, 295], [653, 295]]}
   ],
   "thresholds": [
     [[430, 195], [430, 295]],
@@ -54,12 +57,49 @@
     {"id": "gate_training_entry", "polygon": [[729, 195], [734, 195], [734, 295], [729, 295]]},
     {"id": "gate_training", "polygon": [[1030, 195], [1035, 195], [1035, 295], [1030, 295]]},
     {"id": "gate_arena", "polygon": [[1285, 195], [1290, 195], [1290, 295], [1285, 295]]},
-    {"id": "gate_exit", "polygon": [[1520, 1209.6625], [1700, 1209.6625], [1700, 1224.6625], [1520, 1224.6625]]}
+    {"id": "gate_exit", "polygon": [[1520, 1209.6625], [1700, 1209.6625], [1700, 1224.6625], [1520, 1224.6625]]},
+    {"id": "gate_dash_1", "polygon": [[525, 195], [530, 195], [530, 295], [525, 295]]},
+    {"id": "gate_dash_2", "polygon": [[595, 195], [600, 195], [600, 295], [595, 295]]},
+    {"id": "gate_dash_3", "polygon": [[665, 195], [670, 195], [670, 295], [665, 295]]}
   ],
   "player_start": [140, 245],
-  "move_markers": [[500, 245], [580, 245], [660, 245]],
+  "move_markers": [[255, 130], [335, 365], [415, 245]],
   "gun_targets": [[847, 152], [950, 160], [795, 207], [905, 213]],
   "melee_targets": [[812, 430], [925, 580], [830, 760], [925, 930]],
   "guard_drone": [862, 298],
-  "arena_spawn_area": [[1340, 147.5], [1805, 147.5], [1805, 1077.5], [1340, 1077.5]]
+  "arena_spawn_area": [[1340, 147.5], [1805, 147.5], [1805, 1077.5], [1340, 1077.5]],
+  "encounters": {
+    "training": {
+      "player_start": [140, 245],
+      "enemy_zone": "training_room",
+      "clear_wins": false,
+      "spawns": [
+        {"id": "G1", "profile": "training_target", "position": [847, 152], "wave": "gun"},
+        {"id": "G2", "profile": "training_target", "position": [950, 160], "wave": "gun"},
+        {"id": "G3", "profile": "training_target", "position": [795, 207], "wave": "gun"},
+        {"id": "G4", "profile": "training_target", "position": [905, 213], "wave": "gun"},
+        {"id": "M1", "profile": "training_target", "position": [812, 430], "wave": "melee"},
+        {"id": "M2", "profile": "training_target", "position": [925, 580], "wave": "melee"},
+        {"id": "M3", "profile": "training_target", "position": [830, 760], "wave": "melee"},
+        {"id": "M4", "profile": "training_target", "position": [925, 930], "wave": "melee"},
+        {"id": "D1", "profile": "training_drone", "position": [862, 298], "wave": "drone"}
+      ]
+    },
+    "evaluation": {
+      "player_start": [1340, 245],
+      "enemy_zone": "arena",
+      "spawns": [
+        {"id": "A1", "profile": "eval_assault", "position": [1560, 400], "wave": "assault"},
+        {"id": "A2", "profile": "eval_assault", "position": [1680, 360], "wave": "assault"},
+        {"id": "A3", "profile": "eval_assault", "position": [1520, 600], "wave": "assault"},
+        {"id": "A4", "profile": "eval_assault", "position": [1660, 640], "wave": "assault"},
+        {"id": "S1", "profile": "eval_gunner", "position": [1760, 760], "wave": "gunner"},
+        {"id": "S2", "profile": "eval_gunner", "position": [1600, 860], "wave": "gunner"},
+        {"id": "S3", "profile": "eval_gunner", "position": [1780, 520], "wave": "gunner"},
+        {"id": "K1", "profile": "eval_heavy", "position": [1660, 300], "wave": "heavy"},
+        {"id": "K2", "profile": "eval_heavy", "position": [1700, 940], "wave": "heavy"},
+        {"id": "H1", "profile": "humanoid", "position": [1600, 600], "wave": "humanoid"}
+      ]
+    }
+  }
 }

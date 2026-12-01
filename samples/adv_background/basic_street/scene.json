@@ -1,0 +1,64 @@
+{
+  "scene_id": "basic_street",
+  "version": 1,
+  "output": {"dir": "../../../output/adv_background/basic_street", "name": "{scene_id}_v{version:02d}"},
+  "camera": {
+    "base_size": [1920, 1080],
+    "output_width": 1920,
+    "supersample": 3,
+    "focal_px": 1500.0,
+    "center_px": [700.0, 560.0],
+    "eye_m": 1.6,
+    "yaw": {"atan": [400, 1500.0]},
+    "near_m": 0.6
+  },
+  "line": {"ink": [42, 36, 44], "depth_bands": [[8, 4.6], [24, 2.5]], "far_width": 1.1},
+  "threads": 4,
+  "data": {
+    "road": {"left_m": -4.0, "right_m": 4.0, "walk_m": 2.6, "length_m": 120.0},
+    "buildings": {"plane_l_m": -6.6, "count": 6, "start_s_m": 2.0, "width_m": [6.0, 9.0], "height_m": [8.0, 15.0]},
+    "sun": {"lit_wall": "right"},
+    "colors": {
+      "sky_top": [118, 140, 176], "sky_bottom": [214, 206, 196],
+      "road": [112, 110, 118], "walk": [168, 162, 156],
+      "walls": [[204, 196, 184], [188, 176, 162], [176, 182, 188], [210, 190, 168]],
+      "glass": [58, 70, 90], "shade": [142, 147, 186], "light": [255, 214, 160]
+    }
+  },
+  "plan": {
+    "purpose": "공개 시연용 거리. 코어의 패스 실행·명암·밑그림 흐름을 기본 도형으로 보인다.",
+    "screen_role": {"beats": "시연 전용(게임 미연결)", "must_read": ["왼쪽 건물 열의 윤곽", "도로가 소실점으로 모임"]},
+    "references": [
+      {"id": "R1", "kind": "수치", "source": "직접 작성한 배치 값", "usage": "공개 가능", "takes": "건물 폭·높이 범위", "not_take": "-"}
+    ],
+    "focus": "left_row",
+    "sun": {"azimuth_deg": 70, "elevation_deg": 35, "note": "오른쪽 위에서 들어와 왼쪽 건물 정면이 직사광, 도로는 그늘."},
+    "palette": "쿨톤 그늘 + 따뜻한 직사광(요구사항 C8)",
+    "conditions": ["건물 입면", "실외 건물"],
+    "elements": [
+      {"id": "left_row", "kind": "건물 열", "box": [2.0, 47.0, -9.6, -6.6, 0.0, 15.0], "body": "보도에 선 벽체", "material": "회벽·유리", "reason": "길의 한쪽 경계와 투시 기준", "connects": ["walk_left"]},
+      {"id": "road", "kind": "도로", "box": [0.7, 120.0, -4.0, 4.0, 0.0, 0.01], "body": "지면", "material": "아스팔트", "reason": "소실점으로 모이는 주 투시선", "connects": ["walk_left", "walk_right"]},
+      {"id": "walk_left", "kind": "보도", "box": [0.7, 120.0, -6.6, -4.0, 0.0, 0.01], "body": "지면", "material": "보도석", "reason": "건물과 도로 사이 경계", "connects": ["road", "left_row"]},
+      {"id": "walk_right", "kind": "보도", "box": [0.7, 120.0, 4.0, 6.6, 0.0, 0.01], "body": "지면", "material": "보도석", "reason": "길 반대편 경계", "connects": ["road"]}
+    ],
+    "pass_plan": [
+      {"pass": "sky", "covers": [], "must_not_cover": [], "criteria": ["다른 패스가 하늘 레이어에 의존하지 않는다"]},
+      {"pass": "ground", "covers": ["road", "walk_left", "walk_right"], "must_not_cover": [], "criteria": ["연석선이 소실점으로 수렴한다"]},
+      {"pass": "buildings", "covers": ["left_row"], "must_not_cover": ["road"], "criteria": ["건물마다 폭·높이·색이 다르다", "창이 벽 안에 있다"]},
+      {"pass": "light", "covers": [], "must_not_cover": [], "criteria": ["건물 정면은 따뜻한 직사광, 도로는 쿨톤 그늘", "해 방향과 모순되는 경계가 없다"]},
+      {"pass": "guide", "covers": [], "must_not_cover": [], "criteria": ["가이드 그룹은 숨김(99)"]}
+    ],
+    "scene_checks": [{"id": "X1", "text": "건물 열이 화면 왼쪽 절반 안에서 소실점까지 이어진다"}],
+    "terms": {"디테일": "입체감(파인 단면·면 구분). 선·장식 추가가 아니다"},
+    "effects_realtime": [],
+    "budget_versions": 10,
+    "open_questions": []
+  },
+  "passes": [
+    {"id": "sky", "module": "passes.py", "function": "build_sky"},
+    {"id": "ground", "module": "passes.py", "function": "build_ground"},
+    {"id": "buildings", "module": "passes.py", "function": "build_buildings"},
+    {"id": "light", "module": "passes.py", "function": "build_light"},
+    {"id": "guide", "module": "passes.py", "function": "build_guide"}
+  ]
+}

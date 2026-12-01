@@ -7,12 +7,21 @@ PANEL_SIZE = (330, 72)
 GAP_PIXELS = 78
 PADDING_PIXELS = 16
 BAR_WIDTH_PIXELS = 3
+# 패널 아래 알림과 패널 사이의 간격
+NOTICE_GAP_PIXELS = 12
 
 
 def panel_rect(minimap, map_scale):
     """미니맵 설정 사각형 (x, y, 폭, 높이)과 표시 배율에서 패널 위치를 정한다."""
     x, y, _, height = minimap
     return Rect(x, round(y + height * map_scale + GAP_PIXELS), *PANEL_SIZE)
+
+
+def draw_panel_notice(view, text, opacity):
+    """목표 패널 바로 아래의 한 줄 알림(예: 체크포인트 저장됨)."""
+    rect = panel_rect(view.layout["minimap"], view.style["map_scale"])
+    view.renderer.text(text, rect.x + PADDING_PIXELS, rect.y + rect.height + NOTICE_GAP_PIXELS, "objective_label",
+                       view.ui_accent, opacity)
 
 
 def draw_objective_panel(view, text, distance_m, opacity):

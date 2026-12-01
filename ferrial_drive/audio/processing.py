@@ -1,6 +1,6 @@
 """샘플 기반 부스트 정리와 끊김 없는 마찰 재료의 오프라인 가공."""
 
-from math import cos, exp, isfinite, pi, sin, sqrt
+from math import cos, exp, isfinite, pi, sin, sqrt, tanh
 from random import Random
 
 
@@ -56,8 +56,12 @@ def diffuse_tail(samples, sample_rate, recipe):
             reverberation[index+delay] += value*gain/norm
     reverberation = biquad(reverberation, sample_rate, "lowpass", recipe["damping_hz"])
     output = [value*wet for value in reverberation]
+    # dry 0이면 원음 없이 잔향 꼬리만 남겨 별도 레이어로 재생할 수 있다. 생략하면 종전처럼 원음을 그대로 더한다.
+    dry = recipe.get("dry", 1)
+    if not 0 <= dry <= 1:
+        raise ValueError("원음 혼합 값은 0~1이어야 한다.")
     for index, value in enumerate(samples):
-        output[index] += value
+        output[index] += value*dry
     fade = sample_rate*0.025
     return [value*min(1, (len(output)-1-index)/fade) for index, value in enumerate(output)]
 
@@ -126,8 +130,12 @@ def layered_burst(sources, sample_rate, recipe):
             position = min(len(source) - 1, position)
             left = min(len(source) - 2, int(position))
             resized.append(source[left] + (source[left + 1] - source[left]) * (position - left))
-        signal = biquad(resized, sample_rate, "highpass", layer["highpass_hz"])
-        signal = biquad(signal, sample_rate, "lowpass", layer["lowpass_hz"])
+        # 키가 없거나 null이면 해당 필터를 생략해 원본 대역을 유지한다.
+        signal = resized
+        if layer.get("highpass_hz") is not None:
+            signal = biquad(signal, sample_rate, "highpass", layer["highpass_hz"])
+        if layer.get("lowpass_hz") is not None:
+            signal = biquad(signal, sample_rate, "lowpass", layer["lowpass_hz"])
         if "focus_start_hz" in layer:
             focused = biquad(signal, sample_rate, "bandpass", layer["focus_start_hz"],
                              end_frequency=layer["focus_end_hz"], q=layer.get("focus_q", 0.7))
@@ -147,6 +155,13 @@ def layered_burst(sources, sample_rate, recipe):
     output_peak = max(map(abs, output), default=0)
     if output_peak <= 1e-10:
         raise ValueError("분사음 합성이 무음이다.")
+    drive = recipe.get("drive")
+    if drive is not None:
+        # 최종 혼합을 tanh로 부드럽게 눌러 순간 피크 대비 평균 음량을 올린다. 키가 없으면 종전과 같다.
+        if not isfinite(drive) or drive <= 0:
+            raise ValueError("drive는 양의 유한값이어야 한다.")
+        output = [tanh(value / output_peak * drive) for value in output]
+        output_peak = max(map(abs, output))
     return [value * peak / output_peak for value in output]
 
 

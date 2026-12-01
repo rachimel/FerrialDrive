@@ -10,12 +10,12 @@ from ferrial_drive.ui.adv_application import AdvApplication, OPENING_ART_DIR
 from ferrial_drive.ui.adv_tv_effect import OFF_TOTAL_SECONDS
 
 
-ART_PATH = OPENING_ART_DIR / "scene00_attack_v21.png"
+ART_PATH = OPENING_ART_DIR / "scene00_attack_layers_v33.png"
 
 
 class AdvTvEffectRenderTests(unittest.TestCase):
     @unittest.skipUnless(ART_PATH.is_file(), "로컬 도입부 배경이 없다.")
-    def test_broadcast_and_power_off(self):
+    def _check_broadcast_and_power_off(self, driver):
         results = {}
 
         class ProbeAdv(AdvApplication):
@@ -82,7 +82,7 @@ class AdvTvEffectRenderTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             run_application(lambda: ProbeAdv("ko", mute=True, save_dir=Path(folder)),
-                            title="ADV TV 효과 검사", frame_limit=1)
+                            title="ADV TV 효과 검사", frame_limit=1, render_driver=driver)
 
         self.assertNotEqual(results["with_effect"], results["without_effect"])
         self.assertFalse(results["middle"])
@@ -95,6 +95,12 @@ class AdvTvEffectRenderTests(unittest.TestCase):
         self.assertGreater(results["street"], 200)
         self.assertFalse(results["skip"])
         self.assertFalse(results["reload"])
+
+    def test_broadcast_and_power_off(self):
+        # 본편 ADV는 native_gl, 독립 ADV 실행은 SDL opengl을 쓸 수 있어 두 렌더러를 모두 확인한다.
+        for driver in ("native_gl", "opengl"):
+            with self.subTest(driver=driver):
+                self._check_broadcast_and_power_off(driver)
 
 
 if __name__ == "__main__":

@@ -39,8 +39,10 @@ def process_samples(samples, recipe):
         left = min(len(samples)-2, int(position))
         resized.append(samples[left] + (samples[left+1]-samples[left]) * (position-left))
     low, dc, output = 0.0, 0.0, []
-    hp = 1-exp(-2*pi*recipe.get("highpass_hz", 45)/SAMPLE_RATE)
-    lp = 1-exp(-2*pi*recipe.get("lowpass_hz", 10000)/SAMPLE_RATE)
+    # 키가 없으면 종전 기본 대역을 쓰고, null이면 해당 필터를 생략한다.
+    highpass_hz, lowpass_hz = recipe.get("highpass_hz", 45), recipe.get("lowpass_hz", 10000)
+    hp = 0 if highpass_hz is None else 1-exp(-2*pi*highpass_hz/SAMPLE_RATE)
+    lp = 1 if lowpass_hz is None else 1-exp(-2*pi*lowpass_hz/SAMPLE_RATE)
     drive = recipe.get("drive", 1)
     for index, value in enumerate(resized):
         dc += hp * (value-dc)
@@ -94,6 +96,21 @@ def write_wav(path, samples):
         output.writeframes(pcm.tobytes())
 
 
+OGG_QUALITY = 0.6
+
+
+def write_ogg(path, samples):
+    """Vorbis로 저장한다. soundfile은 OGG 출력에서만 요구한다."""
+    import soundfile
+    path.parent.mkdir(parents=True, exist_ok=True)
+    clipped = [max(-1.0, min(1.0, sample)) for sample in samples]
+    soundfile.write(str(path), clipped, SAMPLE_RATE, format="OGG", subtype="VORBIS",
+                    compression_level=1 - OGG_QUALITY)
+
+
+WRITERS = {"wav": write_wav, "ogg": write_ogg}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true", help="독립 시연 폴더에 출력")
@@ -101,6 +118,8 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--preview", type=Path, help="각 소리 사이에 무음을 둔 연속 청취 파일")
     parser.add_argument("--only", action="append", help="지정한 공통 음원만 준비한다. 반복 지정 가능")
+    parser.add_argument("--format", choices=tuple(WRITERS), default="wav",
+                        help="가공 음원 형식. ogg는 soundfile(Vorbis)이 필요하다. 청취 파일은 WAV를 유지한다")
     args = parser.parse_args()
     directory = args.output or ROOT / ("samples/sound_effects/generated" if args.demo else "data/runtime/audio/training_cc0_v1")
     recipe = json.loads(args.recipe.read_text(encoding="utf-8"))
@@ -143,7 +162,7 @@ def main():
                 samples = layered_burst(inputs, SAMPLE_RATE, row)
             else:
                 samples = process_samples(inputs[0], row)
-            write_wav(directory / f"{name}.wav", samples)
+            WRITERS[args.format](directory / f"{name}.{args.format}", samples)
             preview.extend(samples)
             preview.extend([0] * round(SAMPLE_RATE * 0.4))
         (directory / "processing.json").write_text(json.dumps(recipe, ensure_ascii=False, indent=2), encoding="utf-8")

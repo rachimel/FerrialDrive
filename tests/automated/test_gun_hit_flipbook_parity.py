@@ -19,7 +19,8 @@ from ferrial_drive.rendering.pico_gun_hit_effects import (
     DUST_ALPHA, DUST_COLOR, DUST_DRAG, DUST_END_COLOR, DUST_PROGRESS_SPAN, DUST_RADIUS_SCALE, DUST_RISE_SPEED,
     DUST_TRAVEL_SPEED_RATIO, FIRE_GLOW_ALPHA, FIRE_GLOW_COLOR, FIRE_MAIN_SIZE, FIRE_PROGRESS_SPAN,
     FIRE_PROGRESS_START, FIRE_SECONDS, FIRE_SIDE_ANGLE, FIRE_SIDE_ANGLE_SWING, FIRE_SIDE_DELAY_SECONDS,
-    FIRE_SIDE_SIZE, FLIPBOOK_NAMES, FLIPBOOK_VERTICES, MAX_PUFFS, NORMAL_DUST_SECONDS, ROW_VALUES, SMOKE_ALPHA,
+    FIRE_SIDE_SIZE, FLIPBOOK_NAMES, FLIPBOOK_VERTICES, MAX_PUFFS, NORMAL_DUST_SECONDS, OVERDRIVE_DUST_RATIOS,
+    OVERDRIVE_FIRE_COLOR, OVERDRIVE_GLOW_COLOR, ROW_VALUES, SMOKE_ALPHA,
     SMOKE_BACK_OFFSET, SMOKE_COLOR, SMOKE_DRAG, SMOKE_FADE_IN_SECONDS, SMOKE_LIT_COLOR, SMOKE_LIT_DELAY_SECONDS,
     SMOKE_LIT_FADE_SECONDS, SMOKE_ORIGIN_U, SMOKE_RADIUS_SCALE, SMOKE_RISE_SPEED, SMOKE_TILT_RADIANS,
     SMOKE_TRAVEL_SPEED_RATIO, VERTEX_DTYPE, _fill_flipbooks, _smooth, pack_hit)
@@ -77,6 +78,10 @@ class _ReferenceFlipbook:
                 self.count += 1
 
 
+def _dust(rgb, overdrive):
+    return tuple(int(value * ratio) for value, ratio in zip(rgb, OVERDRIVE_DUST_RATIOS)) if overdrive else rgb
+
+
 def _reference_collect(books, camera, hit, age):
     smoke, jet, fire, glow = (books[name] for name in FLIPBOOK_NAMES)
     x, y = hit.center
@@ -89,7 +94,7 @@ def _reference_collect(books, camera, hit, age):
             smoke.add(camera, x + ox + cos(angle) * travel + cos(hit.back_angle) * SMOKE_BACK_OFFSET,
                       y + oy + sin(angle) * travel + sin(hit.back_angle) * SMOKE_BACK_OFFSET - SMOKE_RISE_SPEED * age,
                       radius * SMOKE_RADIUS_SCALE, sin(turn) * SMOKE_TILT_RADIANS, SMOKE_ORIGIN_U,
-                      (kind + index) % VARIANT_COUNT, t, _mix(SMOKE_COLOR, SMOKE_LIT_COLOR, lit),
+                      (kind + index) % VARIANT_COUNT, t, _dust(_mix(SMOKE_COLOR, SMOKE_LIT_COLOR, lit), hit.overdrive),
                       SMOKE_ALPHA * _smooth(age / SMOKE_FADE_IN_SECONDS))
         if age < FIRE_SECONDS:
             side = (hit.back_angle
@@ -102,8 +107,10 @@ def _reference_collect(books, camera, hit, age):
                     continue
                 arguments = (camera, x, y, size * hit.size, angle, JET_ORIGIN_U, variant,
                              FIRE_PROGRESS_START + FIRE_PROGRESS_SPAN * local)
-                fire.add(*arguments, (255, 255, 255), 1., mirror=cos(angle) < 0)
-                glow.add(*arguments, FIRE_GLOW_COLOR, FIRE_GLOW_ALPHA * (1 - age / FIRE_SECONDS),
+                fire.add(*arguments, OVERDRIVE_FIRE_COLOR if hit.overdrive else (255, 255, 255), 1.,
+                         mirror=cos(angle) < 0)
+                glow.add(*arguments, OVERDRIVE_GLOW_COLOR if hit.overdrive else FIRE_GLOW_COLOR,
+                         FIRE_GLOW_ALPHA * (1 - age / FIRE_SECONDS),
                          mirror=cos(angle) < 0)
     elif age < NORMAL_DUST_SECONDS:
         t = age / NORMAL_DUST_SECONDS
@@ -111,7 +118,7 @@ def _reference_collect(books, camera, hit, age):
         travel = speed * DUST_TRAVEL_SPEED_RATIO * (1 - exp(-DUST_DRAG * age)) / DUST_DRAG
         jet.add(camera, x + cos(angle) * travel, y + sin(angle) * travel - DUST_RISE_SPEED * age,
                 radius * DUST_RADIUS_SCALE, angle, JET_ORIGIN_U, kind, t * DUST_PROGRESS_SPAN,
-                _mix(DUST_COLOR, DUST_END_COLOR, t), DUST_ALPHA, mirror=cos(angle) < 0)
+                _dust(_mix(DUST_COLOR, DUST_END_COLOR, t), hit.overdrive), DUST_ALPHA, mirror=cos(angle) < 0)
 
 
 def _make_camera(position, zoom, offset):
@@ -143,8 +150,12 @@ class FlipbookParityTests(unittest.TestCase):
     def setUp(self):
         spawner = GunHitSpawner(seed=11)
         direction = Vec2(1, 0)
-        self.hits = [spawner.spawn(Vec2(300 + index * 7, 200 - index * 3), direction, index * .13)
+        # 뒤쪽 절반은 Overdrive 색 경로를 함께 비교한다.
+        self.hits = [spawner.spawn(Vec2(300 + index * 7, 200 - index * 3), direction, index * .13,
+                                   overdrive=index >= 20)
                      for index in range(40)]
+        self.assertTrue(any(hit.accent for hit in self.hits[20:]))
+        self.assertTrue(any(not hit.accent for hit in self.hits[20:]))
         self.assertTrue(any(hit.accent for hit in self.hits))
         self.assertTrue(any(not hit.accent for hit in self.hits))
 
@@ -204,7 +215,8 @@ class FlipbookParityTests(unittest.TestCase):
     def test_pack_hit_rejects_too_many_puffs(self):
         hit = self.hits[0]
         crowded = SimpleNamespace(**{name: getattr(hit, name) for name in (
-            "center", "back_angle", "size", "accent", "turn", "spikes", "ricochets", "pops", "shower")},
+            "center", "back_angle", "size", "accent", "turn", "spikes", "ricochets", "pops", "shower",
+            "overdrive")},
             puffs=hit.puffs[:1] * (MAX_PUFFS + 1))
         with self.assertRaises(ValueError):
             pack_hit(np.zeros(ROW_VALUES), crowded, 0.)

@@ -35,6 +35,15 @@ def ease_out_quint(progress: float) -> float:
     return 1 - (1 - linear(progress)) ** 5
 
 
+def elastic_out(progress: float, period: float = 0.3) -> float:
+    """목표를 지나쳤다가 줄어드는 진동으로 도착한다. 화면 킥처럼 되튕기는 표현에 쓴다."""
+    if progress <= 0:
+        return 0.0
+    if progress >= 1:
+        return 1.0
+    return 2 ** (-10 * progress) * sin((progress - period / 4) * tau / period) + 1
+
+
 def ease_in_out_quint(progress: float) -> float:
     progress = linear(progress)
     if progress < 0.5:

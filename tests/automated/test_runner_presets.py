@@ -156,7 +156,7 @@ class PresetTests(unittest.TestCase):
         session, previous, start = self.session()
         session.drop((path,))
         self.assertEqual([preset.preset_id for preset in session.pending_plan.presets],
-                         ["standard", "combat_180", "crowd_1000"])
+                         ["standard", "combat_180", "combat_500", "crowd_1000"])
         self.assertTrue(session.pending_plan.supports_hardware_benchmark)
         self.key(session, self.pico.SDLK_DOWN)
         self.key(session, self.pico.SDLK_b)
@@ -173,8 +173,8 @@ class PresetTests(unittest.TestCase):
         path = ROOT / "tests/combat_test_v1_5.py"
         session, _, start = self.session()
         session.drop((path,))
-        x, y, _, _ = preset_layout(1280, 720, 3)
-        options_y = y + PRESET_ROW_TOP + 3 * PRESET_ROW_HEIGHT + PRESET_OPTIONS_OFFSET + 15
+        x, y, _, _ = preset_layout(1280, 720, 4)
+        options_y = y + PRESET_ROW_TOP + 4 * PRESET_ROW_HEIGHT + PRESET_OPTIONS_OFFSET + 15
         event = lambda px: SimpleNamespace(type=self.pico.SDL_MOUSEBUTTONDOWN,
                                            button=self.pico.SDL_BUTTON_LEFT, x=px, y=options_y)
         handle_preset_event(session, event(x + 190), self.pico, 1280, 720)
@@ -225,7 +225,7 @@ class PresetTests(unittest.TestCase):
         path = ROOT / "tests/combat_test_v1_5.py"
         plan = prepare_test(path, preset="crowd_1000")
         self.assertEqual([preset.preset_id for preset in plan.presets],
-                         ["standard", "combat_180", "crowd_1000"])
+                         ["standard", "combat_180", "combat_500", "crowd_1000"])
         self.assertEqual(plan.command[plan.command.index("--player-hp") + 1], "100000")
 
     def test_sword_balance_preset_keeps_csv_and_mute(self):

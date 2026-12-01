@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "scroll_pixels_per_second": 54,
+  "sections": [
+    {
+      "title": {"ko": "음악", "en": "MUSIC"},
+      "entries": [
+        {"name": "Atlas", "by": "Prismatic Tone", "note": {"ko": "타이틀", "en": "Title"}},
+        {"name": "Crystal Reverie", "by": "Tak_mfk",
+         "note": {"ko": "교전 · Written and arranged by Tak_mfk · zalsoba.booth.pm/items/8657372",
+                  "en": "Combat · Written and arranged by Tak_mfk · zalsoba.booth.pm/items/8657372"}}
+      ]
+    },
+    {
+      "title": {"ko": "효과음", "en": "SOUND EFFECTS"},
+      "entries": [
+        {"name": "UI Sound Effects", "by": "OtoLogic", "note": "CC BY 4.0 · otologic.jp/free/se/business01.html"},
+        {"name": "Heavy_whoosh_sound_122762022", "by": "Artninja",
+         "note": {"ko": "가공 사용 · CC BY 4.0 · freesound.org/people/Artninja/sounds/730774",
+                  "en": "Modified · CC BY 4.0 · freesound.org/people/Artninja/sounds/730774"}},
+        {"name": "Sound Effect by u_fe12rqkbth from Pixabay", "by": null, "note": "Pixabay Content License · #241729"},
+        {"name": "Sound Effect by freesound_community from Pixabay", "by": null,
+         "note": "Pixabay Content License · #40520 · #7174"},
+        {"name": "Gunshot SMG Loop End", "by": "moniker_subriquet", "note": "Pixabay · #203470"},
+        {"name": "Anthousai · qubodup · m_cel", "by": null, "note": "CC0 1.0 · freesound.org"},
+        {"name": "IgnasD · TinyWorlds / pdsounds.org · AntumDeluge", "by": null, "note": "CC0 1.0 · opengameart.org"},
+        {"name": "pyranostudios · BMacZero (Brian MacIntosh)", "by": null, "note": "CC0 1.0 · opengameart.org"}
+      ]
+    },
+    {
+      "title": {"ko": "글꼴", "en": "FONTS"},
+      "entries": [
+        {"name": "SUITE", "by": "sun-typeface", "note": "SIL Open Font License 1.1"},
+        {"name": "Cafe24 Ohsquare Air", "by": "Cafe24", "note": "fonts.cafe24.com"},
+        {"name": "가물치 무료고딕", "by": "Gamwulchi Associates", "note": "gamwulchi.associates"},
+        {"name": "학교안심 운동장", "by": "KERIS · 디자인210",
+         "note": {"ko": "SIL Open Font License 1.1 · Ferrial HUD Square Wide로 가공",
+                  "en": "SIL Open Font License 1.1 · Modified as Ferrial HUD Square Wide"}},
+        {"name": "S-Core Dream", "by": "S-Core", "note": "s-core.co.kr/company/font"}
+      ]
+    },
+    {
+      "title": {"ko": "재질·모델", "en": "TEXTURES & MODELS"},
+      "entries": [
+        {"name": "DiamondPlate008C · Tiles140 · RoadLines022A · CorrugatedSteel005", "by": "ambientCG",
+         "note": "CC0 1.0 · ambientcg.com"},
+        {"name": "Shock Bot", "by": "Teh_Bucket", "note": "CC0 1.0 · opengameart.org/content/shock-bot"}
+      ]
+    },
+    {
+      "title": {"ko": "배경", "en": "BACKGROUNDS"},
+      "entries": [
+        {"name": "Street Background", "by": "Unicorn Creates", "note": "unicorncreates.itch.io/street-background"},
+        {"name": "Glasgow, Skotska, UK u srpnju 2024", "by": "August Dominus",
+         "note": "CC0 1.0 · Wikimedia Commons"},
+        {"name": "Twin room in a German youth hostel", "by": "Profpcde",
+         "note": {"ko": "CC0 1.0 · Wikimedia Commons · 가공 사용", "en": "CC0 1.0 · Wikimedia Commons · Modified"}},
+        {"name": "Main hallway of the Conway County Courthouse", "by": "Brandonrush",
+         "note": {"ko": "CC0 1.0 · Wikimedia Commons · 가공 사용", "en": "CC0 1.0 · Wikimedia Commons · Modified"}}
+      ]
+    },
+    {
+      "title": {"ko": "생성 도구", "en": "GENERATION TOOLS"},
+      "entries": [
+        {"name": "VARCO AI", "by": null, "note": {"ko": "일부 효과음 생성", "en": "Some sound effects"}},
+        {"name": "GPT-Image · Codex", "by": null,
+         "note": {"ko": "자동문 표면 생성 · 숙소·복도 배경 가공", "en": "Door surface · hostel and corridor backgrounds"}}
+      ]
+    }
+  ]
+}

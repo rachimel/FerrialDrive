@@ -30,6 +30,7 @@ def reference_emit(particles, rng, now, origin, color, *, sword, collect=False, 
     phase = rng.random() * tau
     chosen = set(rng.sample(range(count), 4 if sword else 2)) if collect else set()
     carriers = []
+    start = len(particles)
     for i in range(count):
         angle = phase + (i + rng.uniform(-.32, .32)) * tau / count
         distance = reach * rng.uniform(.12, 1.) ** .68
@@ -42,6 +43,8 @@ def reference_emit(particles, rng, now, origin, color, *, sword, collect=False, 
         (carriers if carried else particles).append(EnergyParticle(
             origin, (cos(angle)*distance, sin(angle)*distance), radius, birth,
             rng.uniform(*ENERGY_PARTICLE_LIFETIME_SECONDS), color, rgb))
+    if sword:
+        particles[start:] = particles[start::2]
     if len(particles) > MAX_ENERGY_PARTICLES:
         del particles[:-MAX_ENERGY_PARTICLES]
     return tuple(carriers)
@@ -81,9 +84,16 @@ def new_orb_batches(store, now, origin, zoom, width, height):
         yield packed[start:start + ORB_BATCH_SIZE].tobytes()
 
 
-def reference_spawn(pieces, rng, settings, origin, direction, source, now_seconds):
-    """리스트 기반 MetalDebris.spawn. settings는 (sword_count, plate_count, gun_range, lifetime_range, max)."""
-    sword_count, plate_count, gun_range, lifetime_range, max_count = settings
+def reference_spawn(pieces, rng, settings, origin, direction, source, now_seconds, overdrive=False, hits=None):
+    """리스트 기반 MetalDebris.spawn. settings는 (sword_count, plate_count, gun_range, lifetime_range, max, stride).
+
+    hits는 Overdrive 총 명중 수를 담는 1칸 리스트다.
+    """
+    sword_count, plate_count, gun_range, lifetime_range, max_count, stride = settings
+    if overdrive and source == "gun":
+        hits[0] += 1
+        if hits[0] % stride:
+            return
     sword = source == "sword"
     count = sword_count if sword else rng.randint(*gun_range)
     base = atan2(direction[1], direction[0]) + (0 if sword else pi)
@@ -131,20 +141,34 @@ def reference_indices(capacity):
 
 
 class MetalDebrisEquivalenceTests(unittest.TestCase):
-    DEFAULTS = (20, 4, (2, 3), (.55, .9), 160)
+    @staticmethod
+    def settings_of(debris):
+        return (debris.sword_count, debris.sword_plate_count, tuple(debris.gun_count_range),
+                tuple(debris.lifetime_range_seconds), debris.max_count, debris.gun_overdrive_stride)
 
     def run_sequence(self, seed, steps):
-        """같은 시드로 새 MetalDebris와 참조 리스트를 같은 호출 순서로 돌린다."""
+        """같은 시드로 새 MetalDebris와 참조 리스트를 같은 호출 순서로 돌린다. step 끝에 overdrive를 붙일 수 있다."""
         debris = MetalDebris(seed=seed)
-        reference, rng, now = [], Random(seed), 0.
-        for advance, source, origin, direction in steps:
+        settings = self.settings_of(debris)
+        reference, rng, now, hits = [], Random(seed), 0., [0]
+        for advance, source, origin, direction, *rest in steps:
+            overdrive = bool(rest and rest[0])
             if advance:
                 now += advance
                 debris.prune(now)
                 reference[:] = [p for p in reference if now - p.birth < p.lifetime]
-            debris.spawn(origin, direction, source, now)
-            reference_spawn(reference, rng, self.DEFAULTS, origin, direction, source, now)
+            debris.spawn(origin, direction, source, now, overdrive=overdrive)
+            reference_spawn(reference, rng, settings, origin, direction, source, now, overdrive, hits)
         return debris, reference, rng, now
+
+    def test_overdrive_gun_stride_matches(self):
+        steps = [(.01, "gun", (index, 0), (1, 0), True) for index in range(10)]
+        steps += [(.01, "sword", (0, 0), (0, 1), True), (.01, "gun", (1, 1), (1, 0), False)]
+        debris, reference, rng, _ = self.run_sequence(11, steps)
+        self.assertGreater(len(reference), 0)
+        self.assertEqual(list(debris.pieces), reference)
+        self.assertEqual(debris.random.getstate(), rng.getstate())
+        self.assertEqual(debris.gun_overdrive_hits, 10)
 
     def test_spawned_pieces_and_random_stream_match(self):
         steps = [(0, "sword", (10, 20), (1, 0)), (.05, "gun", (3.5, -8), (0, -1)),
@@ -236,8 +260,9 @@ class EnergyOrbEquivalenceTests(unittest.TestCase):
         self.assertEqual(fx.particle_random.getstate(), rng.getstate())
 
     def test_over_capacity_drops_the_oldest_and_keeps_order(self):
-        plans = [(.001, (index, -index), "#50B8F2", dict(sword=True, collect=index % 2 == 0))
-                 for index in range(100)]
+        # 검은 흩어지는 오브를 절반만 남기므로 상한을 넘기도록 방출 횟수를 충분히 둔다.
+        plans = [(.0005, (index, -index), "#50B8F2", dict(sword=True, collect=index % 2 == 0))
+                 for index in range(220)]
         reference, fx, carriers_old, carriers_new, _ = self.emit_both(3, plans)
         self.assertEqual(len(reference), MAX_ENERGY_PARTICLES)
         self.assertEqual(len(fx.particles), MAX_ENERGY_PARTICLES)

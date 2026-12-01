@@ -64,6 +64,9 @@ def filter_geometry(polygons):
     """위치가 고정된 반복 도형의 필터 배치를 호출자가 미리 계산해 둘 때 사용한다."""
     return _filtered_geometry(polygons)
 
+# 재사용하는 모션 블러 대상의 상한
+MOTION_TEXTURE_LIMIT = 4
+
 
 class PicoV2Renderer(PicoRenderer):
     def __init__(self, font_paths, font_sizes):
@@ -84,6 +87,8 @@ class PicoV2Renderer(PicoRenderer):
         self.motion_texture = None
         self.motion_size = None
         self.motion_textures = OrderedDict()
+        # 블러 안에서 다시 블러를 걸 때(월드 블러 속의 돌진 잔상) 바깥 대상을 지우지 않게 깊이를 센다.
+        self.motion_depth = 0
         self.motion_sampler = None
         self.particle_texture = None
         self.particle_indices = None
@@ -765,7 +770,7 @@ class PicoV2Renderer(PicoRenderer):
 
     @contextmanager
     def directional_blur(self, bounds, displacement, strength, samples=33, *, forward_bias=0,
-                         resolution_scale=1, warp_amount=0):
+                         resolution_scale=1, warp_amount=0, zoom_amount=0, zoom_center=None):
         """UI 레이어를 같은 화면 좌표에 렌더한 뒤 방향성 필터로 합성한다."""
         queue = self.batch_queue
         if queue is not None and queue.kind is not None:
@@ -781,18 +786,20 @@ class PicoV2Renderer(PicoRenderer):
         texture_size = tuple(max(1, round(value * resolution_scale)) for value in output_size)
         fx, fy = (value / original for value, original in zip(texture_size, output_size))
         self.prepare_directional_blur()
-        if texture_size not in self.motion_textures:
+        key = texture_size, self.motion_depth
+        if key not in self.motion_textures:
             texture = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGBA8888,
                                           p.SDL_TEXTUREACCESS_TARGET, *texture_size)
             if not texture:
                 raise RuntimeError('모션 블러 대상 텍스처 생성 실패')
             p.SDL_SetTextureScaleMode(texture, p.SDL_ScaleModeLinear)
-            self.motion_textures[texture_size] = texture
-            if len(self.motion_textures) > 2:
+            self.motion_textures[key] = texture
+            # 바깥과 중첩 대상, 해상도가 다른 대상까지 남긴다. 방금 만든 것과 사용 중인 바깥 대상은 최근 항목이다.
+            if len(self.motion_textures) > MOTION_TEXTURE_LIMIT:
                 _, old = self.motion_textures.popitem(last=False)
                 p.SDL_DestroyTexture(old)
-        self.motion_textures.move_to_end(texture_size)
-        texture = self.motion_texture = self.motion_textures[texture_size]
+        self.motion_textures.move_to_end(key)
+        texture = self.motion_texture = self.motion_textures[key]
         self.motion_size = texture_size
         render_scale = scale[0] * fx, scale[1] * fy
         if native is None:
@@ -811,9 +818,11 @@ class PicoV2Renderer(PicoRenderer):
             with scope:
                 p.SDL_SetRenderDrawColor(p.renderer, 0, 0, 0, 0)
                 p.SDL_RenderClear(p.renderer)
+                self.motion_depth += 1
                 try:
                     yield
                 finally:
+                    self.motion_depth -= 1
                     if queue is not None and queue.kind is not None:
                         self.flush_batch()
         finally:
@@ -837,6 +846,8 @@ class PicoV2Renderer(PicoRenderer):
         destination = p.SDL_FRect(source.x / fx, source.y / fy, source.w / fx, source.h / fy)
         center = ((bounds.x + bounds.width * .5 + vx) * sx * fx,
                   (bounds.y + bounds.height * .5 + vy) * sy * fy)
+        radial_center = center if zoom_center is None else ((zoom_center[0] + vx) * sx * fx,
+                                                            (zoom_center[1] + vy) * sy * fy)
         screen_clip = None
         if clipping is not None:
             cx, cy, cw, ch = clipping
@@ -849,6 +860,8 @@ class PicoV2Renderer(PicoRenderer):
             self.motion_sampler.draw_blurred(texture, texture_size, source, destination,
                                              (displacement[0] * sx * fx, displacement[1] * sy * fy), strength, samples,
                                              forward_bias=forward_bias, warp_amount=warp_amount, warp_center=center,
+                                             zoom_amount=zoom_amount, zoom_center=radial_center,
+                                             clamp_edges=zoom_center is not None,
                                              pixel_clip=(screen_clip or (0, 0, *output_size)) if native else None)
         finally:
             if native is None:
