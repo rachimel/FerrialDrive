@@ -554,7 +554,7 @@
     "capsule_radius_m": 10,
     "ripple_seconds": 0.03,
     "throw_seconds": 0.35,
-    "throw_distance_m_by_kind": {"small": 6, "medium": 4.5, "humanoid": 4}
+    "throw_distance_m_by_kind": {"small": 6, "medium": 4.5, "humanoid": 4, "drone": 4}
   },
   "swap_actions": {
     "counter_cooldown_seconds": 3,
