@@ -23,10 +23,11 @@ class AdvBeat:
     text: str
     speaker: str = ""
     when: str = ""
-    # 아래 세 필드는 맵 훈련(TrainingDirector)에서만 쓴다.
+    # 아래 필드는 맵 훈련(TrainingDirector)에서만 쓴다.
     display: str = ""
     objective_start: str = ""
     objective_wait: str = ""
+    objective_retry: str = ""
 
 
 @dataclass(frozen=True)
@@ -106,8 +107,8 @@ class AdvScene:
                 or (beat.when and not re.fullmatch(r"[a-z0-9_]+", beat.when))
                 or beat.display not in ADV_BEAT_DISPLAYS
                 or any(not isinstance(value, str) or (value and not re.fullmatch(r"[a-z0-9_]+", value))
-                       for value in (beat.objective_start, beat.objective_wait))
-                or (beat.objective_start and beat.objective_wait)
+                       for value in (beat.objective_start, beat.objective_wait, beat.objective_retry))
+                or sum(map(bool, (beat.objective_start, beat.objective_wait, beat.objective_retry))) > 1
                 or (beat.kind == "dialogue" and not beat.speaker.strip())
                 # 제목 카드는 줄바꿈으로 나눈 각 줄이 비어 있으면 안 된다.
                 or (beat.kind == "title_card" and not all(line.strip() for line in beat.text.split("\n")))
