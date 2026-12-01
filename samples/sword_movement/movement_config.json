@@ -308,7 +308,7 @@
       ],
       "slash_seconds": 0.2,
       "slash_width_pixels": 9,
-      "sparks_per_hit": 22,
+      "sparks_per_hit": 8,
       "spark_seconds": 0.55,
       "spark_speed_pixels_per_second": 1800,
       "spark_width_pixels": 3.2,

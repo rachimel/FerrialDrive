@@ -1,4 +1,6 @@
-"""검 명중 한 번의 충격파 모양. 벌어지는 베인 틈, 직각 파열, 직선 검광, 속도선, 불티로 이룬다.
+"""검 명중 한 번의 충격파 모양. 벌어지는 베인 틈, 직각 파열, 불티로 이룬다.
+
+흰 선은 베임선 하나만 남기므로 직선 검광과 속도선은 가로 쓸기에서만 만든다.
 
 판정·렌더링과 독립이다. 길이는 월드 픽셀, 속도는 월드 픽셀/초, 각도는 라디안, 시간은 초다.
 """
@@ -29,25 +31,24 @@ class BurstStrength:
     flash_opacity: float
 
 
-HEAVY = BurstStrength(lance_count=8, lance_scale=1., line_count=16, seam_scale=1., seam_spark_count=30,
-                      streak_count=96, streak_scale=1., ember_count=240, ember_speed_scale=1.,
-                      smear_count=4, smear_scale=1., flash_scale=1., flash_opacity=1.)
-NORMAL = BurstStrength(lance_count=4, lance_scale=.6, line_count=6, seam_scale=.66, seam_spark_count=12,
-                       streak_count=30, streak_scale=.62, ember_count=60, ember_speed_scale=.72,
-                       smear_count=1, smear_scale=.56, flash_scale=.55, flash_opacity=.7)
+HEAVY = BurstStrength(lance_count=3, lance_scale=1., line_count=5, seam_scale=1., seam_spark_count=8,
+                      streak_count=0, streak_scale=1., ember_count=44, ember_speed_scale=1.,
+                      smear_count=0, smear_scale=1., flash_scale=1., flash_opacity=1.)
+NORMAL = BurstStrength(lance_count=2, lance_scale=.6, line_count=2, seam_scale=.66, seam_spark_count=3,
+                       streak_count=0, streak_scale=.62, ember_count=12, ember_speed_scale=.72,
+                       smear_count=0, smear_scale=.56, flash_scale=.55, flash_opacity=.7)
 
 # 가로 쓸기: 베임선과 직각인 틈·파열·불티를 빼고 베는 방향의 긴 검광을 중심에 둔다.
 # 요청한 쪽만 쓰며 지금은 Break Assault의 가로 타격이다.
-SWEEP_HEAVY = replace(HEAVY, lance_count=0, line_count=0, seam_scale=0., seam_spark_count=0, smear_count=3,
-                      flash_scale=.62)
-SWEEP_NORMAL = replace(NORMAL, lance_count=0, line_count=0, seam_scale=0., seam_spark_count=0, smear_count=2,
-                       smear_scale=.68, flash_scale=.4)
-# 한 줄기가 두드러지고 나머지는 가늘게 따라간다. 형식은 SMEARS와 같다.
+SWEEP_HEAVY = replace(HEAVY, lance_count=0, line_count=0, seam_scale=0., seam_spark_count=0, streak_count=96,
+                      ember_count=240, smear_count=3, flash_scale=.62)
+SWEEP_NORMAL = replace(NORMAL, lance_count=0, line_count=0, seam_scale=0., seam_spark_count=0, streak_count=30,
+                       ember_count=60, smear_count=2, smear_scale=.68, flash_scale=.4)
+STRENGTHS = (HEAVY, NORMAL, SWEEP_HEAVY, SWEEP_NORMAL)
+# 직선 검광: (진행 방향과의 각 차이, 길이, 반폭, 지연, 옆으로 비킨 거리). 한 줄기가 두드러지고 나머지는 가늘게 따라간다.
 SWEEP_SMEARS = ((0., 900, 40, 0., 0.), (.04, 620, 13, .014, 30), (-.06, 460, 8, .024, -34))
 # 속도선·불티 가운데 베어 나가는 쪽에 모으는 비율과 퍼짐(라디안)
 SWEEP_FORWARD_RATIO, SWEEP_STREAK_SPREAD, SWEEP_EMBER_SPREAD = .88, .13, .3
-# 직선 검광: (진행 방향과의 각 차이, 길이, 반폭, 지연, 옆으로 비킨 거리)
-SMEARS = ((0., 560, 62, 0., 0.), (.27, 480, 38, .01, 48), (-.3, 430, 28, .018, -40), (.1, 340, 15, .026, 86))
 STREAK_COLORS = ((255, 255, 255), (232, 244, 255), (255, 238, 214))
 
 
@@ -114,7 +115,7 @@ def _shape(random, along, cut, strength, sweep=False):
     scale = strength.smear_scale
     smears = tuple((along + offset + random.uniform(-.06, .06), length * random.uniform(.9, 1.1) * scale,
                     width * scale, delay, side * scale)
-                   for offset, length, width, delay, side in (SWEEP_SMEARS if sweep else SMEARS)[:strength.smear_count])
+                   for offset, length, width, delay, side in SWEEP_SMEARS[:strength.smear_count])
     return tuple(lances), lines, seam_sparks, tuple(streaks), tuple(embers), smears
 
 
