@@ -312,6 +312,8 @@ PSD mtime 간격(저장 시각이므로 작업 시간의 상한 추정):
 
 ### 8.5 (e) 공통 코어와 씬 데이터 분리
 
+**반영(2026-12-02):** [공통 코어](../../Tools/adv_background/README.md)를 추출했다. 새 씬 기준으로 아래 1(exec 대신 import·`SceneContext`), 2의 형식(`scene.json` camera·line·data·passes), 3(환경변수 대신 `passes`·`--until`), 4(`element_rng`), 5(psd-tools 선언, 설치 미검증), 6(판본은 `version`·덮어쓰기 거부), 7의 일부(`check_psd_match`, `check_region_diff`, 빌드 내 PSD 재개방 대조)를 갖췄다. SCENE 00 v33 빌더 사본에서 정의부·저장부만 코어로 바꿔 원본과 PSD 바이트 동일을 확인했다. SCENE 00 자체의 이식, 8(언리얼 연계), 9, `locate_crop`·게임 합성 캡처 도구는 남았다.
+
 **실천 중 → 도구화 대상:** 지붕을 `roof_fallen.json`으로 데이터화한 사례(v30), `OUT_W`/`RS` 배율, 환경변수 옵트인 검증, 영역 계산·스레드 최적화와 해시 일치 검증, 원근 가이드 이미지.
 
 **여전히 없음:**
