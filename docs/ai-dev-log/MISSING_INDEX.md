@@ -1625,3 +1625,7 @@
 ## FDLOG-20261201-magic-numbers
 
 - [매직넘버 정리](2026-12-01-magic-numbers.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261201-magic-numbers:scope]]. 개별 발언 시각. 검색 단서: `나머지도 수정`. REASON(U1) [[FDLOG_MISSING_REASON:FDLOG-20261201-magic-numbers:U1]]. U1의 제시 이유. 검색 단서: 같은 발언.
+
+## FDLOG-20261201-tutorial-map-game-link
+
+- [본편 평가 교전의 튜토리얼 맵 연결](2026-12-01-tutorial-map-game-link.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261201-tutorial-map-game-link:scope]]. 개별 발언 시각. 검색 단서: `튜토리얼 맵을 연결해`, `A로 진행`. REASON(U1) [[FDLOG_MISSING_REASON:FDLOG-20261201-tutorial-map-game-link:U1]], REASON(U3-U5) [[FDLOG_MISSING_REASON:FDLOG-20261201-tutorial-map-game-link:U3-U5]]. 검색 단서: `브금 하나 넣어봐`, `크레딧에 현재까지`, `start는 전투 입장이 아니라`. SOURCE(crystal-reverie) [[FDLOG_MISSING_SOURCE:FDLOG-20261201-tutorial-map-game-link:crystal-reverie]]. 교전 곡 작곡자·이용 조건. 사용자에게 확인한다.
