@@ -23,8 +23,11 @@ class GamePauseTests(unittest.TestCase):
                               pause_hover_phases={})
         app = GameApplication.__new__(GameApplication)
         app.hud = hud
-        app.adv = Mock(overlay="", playback=object(), ctrl_keys={pico.SDLK_ESCAPE},
+        playback = SimpleNamespace(scene=SimpleNamespace(scene_id="scene_00"))
+        app.adv = Mock(overlay="", playback=playback, ctrl_keys={pico.SDLK_ESCAPE},
                        leave_requested=False, finished=False)
+        # 맵 훈련 씬이 아니면 ADV 진행을 그대로 한다.
+        app.campaign = SimpleNamespace(routes={})
         app.pico = pico
         app.new_game_started_at = None
         app.paused = False
