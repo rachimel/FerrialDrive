@@ -410,6 +410,30 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
+        "text": "좋아. 이번에는 적의 자세를 무너뜨려 봐.",
+        "display": "auto",
+        "objective_start": "break"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "공격을 누적하면 상대의 자세 제어가 무너지는 순간이 온다.",
+        "display": "auto"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "막고만 있으면 안 무너진다. 계속 몰아붙여.",
+        "display": "auto"
+      },
+      {
+        "kind": "narration",
+        "text": "Break 발생.",
+        "objective_wait": "break"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
         "text": "좋아. 이번에는 반격이다.",
         "display": "auto",
         "objective_start": "counter",
@@ -426,41 +450,13 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "상대가 빈틈을 보이면 놓치지 마.",
+        "text": "공격이 닿는 순간 맞받아치면 자세가 단번에 무너진다.",
         "display": "auto"
       },
       {
         "kind": "narration",
-        "text": "카운터 훈련 진행.",
+        "text": "카운터 성공. 드론의 자세가 무너진다.",
         "objective_wait": "counter"
-      },
-      {
-        "kind": "narration",
-        "text": "이후 Break 훈련이 시작된다.",
-        "objective_start": "break"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "이번에는 적의 자세를 무너뜨려 봐.",
-        "display": "auto"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "공격을 누적하면 상대의 자세 제어가 무너지는 순간이 온다.",
-        "display": "auto"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "그때 접근해서 공격해.",
-        "display": "auto"
-      },
-      {
-        "kind": "narration",
-        "text": "Break 발생.",
-        "objective_wait": "break"
       },
       {
         "kind": "dialogue",
@@ -481,6 +477,11 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "좋아. 그거야."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "무너뜨리는 방법은 둘이야. 몰아붙이거나, 받아치거나."
       },
       {
         "kind": "dialogue",
@@ -900,7 +901,31 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "All right. Now counterattack.",
+        "text": "All right. Now try to break the enemy's stance.",
+        "display": "auto",
+        "objective_start": "break"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Keep up the pressure, and eventually their stabilization system will give way.",
+        "display": "auto"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Just blocking won't break anything. Keep pushing.",
+        "display": "auto"
+      },
+      {
+        "kind": "narration",
+        "text": "Break triggered.",
+        "objective_wait": "break"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Good. Now counterattack.",
         "display": "auto",
         "objective_start": "counter",
         "unlock": [
@@ -916,41 +941,13 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "If they leave an opening, take it.",
+        "text": "Hit back the moment their attack lands, and their stance collapses in one go.",
         "display": "auto"
       },
       {
         "kind": "narration",
-        "text": "Counter training begins.",
+        "text": "Counter successful. The drone's stance collapses.",
         "objective_wait": "counter"
-      },
-      {
-        "kind": "narration",
-        "text": "Break training follows.",
-        "objective_start": "break"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Rose",
-        "text": "Now try to break the enemy's stance.",
-        "display": "auto"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Rose",
-        "text": "Keep up the pressure, and eventually their stabilization system will give way.",
-        "display": "auto"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Rose",
-        "text": "When that happens, close in and strike.",
-        "display": "auto"
-      },
-      {
-        "kind": "narration",
-        "text": "Break triggered.",
-        "objective_wait": "break"
       },
       {
         "kind": "dialogue",
@@ -971,6 +968,11 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Good. That's it."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "There are two ways to break them: wear them down, or hit back."
       },
       {
         "kind": "dialogue",
