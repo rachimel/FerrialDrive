@@ -8,17 +8,17 @@ from pathlib import Path
 from time import perf_counter, sleep
 
 from ferrial_drive.adv_campaign import AdvCampaign
-from ferrial_drive.adv_scene import AdvBeat, AdvScene
+from ferrial_drive.adv_scene import AdvBeat, AdvPlayback, AdvScene
 from ferrial_drive.adv_storage import AdvStorage
 from ferrial_drive.combat.balance_csv import load_default_balance
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.continuation import ContinueSession
-from ferrial_drive.level.training_run import TrainingRun, load_training_objectives
+from ferrial_drive.level.training_run import TrainingRun, load_training_checkpoints, load_training_objectives
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.animation import exponential_out, smooth_step
 from ferrial_drive.runtime import poll_events
 from ferrial_drive.ui.adv_application import AdvApplication, SAVE_DIR
-from ferrial_drive.ui.objective_panel import draw_objective_panel
+from ferrial_drive.ui.objective_panel import draw_objective_panel, draw_panel_notice
 from ferrial_drive.ui.loading import LoadingCancelled
 from ferrial_drive.ui.movement_hud import MovementHud
 from ferrial_drive.ui.title_menu import advance_menu_hover, submenu_buttons
@@ -36,6 +36,9 @@ TUTORIAL_MAP = GAME_DIRECTORY / "tutorial_map.json"
 TRAINING_ADV_SCENE_ID = "scene_04_training"
 # 교전을 멈추지 않는 자동 진행 대사에서 대화창 배경 그라데이션 진하기 배율
 TRAINING_AUTO_SHADE = 0.45
+# 체크포인트 저장 알림의 표시 시간과 끝에서 사라지는 시간(초)
+CHECKPOINT_NOTICE_SECONDS = 2.5
+CHECKPOINT_NOTICE_FADE_SECONDS = 0.5
 TRAINING_MOVEMENT_CONFIG = GAME_DIRECTORY.parent / "samples/sword_movement/movement_config.json"
 EXIT_FADE_SECONDS = 0.5
 NEW_GAME_FADE_SECONDS = 2.0
@@ -219,6 +222,8 @@ class GameApplication(EncounterApplication):
         self._training_adv_beat = None
         # 방어 판정: 드론 공격이 시작될 때의 플레이어 HP. Break Assault 판정: 진행 중인 대상
         self._defense_health = self._assault_target = None
+        # 체크포인트 저장 알림 문구와 남은 표시 시간(초)
+        self._training_notice, self._training_notice_seconds = "", 0.0
 
     @property
     def accept_text(self):
@@ -417,8 +422,8 @@ class GameApplication(EncounterApplication):
         self.adv.update(delta_seconds)
         route = self.campaign.routes.get(self.adv.playback.scene.scene_id) if self.adv.playback else None
         if route is not None and route.stage == "map_training" and not self.adv.leave_requested:
-            # 불러오기로 맵 훈련 씬에 들어오면 저장 위치와 상관없이 맵 훈련을 처음부터 연다.
-            self._start_training(route)
+            # 불러오기로 맵 훈련 씬에 들어오면 맵 훈련을 연다. 체크포인트 저장이면 그 단계부터, 아니면 처음부터다.
+            self._start_training(route, start=self._training_checkpoint_start(route, self.adv.playback))
             return
         if self.adv.leave_requested:
             self._return_to_title()
@@ -436,7 +441,7 @@ class GameApplication(EncounterApplication):
             else:
                 self._return_to_title()
 
-    def _start_training(self, route):
+    def _start_training(self, route, *, start=0):
         """씬을 튜토리얼 맵에서 플레이한다. 대사는 교전 위 ADV 창에 띄운다.
 
         대화(`adv`)는 교전을 멈추고 클릭을 기다리고, 조작 중 지시(`auto`)는 옅은 배경으로 띄워 자동으로 넘긴다.
@@ -449,11 +454,15 @@ class GameApplication(EncounterApplication):
         self.reset()
         self.paused = False
         self.hud.scene = "combat"
+        # 첫 대사가 교전을 멈춘 채 시작하므로 HUD의 타이틀→교전 전환을 기다리지 않고 끝낸다.
+        self.hud.transition.request("combat")
+        self.hud.transition.finish()
         language = self.game_settings.language
         gates = [gate.gate_id for gate in self.stage.layout.gates]
         self.training = TrainingRun(route.scene.scripts[language], load_training_objectives(TUTORIAL_MAP, gates),
-                                    language)
+                                    language, start=start)
         self.training_route = route
+        self._restore_training_checkpoint()
         self.hud.combat_overlay = self._draw_training_panel
         adv = AdvApplication(language, scene=self._training_scene(AdvBeat("narration", "…"), language),
                              scenes=self.campaign.scenes, save_dir=self.adv_save_dir, mute=self.mute,
@@ -468,6 +477,44 @@ class GameApplication(EncounterApplication):
         if self.combat_collection:
             self.combat_collection.set_combat(True)
         self._show_training_step()
+
+    def _restore_training_checkpoint(self):
+        """체크포인트부터 시작하면 앞 단계의 결과(열린 문, 쓰러진 표적)와 그 단계의 시작 위치를 맞춘다."""
+        run = self.training
+        for gate_id in run.restore_gates:
+            self.stage.open_gate(gate_id, instant=True)
+        for enemy_id in run.restore_defeated:
+            enemy = self.encounter.enemies.get(enemy_id)
+            if enemy is not None and enemy.health > 0:
+                self.encounter.damage_enemy(enemy_id, enemy.health)
+        position = load_training_checkpoints(TUTORIAL_MAP).get(run.start_checkpoint)
+        if position is not None:
+            self.controller.position_m = position
+            self.camera.reset(self.projection.project(position))
+
+    def _save_training_checkpoint(self, position):
+        """체크포인트 항목 위치를 SCENE 04의 ADV 재생 위치로 바꿔 자동 슬롯에 저장하고 알린다."""
+        route, run = self.training_route, self.training
+        beats = route.scene.scripts[run.language]
+        # 저장 형식은 조건 없는 대사만 센 ADV 재생 위치다. 체크포인트는 조건 대사보다 앞에 있다.
+        playback_position = sum(1 for beat in beats[:position] if not beat.when)
+        storage = AdvStorage(self.adv_save_dir, route.scene, scenes=self.campaign.scenes)
+        try:
+            storage.save(storage.auto_slot, AdvPlayback(route.scene, run.language, position=playback_position))
+        except OSError:
+            self._training_notice = "체크포인트 저장 실패" if run.language == "ko" else "Could not save checkpoint"
+        else:
+            self._training_notice = "체크포인트 저장됨" if run.language == "ko" else "Checkpoint saved"
+        self._training_notice_seconds = CHECKPOINT_NOTICE_SECONDS
+
+    @staticmethod
+    def _training_checkpoint_start(route, playback):
+        """불러온 ADV 재생 위치가 체크포인트 항목이면 그 맵 훈련 항목 위치, 아니면 0."""
+        beat = playback.current
+        if beat is None or not beat.checkpoint:
+            return 0
+        beats = route.scene.scripts[playback.language]
+        return next(index for index, candidate in enumerate(beats) if candidate is beat)
 
     @staticmethod
     def _training_scene(beat, language):
@@ -505,6 +552,10 @@ class GameApplication(EncounterApplication):
         for enemy_id in run.pop_engage_commands():
             if enemy_id in self.encounter.enemies:
                 self.encounter.set_passive(enemy_id, False)
+        for _, position in run.pop_checkpoints():
+            self._save_training_checkpoint(position)
+        if self._training_notice_seconds > 0 and not self.paused:
+            self._training_notice_seconds = max(0.0, self._training_notice_seconds - min(delta_seconds, .1))
         if run.director.finished:
             route = self.training_route
             self._close_training()
@@ -559,6 +610,9 @@ class GameApplication(EncounterApplication):
         panel = self.training.panel(self.controller.position_m) if self.training else None
         if panel is not None:
             draw_objective_panel(view, panel[0], panel[1], opacity)
+        if self._training_notice_seconds > 0:
+            fade = min(1.0, self._training_notice_seconds / CHECKPOINT_NOTICE_FADE_SECONDS)
+            draw_panel_notice(view, self._training_notice, opacity * fade)
 
     def _close_training(self):
         if self.training_adv is not None:
@@ -566,6 +620,7 @@ class GameApplication(EncounterApplication):
         self.training = self.training_adv = self.training_route = None
         self._training_adv_beat = None
         self._defense_health = self._assault_target = None
+        self._training_notice_seconds = 0.0
         if self.hud:
             self.hud.combat_overlay = None
 

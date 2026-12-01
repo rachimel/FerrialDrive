@@ -47,6 +47,19 @@ def training_path(map_path):
     return map_path.with_name(f"{map_path.stem}_training.json")
 
 
+def load_training_checkpoints(map_path):
+    """체크포인트 이름 → 그 체크포인트부터 시작할 때의 기체 위치(미터). 없으면 맵 훈련 배치의 시작점을 쓴다."""
+    data, source = read_json(training_path(map_path)), read_json(map_path)
+    scale, origin = source["meters_per_unit"], source["origin_units"]
+    checkpoints = {}
+    for name, entry in data.get("checkpoints", {}).items():
+        x, y = entry["player_start"]
+        if not (isfinite(x) and isfinite(y)):
+            raise ValueError(f"체크포인트 시작점이 유효하지 않다: {name}")
+        checkpoints[name] = ((x - origin[0]) * scale, (y - origin[1]) * scale)
+    return checkpoints
+
+
 def load_training_objectives(map_path, gate_ids):
     data, source = read_json(training_path(map_path)), read_json(map_path)
     if data.get("version") != 1 or not data.get("objectives"):
@@ -77,10 +90,11 @@ def load_training_objectives(map_path, gate_ids):
 
 
 class TrainingRun:
-    def __init__(self, beats, objectives, language):
+    def __init__(self, beats, objectives, language, *, start=0):
         self.objectives = objectives
         self.language = language
-        self.director = TrainingDirector(beats)
+        self.director = TrainingDirector(beats, start=start)
+        self.start = start
         missing = {beat.objective_start or beat.objective_wait for beat in self.director.beats} - {""} - set(objectives)
         if missing:
             raise ValueError(f"훈련 설정에 없는 목표: {sorted(missing)}")
@@ -88,6 +102,11 @@ class TrainingRun:
         self.engage_commands = []  # 실행부가 pop_engage_commands()로 가져가 움직이게 할 적 id
         self.dashed = set()  # 대시를 쓴 dash_then_boost 목표
         self.latest = None  # 패널에 보여 줄 가장 최근에 시작한 진행 중 목표
+        # 체크포인트부터 시작할 때 이미 끝난 목표의 결과: 바로 열어 둘 문과 쓰러뜨려 둘 적
+        done = [objectives[objective_id] for objective_id in sorted(self.director.completed)]
+        self.restore_gates = tuple(dict.fromkeys(gate for objective in done
+                                                 for gate in (*objective.open_on_start, *objective.open_on_complete)))
+        self.restore_defeated = tuple(dict.fromkeys(enemy_id for objective in done for enemy_id in objective.defeat))
         self._take_started()
 
     def update(self, seconds, controller, alive=None):
@@ -133,6 +152,15 @@ class TrainingRun:
     def wants(self, event):
         """진행 중인 목표가 이 사건을 기다리면 참이다."""
         return any(self.objectives[objective_id].event == event for objective_id in self.director.active)
+
+    def pop_checkpoints(self):
+        """도착한 (체크포인트 이름, 항목 위치). 실행부가 자동 저장한다."""
+        return self.director.pop_checkpoints()
+
+    @property
+    def start_checkpoint(self):
+        """시작 항목이 체크포인트면 그 이름. 처음부터 시작하면 빈 문자열이다."""
+        return self.director.beats[self.start].checkpoint if self.director.beats else ""
 
     def pop_engage_commands(self):
         commands, self.engage_commands = self.engage_commands, []

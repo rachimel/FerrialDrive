@@ -28,6 +28,8 @@ class AdvBeat:
     objective_start: str = ""
     objective_wait: str = ""
     objective_retry: str = ""
+    # 맵 훈련이 이 항목에 오면 자동 저장하고, 불러오면 이 항목부터 시작한다.
+    checkpoint: str = ""
 
 
 @dataclass(frozen=True)
@@ -107,7 +109,8 @@ class AdvScene:
                 or (beat.when and not re.fullmatch(r"[a-z0-9_]+", beat.when))
                 or beat.display not in ADV_BEAT_DISPLAYS
                 or any(not isinstance(value, str) or (value and not re.fullmatch(r"[a-z0-9_]+", value))
-                       for value in (beat.objective_start, beat.objective_wait, beat.objective_retry))
+                       for value in (beat.objective_start, beat.objective_wait, beat.objective_retry,
+                                     beat.checkpoint))
                 or sum(map(bool, (beat.objective_start, beat.objective_wait, beat.objective_retry))) > 1
                 or (beat.kind == "dialogue" and not beat.speaker.strip())
                 # 제목 카드는 줄바꿈으로 나눈 각 줄이 비어 있으면 안 된다.

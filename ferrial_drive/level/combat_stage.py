@@ -123,11 +123,12 @@ class CombatStage:
             self._refresh_gates()
         return accepted
 
-    def open_gate(self, gate_id):
-        """진행 이벤트가 문을 연다. 이미 열렸거나 열리는 중이면 그대로 둔다."""
-        if self.gate_motion.is_opening(gate_id):
+    def open_gate(self, gate_id, *, instant=False):
+        """진행 이벤트가 문을 연다. 이미 열렸거나 열리는 중이면 그대로 둔다. `instant`면 연출 없이 연다."""
+        if self.gate_motion.is_opening(gate_id) and not instant:
             return
-        if self.gate_motion.command(gate_id, True, position=self.controller.position_m, radius=self.radius_m):
+        if self.gate_motion.command(gate_id, True, position=self.controller.position_m, radius=self.radius_m,
+                                    instant=instant):
             self._refresh_gates()
 
     def reset(self):

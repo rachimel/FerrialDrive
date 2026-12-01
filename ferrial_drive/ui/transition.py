@@ -42,6 +42,11 @@ class SceneTransition:
     def update(self, delta_seconds):
         self.animation.update(delta_seconds)
 
+    def finish(self):
+        """연출 없이 현재 목표 장면으로 바로 끝낸다."""
+        value = self.animation.end_value
+        self.animation = ScalarAnimation(value, value, 0)
+
     def pose(self, scene: str) -> ScenePose:
         amount = self.animation.value
         if scene == self.first:
