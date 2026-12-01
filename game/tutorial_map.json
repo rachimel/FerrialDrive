@@ -63,6 +63,12 @@
   "guard_drone": [862, 298],
   "arena_spawn_area": [[1340, 147.5], [1805, 147.5], [1805, 1077.5], [1340, 1077.5]],
   "encounters": {
+    "training": {
+      "player_start": [140, 245],
+      "enemy_zone": "training_room",
+      "clear_wins": false,
+      "spawns": []
+    },
     "evaluation": {
       "player_start": [1340, 245],
       "enemy_zone": "arena",

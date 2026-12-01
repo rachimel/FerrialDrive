@@ -14,7 +14,7 @@ ADV_DIALOGUE_FONTS = {"suite": "SUITE", "s_core_dream": "S-Core Dream"}
 ADV_DIALOGUE_FONT_SIZE_RANGE = (18, 64)
 ADV_OPENING_EFFECTS = (None, "tv_news")
 # 맵 훈련에서 항목을 띄울 곳. 빈 값은 종류별 기본값이다. 일반 ADV 재생은 이 값을 쓰지 않는다.
-ADV_BEAT_DISPLAYS = ("", "adv", "hud", "none")
+ADV_BEAT_DISPLAYS = ("", "adv", "auto", "none")
 
 
 @dataclass(frozen=True)

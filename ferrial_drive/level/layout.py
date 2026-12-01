@@ -34,8 +34,10 @@ class EncounterPlacement:
     player_start: tuple
     # 적 몸체와 적 탄환을 가두는 (최소 x, 최소 y, 최대 x, 최대 y). 지정한 구역의 외접 직사각형이다.
     enemy_bounds_m: tuple
-    # 교전 JSON의 `spawns`와 같은 형식(`id`, `profile`, `position_m`)이다.
+    # 교전 JSON의 `spawns`와 같은 형식(`id`, `profile`, `position_m`)이다. 훈련처럼 비어 있을 수 있다.
     spawns: tuple
+    # 거짓이면 적이 모두 쓰러져도 승리로 끝내지 않는다(훈련).
+    clear_wins: bool = True
 
 
 @dataclass(frozen=True)
@@ -246,9 +248,10 @@ def load_layout(path):
             raise ValueError(f"교전 {name}의 플레이어 시작점이 바닥 밖이다.")
         spawns = tuple({"id": row["id"], "profile": row["profile"], "position_m": list(point(row["position"]))}
                        for row in entry["spawns"])
-        if not spawns:
-            raise ValueError(f"교전 {name}에 적 배치가 없다.")
-        encounters[name] = EncounterPlacement(start, (min(xs), min(ys), max(xs), max(ys)), spawns)
+        clear_wins = entry.get("clear_wins", True)
+        if type(clear_wins) is not bool or (clear_wins and not spawns):
+            raise ValueError(f"교전 {name}: 적이 없으면 clear_wins를 false로 둔다.")
+        encounters[name] = EncounterPlacement(start, (min(xs), min(ys), max(xs), max(ys)), spawns, clear_wins)
     return MapLayout(
         encounters=encounters,
         minimap_scale=minimap_scale,

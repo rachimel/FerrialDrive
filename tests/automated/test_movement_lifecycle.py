@@ -59,6 +59,8 @@ class GameLifecycleTests(unittest.TestCase):
         app.title_background = type("Background", (), {
             "shade": True, "close": lambda self, pico: closed.append("background")})()
         app.title_music = type("Music", (), {"close": lambda self: closed.append("music")})()
+        app.combat_music = type("Music", (), {"close": lambda self: closed.append("combat_music")})()
+        app.training_adv = type("Adv", (), {"exit": lambda self: closed.append("training_adv")})()
         app.hud = type("Hud", (), {
             "menu_audio": type("Audio", (), {"close": lambda self: closed.append("audio")})(),
             "graphics_settings": type("Settings", (), {
@@ -72,7 +74,8 @@ class GameLifecycleTests(unittest.TestCase):
                 patch.object(EncounterApplication, "exit", lambda self: closed.append("encounter")):
             with self.assertRaisesRegex(RuntimeError, "adv close failed"):
                 app.exit()
-        self.assertEqual(closed, ["adv", "music", "preview", "audio", "background", "encounter"])
+        self.assertEqual(closed, ["training_adv", "adv", "combat_music", "music", "preview", "audio",
+                                  "background", "encounter"])
 
 
 if __name__ == "__main__":

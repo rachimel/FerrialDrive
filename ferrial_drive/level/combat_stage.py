@@ -123,6 +123,13 @@ class CombatStage:
             self._refresh_gates()
         return accepted
 
+    def open_gate(self, gate_id):
+        """진행 이벤트가 문을 연다. 이미 열렸거나 열리는 중이면 그대로 둔다."""
+        if self.gate_motion.is_opening(gate_id):
+            return
+        if self.gate_motion.command(gate_id, True, position=self.controller.position_m, radius=self.radius_m):
+            self._refresh_gates()
+
     def reset(self):
         """모든 게이트를 닫는다. 위치 초기화는 이동 조작기가 한다."""
         for gate in self.layout.gates:
