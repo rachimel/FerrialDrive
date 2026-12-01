@@ -18,6 +18,9 @@ from ferrial_drive.ui.adv_fonts import DialogueFont, DialogueFonts, FontFace
 from ferrial_drive.ui.adv_title_card import (
     FONT_FILES as TITLE_CARD_FONT_FILES, FONT_SIZES as TITLE_CARD_FONT_SIZES, TitleCard, draw_title_card,
 )
+from ferrial_drive.ui.adv_jump_panel import (
+    FONT_FILES as JUMP_FONT_FILES, FONT_SIZES as JUMP_FONT_SIZES, draw_jump_panel, jump_buttons,
+)
 from ferrial_drive.ui.adv_menu_icons import (
     ICON_LABEL_GAP_PIXELS, ICON_LABEL_PIXELS, ICON_ONLY_PIXELS, AdvMenuIcons,
 )
@@ -143,8 +146,9 @@ class AdvApplication:
 
     def enter(self):
         font_paths = dict.fromkeys(FONT_SIZES, FONT_PATH)
-        font_paths.update((role, FONT_PATH.with_name(name)) for role, name in TITLE_CARD_FONT_FILES.items())
-        self.renderer = PicoRenderer(font_paths, FONT_SIZES | TITLE_CARD_FONT_SIZES)
+        font_paths.update((role, FONT_PATH.with_name(name))
+                          for role, name in (TITLE_CARD_FONT_FILES | JUMP_FONT_FILES).items())
+        self.renderer = PicoRenderer(font_paths, FONT_SIZES | TITLE_CARD_FONT_SIZES | JUMP_FONT_SIZES)
         self.dialogue_fonts = DialogueFonts(self.renderer, DIALOGUE_FONTS)
         self.dialogue_controls = AdvDialogueControls(
             self.dialogue_fonts.font_choices, self._save_dialogue_style,
@@ -609,6 +613,16 @@ class AdvApplication:
     def _scroll_backlog(self, change):
         self.history_offset = max(0, min(self.history_limit, self.history_offset + change))
 
+    def _jump_scene(self):
+        """현재 씬을 끝난 상태로 만든다. 다음 씬이나 전투 연결은 캠페인 소유자가 처리한다."""
+        self._set_overlay("")
+        if self.playback.current is None:
+            return
+        # 건너뛴 대사는 읽은 위치로 저장하지 않는다.
+        self.playback.position = len(self.playback.beats)
+        self._reset_text()
+        self.finished = self.campaign
+
     def _activate(self, action):
         if action in LANGUAGES:
             self._use_playback(AdvPlayback(self.scene, action), start_opening=True)
@@ -640,6 +654,11 @@ class AdvApplication:
                 self.open_settings()
         elif action == "close":
             self._set_overlay("")
+        elif action == "jump":
+            if self.playback.current is not None:
+                self._set_overlay(action)
+        elif action == "jump_confirm":
+            self._jump_scene()
         elif action in self.storage.slots:
             if self.overlay == "save":
                 self._save(action)
@@ -731,6 +750,8 @@ class AdvApplication:
         return Rect(0, TEXT_AREA.y, self.window_size[0], TEXT_AREA.height)
 
     def _buttons(self):
+        if self.overlay == "jump":
+            return jump_buttons(self._label)
         if self.overlay:
             label = self._label("닫기", "Close")
             buttons = [Button("close", "close", label, Rect(1520, FOOTER_TOP_PIXELS, 200, FOOTER_HEIGHT_PIXELS))]
@@ -769,14 +790,14 @@ class AdvApplication:
         hidden_y = self.window_size[1]
         menu_y = hidden_y + (SCENE_MENU_TOP_PIXELS - hidden_y) * smooth_step(self.menu_progress)
         controls = (("save", "Save"), ("load", "Load"), ("quick_save", "Q.Save"), ("quick_load", "Q.Load"),
-                    ("auto", "AUTO"), ("skip", "SKIP"), ("backlog", "Backlog"),
+                    ("auto", "AUTO"), ("skip", "SKIP"), ("jump", "Jump"), ("backlog", "Backlog"),
                     ("settings", self._label("설정", "Settings")))
         step = SCENE_MENU_BUTTON_WIDTH_PIXELS + SCENE_MENU_GAP_PIXELS
         menu_x = (self.window_size[0] - (len(controls) * step - SCENE_MENU_GAP_PIXELS)) / 2
         return [
             Button(action, action, label,
                    Rect(menu_x + index * step, menu_y, SCENE_MENU_BUTTON_WIDTH_PIXELS, SCENE_MENU_BUTTON_HEIGHT_PIXELS),
-                   enabled=self.playback.current is not None or action not in ("auto", "skip"))
+                   enabled=self.playback.current is not None or action not in ("auto", "skip", "jump"))
             for index, (action, label) in enumerate(controls)
         ]
 
@@ -965,7 +986,12 @@ class AdvApplication:
         self._draw_controls(offset=offset)
 
     def draw(self):
-        if self.overlay:
+        if self.overlay == "jump":
+            self._draw_scene()
+            summaries = self.scene.summaries
+            draw_jump_panel(self.renderer, summaries.get(self.playback.language) if summaries else None,
+                            self._label, self._wrap)
+        elif self.overlay:
             self._draw_overlay()
         else:
             self._draw_scene()

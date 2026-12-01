@@ -1,6 +1,16 @@
 {
   "id": "scene_01",
   "revision": 1,
+  "summary": {
+    "ko": {
+      "title": "벨란",
+      "text": "피난 행렬을 따라 국경 인근의 대도시 벨란에 도착한 주인공은 외곽에 숙소를 잡는다.\n일자리는 구해지지 않고 잔고는 줄어든다. 주인공은 내키지 않아 남겨 두었던 마지막 선택지를 알아보기로 한다."
+    },
+    "en": {
+      "title": "Velan",
+      "text": "The protagonist follows the evacuees to Velan, a major city near the border, and finds a room on the outskirts.\nNo work turns up and their savings shrink. They turn to the one option left, the one they had hoped to avoid."
+    }
+  },
   "backdrop": {
     "art": "scene01_hostel_v02.png",
     "start_beat": 5

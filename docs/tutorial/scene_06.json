@@ -1,6 +1,16 @@
 {
   "id": "scene_06",
   "revision": 1,
+  "summary": {
+    "ko": {
+      "title": "첫날의 끝",
+      "text": "훈련을 마친 주인공은 복도에서 로제에게 남은 일정을 안내받는다.\n생각보다 할 만했다는 말에 로제는 앞으로도 그러길 바란다고 답한다. 멀리서 들려오는 로제의 고성에 주인공은 앞날이 쉽지 않겠다고 느낀다."
+    },
+    "en": {
+      "title": "End of Day One",
+      "text": "After training, Rose tells the protagonist where to check the remaining schedule.\nWhen they say it was more manageable than expected, Rose hopes they keep thinking so. Hearing her shout in the distance, they sense hard days ahead."
+    }
+  },
   "backdrop": {
     "art": "training_corridor_v01.png",
     "start_beat": 0

@@ -1,6 +1,16 @@
 {
   "id": "scene_03",
   "revision": 1,
+  "summary": {
+    "ko": {
+      "title": "담당 교관",
+      "text": "몇 주간의 기초 훈련을 마친 주인공은 페리얼 운용 훈련시설에 배치된다.\n훈련생을 호되게 지도하던 여성은 담당 교관 로제였다. 주인공은 대기실에서 교육 시작을 기다린다."
+    },
+    "en": {
+      "title": "The Instructor",
+      "text": "After several weeks of basic training, the protagonist is assigned to the Ferrial operator training facility.\nThe woman sharply correcting a trainee turns out to be their instructor, Rose. The protagonist waits for training to begin."
+    }
+  },
   "backdrop": {
     "art": "training_corridor_v01.png",
     "start_beat": 0,

@@ -1,6 +1,16 @@
 {
   "id": "scene_04",
   "revision": 1,
+  "summary": {
+    "ko": {
+      "title": "기초 훈련",
+      "text": "제3훈련구역에서 로제의 지도로 첫 페리얼 훈련을 받는다.\n기초 기동, 무장 운용, 방어기동에 이어 반격과 Break까지 익힌다. 이제 남은 것은 종합 평가다."
+    },
+    "en": {
+      "title": "Basic Training",
+      "text": "In Training Sector Three, the protagonist begins their first Ferrial training under Rose.\nThey learn movement, weapons, and defense, followed by counters and Break. Only the final evaluation remains."
+    }
+  },
   "scripts": {
     "ko": [
       {
