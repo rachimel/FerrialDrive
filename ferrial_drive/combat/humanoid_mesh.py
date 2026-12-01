@@ -10,6 +10,10 @@ from .enemy_storage import EnemyView
 
 
 ATTACK_PHASES = ("windup", "active", "recovery")
+HELD_POSE_FRACTION = .45
+# 카타나 피니셔의 맞물린 피해 동작. 메시 카탈로그에 있을 때만 쓴다.
+HELD_MOTION = "assault_victim"
+HELD_BLEND_SECONDS = .2
 
 
 class HumanoidMesh:
@@ -34,6 +38,8 @@ class HumanoidMesh:
                 if motion is None:
                     raise ValueError(f"인간형 메시 동작 누락 {name}")
                 self.durations[name] = motion.duration_seconds
+            if HELD_MOTION in catalog["motions"]:
+                self.durations[HELD_MOTION] = self.mesh.motion(HELD_MOTION, "enemy").duration_seconds
             self.attack_cuts = {}
             for name in ("attack", "fire"):
                 active, recovery = catalog["attack_cuts_seconds"][name]
@@ -49,6 +55,9 @@ class HumanoidMesh:
         self.elapsed_seconds = None
         self.motion_tick = None
         self.use_instances = False
+        # 피니셔에 붙잡힌 적. 피해 동작이 있으면 그 시각을 재생하고, 없으면 피격 자세를 유지한다.
+        self.held_enemy_id = None
+        self.held_motion_seconds = None
 
     @property
     def death_seconds(self):
@@ -95,6 +104,9 @@ class HumanoidMesh:
             duration = self.transition_seconds
             if motion == "hit":
                 duration = min(duration, .4 * enemy.knockback_duration_seconds)
+            elif motion == HELD_MOTION:
+                # 누운 제압 자세에서 꿇은 자세로 튀지 않게 길게 섞는다.
+                duration = HELD_BLEND_SECONDS
             t = (now - start) / duration
             if t < 1:
                 weight = t * t * (3 - 2 * t)
@@ -111,8 +123,14 @@ class HumanoidMesh:
             mx, my = enemy.locomotion_step_m.x, enemy.locomotion_step_m.y
         yaw = self.yaw_offset + degrees(atan2(fy, fx))
         phase = enemy.phase
+        if (self.held_motion_seconds is not None and enemy.enemy_id == self.held_enemy_id
+                and HELD_MOTION in self.durations):
+            # 맞물린 피해 동작은 처치된 뒤에도 연출이 끝날 때까지 이어진다. 사망 동작은 선 자세에서 시작한다.
+            return HELD_MOTION, min(self.held_motion_seconds, self.durations[HELD_MOTION]), yaw
         if not enemy.alive:
             return "death", max(0., self.death_seconds - enemy.death_remaining_seconds), yaw
+        if self.held_enemy_id is not None and enemy.enemy_id == self.held_enemy_id:
+            return "hit", self.durations["hit"] * HELD_POSE_FRACTION, yaw
         if phase == "break":
             elapsed = max(0., enemy.break_duration_seconds - enemy.remaining_seconds)
             return "knockdown", elapsed, yaw

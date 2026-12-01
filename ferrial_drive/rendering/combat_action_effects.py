@@ -1,7 +1,7 @@
 """샷건·톤파·필살기·카운터의 독립적인 월드 이펙트."""
 
 from dataclasses import dataclass
-from math import atan2, cos, degrees, pi, sin
+from math import atan2, cos, degrees, pi, sin, tau
 
 from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.combat.ground_effects import GroundParticle
@@ -43,7 +43,7 @@ class ActionEffect:
 class CombatActionEffects:
     DURATIONS = {"shotgun": .14, "tonfa": .18, "rail_ultimate": .36,
                  "counter": .45, "counter_wave": .42, "landing_dust": .5, "landing_dust_small": .4,
-                 "break": .36, "missile_launch": .15}
+                 "finisher_sweep": .45, "debris": .7, "break": .36, "missile_launch": .15}
 
     def __init__(self):
         self.effects = []
@@ -65,6 +65,11 @@ class CombatActionEffects:
     def emit_counter_wave(self, origin, end, side):
         """범위 카운터의 충격파. side는 캡슐 반경만큼 옆으로 간 화면 벡터다."""
         self.effects.append(ActionEffect("counter_wave", origin, end, self.DURATIONS["counter_wave"], edge=(side,)))
+
+    def emit_finisher_sweep(self, ground, radius_x, radius_y):
+        """결정타가 바닥을 따라 휩쓰는 고리. 반지름은 화면 축별 월드 픽셀이다."""
+        self.effects.append(ActionEffect("finisher_sweep", ground, ground, self.DURATIONS["finisher_sweep"],
+                                         edge=(Vec2(radius_x, radius_y),)))
 
     def emit_break(self, origin, color):
         self.effects.append(ActionEffect("break", origin, origin, self.DURATIONS["break"], color=color))
@@ -199,6 +204,38 @@ class CombatActionEffects:
             renderer.effect_shape("disc", x, y, 2 * radius, 2 * radius, "#BFA88A", opacity * .34)
 
     @staticmethod
+    def draw_finisher_sweep(renderer, center, radius, phase, zoom):
+        """주 대상에서 휩쓰는 범위까지 퍼지는 바닥 고리와 바깥으로 긋는 베임선."""
+        spread = 1 - (1 - phase) ** 4
+        opacity = (1 - phase) ** 1.4
+        width, height = radius.x * zoom * spread, radius.y * zoom * spread
+        # 범위만 읽히게 옅게 그려 두 기체의 자세를 가리지 않는다.
+        for scale, color, strength in ((1., "#FFFFFF", .6), (.9, "#FFB347", .5), (.74, "#FF6A2A", .32)):
+            renderer.effect_shape("ring", center.x, center.y, 2 * width * scale, 2 * height * scale, color,
+                                  opacity * strength)
+        for index in range(12):
+            angle = index * tau / 12 + .13
+            x, y = center.x + cos(angle) * width * .82, center.y + sin(angle) * height * .82
+            heading = degrees(atan2(sin(angle) * height, cos(angle) * width))
+            renderer.effect_shape("streak", x, y, (60 + 40 * (index % 3)) * zoom * (1 - phase * .5),
+                                  7 * zoom * opacity, "#FFE7A3", opacity, heading)
+
+    @staticmethod
+    def draw_debris(renderer, origin, elapsed_seconds, phase, zoom):
+        """부서져 튀는 장갑 조각. 위로 던져진 뒤 떨어지며 방향과 속도는 번호로 정한다."""
+        opacity = min(1., (1 - phase) * 2.5)
+        for index in range(14):
+            angle = index * 2.39996
+            speed = 150 + 210 * (index * 7 % 5) / 4
+            vx, vy = cos(angle) * speed, sin(angle) * speed * .55 - 240
+            x = origin.x + vx * elapsed_seconds * zoom
+            y = origin.y + (vy * elapsed_seconds + 620 * elapsed_seconds ** 2) * zoom
+            heading = degrees(atan2(vy + 1240 * elapsed_seconds, vx)) + index * 37
+            length = (13 + 13 * (index % 3)) * zoom
+            color = "#FF9A3C" if index % 4 == 0 else "#2A2E33"
+            renderer.effect_shape("streak", x, y, length, length * .55, color, opacity, heading)
+
+    @staticmethod
     def spark(renderer, x, y, radius, opacity, color):
         for dx, dy in ((1, 0), (0, .78), (.42, .42), (.42, -.42)):
             renderer.line(x - dx * radius, y - dy * radius, x + dx * radius, y + dy * radius, color, opacity)
@@ -235,6 +272,10 @@ class CombatActionEffects:
                 self.draw_counter_wave(renderer, camera, effect, phase)
             elif effect.kind in ("landing_dust", "landing_dust_small"):
                 self.draw_landing_dust(renderer, start, phase, zoom, 11 if effect.kind == "landing_dust" else 5)
+            elif effect.kind == "finisher_sweep":
+                self.draw_finisher_sweep(renderer, start, effect.edge[0], phase, zoom)
+            elif effect.kind == "debris":
+                self.draw_debris(renderer, start, effect.elapsed_seconds, phase, zoom)
             elif effect.kind == "break":
                 radius = (16 + 62 * phase) * zoom
                 renderer.effect_shape("ring", start.x, start.y, 2 * radius, 2 * radius, effect.color, opacity)

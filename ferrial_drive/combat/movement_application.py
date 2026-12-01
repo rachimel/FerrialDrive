@@ -685,9 +685,8 @@ class MovementApplication:
         if self.casting_ultimate and self.ultimate.slot.invulnerable:
             return
         if self.break_assault:
-            if self.break_assault.airborne:
-                return
-            amount = max(1, round(amount * self.break_assault.settings.damage_multiplier)) if amount else 0
+            # 피니셔 연출 중에는 무적이다.
+            return
         before = self.hud.state.hud.player_health.current
         if self.guard_settings and before > 0:
             amount = self.guard_player_damage(amount)
@@ -1127,6 +1126,8 @@ class MovementApplication:
                                  ground_particles=self.ground_effect_renderer is not None)
 
     def action_fade_opacity(self):
+        if self.break_assault:
+            return self.break_assault.settings.fade_at(self.break_assault.elapsed_seconds)
         if self.casting_ultimate:
             cast = self.ultimate.cast
             enter = min(1, cast.elapsed_seconds / cast.timing.intro_seconds)
@@ -1203,7 +1204,7 @@ class MovementApplication:
         if special and self.break_assault:
             cast = self.break_assault
             direction = direction_name((cast.direction.x, cast.direction.y))
-            return WeaponMotion(cast.motion, cast.elapsed_seconds, direction=direction)
+            return WeaponMotion(cast.motion, cast.motion_seconds, direction=direction)
         if special and self.casting_ultimate and not predict_fire:
             cast = self.ultimate.cast
             direction = direction_name((cast.direction.x, cast.direction.y))
@@ -1773,6 +1774,8 @@ class MovementApplication:
                 self.ultimate.reset_cast()
             else:
                 self.apply_ultimate_hits(ultimate_hits)
+        if assault:
+            self.finish_assault_effects(assault)
         movement_state = self.controller.presentation_state
         self.movement_vignette.update(dt, movement_state)
         zoom = self.config.get("camera_zoom", {}).get("scale_by_state", {}).get(movement_state, 1)
@@ -1785,7 +1788,7 @@ class MovementApplication:
         elif self.counter_feedback.framing and not (casting or assault):
             self.frame_counter(real_dt, zoom)
         elif assault:
-            self.camera.update(player_world, None, dt, target_zoom=zoom, quick_frame=True)
+            self.frame_assault(assault, dt)
         elif cast and cast.sheath_progress is not None:
             left, top, width, height = self.player_world_bounds()
             center = left + width / 2, top + height / 2
@@ -1908,10 +1911,13 @@ class MovementApplication:
                 self.trace[-1]["ground_effect_mode"] = self.effect_mode
             if assault:
                 self.trace[-1].update(break_assault_target=assault.target_id,
-                    break_assault_seconds=assault.elapsed_seconds, break_assault_airborne=assault.airborne)
+                    break_assault_seconds=assault.elapsed_seconds, break_assault_motion_seconds=assault.motion_seconds)
         if assault and (self.controller.health.current <= 0 or assault.elapsed_seconds >= assault.settings.duration_seconds):
             self.break_assault = None
             self.release_attack()
+
+    def finish_assault_effects(self, cast):
+        """피니셔 여운 연출의 연결점. 정지 표적 훈련장에는 없다."""
 
     def encounter_finished(self):
         return False
@@ -2061,9 +2067,19 @@ class MovementApplication:
                            target_zoom=base_zoom * self.counter_feedback.settings.zoom_multiplier,
                            focus_world=focus, quick_frame=True)
 
+    def frame_assault(self, assault, real_seconds):
+        """피니셔는 플레이어와 주 대상 사이를 단계별로 확대하고, 결정타 뒤에는 대상 자리를 남긴다."""
+        focus = assault.target_ground_m
+        self.camera.update(self.projection.project(self.controller.position_m), None, real_seconds,
+                           target_zoom=assault.settings.zoom_at(assault.elapsed_seconds),
+                           focus_world=None if focus is None else self.projection.project((focus.x, focus.y)),
+                           quick_frame=True)
+
     def update_stopped_frame(self, real_seconds):
         """타격 정지 프레임. 전투는 그대로 두고 카메라와 화면 충격만 진행한다."""
-        if self.counter_feedback.framing:
+        if self.break_assault:
+            self.frame_assault(self.break_assault, real_seconds)
+        elif self.counter_feedback.framing:
             zoom = self.config.get("camera_zoom", {}).get("scale_by_state", {}).get(
                 self.controller.presentation_state, 1)
             self.frame_counter(real_seconds, zoom)
