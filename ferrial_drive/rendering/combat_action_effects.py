@@ -207,11 +207,17 @@ class CombatActionEffects:
         widths = [RIBBON_WIDTH * zoom * weight * (1 - RIBBON_TIP_TAPER * weight ** 4)
                   for weight in (i / steps for i in range(steps + 1))]
         edges = ribbon_edges(points, widths)
+        fills, borders = [], []
         for index, ((a, b), (c, d)) in enumerate(zip(edges, edges[1:]), 1):
             alpha = opacity * index / steps
-            renderer.filled_triangle((a.x, a.y), (b.x, b.y), (d.x, d.y), color, alpha * RIBBON_FILL_ALPHA)
-            renderer.filled_triangle((a.x, a.y), (d.x, d.y), (c.x, c.y), color, alpha * RIBBON_FILL_ALPHA)
-            renderer.line(b.x, b.y, d.x, d.y, color, alpha * RIBBON_EDGE_ALPHA)
+            fill = alpha * RIBBON_FILL_ALPHA
+            fills.append(((a.x, a.y), (b.x, b.y), (d.x, d.y), color, fill))
+            fills.append(((a.x, a.y), (d.x, d.y), (c.x, c.y), color, fill))
+            borders.append((b, d, alpha * RIBBON_EDGE_ALPHA))
+        # 면은 삼각형 전부를 한 번에 제출하고 바깥 변은 그 위에 긋는다.
+        renderer.triangles(fills)
+        for b, d, edge_alpha in borders:
+            renderer.line(b.x, b.y, d.x, d.y, color, edge_alpha)
 
     def update(self, seconds):
         for effect in self.effects:
@@ -229,12 +235,22 @@ class CombatActionEffects:
                                   if blast.age_seconds < MISSILE_BLAST_LIFETIME_SECONDS]
 
     @staticmethod
-    def band(renderer, start, end, width, color, opacity):
+    def band_triangles(start, end, width, color, opacity):
+        """띠 사각형을 이루는 삼각형 두 개를 renderer.triangles 입력 형식으로 만든다."""
         axis = (end - start).normalized(Vec2(1, 0))
         side = Vec2(-axis.y, axis.x) * width
         a, b, c, d = start + side, end + side, end - side, start - side
-        renderer.filled_triangle((a.x, a.y), (b.x, b.y), (c.x, c.y), color, opacity)
-        renderer.filled_triangle((a.x, a.y), (c.x, c.y), (d.x, d.y), color, opacity)
+        return (((a.x, a.y), (b.x, b.y), (c.x, c.y), color, opacity),
+                ((a.x, a.y), (c.x, c.y), (d.x, d.y), color, opacity))
+
+    @classmethod
+    def submit_bands(cls, renderer, bands):
+        """(시작, 끝, 폭, 색, 불투명도) 띠들을 입력 순서대로 겹쳐 한 번에 제출한다."""
+        renderer.triangles([triangle for band in bands for triangle in cls.band_triangles(*band)])
+
+    @classmethod
+    def band(cls, renderer, start, end, width, color, opacity):
+        cls.submit_bands(renderer, ((start, end, width, color, opacity),))
 
     @classmethod
     def draw_counter(cls, renderer, center, axis, phase, zoom):
@@ -280,12 +296,15 @@ class CombatActionEffects:
                for angle in ((step / WAVE_ARC_SEGMENTS) * pi for step in range(WAVE_ARC_SEGMENTS + 1))]
         outline = [effect.origin + side, *arc, effect.origin - side]
         points = [Vec2(*camera.world_to_screen((point.x, point.y))) for point in outline]
-        for index, (a, b) in enumerate(zip(points, points[1:])):
-            front_edge = 0 < index < len(points) - 2
-            half = WAVE_FRONT_HALF_WIDTH_PIXELS
-            for offset in range(-half, half + 1) if front_edge else (0,):
-                renderer.line(a.x + offset, a.y, b.x + offset, b.y, WAVE_COLOR,
-                              opacity * ((1 - abs(offset) / (half + 1)) if front_edge else WAVE_SIDE_ALPHA))
+        half = WAVE_FRONT_HALF_WIDTH_PIXELS
+        renderer.line(points[0].x, points[0].y, points[1].x, points[1].y, WAVE_COLOR, opacity * WAVE_SIDE_ALPHA)
+        # 앞면은 가로로 어긋낸 같은 호를 한 번의 연결선으로 긋는다.
+        front = points[1:-1]
+        for offset in range(-half, half + 1):
+            renderer.polyline([(point.x + offset, point.y) for point in front], WAVE_COLOR,
+                              opacity * (1 - abs(offset) / (half + 1)))
+        renderer.line(points[-2].x, points[-2].y, points[-1].x, points[-1].y, WAVE_COLOR,
+                      opacity * WAVE_SIDE_ALPHA)
 
     @staticmethod
     def draw_landing_dust(renderer, ground, phase, zoom, puffs):
@@ -322,7 +341,7 @@ class CombatActionEffects:
     def spark(renderer, x, y, radius, opacity, color):
         for dx, dy in SPARK_AXES:
             renderer.line(x - dx * radius, y - dy * radius, x + dx * radius, y + dy * radius, color, opacity)
-        renderer.circle(x, y, max(1, radius * SPARK_CORE_RATIO), SPARK_CORE_COLOR, opacity)
+        renderer.circle_outline(x, y, max(1, radius * SPARK_CORE_RATIO), SPARK_CORE_COLOR, opacity)
 
     def draw(self, renderer, camera):
         zoom = camera.zoom
@@ -333,12 +352,14 @@ class CombatActionEffects:
             axis = (end - start).normalized(Vec2(1, 0))
             if effect.kind == "shotgun":
                 side = Vec2(-axis.y, axis.x)
+                bands = []
                 for index in SHOTGUN_FLASH_RAYS:
                     tip = start + (axis + side * (SHOTGUN_RAY_SPREAD * index)) * (
                         (SHOTGUN_RAY_LENGTH + phase * SHOTGUN_RAY_GROWTH) * zoom)
                     color = SHOTGUN_INNER_COLOR if abs(index) < 2 else SHOTGUN_OUTER_COLOR
-                    self.band(renderer, start, tip, max(1, (SHOTGUN_RAY_WIDTH - abs(index)) * zoom * opacity),
-                              color, opacity)
+                    bands.append((start, tip, max(1, (SHOTGUN_RAY_WIDTH - abs(index)) * zoom * opacity),
+                                  color, opacity))
+                self.submit_bands(renderer, bands)
                 self.spark(renderer, start.x, start.y, SHOTGUN_SPARK_RADIUS * zoom, opacity, SHOTGUN_SPARK_COLOR)
             elif effect.kind == "tonfa":
                 edge = [Vec2(*camera.world_to_screen((p.x, p.y))) for p in effect.edge]
@@ -347,8 +368,8 @@ class CombatActionEffects:
                     renderer.line(a.x, a.y, b.x, b.y, effect.color, opacity * TONFA_RANGE_ALPHA)
             elif effect.kind == "rail_ultimate":
                 width = (RAIL_MIN_WIDTH + RAIL_FADING_WIDTH * opacity) * zoom
-                for scale, color, strength in RAIL_BANDS:
-                    self.band(renderer, start, end, width * scale, color, opacity * strength)
+                self.submit_bands(renderer, [(start, end, width * scale, color, opacity * strength)
+                                             for scale, color, strength in RAIL_BANDS])
                 self.spark(renderer, start.x, start.y, width * RAIL_SPARK_SCALE, opacity, RAIL_SPARK_COLOR)
             elif effect.kind == "counter":
                 self.draw_counter(renderer, start, axis, phase, zoom)
