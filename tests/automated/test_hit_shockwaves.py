@@ -257,9 +257,8 @@ class HitShockwaveTests(unittest.TestCase):
         self.assertAlmostEqual(normal.along, -pi / 2)
         self.assertAlmostEqual(normal.cut, pi / 4)
         self.assertEqual(heavy.cut, heavy.along)
-        # 흰 선은 베임선 하나만 남기므로 베기에는 속도선과 직선 검광이 없다.
-        for name, counts in (("streaks", (0, 0)), ("embers", (12, 44)), ("smears", (0, 0)),
-                             ("lances", (4, 5)), ("lines", (2, 5)), ("seam_sparks", (3, 8))):
+        for name, counts in (("embers", (12, 44)), ("lances", (4, 5)), ("lines", (2, 5)),
+                             ("seam_sparks", (3, 8))):
             self.assertEqual((len(getattr(normal, name)), len(getattr(heavy, name))), counts, name)
         # 강타 상한을 넘으면 평타 강도로 낮추고, 전체 상한을 넘으면 오래된 것부터 지운다.
         for _ in range(12):
@@ -305,7 +304,7 @@ class HitShockwaveTests(unittest.TestCase):
                     effects.update(.06)
                     renderer.clear("#101820")
                     draw.draw_overlay(camera, effects)
-                    self.assertLessEqual(draw.bursts.stats["submits"], 8)
+                    self.assertLessEqual(draw.bursts.stats["submits"], 5)
                     self.assertIs(draw.bursts.vertices, vertices)
                     self.assertEqual(p.SDL_RenderReadPixels(p.renderer, None, p.SDL_PIXELFORMAT_RGBA32,
                                                            pixels, 512 * 4), 0)
