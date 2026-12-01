@@ -8,8 +8,8 @@
   "scripts": {
     "ko": [
       {
-        "kind": "cue",
-        "text": "훈련 종료 후 / 통로"
+        "kind": "location",
+        "text": "훈련 종료 후\n통로"
       },
       {
         "kind": "narration",
@@ -174,8 +174,8 @@
     ],
     "en": [
       {
-        "kind": "cue",
-        "text": "After training / Corridor"
+        "kind": "location",
+        "text": "After training\nCorridor"
       },
       {
         "kind": "narration",

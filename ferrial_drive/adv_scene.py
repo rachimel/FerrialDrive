@@ -80,12 +80,14 @@ class AdvScene:
         for language, rows in document["scripts"].items():
             beats = tuple(AdvBeat(**row) for row in rows)
             if not beats or any(
-                beat.kind not in {"cue", "narration", "quote", "dialogue"}
+                beat.kind not in {"cue", "location", "narration", "quote", "dialogue"}
                 or not isinstance(beat.text, str) or not beat.text.strip()
                 or not isinstance(beat.speaker, str)
                 or not isinstance(beat.when, str)
                 or (beat.when and not re.fullmatch(r"[a-z0-9_]+", beat.when))
                 or (beat.kind == "dialogue" and not beat.speaker.strip())
+                # 장소 자막은 줄바꿈으로 나눈 각 줄이 비어 있으면 안 된다.
+                or (beat.kind == "location" and not all(line.strip() for line in beat.text.split("\n")))
                 for beat in beats
             ):
                 raise ValueError(f"ADV 재생 데이터 오류 ({language})")

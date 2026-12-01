@@ -4,8 +4,8 @@
   "scripts": {
     "ko": [
       {
-        "kind": "cue",
-        "text": "루비아 공화국군 모병센터"
+        "kind": "location",
+        "text": "루비아 공화국군\n모병센터"
       },
       {
         "kind": "narration",
@@ -103,8 +103,8 @@
     ],
     "en": [
       {
-        "kind": "cue",
-        "text": "Luvia Republican Armed Forces Recruitment Center"
+        "kind": "location",
+        "text": "Luvia Republican Armed Forces\nRecruitment Center"
       },
       {
         "kind": "narration",

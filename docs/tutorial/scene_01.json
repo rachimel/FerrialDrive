@@ -8,8 +8,8 @@
   "scripts": {
     "ko": [
       {
-        "kind": "cue",
-        "text": "몇 주 후 / 루비아 공화국 국경 인근 도시 벨란"
+        "kind": "location",
+        "text": "몇 주 후\n루비아 공화국 국경 인근\n도시 벨란"
       },
       {
         "kind": "narration",
@@ -121,8 +121,8 @@
     ],
     "en": [
       {
-        "kind": "cue",
-        "text": "Several weeks later / Velan, a major city near the border of the Luvia Republic"
+        "kind": "location",
+        "text": "Several weeks later\nVelan, a major city near the border\nof the Luvia Republic"
       },
       {
         "kind": "narration",
