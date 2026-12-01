@@ -25,6 +25,35 @@
       "glass": [58, 70, 90], "shade": [142, 147, 186], "light": [255, 214, 160]
     }
   },
+  "plan": {
+    "purpose": "공개 시연용 거리. 코어의 패스 실행·명암·밑그림 흐름을 기본 도형으로 보인다.",
+    "screen_role": {"beats": "시연 전용(게임 미연결)", "must_read": ["왼쪽 건물 열의 윤곽", "도로가 소실점으로 모임"]},
+    "references": [
+      {"id": "R1", "kind": "수치", "source": "직접 작성한 배치 값", "usage": "공개 가능", "takes": "건물 폭·높이 범위", "not_take": "-"}
+    ],
+    "focus": "left_row",
+    "sun": {"azimuth_deg": 70, "elevation_deg": 35, "note": "오른쪽 위에서 들어와 왼쪽 건물 정면이 직사광, 도로는 그늘."},
+    "palette": "쿨톤 그늘 + 따뜻한 직사광(요구사항 C8)",
+    "conditions": ["건물 입면", "실외 건물"],
+    "elements": [
+      {"id": "left_row", "kind": "건물 열", "box": [2.0, 47.0, -9.6, -6.6, 0.0, 15.0], "body": "보도에 선 벽체", "material": "회벽·유리", "reason": "길의 한쪽 경계와 투시 기준", "connects": ["walk_left"]},
+      {"id": "road", "kind": "도로", "box": [0.7, 120.0, -4.0, 4.0, 0.0, 0.01], "body": "지면", "material": "아스팔트", "reason": "소실점으로 모이는 주 투시선", "connects": ["walk_left", "walk_right"]},
+      {"id": "walk_left", "kind": "보도", "box": [0.7, 120.0, -6.6, -4.0, 0.0, 0.01], "body": "지면", "material": "보도석", "reason": "건물과 도로 사이 경계", "connects": ["road", "left_row"]},
+      {"id": "walk_right", "kind": "보도", "box": [0.7, 120.0, 4.0, 6.6, 0.0, 0.01], "body": "지면", "material": "보도석", "reason": "길 반대편 경계", "connects": ["road"]}
+    ],
+    "pass_plan": [
+      {"pass": "sky", "covers": [], "must_not_cover": [], "criteria": ["다른 패스가 하늘 레이어에 의존하지 않는다"]},
+      {"pass": "ground", "covers": ["road", "walk_left", "walk_right"], "must_not_cover": [], "criteria": ["연석선이 소실점으로 수렴한다"]},
+      {"pass": "buildings", "covers": ["left_row"], "must_not_cover": ["road"], "criteria": ["건물마다 폭·높이·색이 다르다", "창이 벽 안에 있다"]},
+      {"pass": "light", "covers": [], "must_not_cover": [], "criteria": ["건물 정면은 따뜻한 직사광, 도로는 쿨톤 그늘", "해 방향과 모순되는 경계가 없다"]},
+      {"pass": "guide", "covers": [], "must_not_cover": [], "criteria": ["가이드 그룹은 숨김(99)"]}
+    ],
+    "scene_checks": [{"id": "X1", "text": "건물 열이 화면 왼쪽 절반 안에서 소실점까지 이어진다"}],
+    "terms": {"디테일": "입체감(파인 단면·면 구분). 선·장식 추가가 아니다"},
+    "effects_realtime": [],
+    "budget_versions": 10,
+    "open_questions": []
+  },
   "passes": [
     {"id": "sky", "module": "passes.py", "function": "build_sky"},
     {"id": "ground", "module": "passes.py", "function": "build_ground"},

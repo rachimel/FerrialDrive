@@ -13,6 +13,8 @@ ADV 정적 배경을 3D 좌표에서 계산해 레이어 PSD로 만드는 공통
 | `scene.py` | `scene.json` 읽기, `SceneContext`(패스 함수의 유일한 인자), 패스 import |
 | `build.py` | 실행 진입점: 패스 실행 → 병합 → PSD·미리보기·보고서 저장 → 재개방 대조 |
 | `psd_io.py` | 그룹 PSD 저장(그룹 통과 모드, 99 가이드 숨김, 병합 이미지 직접 기록)과 재개방 대조 |
+| `plan.py` | 계획서(`scene.json`의 `plan`) 검사와 승인용 `plan.md` 출력. 필수 체크리스트는 요구사항 문서에서 읽는다 |
+| `sketch.py` | 밑그림 게이트 자료: 요소 상자의 구도 선화·해 방향 명암·ADV 합성 모의·수치 보고 |
 | `check_psd_match.py` | 독립 검사: 두 PSD의 레이어 단위 대조 |
 | `check_region_diff.py` | 독립 검사: 이전 판 대비 허용 구역 밖 화소 변화 보고·차이 지도 |
 | `legacy.py` | SCENE 00 v33 빌더(exec 연쇄)를 코어 위에서 돌리는 호환 계층. 새 씬은 쓰지 않는다 |
@@ -46,6 +48,36 @@ ADV 정적 배경을 3D 좌표에서 계산해 레이어 PSD로 만드는 공통
 - `data`는 패스가 읽는 씬 값(배치·색·광원)이다. 코드에 좌표를 박지 않고 여기에 둔다.
 - `passes` 순서가 레이어 순서다. 하늘은 다른 패스가 의존하지 않는 별도 패스로 둔다.
 
+## 제작 흐름과 사용자 게이트
+
+| 단계 | 담당 | 도구 | 사용자 |
+| --- | --- | --- | --- |
+| 1. 계획서 | Opus 작성 | `adv-plan`: 빠진 항목·연결 오류 검사, `plan.md` 출력 | **게이트 1:** 계획서 승인 |
+| 2. 밑그림 | Opus 작성·선행 검토 | `adv-sketch`: 구도·명암·게임 합성 모의·보고 | **게이트 2:** 밑그림 확인 |
+| 3. 패스 작화 | Sonnet 제작, Opus 패스별 검수 | `adv-background --until`, `check_region_diff` | 정지 보고가 올 때만 |
+| 4. 최종 | Opus 게임 합성 확인 | `adv-background`(PSD·보고서) | **게이트 3:** 최종 OK |
+
+- 판은 저장한 PSD 판본으로 세며 배경 1개당 10판 이내다. 밑그림 이전 구도 시안은 세지 않는다.
+- 같은 방식으로 2회 개선이 없거나, 10판에서 필수 항목이 남으면 멈추고 보고한다.
+- 3단계의 Sonnet·Opus 반복 실행은 아직 도구로 묶지 않았다(사람이 세션에서 지시).
+
+## 계획서 (`plan`)
+
+`scene.json`에 둔다. 필수: `purpose`, `screen_role`(`beats`, `must_read`), `references`(출처·사용 조건·가져올 것/않을 것), `focus`(주 시선 요소 id), `sun`(`azimuth_deg` 0=+s 길 안쪽·90=+l 오른쪽, `elevation_deg`), `elements`, `pass_plan`, `terms`(추상어 정의). 선택: `conditions`(조건부 필수 범주: 파손·건물 입면·실외 건물·불·연기·인물), `scene_checks`(이 씬 고유 확인 항목), `palette`, `effects_realtime`, `budget_versions`(1~10), `open_questions`.
+
+- `elements[]`: `id`, `kind`, `box`([s0, s1, l0, l1, h0, h1] m), `body`(붙는 몸체), `material`, `reason`(존재 이유), `connects`(연결 요소). 존재 이유가 없는 요소는 넣지 않는다.
+- `pass_plan[]`: `pass`, `covers`(그리는 요소), `must_not_cover`(덮으면 안 되는 요소), `criteria`(합격 기준). 모든 패스와 모든 요소가 연결돼야 검사를 통과한다.
+- `plan.md` 6절은 [요구사항](../../docs/ai-asset-pipeline/art_style_requirements.md) 필수 목록의 공통 항목 + `conditions` 조건부 + `scene_checks`다.
+
+## 밑그림 (`sketch.py`)
+
+패스를 실행하지 않고 `plan.elements`의 상자로 만든다. 출력은 `sketch/` 아래 `_composition`, `_values`, `_game_mock`, `_sheet` PNG와 `_report.json`이다.
+
+- 구도: 요소 상자 선화와 ID, 수평선, 소실점 투영선. 주 시선 요소는 빨강.
+- 명암(흑백): 해 방향에 따른 면 밝기와 지면 그림자. 상자끼리 드리우는 그림자는 계산하지 않는다.
+- 게임 합성 모의: ADV 하단 그러데이션(기본 투명도 0%)과 글자 영역·대사 3줄 자리. 값은 `ferrial_drive/ui/adv_application.py`와 같고 자동 검사가 대조한다. 실제 게임 화면 캡처를 대신하지 않는다.
+- 보고: 소실점·수평선, 요소별 화면 점유율·대화창 글자 영역 아래 비율·보이는 면(지붕 윗면 여부)·화면 잘림, 주 시선 요소의 점유 순위.
+
 ## 패스 함수 규약
 
 ```python
@@ -64,6 +96,8 @@ def build_buildings(ctx):          # ctx: SceneContext
 ## 실행
 
 ```powershell
+python automate/run.py adv-plan --scene samples/adv_background/basic_street/scene.json
+python automate/run.py adv-sketch --scene samples/adv_background/basic_street/scene.json
 python automate/run.py adv-background --scene samples/adv_background/basic_street/scene.json
 python automate/run.py adv-background --scene 경로/scene.json --until buildings
 ```

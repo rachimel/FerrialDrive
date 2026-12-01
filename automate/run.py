@@ -24,6 +24,8 @@ ROUTES = {
     "part-gpu-check": "ferrial_drive/diagnostics/part_motion_check.py",
     "hud-theme": "Tools/hud_theme_editor/run.py",
     "adv-background": "Tools/adv_background/build.py",
+    "adv-plan": "Tools/adv_background/plan.py",
+    "adv-sketch": "Tools/adv_background/sketch.py",
     "sound-import": "automate/sound_import.py",
     "sound-preview": "automate/sound_preview.py",
     "sound-sources": "automate/sound_sources.py",
