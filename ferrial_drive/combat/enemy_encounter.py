@@ -133,11 +133,17 @@ class BreakSettings:
 
 class EnemyEncounter:
     def __init__(self, settings, *, map_size_m, player_radius_m, registry=None, projectiles=None,
-                 break_settings=None):
+                 break_settings=None, bounds_m=None):
         self.settings = settings
         self.map_size_m, self.player_radius_m = map_size_m, player_radius_m
         if not all(isfinite(v) and v > 0 for v in (map_size_m, player_radius_m)):
             raise ValueError("훈련장 크기·플레이어 반경은 양수다.")
+        # 적 몸체와 적 탄환이 머무는 (최소 x, 최소 y, 최대 x, 최대 y) 미터 직사각형. 없으면 훈련장 전체다.
+        self.bounds_m = (0.0, 0.0, map_size_m, map_size_m) if bounds_m is None else tuple(bounds_m)
+        bounds = self.bounds_m
+        if not (len(bounds) == 4 and all(isfinite(v) for v in bounds)
+                and bounds[0] < bounds[2] and bounds[1] < bounds[3]):
+            raise ValueError("적 이동 경계는 최소가 최대보다 작은 유한한 직사각형이다.")
         self.profiles = {key: EnemyProfile(**value) for key, value in settings["profiles"].items()}
         reaction = settings.get("knockback", {})
         self.knockback_seconds = reaction.get("duration_seconds", .12)
@@ -189,9 +195,10 @@ class EnemyEncounter:
             profile = self.profiles[row["profile"]]
             position = Vec2(*row["position_m"])
             radius = profile.radius_m
+            low_x, low_y, high_x, high_y = self.bounds_m
             if (row["id"] in spawns or not row["id"]
-                    or not all(isfinite(v) and radius <= v <= self.map_size_m - radius
-                               for v in (position.x, position.y))):
+                    or not (isfinite(position.x) and low_x + radius <= position.x <= high_x - radius)
+                    or not (isfinite(position.y) and low_y + radius <= position.y <= high_y - radius)):
                 raise ValueError("적 ID 중복 또는 출현 위치 범위 오류")
             spawns[row["id"]] = EncounterEnemy(row["id"], profile, position, profile.health)
         if not spawns:
@@ -452,13 +459,14 @@ class EnemyEncounter:
     def _move(self, enemy, movement, *, locomotion=False):
         body = enemy._record
         radius = body.radius
-        maximum = self.map_size_m - radius
-        candidate = Vec2(max(radius, min(maximum, body.x + movement.x)),
-                         max(radius, min(maximum, body.y + movement.y)))
+        low_x, low_y, high_x, high_y = self.bounds_m
+        low_x, low_y, high_x, high_y = low_x + radius, low_y + radius, high_x - radius, high_y - radius
+        candidate = Vec2(max(low_x, min(high_x, body.x + movement.x)),
+                         max(low_y, min(high_y, body.y + movement.y)))
         if enemy.alive:
             resolved = self._spacing.separate(enemy, candidate)
             if resolved is not candidate:
-                candidate = Vec2(max(radius, min(maximum, resolved.x)), max(radius, min(maximum, resolved.y)))
+                candidate = Vec2(max(low_x, min(high_x, resolved.x)), max(low_y, min(high_y, resolved.y)))
             self._spacing.moved(enemy, candidate)
         dx, dy = candidate.x - body.x, candidate.y - body.y
         distance = hypot(dx, dy)
@@ -669,7 +677,7 @@ class EnemyEncounter:
             return
         if self.movement_batch is not None:
             expired = self.movement_batch.advance_projectiles(self.projectiles, seconds, start, end,
-                                                            self.player_radius_m + .35, self.map_size_m)
+                                                            self.player_radius_m + .35, self.bounds_m)
             for bullet, hit in expired:
                 if hit:
                     row = bullet._record
@@ -700,7 +708,8 @@ class EnemyEncounter:
                 continue
             row.previous_x, row.previous_y, row.x, row.y = x, y, dx, dy
             row.remaining -= distance
-            if row.remaining <= 1e-9 or not (0 <= dx <= self.map_size_m and 0 <= dy <= self.map_size_m):
+            low_x, low_y, high_x, high_y = self.bounds_m
+            if row.remaining <= 1e-9 or not (low_x <= dx <= high_x and low_y <= dy <= high_y):
                 expired.append(bullet)
         for bullet in expired:
             self.projectiles.discard(bullet)

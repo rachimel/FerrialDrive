@@ -163,8 +163,10 @@ class GameApplication(EncounterApplication):
             self.render_driver = render_session.driver
         if "balance_overrides" not in options:
             options["balance_overrides"] = load_default_balance()
+        # SCENE 05 평가 교전은 튜토리얼 맵의 종합 평가장에서 연다.
         super().__init__(TRAINING_MOVEMENT_CONFIG,
-                         encounter_path=GAME_DIRECTORY / "training_encounter.json", **options)
+                         encounter_path=GAME_DIRECTORY / "training_encounter.json",
+                         map_path=GAME_DIRECTORY / "tutorial_map.json", map_encounter="evaluation", **options)
         self.config["hud"]["preset"] = str(GAME_DIRECTORY / "player_hud.json")
         self.grid = False
         self.title_background = TitleBackground()
