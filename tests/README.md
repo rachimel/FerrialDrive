@@ -27,7 +27,7 @@ Combat Test Runner 선택창의 하드웨어 벤치마크 체크박스는 현재
 
 `automated/`는 화면을 직접 조작하는 프로그램 목록과 분리한 자동 검사다. Unreal 수치·이관 검사도 이 폴더에서 실행한다. `rendering/`은 실제 GPU 픽셀 검사를 담는다. 자동 검사 통과와 사용자 직접 조작·외관 승인은 구분한다.
 
-본편 렌더러 전환 검사는 `python -m unittest discover -s tests/rendering -p test_game_render_handoff.py -q`로 실행한다. 실제 창에서 타이틀·교전의 직접 OpenGL과 ADV의 Pico2D SDL 렌더러를 왕복하며 자원 수명을 확인한다.
+본편 렌더러 유지 검사는 `python -m unittest discover -s tests/rendering -p test_game_render_handoff.py -q`로 실행한다. 실제 창에서 타이틀→ADV→교전→ADV→타이틀이 같은 창과 `native_gl`로 이어지는지 확인한다.
 
 ## 자동 검사 실행
 

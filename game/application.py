@@ -245,8 +245,10 @@ class GameApplication(EncounterApplication):
         self.running = False
 
     def _enter_adv(self, scene_id, *, intro=False):
-        if self.render_session is not None and self.render_driver != "opengl":
-            self._switch_renderer("opengl", adv_scene_id=scene_id, intro=intro)
+        # ADV는 교전과 같은 렌더러(기본 native_gl)를 쓴다. 다른 렌더러로 시작한 세션만 되돌린다.
+        session = self.render_session
+        if session is not None and self.render_driver != session.combat_driver:
+            self._switch_renderer(session.combat_driver, adv_scene_id=scene_id, intro=intro)
             return
         self._play_adv(scene_id)
         if intro:
@@ -432,7 +434,8 @@ class GameApplication(EncounterApplication):
                 self.title_music.close()
                 if self.hud.menu_audio:
                     self.hud.menu_audio.stop()
-                if self.render_session is not None and self.render_driver != "opengl":
+                session = self.render_session
+                if session is not None and self.render_driver != session.combat_driver:
                     self._enter_adv(self.campaign.start, intro=True)
                 else:
                     self._play_adv(self.campaign.start)
