@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [교전 CPU 비용 전수조사](2026-12-01-cpu-cost-survey.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-cpu-cost-survey:scope]], U2~U4의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-cpu-cost-survey:U2-U4]]. 검색 단서: “전수조사해서 기존 누적 비용도”, “병합해”.
 - [검 충격파 직선 파열](2026-12-01-sword-burst.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-sword-burst:scope]], U2~U4의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-sword-burst:U2-U4]]. 검색 단서: “프로토스 실드 피격”, “Seam하고 Burst”.
 - [총 피격 섬광·화염·먼지](2026-12-01-gun-hit-vfx.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-gun-hit-vfx:scope]], U1~U5의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-gun-hit-vfx:U1-U5]]. 검색 단서: “조금 더 화려하게”, “화염 색깔만 연하게”.
 - [검 필살기 너프](2026-12-01-ultimate-balance.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-ultimate-balance:scope]], U3의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-ultimate-balance:U3]]. 검색 단서: “필살기가 너무 사기”, “에너지 환급은 줄이거나”.
