@@ -30,7 +30,7 @@ Ferrial Drive의 렌더링, 셰이더, GPU 자원, 아틀라스, 화면 합성 �
 
 ## Core 프로필 규칙
 
-`native_gl`은 OpenGL 4.3 Core 프로필 컨텍스트를 만든다. ADV와 `--render-driver opengl`은 SDL의 호환 프로필 렌더러를 쓰며, 공통 렌더 코드는 두 컨텍스트에서 동작해야 한다.
+`native_gl`은 OpenGL 4.3 Core 프로필 컨텍스트를 만든다. 본편 ADV도 `native_gl`에서 실행한다. 독립 ADV와 `--render-driver opengl`은 SDL의 호환 프로필 렌더러를 쓰며, 공통 렌더 코드는 두 컨텍스트에서 동작해야 한다.
 
 - 즉시 모드, 고정 행렬·고정 배열, `GL_QUADS`, 속성 스택을 `native_gl` 경로에 추가하지 않는다. `glPushAttrib`와 `GL_TEXTURE_2D` 활성화 전환은 `fdrive_native_gl`이 없는 SDL 경로에서만 쓴다.
 - `native_gl`의 셰이더 패스는 `NativeGlRenderer.shader_pass`로 감싼다(`SdlOpenGLPass.batch`와 `EnemyGlSheet.frame`이 사용한다). 패스 경계에서는 상태를 조회하지 않고 [고정 계약과 렌더러 값](world_render_restructure.md#0단계-감사-결과)으로 되돌린다. 서로 다른 객체의 패스 중첩은 오류다. 패스 종료가 되돌리는 항목은 프로그램, 유닛 0의 2D 바인딩, 블렌드 식, 색 마스크, 깊이·컬링 끔, 뷰포트, 시저다. 그 밖의 계약 상태(VAO·버퍼·SSBO·다른 텍스처 유닛·깊이 함수 등)와 직접 바꾼 FBO는 **바꾼 코드가 패스 안에서 되돌린다.** 블렌드 사용·계수와 clear 색은 이전 값에 기대지 말고 쓰기 전에 설정한다.

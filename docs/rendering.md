@@ -80,7 +80,7 @@ SDL 종료 입력은 루프가 처리한다. 시작·입력·갱신·그리기�
 
 본편의 타이틀·교전, 이동 훈련·전투 테스트와 하드웨어 벤치마크의 기본 렌더러는 `native_gl`이다. 창·입력·이미지 해석·오디오는 Pico2D와 SDL을 사용한다. 텍스처·렌더 타깃·뷰포트·클립·블렌드와 화면 표시는 FDrive의 OpenGL 코드가 관리하며 SDL 렌더러 생성과 큐 제출은 생략한다. OpenGL 4.3 Core 프로필이 필요하다. 비교용 SDL `opengl` 렌더러는 호환 프로필이며 런타임 메시를 쓰는 교전은 지원하지 않는다. 비교용 `--render-driver opengl`과 SDL dummy 자동 검사 경로를 지원한다. 독립 도구의 `PicoCanvas()` 기본 드라이버는 `opengl`이다. [그림자·성능 비교](ai-dev-log/2026-11-23-native-gl-direct-optimization.md)
 
-본편 ADV와 독립 ADV는 Pico2D의 실제 SDL `opengl` 렌더러에서 실행한다. 본편의 타이틀·교전에서 ADV로 들어가거나 ADV에서 교전·타이틀로 돌아갈 때 `GameRenderSession`이 다음 장면을 보관한다. `run_application()`은 현재 앱의 `exit()`로 렌더 자원을 해제한 뒤 캔버스를 닫고, 다음 드라이버의 캔버스와 앱 자원을 새로 만든다. 같은 드라이버로 재시작하면 캔버스를 유지한다. 장면 전환에는 창과 텍스처를 다시 만드는 로딩 비용이 든다. 전환 검사는 `python -m unittest discover -s tests/rendering -p test_game_render_handoff.py -q`로 실행한다.
+본편 ADV는 타이틀·교전과 같은 렌더러(기본 `native_gl`)에서 실행한다. ADV가 쓰는 SDL 텍스처·복사·사각형 호출은 `PicoNativeGl`이 같은 이름으로 대신하며, 배경 Bicubic 샘플러는 `#version 330 core` 셰이더라 그대로 쓴다. 장면 사이에 창과 렌더러를 다시 만들지 않는다. 다른 드라이버로 시작한 세션만 `GameRenderSession`이 교전 드라이버로 되돌린다. 타이틀 복귀 때 교전 메모리 정리로 앱을 다시 띄우는 경로는 같은 창을 재사용한다. 독립 ADV는 SDL `opengl`에서 실행한다. 확인 검사는 `python -m unittest discover -s tests/rendering -p test_game_render_handoff.py -q`이며, ADV 렌더 검사 3개(`test_adv_scene_backdrop_render`, `test_adv_tv_effect_render`, `test_game_adv_pause_render`)는 두 렌더러에서 각각 실행한다.
 
 직접 경로에서 연속 바닥 타일은 순서를 유지한 채 한 번 제출한다. 공통 셰이더 패스는 직접 경로가 설정한 상태를 재사용하고, 별도 GL 패스에서 이어지는 경계는 실제 상태를 확인한다. 아틀라스 텍스처는 빈 RGBA 저장소를 만들지 않고 원래 채널 및 압축 형식으로 올린다.
 
