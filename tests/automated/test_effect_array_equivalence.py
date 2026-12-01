@@ -1,14 +1,20 @@
 """에너지 오브·금속 파편·충격파 인덱스의 배열 구현이 기존 Python 구현과 같은 결과를 내는지 확인한다."""
 
-from math import cos, sin, tau
+from math import atan2, cos, pi, sin, tau
 from random import Random
 from struct import Struct
 import unittest
 
+import numpy as np
+
 from ferrial_drive.combat.hit_shockwaves import (
     ENERGY_PARTICLE_DELAY_SECONDS, ENERGY_PARTICLE_LIFETIME_SECONDS, ENERGY_PARTICLE_RADIUS_SCALE,
     MAX_ENERGY_PARTICLES, SWORD_ENERGY_PARTICLES, EnergyParticle, HitShockwaves)
+from ferrial_drive.combat.metal_debris import (
+    DEBRIS_CORNERS, DEBRIS_START_HEIGHT_PIXELS, DebrisPiece, MetalDebris)
 from ferrial_drive.rendering.pico_energy_particles import ORB_BATCH_SIZE, pack_orb_rows
+from ferrial_drive.rendering.pico_metal_debris import (
+    PIECE_INDICES, PIECE_VERTICES, ROW_VALUES, VERTEX_DTYPE, _fill_debris, build_index_buffer, live_rows)
 
 
 # --- 기존 구현(참조) ---------------------------------------------------------------------
@@ -71,6 +77,113 @@ def new_orb_batches(store, now, origin, zoom, width, height):
     packed = pack_orb_rows(store.rows, now, origin, zoom, width, height)
     for start in range(0, len(packed), ORB_BATCH_SIZE):
         yield packed[start:start + ORB_BATCH_SIZE].tobytes()
+
+
+def reference_spawn(pieces, rng, settings, origin, direction, source, now_seconds):
+    """리스트 기반 MetalDebris.spawn. settings는 (sword_count, plate_count, gun_range, lifetime_range, max)."""
+    sword_count, plate_count, gun_range, lifetime_range, max_count = settings
+    sword = source == "sword"
+    count = sword_count if sword else rng.randint(*gun_range)
+    base = atan2(direction[1], direction[0]) + (0 if sword else pi)
+    for index in range(count):
+        plate = sword and index < plate_count
+        spread = rng.uniform(-1., 1.) if not sword or index % 2 else rng.uniform(-pi, pi)
+        angle = base + spread
+        speed = rng.uniform(430, 1050) if sword else rng.uniform(220, 520)
+        if plate:
+            speed *= .62
+            size = rng.uniform(17, 24)
+        else:
+            size = rng.uniform(7, 15) if sword else rng.uniform(5, 10)
+        corners = []
+        for corner in range(DEBRIS_CORNERS):
+            corner_angle = tau * corner / DEBRIS_CORNERS + rng.uniform(-.3, .3)
+            radius = size * (rng.uniform(.9, 1.3) if corner % 3 == 0 else rng.uniform(.38, .9))
+            corners.append((cos(corner_angle) * radius, sin(corner_angle) * radius * rng.uniform(.42, .7)))
+        pieces.append(DebrisPiece(
+            ground=(origin[0], origin[1] + DEBRIS_START_HEIGHT_PIXELS),
+            velocity=(cos(angle) * speed, sin(angle) * speed * .55),
+            height_pixels=DEBRIS_START_HEIGHT_PIXELS,
+            rise_pixels_per_second=rng.uniform(150, 560),
+            spin_radians_per_second=rng.uniform(-24, 24), phase_radians=rng.uniform(0, tau),
+            corners=tuple(corners), tone=rng.uniform(.8, 1.15), birth=now_seconds,
+            lifetime=rng.uniform(*lifetime_range)))
+    if len(pieces) > max_count:
+        del pieces[:-max_count]
+
+
+def reference_draw_rows(pieces, now_seconds):
+    """기존 PicoMetalDebris.draw의 살아 있는 파편 선별과 행 작성."""
+    alive = [piece for piece in pieces if 0 <= now_seconds - piece.birth < piece.lifetime]
+    rows = np.empty((max(len(alive), 1), ROW_VALUES))
+    for index, piece in enumerate(alive):
+        rows[index] = (*piece.ground, *piece.velocity, piece.height_pixels, piece.rise_pixels_per_second,
+                       piece.spin_radians_per_second, piece.phase_radians, piece.tone,
+                       now_seconds - piece.birth, piece.lifetime,
+                       *(value for corner in piece.corners for value in corner))
+    return rows, len(alive)
+
+
+def reference_indices(capacity):
+    return [piece * PIECE_VERTICES + index for piece in range(capacity) for index in PIECE_INDICES]
+
+
+class MetalDebrisEquivalenceTests(unittest.TestCase):
+    DEFAULTS = (20, 4, (2, 3), (.55, .9), 160)
+
+    def run_sequence(self, seed, steps):
+        """같은 시드로 새 MetalDebris와 참조 리스트를 같은 호출 순서로 돌린다."""
+        debris = MetalDebris(seed=seed)
+        reference, rng, now = [], Random(seed), 0.
+        for advance, source, origin, direction in steps:
+            if advance:
+                now += advance
+                debris.prune(now)
+                reference[:] = [p for p in reference if now - p.birth < p.lifetime]
+            debris.spawn(origin, direction, source, now)
+            reference_spawn(reference, rng, self.DEFAULTS, origin, direction, source, now)
+        return debris, reference, rng, now
+
+    def test_spawned_pieces_and_random_stream_match(self):
+        steps = [(0, "sword", (10, 20), (1, 0)), (.05, "gun", (3.5, -8), (0, -1)),
+                 (.1, "sword", (0, 0), (-1, 1)), (.2, "gun", (9, 9), (1, 1)), (.3, "sword", (5, 5), (0, 1))]
+        debris, reference, rng, _ = self.run_sequence(7, steps)
+        self.assertEqual(list(debris.pieces), reference)
+        self.assertEqual(debris.random.getstate(), rng.getstate())
+
+    def test_limit_drops_oldest_and_prune_keeps_order(self):
+        steps = [(.01, "sword", (index, index * 2), (1, 0)) for index in range(30)]
+        debris, reference, _, now = self.run_sequence(3, steps)
+        self.assertEqual(len(reference), 160)
+        self.assertEqual(list(debris.pieces), reference)
+        for advance in (.3, .2, .3):
+            now += advance
+            debris.prune(now)
+            reference[:] = [p for p in reference if now - p.birth < p.lifetime]
+            self.assertEqual(list(debris.pieces), reference)
+
+    def test_draw_rows_and_vertex_bytes_match(self):
+        steps = [(.02, "sword" if index % 3 else "gun", (index * 11, 50), (1, -.5)) for index in range(12)]
+        debris, reference, _, now = self.run_sequence(5, steps)
+        out = np.empty((160, ROW_VALUES))
+        for probe in (now - .5, now, now + .1, now + .3, now + .6, now + 2, now - 10):
+            expected_rows, expected_count = reference_draw_rows(reference, probe)
+            count = live_rows(debris.pieces.rows, probe, out)
+            self.assertEqual(count, expected_count)
+            self.assertEqual(out[:count].tobytes(), expected_rows[:count].tobytes())
+            if not count:
+                continue
+            for zoom, screen in ((1., (0., 0.)), (1.5, (37.25, -12.5))):
+                old = np.zeros(count * PIECE_VERTICES, dtype=VERTEX_DTYPE)
+                new = np.zeros(count * PIECE_VERTICES, dtype=VERTEX_DTYPE)
+                _fill_debris(old, expected_rows[:count], 0., 0., screen[0], screen[1], zoom)
+                _fill_debris(new, out[:count], 0., 0., screen[0], screen[1], zoom)
+                self.assertEqual(new.tobytes(), old.tobytes())
+
+    def test_index_buffer_matches_the_python_generator(self):
+        for capacity in (1, 2, 32, 160, 321):
+            self.assertEqual(build_index_buffer(capacity).tolist(), reference_indices(capacity))
+        self.assertEqual(build_index_buffer(160).dtype, np.int32)
 
 
 class EnergyOrbEquivalenceTests(unittest.TestCase):
