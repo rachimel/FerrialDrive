@@ -64,7 +64,6 @@ class GameHud(MovementHud):
         title["duration_seconds"] = .14
         self.credits_open = False
         self.menu_audio = None
-        self.entry_sound_pending = False
         buttons = self.title_menu_motion.base_buttons
         exit_button = next(button for button in buttons if button.action == "quit")
         credit = Button("credits", "credits", "CREDIT", exit_button.rect)
@@ -131,12 +130,13 @@ class GameHud(MovementHud):
         if action == "settings_saved":
             self.apply_language(self.graphics_settings.saved.language)
             self.apply_ui_theme(self.graphics_settings.saved.ui_theme)
-        if title_input and action:
-            self.entry_sound_pending = action in ("new_game", "continue", "load")
         if title_input and self.menu_audio:
             if event.type == pico.SDL_MOUSEMOTION and self.inputs.hovered_id and self.inputs.hovered_id != previous_hover:
                 self.menu_audio.play("btn_hover")
-            if event.type == pico.SDL_MOUSEBUTTONUP and action:
+            # 새 게임은 클릭음 대신 시작음을 낸다. 교전 진입 효과음은 미정이라 따로 내지 않는다.
+            if action == "new_game":
+                self.menu_audio.play("start")
+            elif event.type == pico.SDL_MOUSEBUTTONUP and action:
                 self.menu_audio.play("btn_click")
         if action == "credits":
             self.credits_open = True
@@ -406,7 +406,6 @@ class GameApplication(EncounterApplication):
         self.reset()
         self.paused = False
         self.hud.scene = "combat"
-        self.hud.entry_sound_pending = True
         self.encounter_route = route
         self.result_seconds = 0.0
         if self.combat_collection:
@@ -438,10 +437,6 @@ class GameApplication(EncounterApplication):
         if self.hud.menu_audio:
             self.hud.menu_audio.set_volume(self.effects_volume(self.game_settings))
             self.hud.menu_audio.update(delta_seconds)
-        if self.hud.scene == "combat" and self.encounter_view is not None and self.hud.entry_sound_pending:
-            if self.hud.menu_audio:
-                self.hud.menu_audio.play("start")
-            self.hud.entry_sound_pending = False
         if self.hud.scene == "menu":
             if self.title_music_pending and self.hud.menu_audio:
                 self.title_music_pending = False
@@ -511,7 +506,6 @@ class GameApplication(EncounterApplication):
             return super().perform_hud_action(action)
         if self.new_game_started_at is None:
             self.encounter_route = None
-            self.hud.entry_sound_pending = False
             self.new_game_started_at = perf_counter()
 
     def handle_event(self, event):
