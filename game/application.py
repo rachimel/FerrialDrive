@@ -53,11 +53,11 @@ TRAINING_UNLOCK_PARTS = {
     "core": {"resources"},
     "ranged": {"weapons", "ranged_card", "targets", "counters", "damage", "cursor"},
     "melee": {"melee_card", "swap_slot", "minimap", "radar"},
-    "guard": set(), "counter": set(), "assault": set(), "overdrive": set(),
+    "move": set(), "guard": set(), "counter": set(), "assault": set(), "overdrive": set(),
 }
 TRAINING_LOCKED_PARTS = {"ultimate", "loadout_tabs"}
 # 맵 훈련에서 각 조작을 여는 단계. 로드아웃 전환·필살기는 훈련 내내 막는다.
-TRAINING_ACTION_UNLOCKS = {"move": "core", "attack": "ranged", "lock": "ranged", "swap": "melee",
+TRAINING_ACTION_UNLOCKS = {"move": "move", "attack": "ranged", "lock": "ranged", "swap": "melee",
                            "guard": "guard", "overdrive": "overdrive", "assault": "assault"}
 CHECKPOINT_NOTICE_FADE_SECONDS = 0.5
 TRAINING_MOVEMENT_CONFIG = GAME_DIRECTORY.parent / "samples/sword_movement/movement_config.json"

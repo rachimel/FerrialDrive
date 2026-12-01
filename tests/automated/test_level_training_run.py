@@ -178,7 +178,7 @@ class TrainingRunTests(unittest.TestCase):
         self.assertEqual(run.start_checkpoint, "training_03")
         self.assertEqual(set(run.restore_gates), {"gate_start", "gate_dash_1", "gate_dash_2", "gate_dash_3",
                                                   "gate_training_entry"})
-        self.assertEqual(run.director.unlocked, {"core", "ranged", "melee"})
+        self.assertEqual(run.director.unlocked, {"core", "move", "ranged", "melee"})
         self.assertEqual(set(run.restore_defeated), {"G1", "G2", "G3", "G4", "M1", "M2", "M3", "M4"})
         self.assertEqual(run.director.step.beat.text.split(chr(10)), ["TRAINING 03", "DEFENSIVE CONTROL"])
         self.assertEqual(run.pop_checkpoints(), [])
