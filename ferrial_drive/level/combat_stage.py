@@ -131,6 +131,16 @@ class CombatStage:
                                     instant=instant):
             self._refresh_gates()
 
+    def close_gate(self, gate_id):
+        """진행 이벤트가 문을 닫는다. 문 자리에 기체가 있으면 닫지 않고 False를 반환한다."""
+        if not self.gate_motion.is_opening(gate_id):
+            return True
+        accepted = self.gate_motion.command(gate_id, False, position=self.controller.position_m,
+                                            radius=self.radius_m)
+        if accepted:
+            self._refresh_gates()
+        return accepted
+
     def reset(self):
         """모든 게이트를 닫는다. 위치 초기화는 이동 조작기가 한다."""
         for gate in self.layout.gates:

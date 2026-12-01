@@ -12,9 +12,12 @@
       "open_on_complete": ["gate_start"]
     },
     "dash": {
-      "text": {"ko": "대시한 뒤 부스트 기동", "en": "Dash, then boost"},
-      "dash_then_boost": true,
-      "open_on_complete": ["gate_training_entry"]
+      "text": {"ko": "닫히는 문을 대시로 통과", "en": "Dash through the closing gates"},
+      "course": [[700, 245]],
+      "course_radius": 14,
+      "gate_cycle": {"gates": ["gate_dash_1", "gate_dash_2", "gate_dash_3"],
+                     "period_seconds": 3.0, "open_seconds": 0.7, "offsets_seconds": [0.0, 0.25, 0.5]},
+      "open_on_complete": ["gate_dash_1", "gate_dash_2", "gate_dash_3", "gate_training_entry"]
     },
     "gun_targets": {"text": {"ko": "사격 표적 파괴", "en": "Destroy the shooting targets"}, "defeat": ["G1", "G2", "G3", "G4"]},
     "melee_targets": {"text": {"ko": "근접 표적 파괴", "en": "Destroy the melee targets"}, "defeat": ["M1", "M2", "M3", "M4"]},
