@@ -2304,8 +2304,10 @@ class MovementApplication:
                                    energy_level=self.energy_level)
         elif self.gun_renderer is not None and self.gun_contact.melee_impacts:
             self.gun_renderer.draw_contacts(self.camera, self.gun_contact, r.rgba(self.current_energy_color())[:3])
+        if self.shockwave_renderer and self.hit_shockwaves.debris.pieces:
+            self.shockwave_renderer.draw_debris(self.camera, self.hit_shockwaves)
         if self.sword_effects:
-            self.sword_renderer.draw_contacts(self.sword_effects, self.camera)
+            self.sword_renderer.draw_contacts(self.sword_effects, self.camera, self.shockwave_color())
     def draw(self):
         start = perf_counter() if self.report_path else None
         preview_due = self.preview_frame_path and perf_counter() >= self.next_preview_frame

@@ -4,9 +4,11 @@ from ctypes import memmove, c_float, c_int, byref
 from math import atan2, cos, hypot, sin, sqrt
 
 from .canvas import renderer_name
+from .energy_tones import energy_tones
 from .gl_pass import SdlOpenGLPass
 from .hud_batch import QUAD as QUAD_VERTICES
 from .pico_energy_particles import PicoEnergyParticles
+from .pico_metal_debris import PicoMetalDebris
 from .primitive_batch import PrimitiveInstances
 
 
@@ -145,30 +147,17 @@ PROFILE = (
 SOFT_MESH = tuple((along, bend * .25, (edge - 1) * width, intensity if edge == 1 else 0.)
                   for along, bend, width, intensity in PROFILE for edge in range(3))
 
-# 검은 독립된 같은 파편을 반복한다. 좌우 끝과 솟은 능선, 얇은 뒷면을 가진 단면 하나.
-BLADE_MAIN_COUNT = 13
-BLADE_COPIES = BLADE_MAIN_COUNT + 7
-BLADE_FRONT_SPAN = .42
-BLADE_FRONT_ADVANCE = .35
-# 길이 방향 단면마다 폭을 정하고, 양쪽 얇은 가장자리에서만 알파를 낮춘다.
-# 단면을 따라 명도가 한 번만 정점을 지나게 해 능선 양쪽을 연속적으로 잇는다.
-BLADE_RAILS = ((-1., .18, 0.), (-.90, .26, .10), (-.79, .43, .42),
-               (-.67, .66, .80), (-.45, .86, .97), (-.20, .98, 1.),
-               (.04, .96, 1.), (.27, .78, .97), (.50, .55, .89),
-               (.72, .35, .65), (.86, .24, .30), (1., .16, 0.))
-BLADE_GLINT_RAIL = 8
-# 뒤쪽 윤곽은 긴 꼬리와 짧은 갈래 사이를 깊게 파낸다.
-BLADE_TAIL = (.03, -.17, -.45, -.58, -.39, -.20, .02, -.06, -.34, -.12, -.01, .08)
-BLADE_MESH = tuple(
-    (offset + rail * half_width, coverage * end_alpha, depth + tail * taper, tone)
-    for depth, offset, half_width, end_alpha, taper in (
-        (-.12, .17, .38, .06, 1.), (-.06, .14, .40, .85, .70),
-        (.05, .045, .43, 1., .25), (.17, -.075, .36, 1., 0.),
-        (.30, -.10, .21, .99, 0.), (.42, -.20, .23, .99, 0.),
-        (.64, -.26, .15, .97, 0.), (.86, -.27, .07, .88, 0.),
-        (1.05, -.22, 0., .32, 0.))
-    for (rail, tone, coverage), tail in zip(BLADE_RAILS, BLADE_TAIL)
-)
+# 검은 베는 방향으로 불룩한 초승달 파면 하나다. 앞 가장자리는 날카롭고 뒤는 부드럽게 사라진다.
+CRESCENT_SEGMENTS = 48
+# 단면의 (앞뒤 위치, 색, 알파). 양수 위치는 파면 앞의 픽셀, 음수는 국소 두께의 배수다.
+# 색 번호는 0 옅은 색, 1 흰색, 2 본체색, 3 외곽색이다.
+CRESCENT_RAILS = ((2.2, 0, 0.), (0., 1, 1.), (-.18, 0, .95), (-.5, 2, .66), (-1.25, 3, .24), (-2.5, 3, 0.))
+CRESCENT_BRIGHT_RAIL = 2
+# 두 번째 복제는 폭을 줄인 흰 중심이며 가산 합성한다.
+CRESCENT_COPIES = 2
+CRESCENT_CORE_WIDTH = .38
+CRESCENT_MESH = tuple((index / CRESCENT_SEGMENTS * 2 - 1, offset, float(tone), alpha)
+                      for index in range(CRESCENT_SEGMENTS + 1) for offset, tone, alpha in CRESCENT_RAILS)
 
 
 VERTEX_SHADER = b'''#version 330 core
@@ -193,57 +182,56 @@ void main() {
     int edge = part % (rails - 1) + (corner == 1 || corner == 2 ? 1 : 0);
     int next = corner >= 2 ? 1 : 0;
     vec4 samplePoint = shape[(segment + next) * rails + edge];
-    float ease = 1.0 - pow(1.0 - t, 3.0);
-    float spread = geometry.z * (blade ? mix(.48, 1.0, ease) : mix(.15, 1.0, ease));
-    float width = appearance.y * (blade ? (1.0 - .42*t) : (1.0 - .6*t));
     vec2 attack = vec2(geometry.w, appearance.w);
     vec2 lateral = vec2(-attack.y, attack.x);
-    float depth = color.w * ease + spread * samplePoint.y + width * samplePoint.z;
-    float across = spread * samplePoint.x;
-    float shadeLoss = 0.0;
+    float across, depth;
     if (blade) {
-        int piece = gl_InstanceID % copies;
-        bool front = piece >= __MAIN_COUNT__;
-        int rowIndex = front ? piece - __MAIN_COUNT__ : piece;
-        int rowCount = front ? copies - __MAIN_COUNT__ : __MAIN_COUNT__;
-        float rowSpread = spread * (front ? __FRONT_SPAN__ : 1.0);
-        float side = 2.0 * float(rowIndex) / float(rowCount - 1) - 1.0;
-        float wing = max(0.0, (abs(side) - .45) / .55);
-        float pitch = 2.0 * rowSpread / float(rowCount);
-        float variation = float((piece * 7 + 1) % 5) * .08;
-        float height = width * (.85 + variation - .25 * abs(side));
-        float rise = samplePoint.z * height;
-        float lean = side * (.55 + .55 * ease);
-        across = side * (rowSpread - pitch * .5) + samplePoint.x * pitch * (.83 - .16 * ease) + lean * rise;
-        depth = color.w * ease + rowSpread * .10 * wing * wing * (2.0 - wing) + rise;
-        if (front) depth += width * __FRONT_ADVANCE__;
-        shadeLoss = .27 * t + .10 * abs(side) * ease;
-        if (edge == __GLINT_RAIL__) {
-            float center = -.81 + 2.75*t - .05*float((piece * 3) % 4);
-            float glint = max(0.0, 1.0 - abs(samplePoint.z - center) / .38);
-            shadeLoss -= .23 * glint;
-        }
+        bool core = gl_InstanceID % copies == 1;
+        float ease = 1.0 - pow(1.0 - t, 4.0);
+        float side = samplePoint.x;
+        float body = max(0.0, 1.0 - side * side);
+        float width = appearance.y * (2.5 - 1.9 * t) * pow(body, 0.8) * (core ? __CORE_WIDTH__ : 1.0);
+        across = geometry.z * (0.42 + 0.68 * ease) * side;
+        depth = color.w * ease + geometry.z * (0.08 + 0.56 * ease - (0.26 + 0.34 * ease) * side * side);
+        depth += samplePoint.y > 0.0 ? samplePoint.y : samplePoint.y * width;
+        float high = max(color.r, max(color.g, color.b));
+        float chroma = high - min(color.r, min(color.g, color.b));
+        float grey = chroma < 0.02 ? 0.0 : 1.0;
+        vec3 pure = (color.rgb - vec3(high - chroma)) / max(chroma, 0.0001);
+        float saturation = chroma / max(high, 0.0001);
+        int tone = int(samplePoint.z);
+        if (core && edge == __BRIGHT_RAIL__) tone = 1;
+        float amount = tone == 0 ? 0.22 : tone == 2 ? max(0.55, saturation) : max(0.78, saturation);
+        vec3 shade = tone == 1 ? vec3(1.0)
+            : (tone == 3 ? 0.95 : 1.0) * (vec3(1.0) - amount * grey * (vec3(1.0) - pure));
+        float fade = 1.0 - smoothstep(0.28, 1.0, t);
+        float alpha = appearance.z * samplePoint.w * fade * pow(body, 0.35);
+        // premultiplied blending: the white core outputs zero alpha and adds in the same draw.
+        ink = vec4(shade * alpha, core ? 0.0 : alpha);
+    } else {
+        float ease = 1.0 - pow(1.0 - t, 3.0);
+        float spread = geometry.z * mix(.15, 1.0, ease);
+        float width = appearance.y * (1.0 - .6*t);
+        depth = color.w * ease + spread * samplePoint.y + width * samplePoint.z;
+        across = spread * samplePoint.x;
+        vec3 shade = mix(color.rgb, vec3(1.0), (1.0 - t) * .35);
+        ink = vec4(shade, appearance.z * samplePoint.w * pow(1.0-t, 1.5));
     }
     vec2 point = geometry.xy + lateral * across + attack * depth;
     vec2 screen = cameraTransform.xy + point * cameraTransform.z;
     screen = transform.xy + screen * transform.zw;
     vec2 ndc = screen / outputSize;
     gl_Position = vec4(ndc.x * 2.0 - 1.0, (1.0 - ndc.y * 2.0) * targetFlip, 0.0, 1.0);
-    float white = blade ? min(1.0, samplePoint.w - shadeLoss) : (1.0 - t) * .35;
-    float alpha = blade ? samplePoint.y * (1.0 - smoothstep(.32, 1.0, t)) : samplePoint.w * pow(1.0-t, 1.5);
-    vec3 shade = white < 0.0 ? color.rgb * (1.0 + white) : mix(color.rgb, vec3(1.0), white);
-    ink = vec4(shade, appearance.z * alpha);
 }
 '''
 
 
 def mesh_shader(mesh, blade):
     rows = ", ".join("vec4(" + ", ".join(f"{v:.6f}" for v in row) + ")" for row in mesh)
-    return VERTEX_SHADER.replace(b"__MAIN_COUNT__", str(BLADE_MAIN_COUNT).encode("ascii")).replace(
-        b"__FRONT_SPAN__", str(BLADE_FRONT_SPAN).encode("ascii")).replace(
-        b"__FRONT_ADVANCE__", str(BLADE_FRONT_ADVANCE).encode("ascii")).replace(b"__GLINT_RAIL__", str(BLADE_GLINT_RAIL).encode("ascii")).replace(
-        b"__RAILS__", str(len(BLADE_RAILS) if blade else 3).encode("ascii")).replace(
-        b"__COPIES__", str(BLADE_COPIES if blade else 1).encode("ascii")).replace(
+    return VERTEX_SHADER.replace(b"__CORE_WIDTH__", str(CRESCENT_CORE_WIDTH).encode("ascii")).replace(
+        b"__BRIGHT_RAIL__", str(CRESCENT_BRIGHT_RAIL).encode("ascii")).replace(
+        b"__RAILS__", str(len(CRESCENT_RAILS) if blade else 3).encode("ascii")).replace(
+        b"__COPIES__", str(CRESCENT_COPIES if blade else 1).encode("ascii")).replace(
         b"__PROFILE__", rows.encode("ascii")).replace(
         b"__BLADE__", b"true" if blade else b"false")
 
@@ -255,9 +243,31 @@ void main() { result = ink; }
 '''
 
 
+def crescent_points(wave, t, rgb, *, core):
+    """SDL 호환 경로의 초승달 정점. 정점 셰이더와 같은 식을 쓴다. (월드 x, y, RGB, 알파)"""
+    ease = 1 - (1 - t) ** 4
+    tones = energy_tones("#%02X%02X%02X" % tuple(rgb))
+    palette = (tones["pale"], tones["core"], tones["body"], tones["glow"])
+    dx, dy = wave.direction
+    span = wave.radius_pixels * (.42 + .68 * ease)
+    center = wave.forward_travel_pixels * ease + wave.radius_pixels * (.08 + .56 * ease)
+    bend = wave.radius_pixels * (.26 + .34 * ease)
+    thickness = wave.thickness_pixels * (2.5 - 1.9 * t) * (CRESCENT_CORE_WIDTH if core else 1)
+    fade = max(0., min(1., (t - .28) / .72))
+    opacity = wave.opacity * (1 - fade * fade * (3 - 2 * fade))
+    for index, (side, offset, tone, alpha) in enumerate(CRESCENT_MESH):
+        body = max(0., 1 - side * side)
+        depth = center - bend * side * side + (offset if offset > 0 else offset * thickness * body ** .8)
+        lateral = span * side
+        if core and index % len(CRESCENT_RAILS) == CRESCENT_BRIGHT_RAIL:
+            tone = 1
+        yield (wave.origin[0] - dy * lateral + dx * depth, wave.origin[1] + dx * lateral + dy * depth,
+               palette[int(tone)], round(255 * opacity * alpha * body ** .35))
+
+
 class ShockwaveInstances(PrimitiveInstances):
     def __init__(self, pico, mesh, blade):
-        rails = len(BLADE_RAILS) if blade else 3
+        rails = len(CRESCENT_RAILS) if blade else 3
         self.vertex_count = (len(mesh) // rails - 1) * (rails - 1) * 6
         self.blade = blade
         self.texture = self.capacity = 0
@@ -267,7 +277,7 @@ class ShockwaveInstances(PrimitiveInstances):
     def draw(self, camera, data, count, capacity):
         with self.batch():
             self.glUniform4f(self.uniforms["cameraTransform"], *camera.world_to_screen((0, 0)), camera.zoom, 0)
-            self.glBlendFuncSeparate(0x0302, 0x0303 if self.blade else 1, 0, 1)
+            self.glBlendFuncSeparate(1 if self.blade else 0x0302, 0x0303 if self.blade else 1, 0, 1)
             # 공통 배치가 GL/SDL viewport 상태를 확정하며 클립도 현재 타깃을 따른다.
             sx, sy = c_float(), c_float()
             self.pico.SDL_RenderGetScale(self.pico.renderer, byref(sx), byref(sy))
@@ -281,17 +291,17 @@ class ShockwaveInstances(PrimitiveInstances):
             cy = self.output_size[1] - clip.y - clip.h if self.target_flip > 0 else clip.y
             self.glScissor(clip.x, cy, clip.w, clip.h)
             self.render(data, count, capacity, vertices=self.vertex_count, primitive=0x0004,
-                        instances_per_row=BLADE_COPIES if self.blade else 1)
+                        instances_per_row=CRESCENT_COPIES if self.blade else 1)
 
 
 class _WaveBatch:
     def __init__(self, renderer, blade=False):
         self.blade = blade
-        self.mesh = BLADE_MESH if blade else SOFT_MESH
-        self.rails = len(BLADE_RAILS) if blade else 3
+        self.mesh = CRESCENT_MESH if blade else SOFT_MESH
+        self.rails = len(CRESCENT_RAILS) if blade else 3
         self.segments = len(self.mesh) // self.rails - 1
         self.index_count = self.segments * (self.rails - 1) * 6
-        self.copies = BLADE_COPIES if blade else 1
+        self.copies = CRESCENT_COPIES if blade else 1
         self.renderer = renderer
         self.native = ShockwaveInstances(renderer.pico, self.mesh, blade) if renderer_name(renderer.pico) == "opengl" else None
         self.capacity = 0
@@ -339,62 +349,48 @@ class _WaveBatch:
         zoom, screen = camera.zoom, camera.world_to_screen((0, 0))
         for index, wave in enumerate(waves):
             t = (time_seconds - wave.created_seconds) / wave.lifetime_seconds
-            ease = 1 - (1 - t) ** 3
-            travel = wave.forward_travel_pixels * ease
-            start = .48 if self.blade else .15
-            radius = wave.radius_pixels * (start + (1 - start) * ease)
-            thickness = wave.thickness_pixels * (1 - (.42 if self.blade else .6) * t)
-            fade = max(0., (t - .32) / .68)
-            opacity = wave.opacity * (1 - fade * fade * (3 - 2 * fade) if self.blade else (1 - t) ** 1.5)
-            rgb = self.renderer.rgba(wave.color)[:3]
-            dx, dy = wave.direction
             for piece in range(self.copies):
-                center, base_depth, span, height, lean = 0., travel, radius, thickness, 0.
-                tones = ((1 - t) * .35,)
                 if self.blade:
-                    front = piece >= BLADE_MAIN_COUNT
-                    row_index = piece - BLADE_MAIN_COUNT if front else piece
-                    row_count = self.copies - BLADE_MAIN_COUNT if front else BLADE_MAIN_COUNT
-                    row_radius = radius * BLADE_FRONT_SPAN if front else radius
-                    side = 2 * row_index / (row_count - 1) - 1
-                    wing = max(0., (abs(side) - .45) / .55)
-                    pitch = 2 * row_radius / row_count
-                    center = side * (row_radius - pitch * .5)
-                    base_depth += row_radius * .10 * wing * wing * (2 - wing)
-                    if front:
-                        base_depth += thickness * BLADE_FRONT_ADVANCE
-                    span = pitch * (.83 - .16 * ease)
-                    height *= .85 + ((piece * 7 + 1) % 5) * .08 - .25 * abs(side)
-                    lean = side * (.55 + .55 * ease)
-                    tones = tuple(tone - .27 * t - .10 * abs(side) * ease for _, tone, _ in BLADE_RAILS)
-                    glint_center = -.81 + 2.75 * t - .05 * ((piece * 3) % 4)
-                palette = [tuple(round(c * (1 + tone) if tone < 0 else c + (255 - c) * tone) for c in rgb)
-                           for tone in tones]
-                start_index = (index * self.copies + piece) * len(self.mesh)
-                for vertex, (along, bend_or_coverage, width, intensity) in enumerate(self.mesh):
+                    # 일반 합성 복제를 모두 앞에 두고 가산 중심을 뒤에 모은다.
+                    start_index = (piece * len(waves) + index) * len(self.mesh)
+                    points = crescent_points(wave, t, self.renderer.rgba(wave.color)[:3], core=piece == 1)
+                else:
+                    start_index = index * len(self.mesh)
+                    points = self._soft_points(wave, t)
+                for vertex, (x, y, shade, alpha) in enumerate(points):
                     position, color = self.views[start_index + vertex]
-                    rise = height * width
-                    depth = base_depth + rise if self.blade else base_depth + radius * bend_or_coverage + rise
-                    lateral = center + span * along + lean * rise
-                    position.x = (wave.origin[0] - dy * lateral + dx * depth) * zoom + screen[0]
-                    position.y = (wave.origin[1] + dx * lateral + dy * depth) * zoom + screen[1]
-                    edge = vertex % self.rails if self.blade else 0
-                    shade = palette[edge]
-                    if self.blade and edge == BLADE_GLINT_RAIL:
-                        glint = max(0., 1. - abs(width - glint_center) / .38)
-                        white = min(1., tones[edge] + .23 * glint)
-                        shade = tuple(round(c + (255 - c) * white) for c in rgb)
+                    position.x, position.y = x * zoom + screen[0], y * zoom + screen[1]
                     color.r, color.g, color.b = shade
-                    color.a = round(255 * opacity * (bend_or_coverage if self.blade else intensity))
+                    color.a = alpha
+        total = len(waves) * self.copies * self.index_count
+        passes = (((p.SDL_BLENDMODE_BLEND, 0, total // 2), (p.SDL_BLENDMODE_ADD, total // 2, total // 2))
+                  if self.blade else ((p.SDL_BLENDMODE_ADD, 0, total),))
         previous = c_int()
         p.SDL_GetRenderDrawBlendMode(p.renderer, byref(previous))
-        p.SDL_SetRenderDrawBlendMode(p.renderer, p.SDL_BLENDMODE_BLEND if self.blade else p.SDL_BLENDMODE_ADD)
         try:
-            if p.SDL_RenderGeometry(p.renderer, None, self.vertices, len(waves) * self.copies * len(self.mesh),
-                                     self.indices, len(waves) * self.copies * self.index_count):
-                raise RuntimeError("피격 충격파 표시 실패")
+            for mode, first, count in passes:
+                p.SDL_SetRenderDrawBlendMode(p.renderer, mode)
+                indices = (c_int * count).from_buffer(self.indices, first * 4)
+                if p.SDL_RenderGeometry(p.renderer, None, self.vertices, len(waves) * self.copies * len(self.mesh),
+                                         indices, count):
+                    raise RuntimeError("피격 충격파 표시 실패")
         finally:
             p.SDL_SetRenderDrawBlendMode(p.renderer, previous.value)
+
+    def _soft_points(self, wave, t):
+        ease = 1 - (1 - t) ** 3
+        travel = wave.forward_travel_pixels * ease
+        radius = wave.radius_pixels * (.15 + .85 * ease)
+        thickness = wave.thickness_pixels * (1 - .6 * t)
+        opacity = wave.opacity * (1 - t) ** 1.5
+        white = (1 - t) * .35
+        shade = tuple(round(c + (255 - c) * white) for c in self.renderer.rgba(wave.color)[:3])
+        dx, dy = wave.direction
+        for along, bend, width, intensity in self.mesh:
+            depth = travel + radius * bend + thickness * width
+            lateral = radius * along
+            yield (wave.origin[0] - dy * lateral + dx * depth, wave.origin[1] + dx * lateral + dy * depth,
+                   shade, round(255 * opacity * intensity))
 
     def close(self):
         if self.native:
@@ -408,8 +404,9 @@ class _WaveBatch:
 class PicoHitShockwaves(_WaveBatch):
     def __init__(self, renderer):
         super().__init__(renderer)
-        self.energy_particles = self.sword = self.gun = None
+        self.energy_particles = self.sword = self.gun = self.debris = None
         try:
+            self.debris = PicoMetalDebris(renderer)
             self.energy_particles = PicoEnergyParticles(renderer)
             self.sword = _WaveBatch(renderer, blade=True)
             self.gun = _GunWaveBatch(renderer)
@@ -439,8 +436,12 @@ class PicoHitShockwaves(_WaveBatch):
 
         self.energy_particles.draw(camera, effects)
 
+    def draw_debris(self, camera, effects):
+        """총기 명중 섬광 위, 검 베임선 아래에 그리도록 호출 시점은 실행부가 정한다."""
+        return self.debris.draw(camera, effects.debris, effects.time_seconds)
+
     def close(self):
-        for resource in (self.gun, self.sword, self.energy_particles):
+        for resource in (self.gun, self.sword, self.energy_particles, self.debris):
             if resource is not None:
                 resource.close()
         super().close()

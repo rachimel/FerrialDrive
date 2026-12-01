@@ -6,6 +6,12 @@ from random import Random
 
 from .geometry import Vec2
 
+# 베임선 획의 등장·유지 시간(초)과 첫 순간에 더하는 폭 비율.
+SLASH_APPEAR_SECONDS = .035
+SLASH_HOLD_SECONDS = .045
+SLASH_PUNCH_SECONDS = .06
+SLASH_PUNCH_RATIO = .55
+
 
 @dataclass
 class SlashMark:
@@ -42,70 +48,32 @@ class SwordContactEffects:
         for name in ("sparks_per_hit", "max_sparks", "max_slashes"):
             if type(settings[name]) is not int or settings[name] < 1:
                 raise ValueError("명중 효과 입자·베임선 상한은 양수 정수다.")
-        grow, hold = settings.get("slash_grow_seconds", 0.07), settings.get("slash_hold_seconds", 0.03)
-        if not all(isfinite(v) for v in (grow, hold)) or grow <= 0 or hold < 0 or grow + hold >= settings["slash_seconds"]:
-            raise ValueError("베임선은 성장·유지 뒤에 사라질 시간이 필요하다.")
+        if settings["slash_seconds"] <= SLASH_HOLD_SECONDS:
+            raise ValueError("베임선은 유지 시간 뒤에 사라질 시간이 필요하다.")
         jitter, angle = settings.get("size_jitter", 0.1), settings.get("angle_jitter_degrees", 6)
         if not isfinite(jitter) or not 0 <= jitter < 1 or not isfinite(angle) or not 0 <= angle <= 45:
             raise ValueError("명중 크기 변주는 0~1 미만, 각도 변주는 0~45도여야 한다.")
-        blur, samples = settings.get("fade_blur_ratio",.18), settings.get("fade_blur_samples",8)
-        if not isfinite(blur) or not 0 <= blur <= 1 or type(samples) is not int or not 1 <= samples <= 32:
-            raise ValueError("베임선 지움 블러 범위·표본 수 오류")
-        opacity_ratio = settings.get("fade_opacity_ratio", 0.1)
-        if not isfinite(opacity_ratio) or not 0 < opacity_ratio <= 1:
-            raise ValueError("베임선 소멸 경계의 투명도 보간 폭은 0 초과 1 이하다.")
-        if not .5 < settings.get("slash_front_peak_ratio",.825) < 1:
-            raise ValueError("베임선의 가장 굵은 지점은 진행 방향 앞쪽이어야 한다.")
-        for exponent in (settings.get("slash_fade_exponent",6),settings.get("slash_shrink_exponent",10)):
-            if not isfinite(exponent) or not 0 < exponent <= 20:
-                raise ValueError("베임선 지움·축소의 지수 계수는 0 초과 20 이하다.")
+        if not .5 < settings.get("slash_front_peak_ratio", .825) < 1:
+            raise ValueError("베임선의 앞쪽 끝 길이 비율은 0.5 초과 1 미만이다.")
         self.reset()
 
     def reset(self):
         self.time_seconds = 0
         self.slashes, self.sparks = [], []
 
-    def slash_fade_progress(self, mark):
-        grow = self.settings.get("slash_grow_seconds",.07)
-        hold = self.settings.get("slash_hold_seconds",.03)
-        duration = self.settings["slash_seconds"]-grow-hold
-        return min(1,max(0,(mark.age_seconds-grow-hold)/duration))
+    def slash_stroke(self, mark):
+        """첫 프레임부터 전체 길이를 보이고, 베는 방향으로 지우며 가늘어지는 획.
 
-    def slash_visual(self, mark):
-        """Smoothstep 확대 후 위치·크기를 유지하며 전체 알파를 줄인다."""
-        grow = self.settings.get("slash_grow_seconds", 0.07)
-        progress = min(1, max(0, mark.age_seconds / grow))
-        spread = progress * progress * (3 - 2 * progress)
-        center = mark.points[1]
-        points = tuple(center + (point - center) * (0.65 + 0.35 * spread) for point in mark.points)
-        fade = self.slash_fade_progress(mark)
-        opacity = 1 - fade * fade * (3 - 2 * fade)
-        return points, (0.05 + 0.95 * spread) * mark.size_scale, opacity
-
-    def slash_width_scale(self, visibility):
-        """지워지는 경계만 가늘게 만들고 아직 보이는 구간의 두께는 유지한다."""
-        exponent = self.settings.get("slash_shrink_exponent", 10)
-        return 1 - (2 ** (exponent * (1 - visibility)) - 1) / (2 ** exponent - 1)
-
-    def slash_visibility(self, mark, position):
-        """지움 경계의 투명도를 Smoothstep 보간하고 별도로 진행축 블러를 적용한다."""
-        progress = self.slash_fade_progress(mark)
-        if progress <= 0:
-            return 1
-        if progress >= 1:
-            return 0
-        exponent = self.settings.get("slash_fade_exponent",6)
-        progress = (2 ** (exponent * progress)-1)/(2 ** exponent-1)
-        blur = self.settings.get("fade_blur_ratio",0.18)
-        samples = self.settings.get("fade_blur_samples",8)
-        opacity_width = self.settings.get("fade_opacity_ratio", 0.1)
-        boundary = progress * (1+blur) - blur * .5
-        values = []
-        for index in range(samples):
-            offset = blur * ((index+.5)/samples-.5)
-            edge = min(1,max(0,(position-boundary-offset)/opacity_width+.5))
-            values.append(edge*edge*(3-2*edge))
-        return sum(values)/samples
+        (시작점, 끝점, 시작 쪽에서 지운 길이 비율, 폭 배율)을 돌려준다.
+        """
+        start, end = mark.points[0], mark.points[-1]
+        axis = end - start
+        appear = 1 - (1 - min(1., mark.age_seconds / SLASH_APPEAR_SECONDS)) ** 3
+        decay = min(1., max(0., (mark.age_seconds - SLASH_HOLD_SECONDS)
+                            / (self.settings["slash_seconds"] - SLASH_HOLD_SECONDS)))
+        punch = 1 + SLASH_PUNCH_RATIO * (1 - min(1., mark.age_seconds / SLASH_PUNCH_SECONDS))
+        return (start - axis * (.04 * appear), end + axis * (.10 * appear),
+                decay ** 1.7 * .92, (1 - decay) ** 1.25 * punch * mark.size_scale)
 
     def metal_spark_lifetime(self, random):
         """불꽃을 만들지 않고 emit_metal_sparks가 돌려줄 수명을 계산한다. 같은 난수 순서를 쓴다."""

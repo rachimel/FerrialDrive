@@ -10,7 +10,8 @@ from random import Random
 from ferrial_drive.animation import smooth_step
 from ferrial_drive.combat.effect_budget import EffectBudget, select_requests
 from ferrial_drive.combat.geometry import Vec2
-from ferrial_drive.combat.hit_shockwaves import (ENERGY_PARTICLE_LIFETIME_SECONDS, MAX_ENERGY_PARTICLES,
+from ferrial_drive.combat.hit_shockwaves import (ENERGY_PARTICLE_DELAY_SECONDS, ENERGY_PARTICLE_LIFETIME_SECONDS,
+                                                 MAX_ENERGY_PARTICLES,
                                                  SWORD_ENERGY_PARTICLES)
 from ferrial_drive.combat.locomotion import direction_name
 from ferrial_drive.rendering.pico_ultimate_effects import HIT_LIFETIME_SECONDS
@@ -18,6 +19,8 @@ from ferrial_drive.ui.components import Rect
 from ferrial_drive.ui.energy import energy_color
 
 LINE_HEIGHT_PIXELS = 54
+# 마지막 에너지 오브가 사라지기까지의 시간
+ENERGY_VISIBLE_SECONDS = ENERGY_PARTICLE_DELAY_SECONDS + ENERGY_PARTICLE_LIFETIME_SECONDS[1]
 DEFAULT_SWORD_ANCHOR = (21, -66)
 # 섬광 렌더러에는 보관 상한이 없어 궁극기에서 동시에 유지할 목표 수를 정한다.
 MAX_HIT_FLASHES = 768
@@ -112,7 +115,7 @@ class UltimateVisuals:
             return lifetime
         priority = [index for index, hit in enumerate(first) if hit[0] == priority_id]
         energy = self._select("energy", MAX_ENERGY_PARTICLES // SWORD_ENERGY_PARTICLES,
-                              ENERGY_PARTICLE_LIFETIME_SECONDS[1], len(first), now_seconds, priority)
+                              ENERGY_VISIBLE_SECONDS, len(first), now_seconds, priority)
         sparks, has_sparks = set(), bool(contact and contact.settings.get("enabled", True))
         if has_sparks:
             spark_seconds = contact.settings["spark_seconds"]
@@ -124,7 +127,7 @@ class UltimateVisuals:
                                                 energy=index in energy, sparks=index in sparks))
             if has_sparks and index not in sparks:
                 lifetime = max(lifetime, contact.metal_spark_lifetime(self.spark_random(target_id)))
-        return max(lifetime, ENERGY_PARTICLE_LIFETIME_SECONDS[1])
+        return max(lifetime, ENERGY_VISIBLE_SECONDS)
 
     @staticmethod
     def spark_random(target_id):
@@ -152,7 +155,7 @@ class UltimateVisuals:
             self.hit_shockwaves.emit_energy_particles(
                 (position.x, position.y), self.accent_color, sword=True,
                 reach_pixels=ring_radius * self.orb_reach_multiplier, radius_multiplier=self.orb_radius_multiplier)
-            lifetime = ENERGY_PARTICLE_LIFETIME_SECONDS[1]
+            lifetime = ENERGY_VISIBLE_SECONDS
         if contact and sparks:
             level = min(level, len(contact.level_size_scales))
             axis = Vec2(cos(angle), sin(angle))

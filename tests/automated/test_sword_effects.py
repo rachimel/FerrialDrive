@@ -11,7 +11,7 @@ from unittest.mock import Mock
 from ferrial_drive.combat.geometry import Vec2, point_in_polygon
 from ferrial_drive.combat.movement_combat import AttackStep
 from ferrial_drive.combat.sword_effects import BladeTrajectory, SwordEffects, SwordTarget, camera_root
-from ferrial_drive.rendering.slash_rim import slash_rim_color
+from ferrial_drive.rendering.energy_tones import energy_tones
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -67,7 +67,7 @@ class SwordEffectTests(unittest.TestCase):
                               tuple(indices[:index_count])))
             return 0
 
-        fake = SimpleNamespace(SDL_Vertex=pico.SDL_Vertex, renderer=None, SDL_BLENDMODE_ADD=2,
+        fake = SimpleNamespace(SDL_Vertex=pico.SDL_Vertex, renderer=None, SDL_BLENDMODE_BLEND=1, SDL_BLENDMODE_ADD=2,
                                SDL_GetRenderDrawBlendMode=lambda _renderer, mode: None,
                                SDL_SetRenderDrawBlendMode=lambda _renderer, mode: None,
                                SDL_RenderGeometry=capture)
@@ -80,7 +80,8 @@ class SwordEffectTests(unittest.TestCase):
                 renderer._contact_kernel = None
                 renderer._spark_kernel = None
             renderer.draw_contacts(effects, camera)
-        self.assertEqual(submitted[0], submitted[1])
+        self.assertEqual(len(submitted), 4)
+        self.assertEqual(submitted[:2], submitted[2:])
 
     def test_contact_buffers_keep_storage_and_reindex_sparks_after_ribbons_expire(self):
         import pico2d.pico2d as pico
@@ -89,26 +90,44 @@ class SwordEffectTests(unittest.TestCase):
         buffers = _SwordContactBuffers()
         vertex_count, index_count = buffers.prepare(pico, 2, 1, 1)
         vertices, indices = buffers.vertices, buffers.indices
-        self.assertEqual((vertex_count, index_count), (37, 126))
-        self.assertEqual(indices[120:126], [33, 34, 35, 33, 35, 36])
+        self.assertEqual((vertex_count, index_count), (19, 54))
+        self.assertEqual(indices[48:54], [15, 16, 17, 15, 17, 18])
         self.assertEqual(buffers.prepare(pico, 2, 0, 1), (4, 6))
         self.assertEqual(indices[:6], [0, 1, 2, 0, 2, 3])
         self.assertEqual(buffers.prepare(pico, 2, 0, 0), (0, 0))
-        self.assertEqual(buffers.prepare(pico, 2, 1, 1), (37, 126))
+        self.assertEqual(buffers.prepare(pico, 2, 1, 1), (19, 54))
         self.assertIs(buffers.vertices, vertices)
         self.assertIs(buffers.indices, indices)
         self.assertTrue(all(0 <= index < vertex_count for index in indices[:index_count]))
 
-    def test_slash_rim_uses_metal_color_only_at_edges_and_preserves_center(self):
-        metal_center = slash_rim_color(0,"metal",{},1)
-        generic_center = slash_rim_color(0,"generic",{},1)
-        self.assertEqual(metal_center,generic_center)
-        metal_edge = slash_rim_color(.96,"metal",{},1)
-        generic_edge = slash_rim_color(.96,"generic",{},1)
-        self.assertGreater(metal_edge[0],generic_edge[0])
-        self.assertLess(metal_edge[2],generic_edge[2])
-        self.assertEqual(slash_rim_color(1,"metal",{},1)[3],0)
-        self.assertEqual(slash_rim_color(.96,"metal",{},0)[3],0)
+    def test_slash_tones_keep_hue_and_do_not_invent_color_for_grey(self):
+        tones = energy_tones("#9DDFEA")
+        self.assertEqual(tones["core"], (255, 255, 255))
+        for name in ("glow", "body", "pale"):
+            red, green, blue = tones[name]
+            self.assertTrue(red < green <= blue, name)
+        self.assertLess(tones["glow"][0], tones["body"][0])
+        self.assertLess(tones["body"][0], tones["pale"][0])
+        for name in ("body", "pale"):
+            self.assertEqual(len(set(energy_tones("#FFFFFF")[name])), 1, name)
+
+    def test_slash_draws_blended_layers_before_the_additive_core(self):
+        import pico2d.pico2d as pico
+        from ferrial_drive.combat.sword_contact import SlashMark, SwordContactEffects
+        from ferrial_drive.rendering.pico_sword_effects import PicoSwordEffects
+
+        contact = SwordContactEffects(settings()["contact_effects"])
+        contact.slashes = [SlashMark(1, "A", (Vec2(0, 0), Vec2(50, 0), Vec2(80, 0), Vec2(100, 0)))]
+        modes, counts = [], []
+        fake = SimpleNamespace(SDL_Vertex=pico.SDL_Vertex, renderer=None, SDL_BLENDMODE_BLEND=1, SDL_BLENDMODE_ADD=2,
+                               SDL_GetRenderDrawBlendMode=lambda _renderer, mode: None,
+                               SDL_SetRenderDrawBlendMode=lambda _renderer, mode: modes.append(mode),
+                               SDL_RenderGeometry=lambda *args: counts.append(args[-1]) or 0)
+        camera = SimpleNamespace(position=(0, 0), screen_center=(0, 0), feedback_offset_pixels=(0, 0), zoom=1)
+        PicoSwordEffects(SimpleNamespace(pico=fake)).draw_contacts(
+            SimpleNamespace(contact_effects=contact), camera)
+        self.assertEqual(modes[:2], [1, 2])
+        self.assertEqual(counts[0], 2 * counts[1])
 
     def test_contact_slash_follows_actual_tip_path_and_sparks_require_metal(self):
         for material in ("generic", "metal"):
@@ -143,65 +162,28 @@ class SwordEffectTests(unittest.TestCase):
         self.assertFalse(effect.contact_effects.slashes)
         self.assertFalse(effect.contact_effects.sparks)
 
-    def test_contact_slash_keeps_surviving_geometry_and_only_tapers_erased_edge(self):
+    def test_slash_shows_full_length_at_once_then_erases_along_the_cut_while_thinning(self):
         effect = make_effects()
         target = SwordTarget("A",Vec2(50,25),3)
         effect.update(.5,[step(0,.5)],1,[target])
         contact = effect.contact_effects
         mark = contact.slashes[0]
-        thin = contact.slash_visual(mark)
-        grow = contact.settings["slash_grow_seconds"]
-        hold = contact.settings["slash_hold_seconds"]
-        mark.age_seconds = grow * .5
-        halfway = contact.slash_visual(mark)
-        mark.age_seconds = grow * .25
-        quarter = contact.slash_visual(mark)
-        mark.age_seconds = grow * .75
-        three_quarters = contact.slash_visual(mark)
-        mark.age_seconds = grow
-        wide = contact.slash_visual(mark)
-        mark.age_seconds = grow + hold * .5
-        held = contact.slash_visual(mark)
-        mark.age_seconds = (grow + hold + contact.settings["slash_seconds"]) * .5
-        fading = contact.slash_visual(mark)
-        self.assertGreater(wide[1],thin[1]*10)
-        self.assertAlmostEqual(halfway[1],(thin[1]+wide[1])*.5)
-        self.assertLess(quarter[1],thin[1]+(wide[1]-thin[1])*.25)
-        self.assertGreater(three_quarters[1],thin[1]+(wide[1]-thin[1])*.75)
-        self.assertEqual((thin[2],halfway[2],wide[2]),(1,1,1))
-        self.assertEqual(wide,held)
-        self.assertEqual(fading[:2], held[:2])
-        self.assertTrue(0 < fading[2] < held[2])
-        mark.age_seconds = grow + (contact.settings["slash_seconds"]-grow)*.75
-        late = contact.slash_visual(mark)
-        self.assertEqual(late[:2], held[:2])
-        self.assertTrue(0 < late[2] < fading[2])
-        mark.age_seconds = (grow + hold + contact.settings["slash_seconds"]) * .5
-        self.assertLess(contact.slash_visibility(mark,.1),contact.slash_visibility(mark,.9))
-        self.assertTrue(any(0 < contact.slash_visibility(mark,i/40) < 1 for i in range(41)))
-        self.assertEqual(contact.slash_width_scale(1), 1)
-        self.assertEqual(contact.slash_width_scale(0), 0)
-        self.assertTrue(0 < contact.slash_width_scale(.5) < 1)
-        self.assertGreater(contact.slash_visibility(mark,.5),.95)
-        mark.age_seconds = contact.settings["slash_seconds"]
-        self.assertEqual(contact.slash_visibility(mark,1),0)
-        self.assertEqual(contact.slash_visual(mark)[2], 0)
-        self.assertEqual(fading[0][1],target.center)
-        self.assertGreater((mark.points[2]-mark.points[1]).length,0)
-        self.assertGreater((mark.points[2]-mark.points[0]).length,(mark.points[1]-mark.points[0]).length)
-
-    def test_contact_edge_interpolates_opacity_even_without_blur(self):
-        effect = make_effects()
-        effect.update(.5, [step(0, .5)], 1, [SwordTarget("A", Vec2(50, 25), 3)])
-        contact = effect.contact_effects
-        contact.settings["fade_blur_ratio"] = 0
-        mark = contact.slashes[0]
-        mark.age_seconds = (contact.settings["slash_grow_seconds"] + contact.settings["slash_seconds"]) / 2
-        values = [contact.slash_visibility(mark, index / 200) for index in range(201)]
-        self.assertEqual(values, sorted(values))
-        self.assertEqual(values[0], 0)
-        self.assertEqual(values[-1], 1)
-        self.assertGreater(sum(0 < value < 1 for value in values), 10)
+        life = contact.settings["slash_seconds"]
+        strokes = []
+        for age in (0, .03, .045, .1, .16, life):
+            mark.age_seconds = age
+            strokes.append(contact.slash_stroke(mark))
+        start, end, erase, width = strokes[0]
+        self.assertEqual((start, end, erase), (mark.points[0], mark.points[-1], 0))
+        self.assertGreater(width, mark.size_scale)
+        self.assertEqual([stroke[2] for stroke in strokes[:3]], [0, 0, 0])
+        erased = [stroke[2] for stroke in strokes[2:]]
+        widths = [stroke[3] for stroke in strokes]
+        self.assertEqual(erased, sorted(erased))
+        self.assertGreater(erased[-1], .9)
+        self.assertEqual(widths, sorted(widths, reverse=True))
+        self.assertEqual(widths[-1], 0)
+        self.assertGreater((strokes[1][1] - strokes[1][0]).length, (end - start).length)
 
     def test_contact_size_and_angles_are_bounded_and_stay_fixed_after_spawn(self):
         scales = []
