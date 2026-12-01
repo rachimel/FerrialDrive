@@ -611,8 +611,8 @@ class GameApplication(EncounterApplication):
                 return True
         else:
             return False
-        # 카메라가 목표를 비추는 동안은 조작하지 않는다.
-        return self.training.director.step.mode == "focus" or not self.training_allows(action)
+        # 지시·카메라 비춤으로 교전이 멈춘 동안은 조작하지 않는다.
+        return self.training.director.frozen or not self.training_allows(action)
 
     def _save_training_checkpoint(self, position):
         """체크포인트 항목 위치를 SCENE 04의 ADV 재생 위치로 바꿔 자동 슬롯에 저장하고 알린다."""
@@ -648,12 +648,12 @@ class GameApplication(EncounterApplication):
         step = run.director.step
         if step.mode != "focus":
             self._camera_tour = None
-        if step.mode in ("adv", "auto", "focus") and step.beat is not self._training_adv_beat:
+        if step.mode in ("adv", "auto", "brief", "focus") and step.beat is not self._training_adv_beat:
             self._training_adv_beat = step.beat
             self.training_adv.set_scene(self._training_scene(step.beat, run.language), run.language)
             # 한 줄짜리 장면이라 ADV가 스스로 넘기면 '장면 완료'가 보인다.
             self.training_adv.mode = self._training_adv_mode if step.mode == "adv" else ""
-            if step.mode in ("adv", "focus"):
+            if step.mode in ("adv", "brief", "focus"):
                 # 교전이 멈추는 동안 눌린 이동·공격 입력이 남지 않게 한다.
                 self.keys.clear()
                 self.release_attack()
@@ -669,6 +669,11 @@ class GameApplication(EncounterApplication):
                 run.advance()
         elif run.director.step.mode == "focus" and not self.paused:
             self._update_camera_tour(delta_seconds)
+        elif run.director.step.mode == "brief" and not self.paused:
+            # 목표 지시 동안은 교전을 멈추고 조작을 막는다. 대사는 시간으로 넘어가고 적 낙하 연출은 이어 간다.
+            self.training_adv.update(delta_seconds)
+            self.update_enemy_drops(min(delta_seconds, .1))
+            run.update(min(delta_seconds, .1), self.controller, self._training_enemy_alive)
         else:
             super().update(delta_seconds)
             if not self.paused:
@@ -958,7 +963,7 @@ class GameApplication(EncounterApplication):
         super().draw()
         if self.training is not None:
             mode = self.training.director.step.mode
-            if mode == "adv":
+            if mode in ("adv", "brief"):
                 self.training_adv.draw_overlay()
             elif mode in ("auto", "focus"):
                 self.training_adv.draw_overlay(shade=TRAINING_AUTO_SHADE, advance_hint=False)
@@ -1040,6 +1045,18 @@ class GameApplication(EncounterApplication):
             # 교전 위 ADV 창이 떠 있으면 넘기기 입력만 받는다. ESC는 교전 일시정지로 보낸다.
             self.training_adv.handle_overlay_event(event)
             return
+        if self.training is not None and not self.paused and self.training.director.step.mode == "brief":
+            # 지시 대사는 클릭·Space·Enter로 넘긴다. 그 밖의 조작은 막고 ESC는 일시정지로 보낸다.
+            p = self.pico
+            if event.type == p.SDL_KEYDOWN and event.key == p.SDLK_ESCAPE:
+                pass
+            else:
+                if ((event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT)
+                        or (event.type == p.SDL_KEYDOWN and not getattr(event, "repeat", False)
+                            and event.key in (p.SDLK_SPACE, p.SDLK_RETURN))):
+                    self.training.advance()
+                if event.type not in (p.SDL_KEYUP, p.SDL_MOUSEBUTTONUP, p.SDL_MOUSEMOTION):
+                    return
         if self.training is not None and not self.paused and self._training_blocks(event):
             return
         was_in_combat = self.hud.scene == "combat"

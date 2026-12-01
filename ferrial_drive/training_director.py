@@ -6,6 +6,8 @@
 - `none`: 표시하지 않는다.
 `camera_focus`가 있는 자동 진행 항목은 `focus` 상태다. 교전을 멈추고 카메라가 그 목표의 위치를 비추며,
 `focus_seconds(목표 id)`와 대사 시간 중 긴 쪽이 지나면 넘어간다.
+목표 대기 앞의 자동 진행 대사(지시)는 `brief` 상태다. 교전을 멈추고 조작을 막은 채 시간이 지나거나
+`advance()`로 넘긴다. 지시가 끝나 대기에 도착해야 조작할 수 있다.
 `unlock` 항목이 씬에 있으면 그 항목에 도착한 기능만 `unlocked`에 든다. 없는 씬은 모든 기능이 열려 있다.
 `objective_start`는 목표를 시작하고 바로 다음 항목으로 넘어간다. `objective_wait`는 그 목표가
 끝날 때까지 기다린다. `when` 조건은 항목에 도달한 순간의 플래그로 판정한다.
@@ -36,7 +38,7 @@ def auto_seconds(text):
 
 @dataclass(frozen=True)
 class TrainingStep:
-    """지금 실행부가 보여 줄 것. mode는 adv·auto·focus·wait·finished 중 하나다."""
+    """지금 실행부가 보여 줄 것. mode는 adv·auto·brief·focus·wait·finished 중 하나다."""
 
     mode: str
     beat: object = None
@@ -88,8 +90,8 @@ class TrainingDirector:
 
     @property
     def frozen(self):
-        """교전 시간을 멈추는 동안이면 참이다. 대화창과 카메라 비춤이다."""
-        return self.step.mode in ("adv", "focus")
+        """교전 시간을 멈추고 조작을 막는 동안이면 참이다. 대화창·지시·카메라 비춤이다."""
+        return self.step.mode in ("adv", "brief", "focus")
 
     def set_flag(self, name):
         self.flags.add(name)
@@ -108,7 +110,7 @@ class TrainingDirector:
         if self.step.mode == "wait" and self.step.objective == objective:
             self.position += 1
             self._settle()
-        elif self.step.mode == "auto" and self._upcoming_wait(self.position) == objective:
+        elif self.step.mode in ("auto", "brief") and self._upcoming_wait(self.position) == objective:
             # 목표를 먼저 끝내면 그 목표의 남은 지시 대사는 건너뛴다.
             self.position += 1
             self._settle()
@@ -122,14 +124,14 @@ class TrainingDirector:
         return started
 
     def advance(self):
-        """ADV 대화창을 넘긴다. 다른 상태에서는 무시한다."""
-        if self.step.mode == "adv":
+        """ADV 대화창이나 지시 대사를 넘긴다. 다른 상태에서는 무시한다."""
+        if self.step.mode in ("adv", "brief"):
             self._leave()
 
     def update(self, seconds):
         if not isfinite(seconds) or seconds < 0:
             raise ValueError("훈련 진행 시간은 0 이상의 유한한 초다.")
-        while self.step.mode in ("auto", "focus") and seconds > 0:
+        while self.step.mode in ("auto", "brief", "focus") and seconds > 0:
             used = min(seconds, self.auto_remaining)
             self.auto_remaining -= used
             seconds -= used
@@ -204,7 +206,9 @@ class TrainingDirector:
                     self.step = TrainingStep("focus", beat, beat.camera_focus)
                     self.auto_remaining = max(self.auto_remaining, self.focus_seconds(beat.camera_focus))
                 else:
-                    self.step = TrainingStep("auto", beat)
+                    # 목표를 기다리기 전의 지시는 조작을 막고 보여 준다. 그 밖의 자동 대사는 조작 중에 흐른다.
+                    briefing = self._upcoming_wait(self.position) not in ("", *self.completed)
+                    self.step = TrainingStep("brief" if briefing else "auto", beat)
                 return
             self.position += 1
         self.step = TrainingStep("finished")
