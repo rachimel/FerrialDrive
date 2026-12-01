@@ -9,6 +9,7 @@ from ferrial_drive.animation import exponential_out, smooth_step
 from ferrial_drive.combat.geometry import Vec2
 from .canvas import renderer_name
 from .flash_quad_instances import FlashQuadInstances
+from .index_buffers import quad_index_array
 
 
 ATLAS_WIDTH, ATLAS_HEIGHT = 640, 256
@@ -130,8 +131,7 @@ class PicoUltimateEffects:
         self.capacity = max(16, capacity, self.capacity * 2)
         p = self.renderer.pico
         self.vertices = (p.SDL_Vertex * (self.capacity * 4))()
-        self.indices = (c_int * (self.capacity * 6))(*(
-            index * 4 + corner for index in range(self.capacity) for corner in (0, 1, 2, 0, 2, 3)))
+        self.indices = quad_index_array(self.capacity)
 
     def _quad(self, index, tile, start, end, thickness, opacity, color=(255, 255, 255)):
         heading = (end - start).normalized(Vec2(1, 0))
