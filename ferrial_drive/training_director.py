@@ -1,0 +1,122 @@
+"""맵 훈련에서 씬 대사·목표의 진행 순서를 정한다. 창·입력·그리기는 실행부가 맡는다.
+
+항목마다 표시 방식을 고른다.
+- `adv`: ADV 대화창. 교전을 멈추고 `advance()`가 불릴 때까지 기다린다.
+- `hud`: HUD 대화창. 교전은 계속되며 글자 수에 비례한 시간이 지나면 다음으로 넘어간다.
+- `none`: 표시하지 않는다.
+`objective_start`는 목표를 시작하고 바로 다음 항목으로 넘어간다. `objective_wait`는 그 목표가
+끝날 때까지 기다린다. `when` 조건은 항목에 도달한 순간의 플래그로 판정한다.
+"""
+
+from dataclasses import dataclass
+from math import isfinite
+
+# 종류별 기본 표시. 내레이션·지시문은 플레이 장면을 설명하므로 맵에서는 띄우지 않는다.
+DEFAULT_DISPLAYS = {"dialogue": "adv", "title_card": "adv", "quote": "adv", "narration": "none", "cue": "none"}
+# HUD 대화창 한 줄의 표시 시간 = 기본 + 글자당 시간(초)
+HUD_LINE_BASE_SECONDS = 1.4
+HUD_SECONDS_PER_CHARACTER = 0.07
+
+
+def beat_display(beat):
+    return beat.display or DEFAULT_DISPLAYS[beat.kind]
+
+
+def hud_seconds(text):
+    return HUD_LINE_BASE_SECONDS + HUD_SECONDS_PER_CHARACTER * len(text)
+
+
+@dataclass(frozen=True)
+class TrainingStep:
+    """지금 실행부가 보여 줄 것. mode는 adv·hud·wait·finished 중 하나다."""
+
+    mode: str
+    beat: object = None
+    objective: str = ""
+
+
+class TrainingDirector:
+    def __init__(self, beats, *, flags=()):
+        self.beats = tuple(beats)
+        self.flags = set(flags)
+        self.position = 0
+        self.started = []  # 시작 순서. 실행부가 pop_started()로 가져간다.
+        self.active = {}  # 진행 중인 목표 id → 목표 문안
+        self.completed = set()
+        self.hud_remaining = 0.0
+        self.step = None
+        self._settle()
+
+    @property
+    def finished(self):
+        return self.step.mode == "finished"
+
+    @property
+    def blocking(self):
+        """ADV 대화창을 띄우는 동안은 교전을 멈춘다."""
+        return self.step.mode == "adv"
+
+    def set_flag(self, name):
+        self.flags.add(name)
+
+    def clear_flag(self, name):
+        self.flags.discard(name)
+
+    def complete(self, objective):
+        """실행부가 목표 달성을 알린다. 시작하지 않은 목표도 미리 완료로 기록한다."""
+        self.active.pop(objective, None)
+        self.completed.add(objective)
+        if self.step.mode == "wait" and self.step.objective == objective:
+            self.position += 1
+            self._settle()
+
+    def pop_started(self):
+        started, self.started = self.started, []
+        return started
+
+    def advance(self):
+        """ADV 대화창을 넘긴다. 다른 상태에서는 무시한다."""
+        if self.step.mode == "adv":
+            self.position += 1
+            self._settle()
+
+    def update(self, seconds):
+        if not isfinite(seconds) or seconds < 0:
+            raise ValueError("훈련 진행 시간은 0 이상의 유한한 초다.")
+        while self.step.mode == "hud" and seconds > 0:
+            used = min(seconds, self.hud_remaining)
+            self.hud_remaining -= used
+            seconds -= used
+            if self.hud_remaining > 1e-9:
+                break
+            self.position += 1
+            self._settle()
+
+    def _settle(self):
+        """표시하지 않는 항목과 목표 시작을 처리하고 다음으로 보여 줄 항목에서 멈춘다."""
+        while self.position < len(self.beats):
+            beat = self.beats[self.position]
+            if beat.when and beat.when not in self.flags:
+                self.position += 1
+                continue
+            if beat.objective_start:
+                objective = beat.objective_start
+                if objective not in self.completed:
+                    self.active[objective] = beat.text
+                    self.started.append(objective)
+            if beat.objective_wait:
+                if beat.objective_wait not in self.completed:
+                    self.step = TrainingStep("wait", beat, beat.objective_wait)
+                    return
+                self.position += 1
+                continue
+            display = beat_display(beat)
+            if display == "adv":
+                self.step = TrainingStep("adv", beat)
+                return
+            if display == "hud":
+                self.step = TrainingStep("hud", beat)
+                self.hud_remaining = hud_seconds(beat.text)
+                return
+            self.position += 1
+        self.step = TrainingStep("finished")

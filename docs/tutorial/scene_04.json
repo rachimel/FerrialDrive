@@ -28,22 +28,26 @@
       {
         "kind": "dialogue",
         "speaker": "시스템",
-        "text": "구동계 정상."
+        "text": "구동계 정상.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "시스템",
-        "text": "자세 제어 활성화."
+        "text": "자세 제어 활성화.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "시스템",
-        "text": "자동 조종 보조 활성화."
+        "text": "자동 조종 보조 활성화.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "시스템",
-        "text": "운용 준비 완료."
+        "text": "운용 준비 완료.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
@@ -90,30 +94,36 @@
       },
       {
         "kind": "cue",
-        "text": "목표: 지정된 위치로 이동"
+        "text": "목표: 지정된 위치로 이동",
+        "objective_start": "move_marker"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "앞에 표시된 지점 보이지?"
+        "text": "앞에 표시된 지점 보이지?",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "거기까지 이동해."
+        "text": "거기까지 이동해.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "플레이어가 이동을 완료한다."
+        "text": "플레이어가 이동을 완료한다.",
+        "objective_wait": "move_marker"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "좋아. 다음은 대시다."
+        "text": "좋아. 다음은 대시다.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "대시 훈련이 시작된다."
+        "text": "대시 훈련이 시작된다.",
+        "objective_start": "dash"
       },
       {
         "kind": "narration",
@@ -122,21 +132,25 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "기체 자세는 자동으로 잡아준다."
+        "text": "기체 자세는 자동으로 잡아준다.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "하지만 어디로 움직일지는 네가 정하는 거야."
+        "text": "하지만 어디로 움직일지는 네가 정하는 거야.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "장애물까지 알아서 피해줄 거라고 생각하지 마."
+        "text": "장애물까지 알아서 피해줄 거라고 생각하지 마.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "이동 훈련 완료."
+        "text": "이동 훈련 완료.",
+        "objective_wait": "dash"
       },
       {
         "kind": "dialogue",
@@ -169,7 +183,8 @@
       },
       {
         "kind": "narration",
-        "text": "홀로그램 표적들이 출현한다."
+        "text": "홀로그램 표적들이 출현한다.",
+        "objective_start": "gun_targets"
       },
       {
         "kind": "dialogue",
@@ -184,7 +199,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "표적 확인하고 사격해."
+        "text": "표적 확인하고 사격해.",
+        "display": "hud"
       },
       {
         "kind": "narration",
@@ -193,35 +209,43 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "사격 보정은 어느 정도 자동으로 이루어진다."
+        "text": "사격 보정은 어느 정도 자동으로 이루어진다.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "그렇다고 아무 데나 쏴도 된다는 소리는 아니야."
+        "text": "그렇다고 아무 데나 쏴도 된다는 소리는 아니야.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "목표 제대로 확인하고 쏴."
+        "text": "목표 제대로 확인하고 쏴.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "사격 훈련 완료."
+        "text": "사격 훈련 완료.",
+        "objective_wait": "gun_targets"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "다음은 근접 무장."
+        "text": "다음은 근접 무장.",
+        "display": "hud",
+        "objective_start": "melee_targets"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "무장 전환하고, 표적에 접근해서 공격해."
+        "text": "무장 전환하고, 표적에 접근해서 공격해.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "주인공이 검을 사용해 표적을 공격한다."
+        "text": "주인공이 검을 사용해 표적을 공격한다.",
+        "objective_wait": "melee_targets"
       },
       {
         "kind": "dialogue",
@@ -259,26 +283,31 @@
       },
       {
         "kind": "narration",
-        "text": "공격형 훈련 드론이 나타난다."
+        "text": "공격형 훈련 드론이 나타난다.",
+        "objective_start": "defense"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "지금부터는 상대도 공격한다."
+        "text": "지금부터는 상대도 공격한다.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "가드와 회피를 이용해서 대응해."
+        "text": "가드와 회피를 이용해서 대응해.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "공격이 어디서 들어오는지 잘 보고."
+        "text": "공격이 어디서 들어오는지 잘 보고.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "훈련 드론이 공격을 준비한다."
+        "text": "훈련 드론이 공격을 준비한다.",
+        "objective_wait": "defense"
       },
       {
         "kind": "narration",
@@ -364,53 +393,66 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "좋아. 이번에는 반격이다."
+        "text": "좋아. 이번에는 반격이다.",
+        "display": "hud",
+        "objective_start": "counter"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "공격을 막았다고 끝난 게 아니야."
+        "text": "공격을 막았다고 끝난 게 아니야.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "상대가 빈틈을 보이면 놓치지 마."
+        "text": "상대가 빈틈을 보이면 놓치지 마.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "카운터 훈련 진행."
+        "text": "카운터 훈련 진행.",
+        "objective_wait": "counter"
       },
       {
         "kind": "narration",
-        "text": "이후 Break 훈련이 시작된다."
+        "text": "이후 Break 훈련이 시작된다.",
+        "objective_start": "break"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "이번에는 적의 자세를 무너뜨려 봐."
+        "text": "이번에는 적의 자세를 무너뜨려 봐.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "공격을 누적하면 상대의 자세 제어가 무너지는 순간이 온다."
+        "text": "공격을 누적하면 상대의 자세 제어가 무너지는 순간이 온다.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "그때 접근해서 공격해."
+        "text": "그때 접근해서 공격해.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "Break 발생."
+        "text": "Break 발생.",
+        "objective_wait": "break"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "지금이야! 들어가!"
+        "text": "지금이야! 들어가!",
+        "display": "hud",
+        "objective_start": "break_assault"
       },
       {
         "kind": "narration",
-        "text": "Break Assault 성공."
+        "text": "Break Assault 성공.",
+        "objective_wait": "break_assault"
       },
       {
         "kind": "dialogue",
@@ -453,22 +495,26 @@
       {
         "kind": "dialogue",
         "speaker": "System",
-        "text": "Drive systems: nominal."
+        "text": "Drive systems: nominal.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "System",
-        "text": "Attitude control: active."
+        "text": "Attitude control: active.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "System",
-        "text": "Automated piloting assistance: active."
+        "text": "Automated piloting assistance: active.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "System",
-        "text": "Ready for operation."
+        "text": "Ready for operation.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
@@ -515,30 +561,36 @@
       },
       {
         "kind": "cue",
-        "text": "Objective: Move to the designated location."
+        "text": "Objective: Move to the designated location.",
+        "objective_start": "move_marker"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "See the marker up ahead?"
+        "text": "See the marker up ahead?",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Move to it."
+        "text": "Move to it.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "The player reaches the marker."
+        "text": "The player reaches the marker.",
+        "objective_wait": "move_marker"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Good. Next up: dash."
+        "text": "Good. Next up: dash.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "Dash training begins."
+        "text": "Dash training begins.",
+        "objective_start": "dash"
       },
       {
         "kind": "narration",
@@ -547,21 +599,25 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "The machine handles balance and posture for you."
+        "text": "The machine handles balance and posture for you.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "But you decide where it goes."
+        "text": "But you decide where it goes.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Don't expect it to dodge every obstacle for you."
+        "text": "Don't expect it to dodge every obstacle for you.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "Movement training complete."
+        "text": "Movement training complete.",
+        "objective_wait": "dash"
       },
       {
         "kind": "dialogue",
@@ -594,7 +650,8 @@
       },
       {
         "kind": "narration",
-        "text": "Holographic targets appear."
+        "text": "Holographic targets appear.",
+        "objective_start": "gun_targets"
       },
       {
         "kind": "dialogue",
@@ -609,7 +666,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Identify your target and fire."
+        "text": "Identify your target and fire.",
+        "display": "hud"
       },
       {
         "kind": "narration",
@@ -618,35 +676,43 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "The system handles some of the aiming correction."
+        "text": "The system handles some of the aiming correction.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "That doesn't mean you can fire at whatever you feel like."
+        "text": "That doesn't mean you can fire at whatever you feel like.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Confirm your target before you shoot."
+        "text": "Confirm your target before you shoot.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "Firearms training complete."
+        "text": "Firearms training complete.",
+        "objective_wait": "gun_targets"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Next: melee weapon."
+        "text": "Next: melee weapon.",
+        "display": "hud",
+        "objective_start": "melee_targets"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Switch weapons. Close in and strike the target."
+        "text": "Switch weapons. Close in and strike the target.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "The protagonist attacks a target with a blade."
+        "text": "The protagonist attacks a target with a blade.",
+        "objective_wait": "melee_targets"
       },
       {
         "kind": "dialogue",
@@ -684,26 +750,31 @@
       },
       {
         "kind": "narration",
-        "text": "An armed training drone appears."
+        "text": "An armed training drone appears.",
+        "objective_start": "defense"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "From here on, the enemy fights back."
+        "text": "From here on, the enemy fights back.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Use your guard and evasive maneuvers."
+        "text": "Use your guard and evasive maneuvers.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "And watch where the attacks are coming from."
+        "text": "And watch where the attacks are coming from.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "The training drone prepares to attack."
+        "text": "The training drone prepares to attack.",
+        "objective_wait": "defense"
       },
       {
         "kind": "narration",
@@ -789,53 +860,66 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "All right. Now counterattack."
+        "text": "All right. Now counterattack.",
+        "display": "hud",
+        "objective_start": "counter"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Blocking an attack isn't the end of the exchange."
+        "text": "Blocking an attack isn't the end of the exchange.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "If they leave an opening, take it."
+        "text": "If they leave an opening, take it.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "Counter training begins."
+        "text": "Counter training begins.",
+        "objective_wait": "counter"
       },
       {
         "kind": "narration",
-        "text": "Break training follows."
+        "text": "Break training follows.",
+        "objective_start": "break"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Now try to break the enemy's stance."
+        "text": "Now try to break the enemy's stance.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Keep up the pressure, and eventually their stabilization system will give way."
+        "text": "Keep up the pressure, and eventually their stabilization system will give way.",
+        "display": "hud"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "When that happens, close in and strike."
+        "text": "When that happens, close in and strike.",
+        "display": "hud"
       },
       {
         "kind": "narration",
-        "text": "Break triggered."
+        "text": "Break triggered.",
+        "objective_wait": "break"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Now! Get in there!"
+        "text": "Now! Get in there!",
+        "display": "hud",
+        "objective_start": "break_assault"
       },
       {
         "kind": "narration",
-        "text": "Break Assault successful."
+        "text": "Break Assault successful.",
+        "objective_wait": "break_assault"
       },
       {
         "kind": "dialogue",
