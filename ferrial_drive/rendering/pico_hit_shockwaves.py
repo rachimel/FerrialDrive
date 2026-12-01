@@ -8,7 +8,8 @@ import numpy as np
 from .canvas import renderer_name
 from .gl_pass import SdlOpenGLPass
 from .hud_batch import QUAD as QUAD_VERTICES
-from .pico_energy_particles import PicoEnergyParticles, quad_index_buffer
+from .index_buffers import quad_index_array
+from .pico_energy_particles import PicoEnergyParticles
 from .pico_metal_debris import PicoMetalDebris
 from .pico_sword_burst import PicoSwordBurst
 from .primitive_batch import PrimitiveInstances
@@ -126,7 +127,7 @@ class _GunWaveBatch:
         vertices = (pico.SDL_Vertex * (capacity * 4))()
         if used:
             memmove(vertices, self.vertices, used * QUAD_VERTICES.size)
-        self.indices = (c_int * (capacity * 6)).from_buffer_copy(quad_index_buffer(capacity))
+        self.indices = quad_index_array(capacity)
         self.capacity, self.vertices = capacity, vertices
 
     def close(self):
