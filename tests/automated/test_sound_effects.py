@@ -455,6 +455,25 @@ class SoundActionIntegrationTests(unittest.TestCase):
         self.assertEqual([call.args for call in self.app.sound_player.play.call_args_list],
                          [("ultimate",), ("sword_ultimate_dash",)])
 
+    def test_ultimate_finisher_plays_once_with_the_last_sword_hit(self):
+        self.app.set_energy_level(3)
+        self.app.sword_targets = [SimpleNamespace(target_id="A", material="metal")]
+        self.app.sound_cues = Mock()
+        self.assertTrue(self.app.start_ultimate())
+        cast = self.app.ultimate.cast
+        cast.capture_hit_targets([("A", cast.origin)])
+        remaining_at_finisher = []
+        self.app.sound_player.play.side_effect = lambda name, **_: (
+            remaining_at_finisher.append(len(cast.target_hit_schedule)) if name == "ultimate_finisher" else None)
+        with patch.object(self.app.hud, "enemies", {"A": {"health": SimpleNamespace(current=100000)}}), \
+                patch.object(self.app.hud, "damage_targets", return_value=False), \
+                patch.object(self.app.hud, "target_position", return_value=(0, 0)), \
+                patch.object(self.app, "mark_target_hit"), patch.object(self.app, "resolve_ultimate_defeats"):
+            while self.app.ultimate.cast:
+                self.app.apply_ultimate_hits(self.app.move_ultimate(1 / 60))
+        self.assertGreater(self.app.sound_cues.play_sword_impact.call_count, 1)
+        self.assertEqual(remaining_at_finisher, [0])
+
     def test_pause_stops_audio_and_reset_resets_cues(self):
         self.app.paused = True
         self.app.update(0.1)

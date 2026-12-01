@@ -910,6 +910,8 @@ class MovementApplication:
             metal_hit = any(target.target_id in audible_hits and target.material == "metal"
                             for target in self.sword_targets)
             self.sound_cues.play_sword_impact(level, metal_hit=metal_hit)
+            if not cast.target_hit_schedule and self.sound_player:
+                self.sound_player.play("ultimate_finisher")
         if shake:
             sign = -1 if cast.shake_count % 2 else 1
             cast.shake_count += 1

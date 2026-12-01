@@ -265,6 +265,32 @@
         }
       ]
     },
+    "ultimate_finisher": {
+      "cooldown_seconds": 0.08,
+      "layers": [
+        {
+          "files": [
+            "step_weight.wav"
+          ],
+          "volume": 1.0,
+          "rate": 0.6
+        },
+        {
+          "files": [
+            "blade_pipe.wav"
+          ],
+          "volume": 0.85,
+          "rate": 0.72
+        },
+        {
+          "files": [
+            "thrust_wind.wav"
+          ],
+          "volume": 0.4,
+          "rate": 0.75
+        }
+      ]
+    },
     "dash_ignite": {
       "cooldown_seconds": 0.08,
       "layers": [
