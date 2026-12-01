@@ -4,7 +4,7 @@
   "scripts": {
     "ko": [
       {
-        "kind": "cue",
+        "kind": "title_card",
         "text": "종합 모의전"
       },
       {
@@ -56,7 +56,7 @@
         "text": "빨리 준비해."
       },
       {
-        "kind": "cue",
+        "kind": "title_card",
         "text": "SIMULATION START"
       },
       {
@@ -139,7 +139,7 @@
     ],
     "en": [
       {
-        "kind": "cue",
+        "kind": "title_card",
         "text": "Comprehensive Combat Simulation"
       },
       {
@@ -191,7 +191,7 @@
         "text": "Get ready."
       },
       {
-        "kind": "cue",
+        "kind": "title_card",
         "text": "SIMULATION START"
       },
       {

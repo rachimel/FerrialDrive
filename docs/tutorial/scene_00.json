@@ -76,8 +76,8 @@
         "text": "나는 남아있는 쪽이었다."
       },
       {
-        "kind": "cue",
-        "text": "[며칠 후]"
+        "kind": "title_card",
+        "text": "며칠 후"
       },
       {
         "kind": "narration",
@@ -185,8 +185,8 @@
         "text": "I was one of those who stayed."
       },
       {
-        "kind": "cue",
-        "text": "[A few days later]"
+        "kind": "title_card",
+        "text": "A few days later"
       },
       {
         "kind": "narration",

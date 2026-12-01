@@ -1,4 +1,4 @@
-"""ADV 장소 자막의 타이핑·퇴장 상태와 표시."""
+"""ADV 제목 카드(시간·장소·구획 자막)의 타이핑·퇴장 상태와 표시."""
 
 from dataclasses import dataclass
 
@@ -18,7 +18,7 @@ CURSOR_BLINK_PER_SECOND = 3.2
 
 LEFT_PIXELS = 132
 CURSOR_GAP_PIXELS = 4
-HEAD_ROLE, BODY_ROLE = "location_head", "location_body"
+HEAD_ROLE, BODY_ROLE = "title_card_head", "title_card_body"
 FONT_SIZES = {HEAD_ROLE: 58, BODY_ROLE: 38}
 FONT_FILES = {HEAD_ROLE: "SUITE-ExtraBold.otf", BODY_ROLE: "SUITE-Medium.otf"}
 HEAD_BASELINE_PIXELS = 832
@@ -33,7 +33,7 @@ GLOW_OPACITY = 0.25
 
 
 @dataclass(frozen=True)
-class LocationGlyph:
+class TitleCardGlyph:
     character: str
     line: int
     column: int
@@ -42,7 +42,7 @@ class LocationGlyph:
     hot: bool = False
 
 
-class LocationTitle:
+class TitleCard:
     """줄바꿈으로 나눈 문구를 순서대로 찍고, 요청을 받으면 왼쪽부터 떠오르며 옅어진다."""
 
     def __init__(self, text):
@@ -100,7 +100,7 @@ class LocationTitle:
                 if self.exiting:
                     elapsed = self.exit_seconds - EXIT_SWEEP_SECONDS * column / last_column
                     fade = smooth_step(max(0.0, min(1.0, elapsed / (EXIT_SECONDS - EXIT_SWEEP_SECONDS))))
-                yield LocationGlyph(text[column], line, column, 1.0 - fade, -EXIT_RISE_PIXELS * fade,
+                yield TitleCardGlyph(text[column], line, column, 1.0 - fade, -EXIT_RISE_PIXELS * fade,
                                     not self.exiting and age < HOT_SECONDS)
 
     def cursor(self):
@@ -115,7 +115,7 @@ class LocationTitle:
         return None
 
 
-def draw_location_title(renderer, title, offset=(0, 0)):
+def draw_title_card(renderer, title, offset=(0, 0)):
     def style(line):
         if line == 0:
             return HEAD_ROLE, HEAD_BASELINE_PIXELS, HEAD_SPACING_PIXELS, HEAD_COLOR
