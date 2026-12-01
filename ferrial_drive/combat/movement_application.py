@@ -89,7 +89,7 @@ class MovementApplication:
                  record_directory=None, record_step=2, settings_file=None, mute=False, theme_file=None,
                  preview_frame=None, preview_control=None, preview_hidden=False,
                  mesh_catalog=None, mesh_texture_size=None, balance_overrides=None, ultimate_save=None,
-                 map_path=None):
+                 map_path=None, stream_frame=None, stream_control=None):
         self.config_path = Path(config_path).resolve()
         self.config = read_json(self.config_path)
         balance_overrides = balance_overrides or {}
@@ -162,6 +162,9 @@ class MovementApplication:
         self.preview_frame_path = Path(preview_frame) if preview_frame else None
         self.preview_control_path = Path(preview_control) if preview_control else None
         self.preview_hidden = preview_hidden
+        # 발표 페이지 실시간 화면·입력(live_stream.py). 지정하지 않으면 만들지 않는다.
+        self.stream_paths = (stream_frame, stream_control) if stream_frame or stream_control else None
+        self.live_stream = None
         self.preview_control_signature = None
         self.next_preview_frame = 0
         self.window_size = (self.config["window"]["width"], self.config["window"]["height"])
@@ -1591,7 +1594,9 @@ class MovementApplication:
                 self.keys.clear()
                 self.release_attack()
                 return
-        if event.type == p.SDL_WINDOWEVENT and event.window_event == p.SDL_WINDOWEVENT_FOCUS_LOST:
+        # 실시간 발표 화면은 숨긴 창이라 포커스가 없어도 일시정지하지 않는다.
+        if (event.type == p.SDL_WINDOWEVENT and event.window_event == p.SDL_WINDOWEVENT_FOCUS_LOST
+                and not getattr(self, "stream_paths", None)):
             self.keys.clear()
             self.release_attack()
             self.paused = True
@@ -1675,55 +1680,69 @@ class MovementApplication:
             self.attack_held = True
             self.request_primary_attack()
 
+    def apply_input_entry(self, entry):
+        """사전 지정 입력 한 항목을 적용한다. 스크립트와 발표 실시간 연출이 함께 쓴다."""
+        if entry.get("reset"):
+            self.reset()
+        if "keys" in entry:
+            self.keys = set(entry["keys"])
+        if "mouse" in entry:
+            self.mouse = tuple(entry["mouse"])
+        if "paused" in entry:
+            self.paused = entry["paused"]
+            self.keys.clear()
+            self.release_attack()
+        if "interpolation" in entry:
+            self.interpolation_enabled = entry["interpolation"]
+        if "part_renderer" in entry:
+            self.part_step_directions = not bool(entry["part_renderer"])
+        if "player_mesh_groups" in entry:
+            self.player_mesh_groups.update(entry["player_mesh_groups"])
+        # 화면 캡처용: 교전 테스트 상단의 남은 적·단축키 띠를 끄거나 켠다.
+        if "test_status" in entry and getattr(self, "encounter_view", None) is not None:
+            self.encounter_view.show_test_status = bool(entry["test_status"])
+        if self.hud and "ui_action" in entry:
+            self.perform_hud_action(entry["ui_action"])
+        if self.hud and "scene" in entry:
+            self.hud.scene = entry["scene"]
+            self.keys.clear()
+            self.release_attack()
+        if "energy_level" in entry:
+            self.set_energy_level(entry["energy_level"])
+        if self.hud and "aiming" in entry:
+            self.hud.aiming = bool(entry["aiming"])
+        if entry.get("capture"):
+            name = entry["capture"]
+            if not self.report_path or Path(name).name != name:
+                raise ValueError("검토 캡처에는 --report와 파일 이름이 필요하다.")
+            self.pending_capture = self.report_path.parent / "frames" / name
+        if "attack_held" in entry:
+            self.attack_held = entry["attack_held"]
+            if not self.attack_held:
+                self.release_attack()
+        if entry.get("boost") and not self.paused and not self.casting_ultimate and not self.break_assault:
+            (self.combat or self.controller).request_boost(self.movement(), self.aim())
+        if entry.get("attack") and not self.paused and not (self.hud and self.hud.blocking) and self.combat:
+            self.request_primary_attack()
+
     def update(self, delta_seconds):
         self.apply_preview_control()
+        if getattr(self, "stream_paths", None) and self.live_stream is None:
+            from ferrial_drive.combat.live_stream import LiveStream
+            self.live_stream = LiveStream(self.pico, *self.stream_paths)
         self.sync_damage_display()
         self.frame += 1
         scripted = (self._script_frames.get(self.frame, ()) if self.script is self._script_source
                     else (entry for entry in self.script if entry["frame"] == self.frame))
         for entry in scripted:
-            if entry.get("reset"):
-                self.reset()
-            if "keys" in entry:
-                self.keys = set(entry["keys"])
-            if "mouse" in entry:
-                self.mouse = tuple(entry["mouse"])
-            if "paused" in entry:
-                self.paused = entry["paused"]
-                self.keys.clear()
-                self.release_attack()
-            if "interpolation" in entry:
-                self.interpolation_enabled = entry["interpolation"]
-            if "part_renderer" in entry:
-                self.part_step_directions = not bool(entry["part_renderer"])
-            if "player_mesh_groups" in entry:
-                self.player_mesh_groups.update(entry["player_mesh_groups"])
-            # 화면 캡처용: 교전 테스트 상단의 남은 적·단축키 띠를 끄거나 켠다.
-            if "test_status" in entry and getattr(self, "encounter_view", None) is not None:
-                self.encounter_view.show_test_status = bool(entry["test_status"])
-            if self.hud and "ui_action" in entry:
-                self.perform_hud_action(entry["ui_action"])
-            if self.hud and "scene" in entry:
-                self.hud.scene = entry["scene"]
-                self.keys.clear()
-                self.release_attack()
-            if "energy_level" in entry:
-                self.set_energy_level(entry["energy_level"])
-            if self.hud and "aiming" in entry:
-                self.hud.aiming = bool(entry["aiming"])
-            if entry.get("capture"):
-                name = entry["capture"]
-                if not self.report_path or Path(name).name != name:
-                    raise ValueError("검토 캡처에는 --report와 파일 이름이 필요하다.")
-                self.pending_capture = self.report_path.parent / "frames" / name
-            if "attack_held" in entry:
-                self.attack_held = entry["attack_held"]
-                if not self.attack_held:
-                    self.release_attack()
-            if entry.get("boost") and not self.paused and not self.casting_ultimate and not self.break_assault:
-                (self.combat or self.controller).request_boost(self.movement(), self.aim())
-            if entry.get("attack") and not self.paused and not (self.hud and self.hud.blocking) and self.combat:
-                self.request_primary_attack()
+            self.apply_input_entry(entry)
+        if getattr(self, "live_stream", None):
+            self.live_stream.poll_input(self.frame)
+            if self.live_stream.orphaned():
+                self.running = False
+                return
+            for entry in self.live_stream.due_entries(self.frame):
+                self.apply_input_entry(entry)
         # 사전 지정 입력 검증은 렌더 속도와 독립된 60Hz다. 일반 조작은 실제 경과 시간을 쓴다.
         dt = 1 / 60 if self.script else min(delta_seconds, 0.1)
         if not self.paused and not (self.hud and self.hud.blocking):
@@ -2527,6 +2546,8 @@ class MovementApplication:
                 metadata_temporary.replace(metadata_path)
             except PermissionError:
                 pass
+        if getattr(self, "live_stream", None):
+            self.live_stream.submit(self.window_size)
         if self.record_directory and self.frame % self.record_step == 0:
             area = self.pico.SDL_Rect(max(0, min(width - 440, round(x) - 220)),
                                       max(0, min(height - 340, round(y) - 260)), 440, 340)
@@ -2597,6 +2618,8 @@ class MovementApplication:
                      self.overdrive_screen, self.world_smaa, self.sound_player, self.gun_renderer, self.sword_renderer,
                      self.ground_effect_renderer, self.ground, self.hud or self.renderer)
         with ExitStack() as cleanup:
+            if getattr(self, "live_stream", None):
+                cleanup.callback(self.live_stream.close)
             if self.profile_path:
                 cleanup.callback(self.timings.write_json, self.profile_path)
             for resource in reversed(resources):

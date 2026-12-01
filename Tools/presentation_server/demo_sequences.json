@@ -1,0 +1,384 @@
+{
+ "_설명": "발표 실시간 화면의 연출 입력. 항목은 사전 지정 입력과 같고 frame은 연출 시작 기준 60Hz 프레임이다. 각 연출은 재시작 후 훈련장 안내 패널과 상단 띠를 닫고 시작한다.",
+ "idle": [
+  {
+   "frame": 0,
+   "reset": true,
+   "mouse": [
+    1250,
+    540
+   ]
+  },
+  {
+   "frame": 2,
+   "ui_action": "dialogue",
+   "test_status": false
+  }
+ ],
+ "move": [
+  {
+   "frame": 0,
+   "reset": true,
+   "mouse": [
+    1250,
+    540
+   ]
+  },
+  {
+   "frame": 2,
+   "ui_action": "dialogue",
+   "test_status": false
+  },
+  {
+   "frame": 10,
+   "keys": [
+    "d"
+   ]
+  },
+  {
+   "frame": 45,
+   "keys": [
+    "s"
+   ]
+  },
+  {
+   "frame": 70,
+   "keys": [
+    "a"
+   ]
+  },
+  {
+   "frame": 100,
+   "keys": []
+  }
+ ],
+ "dash": [
+  {
+   "frame": 0,
+   "reset": true,
+   "mouse": [
+    1250,
+    540
+   ]
+  },
+  {
+   "frame": 2,
+   "ui_action": "dialogue",
+   "test_status": false
+  },
+  {
+   "frame": 10,
+   "keys": [
+    "d",
+    "left_shift"
+   ]
+  },
+  {
+   "frame": 50,
+   "keys": []
+  }
+ ],
+ "boost": [
+  {
+   "frame": 0,
+   "reset": true,
+   "mouse": [
+    1250,
+    540
+   ]
+  },
+  {
+   "frame": 2,
+   "ui_action": "dialogue",
+   "test_status": false
+  },
+  {
+   "frame": 10,
+   "keys": [
+    "d"
+   ]
+  },
+  {
+   "frame": 11,
+   "boost": true
+  },
+  {
+   "frame": 45,
+   "keys": []
+  }
+ ],
+ "attack": [
+  {
+   "frame": 0,
+   "reset": true,
+   "mouse": [
+    1250,
+    540
+   ]
+  },
+  {
+   "frame": 2,
+   "ui_action": "dialogue",
+   "test_status": false
+  },
+  {
+   "frame": 10,
+   "attack_held": true
+  },
+  {
+   "frame": 85,
+   "attack_held": false
+  }
+ ],
+ "swap": [
+  {
+   "frame": 0,
+   "reset": true,
+   "mouse": [
+    1250,
+    540
+   ]
+  },
+  {
+   "frame": 2,
+   "ui_action": "dialogue",
+   "test_status": false
+  },
+  {
+   "frame": 10,
+   "ui_action": "swap"
+  }
+ ],
+ "gun": [
+  {
+   "frame": 0,
+   "reset": true,
+   "mouse": [
+    1250,
+    540
+   ]
+  },
+  {
+   "frame": 2,
+   "ui_action": "dialogue",
+   "test_status": false
+  },
+  {
+   "frame": 8,
+   "ui_action": "swap"
+  },
+  {
+   "frame": 50,
+   "aiming": true,
+   "attack_held": true
+  },
+  {
+   "frame": 110,
+   "attack_held": false,
+   "aiming": false
+  }
+ ],
+ "overdrive": [
+  {
+   "frame": 0,
+   "reset": true,
+   "mouse": [
+    1250,
+    540
+   ]
+  },
+  {
+   "frame": 2,
+   "ui_action": "dialogue",
+   "test_status": false
+  },
+  {
+   "frame": 8,
+   "energy_level": 3
+  },
+  {
+   "frame": 48,
+   "ui_action": "overdrive"
+  },
+  {
+   "frame": 54,
+   "ui_action": "activate_overdrive"
+  },
+  {
+   "frame": 60,
+   "keys": [
+    "d"
+   ]
+  },
+  {
+   "frame": 110,
+   "keys": []
+  }
+ ],
+ "assault": [
+  {
+   "frame": 0,
+   "reset": true,
+   "mouse": [
+    1250,
+    540
+   ]
+  },
+  {
+   "frame": 2,
+   "ui_action": "dialogue",
+   "test_status": false
+  },
+  {
+   "frame": 10,
+   "ui_action": "practice_break"
+  },
+  {
+   "frame": 24,
+   "ui_action": "break_assault"
+  }
+ ],
+ "ultimate": [
+  {
+   "frame": 0,
+   "reset": true,
+   "mouse": [
+    1250,
+    540
+   ]
+  },
+  {
+   "frame": 2,
+   "ui_action": "dialogue",
+   "test_status": false
+  },
+  {
+   "frame": 6,
+   "energy_level": 3
+  },
+  {
+   "frame": 8,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 10,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 12,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 14,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 16,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 18,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 20,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 22,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 24,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 26,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 28,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 30,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 32,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 34,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 36,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 38,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 40,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 42,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 44,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 46,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 48,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 50,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 52,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 54,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 56,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 58,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 60,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 62,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 64,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 66,
+   "ui_action": "energy_up"
+  },
+  {
+   "frame": 110,
+   "ui_action": "ultimate"
+  }
+ ]
+}
