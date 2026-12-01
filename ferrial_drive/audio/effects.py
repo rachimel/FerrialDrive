@@ -21,6 +21,8 @@ class SoundEffects:
         self.random = Random(seed)
         self.previous_choices = {}
         self.play_serial = 0
+        # 진행 중인 덕킹: (대상 사건, 최소 배율, 시작 시각, 유지 끝 시각, 내려가는 시간, 돌아오는 시간)
+        self.ducks = []
         self.time_seconds = 0.0
         self.last_played = {}
         self.play_counts = {}
@@ -77,6 +79,40 @@ class SoundEffects:
         self._collect()
         if self.tail_mix_budgets:
             self._update_tail_volumes(delta_seconds)
+        if self.ducks or any("duck_applied" in voice for voice in self.voices.values()):
+            self._update_ducking()
+
+    def duck_scale(self, name):
+        """진행 중인 덕킹이 사건 name에 거는 음량 배율. 겹치면 가장 낮은 배율을 쓴다."""
+        scale = 1.0
+        now = self.time_seconds
+        for targets, gain, start, hold_end, attack, release in self.ducks:
+            if name not in targets:
+                continue
+            if now < hold_end:
+                depth = min(1.0, (now - start) / attack) if attack > 0 else 1.0
+            else:
+                depth = max(0.0, 1 - (now - hold_end) / release) if release > 0 else 0.0
+            scale = min(scale, 1 - (1 - gain) * depth)
+        return scale
+
+    def _update_ducking(self):
+        now = self.time_seconds
+        self.ducks = [duck for duck in self.ducks if now < duck[3] + duck[5]]
+        for voice in self.voices.values():
+            # 꼬리 음량 기준이 관리하는 소리는 그 계산과 충돌하지 않도록 덕킹하지 않는다.
+            if "tail_sample" in voice or "volume" not in voice:
+                continue
+            scale = self.duck_scale(voice["event"])
+            applied = voice.get("duck_applied", 1.0)
+            if abs(scale - applied) < 1e-3:
+                continue
+            if scale >= 1 - 1e-3:
+                voice.pop("duck_applied", None)
+                scale = 1.0
+            else:
+                voice["duck_applied"] = scale
+            self.mixer.lib.fd_volume(voice["handle"], min(128, round(voice["volume"] * scale)) / 128)
 
     def _update_tail_volumes(self, delta_seconds):
         groups = {}
@@ -147,13 +183,16 @@ class SoundEffects:
             playback_rate = min(2, max(.5, playback_rate))
             volume = min(128, round(128 * self.volume * gain * layer_gain))
             fade_ms = round(self.bank[name].get("fade_in_seconds", .04) * 1000) if loop else 0
+            duck = self.duck_scale(name) if self.ducks else 1.0
             started = perf_counter()
-            handle = self.mixer.play(self.sounds[selected], playback_rate, volume, loop, fade_ms)
+            handle = self.mixer.play(self.sounds[selected], playback_rate, round(volume * duck), loop, fade_ms)
             self.start_max_ms = max(self.start_max_ms, (perf_counter() - started) * 1000)
             if not handle:
                 self.dropped_layers += 1
                 continue
-            self.voices[channel] = {"event": name, "loop": loop, "gain": layer_gain, "handle": handle}
+            self.voices[channel] = {"event": name, "loop": loop, "gain": layer_gain, "handle": handle, "volume": volume}
+            if duck < 1:
+                self.voices[channel]["duck_applied"] = duck
             # 기준 키는 파일명 또는 사건명이다. 사건명이면 같은 사건의 서로 다른 변주 파일이 한 기준을 공유한다.
             tail_key = selected if selected in self.tail_mix_budgets else name if name in self.tail_mix_budgets else None
             if not loop and tail_key is not None:
@@ -166,6 +205,16 @@ class SoundEffects:
         if played:
             self.last_played[name] = self.time_seconds
             self.play_counts[name] = self.play_counts.get(name, 0) + 1
+            duck = self.bank[name].get("duck")
+            if duck:
+                # 이 소리가 들리도록 지정한 다른 사건(대시 분사·마찰·휘두르기 등)을 잠시 낮춘다.
+                gain = duck.get("gain", .5)
+                if not 0 <= gain <= 1:
+                    raise ValueError("덕킹 배율은 0~1이어야 한다.")
+                now = self.time_seconds
+                self.ducks.append((frozenset(duck["events"]), gain, now, now + duck.get("hold_seconds", .12),
+                                   duck.get("attack_seconds", .015), duck.get("release_seconds", .2)))
+                self._update_ducking()
         return played
 
     def set_volume(self, volume):
@@ -199,7 +248,9 @@ class SoundEffects:
             self.play(name, gain=gain, loop=True)
         else:
             for channel, voice in active:
-                self.mixer.lib.fd_volume(voice["handle"], min(128, round(128 * self.volume * gain * voice["gain"])) / 128)
+                voice["volume"] = min(128, round(128 * self.volume * gain * voice["gain"]))
+                scale = voice.get("duck_applied", 1.0)
+                self.mixer.lib.fd_volume(voice["handle"], min(128, round(voice["volume"] * scale)) / 128)
 
     def stop(self):
         for channel in list(self.voices):
