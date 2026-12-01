@@ -4,8 +4,8 @@
   "scripts": {
     "ko": [
       {
-        "kind": "cue",
-        "text": "잠시 후 / 제3훈련구역"
+        "kind": "location",
+        "text": "잠시 후\n제3훈련구역"
       },
       {
         "kind": "narration",
@@ -429,8 +429,8 @@
     ],
     "en": [
       {
-        "kind": "cue",
-        "text": "Shortly afterward / Training Sector Three"
+        "kind": "location",
+        "text": "Shortly afterward\nTraining Sector Three"
       },
       {
         "kind": "narration",

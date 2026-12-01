@@ -33,6 +33,8 @@ SCENE 01은 숙소를 잡는 대사(항목 번호 5)부터 로컬 숙소 배경�
 
 `narration`은 내레이션, `quote`는 인용, `cue`는 장면 지시, `dialogue`는 화자명과 본문이다. `dialogue`에 `speaker`를 적는다. `when`에 조건 이름을 적으면 게임이 해당 조건을 전달할 때 그 항목을 표시한다.
 
+`location`은 장면의 시간·장소를 알리는 자막이다. `text`의 줄바꿈(`\n`)이 표시 줄이며 첫 줄은 크게, 나머지는 작게 쓴다. 빈 줄은 허용하지 않는다. 화면 좌하단에 SUITE 글꼴로 한 글자씩 찍고 블록 커서를 표시한다. 대화창 글꼴·크기와 대사 속도의 느림·보통·고속은 적용하지 않으며 `없음`이면 바로 전체를 표시한다. 타이핑 중 입력은 전체 표시, 다음 입력은 글자가 왼쪽부터 차례로 살짝 떠오르며 옅어지는 퇴장(0.7초) 뒤 다음 항목으로 넘긴다. 퇴장 중 입력은 바로 넘긴다. AUTO는 타이핑 뒤 AUTO 한 줄 시간을 기다려 퇴장하고, SKIP·Ctrl은 퇴장을 생략한다. 자막 길이와 줄 폭은 자동으로 줄이거나 나누지 않는다. 시간·배치 값은 [adv_location_title.py](../../ferrial_drive/ui/adv_location_title.py)의 상수로 조정한다. 현재 SCENE 01·02·03·04·06의 첫 항목에 적용한다. 훈련 목표·검사 결과·미션 완료 문구는 `cue`로 둔다.
+
 선택 필드 `opening.art`는 `data/runtime/adv/` 아래 PNG 파일명 또는 `null`이며 `opening.beats`는 배경을 유지할 첫 재생 항목 수다. 배경은 OpenGL에서는 Bicubic, 다른 렌더러에서는 Linear로 표시한다. `opening.art`가 `null`이거나 파일이 빠져 있으면 검은 배경을 표시한다. SCENE 00은 `scene00_attack_v21.png`와 `beats: 6`을 사용한다. 이 로컬 이미지는 Git에서 제외된다.
 
 선택 필드 `opening.effect`는 생략 또는 `"tv_news"`다. `tv_news`는 도입부 배경에 방송 화면 효과를 얹고 도입부를 벗어날 때 TV 끄기 전환을 재생한다. 배경 이미지가 없으면 효과와 전환을 생략한다. 효과의 강도와 시간 값은 [adv_tv_effect.py](../../ferrial_drive/ui/adv_tv_effect.py)의 상수로 조정한다.
