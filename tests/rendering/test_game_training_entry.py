@@ -86,6 +86,66 @@ class GameTrainingEntryTests(unittest.TestCase):
         states = self.run_entry(jump_and_reach_checkpoint, inspect)
         self.assertEqual(states[0][5], (14, "training_01", "체크포인트 저장됨", True))
 
+    def test_hud_and_controls_open_in_stages_and_limits_are_lifted_after_training(self):
+        snapshots = {}
+
+        def snapshot(app):
+            view = app.hud.view
+            hud = app.hud.state.hud
+            return {"hidden": view.hidden_parts,
+                    "allows": {action for action in ("move", "attack", "swap", "guard") if app.training_allows(action)},
+                    "loadouts": len(hud.loadouts), "back_weapon": hud.loadouts[0].ranged.auxiliary_kind,
+                    "kind": hud.active_weapon_kind}
+
+        def play(app):
+            app.adv._jump_scene()
+            app._update_adv(0)
+            run = app.training
+            snapshots["boot"] = snapshot(app)
+            for label, objective in (("move", "move_marker"), ("ranged", "gun_targets"), ("melee", "melee_targets")):
+                for _ in range(200):
+                    step = run.director.step
+                    if step.mode == "wait" and step.objective == objective:
+                        break
+                    if step.mode == "adv":
+                        run.advance()
+                    elif step.mode == "wait":
+                        run.complete(step.objective)
+                    else:
+                        run.update(60, app.controller)
+                app._apply_training_hud()
+                snapshots[label] = snapshot(app)
+            cooldown = app.hud.state.ultimate_cooldown_seconds
+            app.perform_hud_action("ultimate")
+            app.perform_hud_action("loadout")
+            snapshots["blocked"] = (app.hud.state.ultimate_cooldown_seconds == cooldown,
+                                    app.hud.state.hud.active_loadout_index)
+            app._start_encounter(app.campaign.routes["scene_05"])
+            snapshots["after"] = snapshot(app)
+
+        self.run_entry(play)
+        boot, move, ranged, melee = (snapshots[key] for key in ("boot", "move", "ranged", "melee"))
+        # 운용 준비 전에는 UI가 모두 숨고 조작도 막힌다. 로드아웃 01의 원거리 무기만 백웨폰 없이 든다.
+        self.assertIn("resources", boot["hidden"])
+        self.assertEqual(boot["allows"], set())
+        self.assertEqual((boot["loadouts"], boot["back_weapon"], boot["kind"]), (1, None, "ranged"))
+        # 이동 훈련: HP·에너지·대시만
+        self.assertNotIn("resources", move["hidden"])
+        self.assertTrue({"weapons", "minimap", "ultimate", "cursor"} <= move["hidden"])
+        self.assertEqual(move["allows"], {"move"})
+        # 원거리 훈련: 기관단총 카드와 조준점
+        self.assertFalse({"weapons", "ranged_card", "cursor"} & ranged["hidden"])
+        self.assertTrue({"melee_card", "swap_slot", "ultimate"} <= ranged["hidden"])
+        self.assertEqual(ranged["allows"], {"move", "attack"})
+        # 근접 훈련: 도검 카드와 무기 전환. 필살기·로드아웃 탭은 끝까지 숨긴다.
+        self.assertFalse({"melee_card", "swap_slot"} & melee["hidden"])
+        self.assertEqual(melee["hidden"], {"ultimate", "loadout_tabs"})
+        self.assertEqual(melee["allows"], {"move", "attack", "swap", "guard"})
+        self.assertEqual(snapshots["blocked"], (True, 0))
+        # 평가 교전에서는 다시 모두 보이고 로드아웃 2세트로 돌아온다.
+        after = snapshots["after"]
+        self.assertEqual((after["hidden"], after["loadouts"], after["back_weapon"]), (frozenset(), 2, "back_weapon"))
+
     def test_auto_slot_restores_training03(self):
         def load_checkpoint(app):
             scene = app.campaign.routes["scene_04"].scene

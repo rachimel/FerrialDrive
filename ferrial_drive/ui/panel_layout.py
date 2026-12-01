@@ -11,14 +11,20 @@ def collect_combat_panels(view, state, opacity, offset_x, *, counter_visual, com
                           equipment_layout=None):
     renderer, style = view.renderer, view.style
     width, height = view.config.window["width"], view.config.window["height"]
-    with renderer.scaled(style["map_scale"], view.layout["minimap"][:2]), widget_colors(view, "minimap"):
-        view.minimap_panel(opacity)
-    with renderer.scaled(style["hud_scale"], (width / 2, height)), widget_colors(view, "resources"):
-        view.resource_panels(state, opacity, player_trailing_ratio, player_damage_flashes, player_hit_visual)
-    with renderer.scaled(style["equipment_scale"], (width, height)):
-        view.weapons(state.hud, opacity, offset_x, loadout_visual=loadout_visual,
-                     weapon_swap_visual=weapon_swap_visual, layout=equipment_layout)
-    view.combat_counters(state.hud, opacity * counters_opacity, combo_visual, counter_visual, counter_motion_visual)
+    # 맵 훈련이 숨긴 부분(view.hidden_parts)은 배경 패널도 그리지 않는다.
+    if view.shows("minimap"):
+        with renderer.scaled(style["map_scale"], view.layout["minimap"][:2]), widget_colors(view, "minimap"):
+            view.minimap_panel(opacity)
+    if view.shows("resources"):
+        with renderer.scaled(style["hud_scale"], (width / 2, height)), widget_colors(view, "resources"):
+            view.resource_panels(state, opacity, player_trailing_ratio, player_damage_flashes, player_hit_visual)
+    if view.shows("weapons"):
+        with renderer.scaled(style["equipment_scale"], (width, height)):
+            view.weapons(state.hud, opacity, offset_x, loadout_visual=loadout_visual,
+                         weapon_swap_visual=weapon_swap_visual, layout=equipment_layout)
+    if view.shows("counters"):
+        view.combat_counters(state.hud, opacity * counters_opacity, combo_visual, counter_visual,
+                             counter_motion_visual)
     if state.dialogue is not None:
         with widget_colors(view, "dialogue"):
             view.dialogue_panel(opacity, None, dialogue_visual or DialoguePanelVisual())

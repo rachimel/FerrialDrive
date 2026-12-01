@@ -13,11 +13,14 @@ from ferrial_drive.adv_storage import AdvStorage
 from ferrial_drive.combat.balance_csv import load_default_balance
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.continuation import ContinueSession
+from ferrial_drive.level.camera_tour import CameraTour
 from ferrial_drive.level.training_run import TrainingRun, load_training_checkpoints, load_training_objectives
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.animation import exponential_out, smooth_step
 from ferrial_drive.runtime import poll_events
 from ferrial_drive.ui.adv_application import AdvApplication, SAVE_DIR
+from ferrial_drive.ui.course_marker import draw_course_markers
+from ferrial_drive.ui.hud_view import HUD_PARTS
 from ferrial_drive.ui.objective_panel import draw_objective_panel, draw_panel_notice
 from ferrial_drive.ui.loading import LoadingCancelled
 from ferrial_drive.ui.movement_hud import MovementHud
@@ -38,6 +41,16 @@ TRAINING_ADV_SCENE_ID = "scene_04_training"
 TRAINING_AUTO_SHADE = 0.45
 # 체크포인트 저장 알림의 표시 시간과 끝에서 사라지는 시간(초)
 CHECKPOINT_NOTICE_SECONDS = 2.5
+# 맵 훈련에서 단계별로 드러내는 HUD 부분. 필살기와 로드아웃 전환 표시는 훈련 내내 숨긴다.
+TRAINING_UNLOCK_PARTS = {
+    "core": {"resources"},
+    "ranged": {"weapons", "ranged_card", "targets", "counters", "damage", "cursor"},
+    "melee": {"melee_card", "swap_slot", "minimap", "radar"},
+}
+TRAINING_LOCKED_PARTS = {"ultimate", "loadout_tabs"}
+# 맵 훈련에서 각 조작을 여는 단계. 로드아웃 전환·필살기는 훈련 내내 막는다.
+TRAINING_ACTION_UNLOCKS = {"move": "core", "attack": "ranged", "lock": "ranged", "swap": "melee",
+                           "guard": "melee", "overdrive": "melee", "assault": "melee"}
 CHECKPOINT_NOTICE_FADE_SECONDS = 0.5
 TRAINING_MOVEMENT_CONFIG = GAME_DIRECTORY.parent / "samples/sword_movement/movement_config.json"
 EXIT_FADE_SECONDS = 0.5
@@ -224,6 +237,9 @@ class GameApplication(EncounterApplication):
         self._defense_health = self._assault_target = None
         # 체크포인트 저장 알림 문구와 남은 표시 시간(초)
         self._training_notice, self._training_notice_seconds = "", 0.0
+        # 카메라 비춤 경로, 훈련 전 로드아웃(훈련 동안 1세트로 줄인다), 마커 맥동 시간(초)
+        self._camera_tour = self._full_loadouts = None
+        self._training_seconds = 0.0
 
     @property
     def accept_text(self):
@@ -462,7 +478,9 @@ class GameApplication(EncounterApplication):
         self.training = TrainingRun(route.scene.scripts[language], load_training_objectives(TUTORIAL_MAP, gates),
                                     language, start=start)
         self.training_route = route
+        self._limit_training_loadout()
         self._restore_training_checkpoint()
+        self._apply_training_hud()
         self.hud.combat_overlay = self._draw_training_panel
         adv = AdvApplication(language, scene=self._training_scene(AdvBeat("narration", "…"), language),
                              scenes=self.campaign.scenes, save_dir=self.adv_save_dir, mute=self.mute,
@@ -491,6 +509,55 @@ class GameApplication(EncounterApplication):
         if position is not None:
             self.controller.position_m = position
             self.camera.reset(self.projection.project(position))
+
+    def _limit_training_loadout(self):
+        """훈련 동안 로드아웃 01만 쓰고 백웨폰을 뺀다. 원거리 무기를 든 채 시작한다."""
+        hud = self.hud
+        if self._full_loadouts is None:
+            self._full_loadouts = hud.state.hud.loadouts
+        first = self._full_loadouts[0]
+        hud.set_hud(loadouts=(replace(first, ranged=replace(first.ranged, auxiliary_kind=None)),),
+                    active_loadout_index=0, active_weapon_kind="ranged")
+        self.weapon_animation.equip("ranged")
+
+    def _restore_full_loadout(self):
+        if self._full_loadouts is not None and self.hud:
+            self.hud.set_hud(loadouts=self._full_loadouts, active_loadout_index=0)
+        self._full_loadouts = None
+
+    def _apply_training_hud(self):
+        """진행기가 연 단계에 맞춰 HUD 부분을 숨긴다."""
+        unlocked = self.training.director.unlocked
+        shown = set().union(*(TRAINING_UNLOCK_PARTS[name] for name in unlocked))
+        hidden = frozenset(set(HUD_PARTS) - shown | TRAINING_LOCKED_PARTS)
+        if self.hud.view.hidden_parts != hidden:
+            self.hud.view.hidden_parts = hidden
+
+    def training_allows(self, action):
+        """맵 훈련 중이면 진행기가 연 단계에서만 조작을 허용한다. 훈련 밖에서는 모두 허용한다."""
+        if self.training is None:
+            return True
+        unlock = TRAINING_ACTION_UNLOCKS.get(action)
+        return unlock is not None and unlock in self.training.director.unlocked
+
+    def _training_blocks(self, event):
+        """맵 훈련에서 아직 열지 않은 조작 입력이면 참이다. 키 떼기·ESC·F10은 막지 않는다."""
+        p = self.pico
+        if event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT:
+            action = "attack"
+        elif event.type == p.SDL_KEYDOWN:
+            if event.key in (p.SDLK_ESCAPE, p.SDLK_F10):
+                return False
+            action = {p.SDLK_w: "move", p.SDLK_a: "move", p.SDLK_s: "move", p.SDLK_d: "move",
+                      p.SDLK_LSHIFT: "move", p.SDLK_RSHIFT: "move", p.SDLK_SPACE: "move", p.SDLK_q: "lock",
+                      p.SDLK_e: "swap", p.SDLK_x: "guard", p.SDLK_r: "overdrive", p.SDLK_c: "assault"}.get(event.key)
+            # 로드아웃(F)·필살기(V)·재시작(F5)과 그 밖의 키는 훈련 중에 쓰지 않는다.
+            if action is None:
+                return True
+        else:
+            return False
+        # 카메라가 목표를 비추는 동안은 조작하지 않는다.
+        return self.training.director.step.mode == "focus" or not self.training_allows(action)
 
     def _save_training_checkpoint(self, position):
         """체크포인트 항목 위치를 SCENE 04의 ADV 재생 위치로 바꿔 자동 슬롯에 저장하고 알린다."""
@@ -523,10 +590,12 @@ class GameApplication(EncounterApplication):
     def _show_training_step(self):
         run = self.training
         step = run.director.step
-        if step.mode in ("adv", "auto") and step.beat is not self._training_adv_beat:
+        if step.mode != "focus":
+            self._camera_tour = None
+        if step.mode in ("adv", "auto", "focus") and step.beat is not self._training_adv_beat:
             self._training_adv_beat = step.beat
             self.training_adv.set_scene(self._training_scene(step.beat, run.language), run.language)
-            if step.mode == "adv":
+            if step.mode in ("adv", "focus"):
                 # 교전이 멈추는 동안 눌린 이동·공격 입력이 남지 않게 한다.
                 self.keys.clear()
                 self.release_attack()
@@ -539,6 +608,8 @@ class GameApplication(EncounterApplication):
             if self.training_adv.finished:
                 self._training_adv_beat = None
                 run.advance()
+        elif run.director.step.mode == "focus" and not self.paused:
+            self._update_camera_tour(delta_seconds)
         else:
             super().update(delta_seconds)
             if not self.paused:
@@ -546,6 +617,11 @@ class GameApplication(EncounterApplication):
                     self.training_adv.update(delta_seconds)
                 self._watch_training_events()
                 run.update(min(delta_seconds, .1), self.controller, self._training_enemy_alive)
+        if not self.paused:
+            self._training_seconds += min(delta_seconds, .1)
+        if not (self.training_allows("move") or self.paused):
+            self.keys.clear()
+        self._apply_training_hud()
         for gate_id, opened in run.pop_gate_commands():
             if opened:
                 self.stage.open_gate(gate_id)
@@ -565,6 +641,16 @@ class GameApplication(EncounterApplication):
                 self._return_to_title()
             return
         self._show_training_step()
+
+    def _update_camera_tour(self, delta_seconds):
+        """교전을 멈춘 채 카메라가 목표 지점을 차례로 비추고 기체로 돌아온다. 대사는 자동으로 넘어간다."""
+        run, seconds = self.training, min(delta_seconds, .1)
+        if self._camera_tour is None:
+            points = [self.projection.project(point) for point in run.focus_points()]
+            self._camera_tour = CameraTour(self.camera.position, points)
+        self.camera.drive(self._camera_tour.update(seconds), self.camera.zoom, seconds)
+        self.training_adv.update(delta_seconds)
+        run.update(seconds, self.controller, self._training_enemy_alive)
 
     def _training_enemy_alive(self, enemy_id):
         enemy = self.encounter.enemies.get(enemy_id)
@@ -607,6 +693,12 @@ class GameApplication(EncounterApplication):
         super().emit_break(target_id)
 
     def _draw_training_panel(self, view, opacity):
+        projection, camera = self.projection, self.camera
+        for points, next_index, radius_m in self.training.course_markers() if self.training else ():
+            radius = radius_m * projection.pixels_per_meter * camera.zoom
+            screen = [camera.world_to_screen(projection.project(point)) for point in points]
+            draw_course_markers(view, screen, next_index, (radius, radius * projection.y_scale),
+                                self._training_seconds, opacity)
         panel = self.training.panel(self.controller.position_m) if self.training else None
         if panel is not None:
             draw_objective_panel(view, panel[0], panel[1], opacity)
@@ -621,8 +713,11 @@ class GameApplication(EncounterApplication):
         self._training_adv_beat = None
         self._defense_health = self._assault_target = None
         self._training_notice_seconds = 0.0
+        self._camera_tour = None
+        self._restore_full_loadout()
         if self.hud:
             self.hud.combat_overlay = None
+            self.hud.view.hidden_parts = frozenset()
 
     def _start_encounter(self, route):
         self._prepare_encounter()
@@ -738,10 +833,18 @@ class GameApplication(EncounterApplication):
             mode = self.training.director.step.mode
             if mode == "adv":
                 self.training_adv.draw_overlay()
-            elif mode == "auto":
+            elif mode in ("auto", "focus"):
                 self.training_adv.draw_overlay(shade=TRAINING_AUTO_SHADE, advance_hint=False)
 
     def perform_hud_action(self, action):
+        if self.training is not None:
+            # 훈련 동안 로드아웃 전환·필살기는 쓰지 않고, 무기 전환에서 백웨폰(미사일)을 쏘지 않는다.
+            if action in ("loadout", "ultimate"):
+                return None
+            result = super().perform_hud_action(action)
+            if self.swap_actions:
+                self.swap_actions.pending_missile = False
+            return result
         if action != "new_game":
             return super().perform_hud_action(action)
         if self.new_game_started_at is None:
@@ -809,6 +912,8 @@ class GameApplication(EncounterApplication):
                 and not (event.type == self.pico.SDL_KEYDOWN and event.key == self.pico.SDLK_ESCAPE)):
             # 교전 위 ADV 창이 떠 있으면 넘기기 입력만 받는다. ESC는 교전 일시정지로 보낸다.
             self.training_adv.handle_overlay_event(event)
+            return
+        if self.training is not None and not self.paused and self._training_blocks(event):
             return
         was_in_combat = self.hud.scene == "combat"
         super().handle_event(event)

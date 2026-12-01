@@ -47,7 +47,10 @@
         "kind": "dialogue",
         "speaker": "시스템",
         "text": "운용 준비 완료.",
-        "display": "auto"
+        "display": "auto",
+        "unlock": [
+          "core"
+        ]
       },
       {
         "kind": "dialogue",
@@ -102,7 +105,8 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "앞에 표시된 지점 보이지?",
-        "display": "auto"
+        "display": "auto",
+        "camera_focus": "move_marker"
       },
       {
         "kind": "dialogue",
@@ -186,7 +190,10 @@
       {
         "kind": "narration",
         "text": "홀로그램 표적들이 출현한다.",
-        "objective_start": "gun_targets"
+        "objective_start": "gun_targets",
+        "unlock": [
+          "ranged"
+        ]
       },
       {
         "kind": "dialogue",
@@ -236,7 +243,10 @@
         "speaker": "로제",
         "text": "다음은 근접 무장.",
         "display": "auto",
-        "objective_start": "melee_targets"
+        "objective_start": "melee_targets",
+        "unlock": [
+          "melee"
+        ]
       },
       {
         "kind": "dialogue",
@@ -518,7 +528,10 @@
         "kind": "dialogue",
         "speaker": "System",
         "text": "Ready for operation.",
-        "display": "auto"
+        "display": "auto",
+        "unlock": [
+          "core"
+        ]
       },
       {
         "kind": "dialogue",
@@ -573,7 +586,8 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "See the marker up ahead?",
-        "display": "auto"
+        "display": "auto",
+        "camera_focus": "move_marker"
       },
       {
         "kind": "dialogue",
@@ -657,7 +671,10 @@
       {
         "kind": "narration",
         "text": "Holographic targets appear.",
-        "objective_start": "gun_targets"
+        "objective_start": "gun_targets",
+        "unlock": [
+          "ranged"
+        ]
       },
       {
         "kind": "dialogue",
@@ -707,7 +724,10 @@
         "speaker": "Rose",
         "text": "Next: melee weapon.",
         "display": "auto",
-        "objective_start": "melee_targets"
+        "objective_start": "melee_targets",
+        "unlock": [
+          "melee"
+        ]
       },
       {
         "kind": "dialogue",

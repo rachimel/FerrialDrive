@@ -4,6 +4,9 @@
 - `adv`: ADV 대화창. 교전을 멈추고 `advance()`가 불릴 때까지 기다린다.
 - `auto`: ADV 대화창. 교전은 계속되며 글자 수에 비례한 시간이 지나면 다음으로 넘어간다.
 - `none`: 표시하지 않는다.
+`camera_focus`가 있는 자동 진행 항목은 `focus` 상태다. 교전을 멈추고 카메라가 그 목표의 위치를 비추며,
+`focus_seconds(목표 id)`와 대사 시간 중 긴 쪽이 지나면 넘어간다.
+`unlock` 항목이 씬에 있으면 그 항목에 도착한 기능만 `unlocked`에 든다. 없는 씬은 모든 기능이 열려 있다.
 `objective_start`는 목표를 시작하고 바로 다음 항목으로 넘어간다. `objective_wait`는 그 목표가
 끝날 때까지 기다린다. `when` 조건은 항목에 도달한 순간의 플래그로 판정한다.
 `objective_retry`는 그 항목을 지날 때 목표가 실패로 끝났으면 목표를 다시 열고 대기 항목으로 돌아간다.
@@ -13,6 +16,8 @@
 
 from dataclasses import dataclass
 from math import isfinite
+
+from ferrial_drive.adv_scene import TRAINING_UNLOCKS
 
 # 종류별 기본 표시. 내레이션·지시문은 플레이 장면을 설명하므로 맵에서는 띄우지 않는다.
 DEFAULT_DISPLAYS = {"dialogue": "adv", "title_card": "adv", "quote": "adv", "narration": "none", "cue": "none"}
@@ -31,7 +36,7 @@ def auto_seconds(text):
 
 @dataclass(frozen=True)
 class TrainingStep:
-    """지금 실행부가 보여 줄 것. mode는 adv·auto·wait·finished 중 하나다."""
+    """지금 실행부가 보여 줄 것. mode는 adv·auto·focus·wait·finished 중 하나다."""
 
     mode: str
     beat: object = None
@@ -39,8 +44,9 @@ class TrainingStep:
 
 
 class TrainingDirector:
-    def __init__(self, beats, *, flags=(), start=0):
+    def __init__(self, beats, *, flags=(), start=0, focus_seconds=None):
         self.beats = tuple(beats)
+        self.focus_seconds = focus_seconds or (lambda objective: 0.0)
         self.flags = set(flags)
         if type(start) is not int or not 0 <= start < max(1, len(self.beats)):
             raise ValueError("훈련 시작 위치가 범위를 벗어났다.")
@@ -54,7 +60,11 @@ class TrainingDirector:
         self._start_texts = {}
         self.auto_remaining = 0.0
         self.step = None
+        # 여는 항목이 없는 씬은 처음부터 모든 기능을 연다.
+        self.unlocked = (set() if any(beat.unlock for beat in self.beats)
+                         else set(TRAINING_UNLOCKS))
         for beat in self.beats[:start]:
+            self.unlocked.update(beat.unlock)
             if beat.objective_start:
                 self._start_texts[beat.objective_start] = beat.text
             if beat.objective_wait:
@@ -73,8 +83,13 @@ class TrainingDirector:
 
     @property
     def blocking(self):
-        """ADV 대화창을 띄우는 동안은 교전을 멈춘다."""
+        """ADV 대화창을 띄우는 동안은 교전을 멈추고 넘기기 입력을 기다린다."""
         return self.step.mode == "adv"
+
+    @property
+    def frozen(self):
+        """교전 시간을 멈추는 동안이면 참이다. 대화창과 카메라 비춤이다."""
+        return self.step.mode in ("adv", "focus")
 
     def set_flag(self, name):
         self.flags.add(name)
@@ -110,7 +125,7 @@ class TrainingDirector:
     def update(self, seconds):
         if not isfinite(seconds) or seconds < 0:
             raise ValueError("훈련 진행 시간은 0 이상의 유한한 초다.")
-        while self.step.mode == "auto" and seconds > 0:
+        while self.step.mode in ("auto", "focus") and seconds > 0:
             used = min(seconds, self.auto_remaining)
             self.auto_remaining -= used
             seconds -= used
@@ -141,6 +156,7 @@ class TrainingDirector:
             if beat.when and beat.when not in self.flags:
                 self.position += 1
                 continue
+            self.unlocked.update(beat.unlock)
             if beat.checkpoint and self.position > self._reported:
                 self._reported = self.position
                 self.checkpoints.append((beat.checkpoint, self.position))
@@ -164,8 +180,12 @@ class TrainingDirector:
                 self.step = TrainingStep("adv", beat)
                 return
             if display == "auto":
-                self.step = TrainingStep("auto", beat)
                 self.auto_remaining = auto_seconds(beat.text)
+                if beat.camera_focus:
+                    self.step = TrainingStep("focus", beat, beat.camera_focus)
+                    self.auto_remaining = max(self.auto_remaining, self.focus_seconds(beat.camera_focus))
+                else:
+                    self.step = TrainingStep("auto", beat)
                 return
             self.position += 1
         self.step = TrainingStep("finished")

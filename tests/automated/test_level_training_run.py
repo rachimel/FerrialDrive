@@ -31,7 +31,7 @@ class TrainingRunTests(unittest.TestCase):
             step = self.run.director.step
             if step.mode == "adv":
                 self.run.advance()
-            elif step.mode == "auto":
+            elif step.mode in ("auto", "focus"):
                 self.run.update(30, controller(position, **state))
             else:
                 return step
@@ -42,17 +42,32 @@ class TrainingRunTests(unittest.TestCase):
         for objective in self.objectives.values():
             self.assertTrue(objective.text["ko"] and objective.text["en"])
 
-    def test_training01_opens_gates_and_completes_by_moving_dashing_and_boosting(self):
+    def test_training01_shows_the_course_then_completes_it_in_order(self):
+        # 이동 목표를 시작하면 카메라가 코스를 비추는 동안 교전을 멈춘다.
+        for _ in range(50):
+            if self.run.director.step.mode == "focus":
+                break
+            self.run.advance() if self.run.director.step.mode == "adv" else self.run.update(30, controller(self.start))
+        course = self.objectives["move_marker"].course
+        self.assertEqual(len(course), 3)
+        self.assertEqual(self.run.focus_points(), course)
+        self.assertEqual(self.run.course_markers()[0][:2], (course, 0))
         step = self.skip_dialogue(self.start)
         self.assertEqual((step.mode, step.objective), ("wait", "move_marker"))
-        self.assertEqual(self.run.pop_gate_commands(), [("gate_start", True)])
+        self.assertEqual(self.run.focus_points(), ())
+        self.assertEqual(self.run.pop_gate_commands(), [])
         text, distance = self.run.panel(self.start)
         self.assertEqual(text, "지정된 위치로 이동")
-        self.assertGreater(distance, 100)
-        left, top, right, bottom = self.objectives["move_marker"].reach
-        inside = ((left + right) / 2, (top + bottom) / 2)
-        self.run.update(1 / 60, controller(inside))
+        self.assertGreater(distance, 10)
+        # 순서를 건너뛴 지점은 인정하지 않는다.
+        self.run.update(1 / 60, controller(course[1]))
+        self.assertEqual(self.run.course_markers()[0][1], 0)
+        for index, point in enumerate(course):
+            self.assertNotIn("move_marker", self.run.director.completed)
+            self.run.update(1 / 60, controller(point))
         self.assertIn("move_marker", self.run.director.completed)
+        self.assertEqual(self.run.pop_gate_commands(), [("gate_start", True)])
+        inside = course[-1]
 
         step = self.skip_dialogue(inside)
         self.assertEqual((step.mode, step.objective), ("wait", "dash"))
@@ -154,6 +169,7 @@ class TrainingRunTests(unittest.TestCase):
         run = TrainingRun(beats, self.objectives, "ko", start=start)
         self.assertEqual(run.start_checkpoint, "training_03")
         self.assertEqual(set(run.restore_gates), {"gate_start", "gate_training_entry"})
+        self.assertEqual(run.director.unlocked, {"core", "ranged", "melee"})
         self.assertEqual(set(run.restore_defeated), {"G1", "G2", "G3", "G4", "M1", "M2", "M3", "M4"})
         self.assertEqual(run.director.step.beat.text.split(chr(10)), ["TRAINING 03", "DEFENSIVE CONTROL"])
         self.assertEqual(run.pop_checkpoints(), [])
