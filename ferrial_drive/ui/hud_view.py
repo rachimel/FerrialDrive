@@ -60,6 +60,9 @@ HUD_PARTS = ("resources", "ultimate", "minimap", "radar", "targets", "weapons", 
 class UiV2View(UiView):
     # 숨길 HUD 부분(HUD_PARTS). 비우면 모두 그린다.
     hidden_parts = frozenset()
+    # 맵 평면도를 그리는 미니맵에서 레이더 접촉 좌표 1을 미니맵 패널 픽셀로 바꾸는 (가로, 세로) 배율.
+    # 없으면 레이더 사거리 비율로 그린다(평면도 없는 훈련장).
+    minimap_contact_scale = None
 
     def shows(self, part):
         return part not in self.hidden_parts
@@ -688,11 +691,18 @@ class UiV2View(UiView):
                               (px - back * fx + back * fy, py - back * fy - back * fx),
                               (px - back * fx - back * fy, py - back * fy + back * fx), c["accent"], opacity)
             size, reach = hm.MINIMAP_CONTACT_SIZE, hm.MINIMAP_CONTACT_RANGE_RATIO
-            markers = ((px + contact.x * zoom * rect.width * reach - size / 2,
-                        py - contact.y * zoom * rect.height * reach - size / 2, size, size,
-                        c["enemy" if contact.kind == "enemy" else "accent"])
-                       for contact in hud.radar_contacts
-                       if abs(contact.x) <= range_scale and abs(contact.y) <= range_scale)
+            if self.minimap_contact_scale is not None:
+                # 평면도와 같은 맵 미터 배율로 놓는다. 패널 밖은 잘라 낸다.
+                sx, sy = self.minimap_contact_scale
+                markers = ((px + contact.x * zoom * sx - size / 2, py - contact.y * zoom * sy - size / 2, size, size,
+                            c["enemy" if contact.kind == "enemy" else "accent"])
+                           for contact in hud.radar_contacts)
+            else:
+                markers = ((px + contact.x * zoom * rect.width * reach - size / 2,
+                            py - contact.y * zoom * rect.height * reach - size / 2, size, size,
+                            c["enemy" if contact.kind == "enemy" else "accent"])
+                           for contact in hud.radar_contacts
+                           if abs(contact.x) <= range_scale and abs(contact.y) <= range_scale)
             draw_rects = getattr(type(r), "colored_rects", None)
             if draw_rects is not None:
                 draw_rects(r, markers, opacity)
