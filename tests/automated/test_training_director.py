@@ -49,7 +49,9 @@ class TrainingDirectorTests(unittest.TestCase):
         self.assertEqual(director.pop_started(), ["move"])
         self.assertEqual(director.pop_started(), [])
         self.assertEqual(director.active, {"move": "목표: 지정된 위치로 이동"})
-        self.assertEqual(director.step.mode, "auto")
+        # 목표를 기다리기 전의 지시는 조작을 막는 브리핑이다.
+        self.assertEqual(director.step.mode, "brief")
+        self.assertTrue(director.frozen)
         director.update(60)
         self.assertEqual((director.step.mode, director.step.objective), ("wait", "move"))
         self.assertFalse(director.blocking)
@@ -183,6 +185,23 @@ class TrainingDirectorTests(unittest.TestCase):
         talk.complete("move")
         self.assertEqual(talk.step.beat.text, "설명")
 
+    def test_instructions_before_a_wait_are_frozen_briefings_and_can_be_skipped(self):
+        director = TrainingDirector([
+            beat("cue", "목표", objective_start="shoot"),
+            beat("dialogue", "표적 보이지?", display="auto"),
+            beat("dialogue", "쏴.", display="auto"),
+            beat("narration", "대기", objective_wait="shoot"),
+            beat("dialogue", "좋아.", display="auto"),
+        ])
+        self.assertEqual((director.step.mode, director.frozen, director.blocking), ("brief", True, False))
+        director.advance()  # 클릭으로 넘긴다.
+        self.assertEqual(director.step.beat.text, "쏴.")
+        director.update(60)
+        self.assertEqual((director.step.mode, director.frozen), ("wait", False))
+        director.complete("shoot")
+        # 목표 뒤의 반응 대사는 조작 중에 흐른다.
+        self.assertEqual((director.step.mode, director.step.beat.text, director.frozen), ("auto", "좋아.", False))
+
     def test_invalid_time_is_rejected(self):
         director = TrainingDirector([beat("dialogue", "좋아.", display="auto")])
         for value in (-1, float("nan")):
@@ -205,7 +224,7 @@ class Scene04TrainingTests(unittest.TestCase):
             if step.mode == "adv":
                 shown.append(step.beat.text)
                 director.advance()
-            elif step.mode in ("auto", "focus"):
+            elif step.mode in ("auto", "brief", "focus"):
                 shown.append(step.beat.text)
                 director.update(60)
             else:
@@ -258,7 +277,7 @@ class CampaignStageTests(unittest.TestCase):
                         break
                     if step.mode == "adv":
                         director.advance()
-                    elif step.mode in ("auto", "focus"):
+                    elif step.mode in ("auto", "brief", "focus"):
                         director.update(60)
                     else:
                         director.complete(step.objective)

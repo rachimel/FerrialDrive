@@ -31,7 +31,7 @@ class TrainingRunTests(unittest.TestCase):
             step = self.run.director.step
             if step.mode == "adv":
                 self.run.advance()
-            elif step.mode in ("auto", "focus"):
+            elif step.mode in ("auto", "brief", "focus"):
                 self.run.update(30, controller(position, **state))
             else:
                 return step
@@ -146,7 +146,7 @@ class TrainingRunTests(unittest.TestCase):
             if step.mode == "adv":
                 texts.append(step.beat.text)
                 self.run.advance()
-            elif step.mode == "auto":
+            elif step.mode in ("auto", "brief"):
                 self.run.update(30, controller(self.start))
             elif step.objective == "defense":
                 self.assertTrue(self.run.wants("defense"))
