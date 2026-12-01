@@ -12,7 +12,8 @@ from ferrial_drive.combat.hit_shockwaves import (
     MAX_ENERGY_PARTICLES, SWORD_ENERGY_PARTICLES, EnergyParticle, HitShockwaves)
 from ferrial_drive.combat.metal_debris import (
     DEBRIS_CORNERS, DEBRIS_START_HEIGHT_PIXELS, DebrisPiece, MetalDebris)
-from ferrial_drive.rendering.pico_energy_particles import ORB_BATCH_SIZE, pack_orb_rows, quad_index_buffer
+from ferrial_drive.rendering.index_buffers import quad_index_array, quad_index_values
+from ferrial_drive.rendering.pico_energy_particles import ORB_BATCH_SIZE, pack_orb_rows
 from ferrial_drive.rendering.pico_hit_shockwaves import SOFT_MESH, wave_index_buffer
 from ferrial_drive.rendering.pico_metal_debris import (
     PIECE_INDICES, PIECE_VERTICES, ROW_VALUES, VERTEX_DTYPE, _fill_debris, build_index_buffer, live_rows)
@@ -193,8 +194,8 @@ class WaveIndexEquivalenceTests(unittest.TestCase):
             # 총탄 충격파: 사각형 capacity개, 오브 SDL 경로: 사각형 2*capacity개
             old_gun = [index * 4 + corner for index in range(capacity) for corner in (0, 1, 2, 0, 2, 3)]
             old_orb = [4*q+i for q in range(2*capacity) for i in (0, 1, 2, 0, 2, 3)]
-            self.assertEqual(quad_index_buffer(capacity).tolist(), old_gun)
-            self.assertEqual(quad_index_buffer(2 * capacity).tolist(), old_orb)
+            self.assertEqual(quad_index_values(capacity).tolist(), old_gun)
+            self.assertEqual(list(quad_index_array(2 * capacity)), old_orb)
 
     def test_soft_wave_indices_match_the_python_generator(self):
         mesh_length, rails = len(SOFT_MESH), 3

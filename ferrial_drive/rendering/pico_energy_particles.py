@@ -11,6 +11,7 @@ from ferrial_drive.combat.hit_shockwaves import (
     ORB_TRAVEL_X, ORB_TRAVEL_Y)
 from .canvas import renderer_name
 from .gl_pass import SdlOpenGLPass
+from .index_buffers import quad_index_array
 from .primitive_batch import PrimitiveInstances
 
 
@@ -47,12 +48,6 @@ void main() {
 
 ORB_ROW = Struct("=12f")  # 행 규격(12 float32). 패킹은 pack_orb_rows가 한다.
 ORB_BATCH_SIZE = 1024
-
-
-def quad_index_buffer(quads):
-    """사각형 quads개(정점 4개씩)의 삼각형 색인 int32 배열. 한 사각형은 0,1,2,0,2,3이다."""
-    corners = np.array((0, 1, 2, 0, 2, 3), dtype=np.int32)
-    return (np.arange(quads, dtype=np.int32)[:, None] * 4 + corners[None, :]).ravel()
 
 
 def pack_orb_rows(rows, now, origin, zoom, width, height):
@@ -166,7 +161,7 @@ class PicoEnergyParticles:
             return
         self.capacity = max(32, count, self.capacity * 2)
         self.vertices = (p.SDL_Vertex * (8*self.capacity))()
-        self.indices = (c_int * (12*self.capacity)).from_buffer_copy(quad_index_buffer(2*self.capacity))
+        self.indices = quad_index_array(2*self.capacity)
         for i, v in enumerate(self.vertices):
             v.tex_coord.x, v.tex_coord.y = ((0, 0), (1, 0), (1, 1), (0, 1))[i % 4]
 
