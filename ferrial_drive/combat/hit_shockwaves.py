@@ -1,10 +1,11 @@
 """실제 명중 사건에서 생성하는 짧은 충격파. 판정·피해·카메라·렌더러와 독립이다."""
 
 from dataclasses import dataclass
-from math import cos, hypot, isfinite, sin, tau
+from math import atan2, cos, hypot, isfinite, sin, tau
 from random import Random
 
 from .metal_debris import MetalDebris
+from .sword_burst import SwordBursts
 
 
 ENERGY_PARTICLE_LIFETIME_SECONDS = (.22, .43)
@@ -14,6 +15,8 @@ SWORD_ENERGY_PARTICLES = 48
 # 타격 형태가 먼저 보이도록 흩어지는 에너지 오브는 늦게, 조금 작게 보인다. 흡수 오브는 그대로다.
 ENERGY_PARTICLE_DELAY_SECONDS = .08
 ENERGY_PARTICLE_RADIUS_SCALE = .72
+# 검 충격파 크기 배율의 기준이 되는 검 충격파 반경
+SWORD_BURST_REFERENCE_RADIUS_PIXELS = 104
 
 
 @dataclass(frozen=True)
@@ -89,6 +92,7 @@ class HitShockwaves:
                                          forward_travel_pixels=sword["forward_travel_pixels"] * scale)
                                     for scale in (value / max_scale for value in (*scales, od_scale)))
         self.debris = MetalDebris(settings.get("metal_debris"))
+        self.sword_bursts = SwordBursts(settings.get("sword_burst"))
         # 총탄 직격은 가시 섬광이 접점을 맡는다. 고리 상태는 남기고 표시만 끈다.
         self.gun_ring_visible = settings.get("gun_ring_visible", False)
         self.particle_random = Random()
@@ -109,6 +113,7 @@ class HitShockwaves:
         self.waves = []
         self.last_emission = {}
         self.debris.reset()
+        self.sword_bursts.reset()
 
     def update(self, seconds):
         if not isfinite(seconds) or seconds < 0:
@@ -118,6 +123,7 @@ class HitShockwaves:
         self.waves = [wave for wave in self.waves
                       if self.time_seconds - wave.created_seconds < wave.lifetime_seconds]
         self.debris.prune(self.time_seconds)
+        self.sword_bursts.prune(self.time_seconds)
         self.last_emission = {key: time for key, time in self.last_emission.items()
                               if self.time_seconds - time < self.merge_seconds}
 
@@ -149,7 +155,7 @@ class HitShockwaves:
         return tuple(carriers)
 
     def emit(self, origin, *, source="enemy", color="#9DDFEA", key=None, direction=(1, 0),
-             energy_level=1, overdrive=False):
+             energy_level=1, overdrive=False, heavy=False, cut_axis=None):
         if source not in self.profiles:
             raise ValueError(f"지원하지 않는 충격파 종류다. {source!r}")
         profile = self.profiles[source]
@@ -188,4 +194,10 @@ class HitShockwaves:
                           if source == "player" else color), source=source, **profile))
         if source in ("sword", "gun"):
             self.debris.spawn(origin, axis, source, self.time_seconds)
+        if source == "sword":
+            # 베인 틈과 직각 파열은 화면의 베임선을, 속도선과 불티는 베어 나가는 방향을 따른다.
+            cut_x, cut_y = cut_axis if cut_axis is not None and hypot(*cut_axis) > 1e-9 else axis
+            self.sword_bursts.spawn(origin, atan2(axis[1], axis[0]), atan2(cut_y, cut_x),
+                                    profile["radius_pixels"] / SWORD_BURST_REFERENCE_RADIUS_PIXELS,
+                                    heavy, self.time_seconds)
         return True
