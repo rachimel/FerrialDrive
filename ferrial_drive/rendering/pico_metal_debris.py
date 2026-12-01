@@ -5,7 +5,8 @@ from math import cos, exp, sin, sqrt
 
 import numpy as np
 
-from ferrial_drive.combat.metal_debris import DEBRIS_CORNERS, MAX_PIECES
+from ferrial_drive.combat.metal_debris import (
+    DEBRIS_BIRTH_COLUMN, DEBRIS_CORNERS, DEBRIS_LIFETIME_COLUMN, DEBRIS_ROW_VALUES, MAX_PIECES)
 
 try:
     from numba import config, njit
@@ -26,7 +27,8 @@ GLINT_WIDTH_PIXELS = 1.5
 FAN_VERTICES = DEBRIS_CORNERS + 1
 PIECE_VERTICES = FAN_VERTICES * 3 + 4 + 4 * 3
 # 조각 행: 지면 x·y, 속도 x·y, 높이, 상승 속도, 회전 속도, 시작 각, 명도, 나이, 수명, 윤곽 12
-ROW_VALUES = 11 + DEBRIS_CORNERS * 2
+# 저장소 행과 열 배치가 같고 탄생 열만 그릴 때 나이로 바뀐다.
+ROW_VALUES = DEBRIS_ROW_VALUES
 
 
 def piece_indices():
@@ -42,6 +44,25 @@ def piece_indices():
 
 
 PIECE_INDICES = piece_indices()
+
+
+def build_index_buffer(capacity):
+    """조각 capacity개분 색인 배열(int32). 조각마다 PIECE_VERTICES씩 정점 번호가 이동한다."""
+    shifts = np.arange(capacity, dtype=np.int32) * PIECE_VERTICES
+    return (shifts[:, None] + np.asarray(PIECE_INDICES, dtype=np.int32)[None, :]).ravel()
+
+
+def live_rows(stored, now_seconds, out):
+    """저장 행 중 0 <= 나이 < 수명인 행만 순서대로 out에 복사하고 나이를 채워 개수를 돌려준다."""
+    age = now_seconds - stored[:, DEBRIS_BIRTH_COLUMN]
+    alive = (age >= 0) & (age < stored[:, DEBRIS_LIFETIME_COLUMN])
+    count = int(np.count_nonzero(alive))
+    if count:
+        out[:count] = stored[alive]
+        out[:count, DEBRIS_BIRTH_COLUMN] = age[alive]
+    return count
+
+
 VERTEX_DTYPE = np.dtype({
     "names": ("x", "y", "red", "green", "blue", "alpha", "u", "v"),
     "formats": ("<f4", "<f4", "u1", "u1", "u1", "u1", "<f4", "<f4"),
@@ -170,21 +191,19 @@ class PicoMetalDebris:
         pico = self.renderer.pico
         self.capacity = max(count, self.capacity * 2)
         self.vertices = (pico.SDL_Vertex * (self.capacity * PIECE_VERTICES))()
-        self.indices = (ct.c_int * (self.capacity * len(PIECE_INDICES)))(*(
-            piece * PIECE_VERTICES + index for piece in range(self.capacity) for index in PIECE_INDICES))
+        self.indices = (ct.c_int * (self.capacity * len(PIECE_INDICES))).from_buffer_copy(
+            build_index_buffer(self.capacity))
         self.rows = np.empty((self.capacity, ROW_VALUES))
 
     def draw(self, camera, debris, now_seconds):
-        pieces = [piece for piece in debris.pieces if 0 <= now_seconds - piece.birth < piece.lifetime]
-        if not pieces:
+        stored = debris.pieces.rows
+        if not len(stored):
             return 0
-        count = len(pieces)
-        self._reserve(count)
-        for index, piece in enumerate(pieces):
-            self.rows[index] = (*piece.ground, *piece.velocity, piece.height_pixels, piece.rise_pixels_per_second,
-                                piece.spin_radians_per_second, piece.phase_radians, piece.tone,
-                                now_seconds - piece.birth, piece.lifetime,
-                                *(value for corner in piece.corners for value in corner))
+        # 살아 있는 행만 골라 그리기 버퍼에 복사한다. 버퍼가 모자라면 먼저 늘린다.
+        self._reserve(len(stored))
+        count = live_rows(stored, now_seconds, self.rows)
+        if not count:
+            return 0
         vertex_count = count * PIECE_VERTICES
         packed = np.ndarray((vertex_count,), dtype=VERTEX_DTYPE, buffer=self.vertices)
         screen_x, screen_y = camera.world_to_screen((0, 0))
