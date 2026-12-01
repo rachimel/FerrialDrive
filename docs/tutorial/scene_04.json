@@ -311,13 +311,13 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "가드와 회피를 이용해서 대응해.",
+        "text": "X로 가드를 켜 둬. 켜져 있으면 공격이 들어올 때 기체가 알아서 막는다.",
         "display": "auto"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "공격이 어디서 들어오는지 잘 보고.",
+        "text": "대신 막을 때마다 에너지가 깎이니까, 피할 수 있는 건 피하고.",
         "display": "auto"
       },
       {
@@ -351,19 +351,19 @@
       {
         "kind": "dialogue",
         "speaker": "주인공",
-        "text": "막을 수 있을 줄 알았습니다!",
+        "text": "가드가 막아 줄 줄 알았습니다!",
         "when": "defense_failed"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "그럼 막았어야지!",
+        "text": "가드는 켜 놔야 막아 주는 거야. 확인은 했어?",
         "when": "defense_failed"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "맞고 나서 방어 자세 잡으면 그게 막는 거냐?",
+        "text": "에너지가 바닥나도 못 막는다. 계기판 안 봐?",
         "when": "defense_failed"
       },
       {
@@ -375,13 +375,13 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "그럼 미리 피했어야지.",
+        "text": "빠르면 미리 빠져. 가드는 보험이지 정답이 아니야.",
         "when": "defense_failed"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "막을지 피할지 판단부터 제대로 해.",
+        "text": "막을지 피할지는 공격 오기 전에 정해 둬.",
         "when": "defense_failed"
       },
       {
@@ -801,13 +801,13 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Use your guard and evasive maneuvers.",
+        "text": "Turn your guard on with X. While it's on, the frame blocks incoming attacks on its own.",
         "display": "auto"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "And watch where the attacks are coming from.",
+        "text": "Every block costs energy, though. Dodge what you can.",
         "display": "auto"
       },
       {
@@ -841,19 +841,19 @@
       {
         "kind": "dialogue",
         "speaker": "Protagonist",
-        "text": "I thought I could block it!",
+        "text": "I thought the guard would block it!",
         "when": "defense_failed"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Then you should've blocked it!",
+        "text": "The guard only works when it's on. Did you even check?",
         "when": "defense_failed"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Throwing up your guard after you get hit doesn't count!",
+        "text": "It can't block with your energy drained, either. Don't you read your gauges?",
         "when": "defense_failed"
       },
       {
@@ -865,13 +865,13 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Then you should've dodged before it hit you.",
+        "text": "If it's fast, get out early. The guard is insurance, not the answer.",
         "when": "defense_failed"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Decide whether to block or evade, and do it in time.",
+        "text": "Decide whether to block or dodge before the attack comes.",
         "when": "defense_failed"
       },
       {
