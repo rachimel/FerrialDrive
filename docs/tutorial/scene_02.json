@@ -1,6 +1,16 @@
 {
   "id": "scene_02",
   "revision": 1,
+  "summary": {
+    "ko": {
+      "title": "지원 동기",
+      "text": "주인공은 루비아 공화국군 모병센터를 찾아 돈을 벌기 위해 지원했다고 답한다.\n신체검사 결과는 군 복무 적합. 페리얼 운용 기초교육 대상자로 분류된다."
+    },
+    "en": {
+      "title": "Reason for Applying",
+      "text": "At a Luvia Republican Armed Forces recruitment center, the protagonist says they applied for the money.\nThe medical exam finds them fit to serve, and they are selected for basic Ferrial operator training."
+    }
+  },
   "scripts": {
     "ko": [
       {

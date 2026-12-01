@@ -1,6 +1,16 @@
 {
   "id": "scene_05_defeat",
   "revision": 1,
+  "summary": {
+    "ko": {
+      "title": "전투 불능",
+      "text": "모의전은 전투 불능 판정으로 끝난다.\n로제는 실전이었다면 살아남지 못했을 것이라며 다시 준비하라고 지시한다."
+    },
+    "en": {
+      "title": "Combat Incapacitated",
+      "text": "The simulation ends with the protagonist ruled unable to fight.\nRose says they would not have survived real combat and orders them to prepare again."
+    }
+  },
   "scripts": {
     "ko": [
       {

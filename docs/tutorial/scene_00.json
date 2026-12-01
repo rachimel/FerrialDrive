@@ -1,6 +1,16 @@
 {
   "id": "scene_00",
   "revision": 2,
+  "summary": {
+    "ko": {
+      "title": "떠나는 거리",
+      "text": "국경 인접 지역에서 아데인 제국의 자율 경비 로봇이 통제 불능에 빠졌다는 뉴스가 나온다. 거리의 이웃들은 하나둘 떠날 준비를 한다.\n남아 있던 주인공은 직장의 잠정 중단 통보를 받고, 결국 짐을 챙기기 시작한다."
+    },
+    "en": {
+      "title": "An Emptying Street",
+      "text": "News reports that Adein Empire security robots have gone out of control near the border. Neighbors begin preparing to leave.\nThe protagonist stays behind until their workplace suspends operations, then starts packing."
+    }
+  },
   "opening": {
     "art": "scene00_attack_v21.png",
     "beats": 6,

@@ -1,6 +1,16 @@
 {
   "id": "scene_05_result",
   "revision": 1,
+  "summary": {
+    "ko": {
+      "title": "평가 결과",
+      "text": "모의전이 끝나고 로제는 전투 기록을 확인한 뒤 합격 판정을 내린다.\n그리고 기체는 부서져도 고치면 되지만 조종사는 죽으면 끝이라고 못 박는다."
+    },
+    "en": {
+      "title": "Evaluation",
+      "text": "After the simulation, Rose reviews the combat record and passes the protagonist.\nShe makes one thing clear: a damaged machine can be repaired, but a dead pilot is gone for good."
+    }
+  },
   "scripts": {
     "ko": [
       {

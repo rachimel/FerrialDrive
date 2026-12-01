@@ -56,6 +56,18 @@ class AdvBackdrop:
 
 
 @dataclass(frozen=True)
+class AdvSummary:
+    """씬 점프 전에 보여 주는 제목과 요약. 본문의 줄바꿈은 문단 구분이다."""
+
+    title: str
+    text: str
+
+    def __post_init__(self):
+        if any(not isinstance(value, str) or not value.strip() for value in (self.title, self.text)):
+            raise ValueError("ADV 씬 요약 오류")
+
+
+@dataclass(frozen=True)
 class AdvScene:
     scene_id: str
     revision: int
@@ -63,6 +75,7 @@ class AdvScene:
     opening: AdvOpening | None = None
     removed_leading_beats: int = 0
     backdrop: AdvBackdrop | None = None
+    summaries: dict[str, AdvSummary] | None = None
 
     def position_from_revision(self, revision, position):
         if type(position) is not int or position < 0:
@@ -106,7 +119,12 @@ class AdvScene:
             raise ValueError("ADV 배경 끝 위치가 대사 수를 넘는다.")
         if opening and backdrop and backdrop.start_beat < opening.beats:
             raise ValueError("ADV 배경 시작 위치가 도입부와 겹친다.")
-        return cls(document["id"], document["revision"], scripts, opening, removed, backdrop)
+        summaries = None
+        if "summary" in document:
+            if set(document["summary"]) != set(scripts):
+                raise ValueError("ADV 씬 요약의 언어가 대사와 다르다.")
+            summaries = {language: AdvSummary(**row) for language, row in document["summary"].items()}
+        return cls(document["id"], document["revision"], scripts, opening, removed, backdrop, summaries)
 
 
 @dataclass(frozen=True)
