@@ -37,6 +37,8 @@ class AdvBeat:
     unlock: tuple = ()
     # 이 자동 진행 항목을 띄우는 동안 교전을 멈추고 카메라가 이 목표의 위치를 차례로 비춘다.
     camera_focus: str = ""
+    # 맵 훈련에서 이 항목 동안 교전 시간을 멈출지. 생략하면 제목 카드만 멈추고 나머지 대사는 조작만 막는다.
+    pause: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -121,6 +123,7 @@ class AdvScene:
                                      beat.checkpoint, beat.camera_focus))
                 or type(beat.unlock) is not tuple or not set(beat.unlock) <= set(TRAINING_UNLOCKS)
                 or (beat.camera_focus and beat.display != "auto")
+                or beat.pause not in (None, True, False)
                 or sum(map(bool, (beat.objective_start, beat.objective_wait, beat.objective_retry))) > 1
                 or (beat.kind == "dialogue" and not beat.speaker.strip())
                 # 제목 카드는 줄바꿈으로 나눈 각 줄이 비어 있으면 안 된다.

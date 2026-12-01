@@ -137,6 +137,13 @@ class TrainingRunTests(unittest.TestCase):
         self.assertIn("봤는데 왜 맞아?", texts)
         self.assertNotIn("좋아. 공격은 제대로 읽었네.", texts)
 
+    def test_break_training_recovers_the_drone(self):
+        self.reach_wait("break")
+        self.run.pop_recover_commands()
+        self.run.notify("break", "D1")
+        self.assertEqual(self.run.pop_recover_commands(), ["D1"])
+        self.assertEqual(self.run.pop_recover_commands(), [])
+
     def play_defense(self, results):
         """방어 결과를 차례로 알리고, 방어 단계를 벗어날 때까지 본 ADV 대사를 반환한다."""
         self.reach_wait("defense")

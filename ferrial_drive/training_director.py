@@ -89,8 +89,18 @@ class TrainingDirector:
         return self.step.mode == "adv"
 
     @property
+    def stops_time(self):
+        """교전 시간까지 멈추는 항목이면 참이다. 제목 카드·카메라 비춤과 `pause`가 참인 대사다."""
+        beat, mode = self.step.beat, self.step.mode
+        if mode not in ("adv", "brief", "focus"):
+            return False
+        if beat.pause is not None:
+            return beat.pause
+        return mode == "focus" or beat.kind == "title_card"
+
+    @property
     def frozen(self):
-        """교전 시간을 멈추고 조작을 막는 동안이면 참이다. 대화창·지시·카메라 비춤이다."""
+        """조작을 막는 동안이면 참이다. 대화창·지시·카메라 비춤이다. 교전 시간은 `stops_time`일 때만 멈춘다."""
         return self.step.mode in ("adv", "brief", "focus")
 
     def set_flag(self, name):

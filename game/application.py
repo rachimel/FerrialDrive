@@ -48,6 +48,8 @@ MAP_SCRIPT_FLAGS = ("scripted_waves",)
 TRAINING_AUTO_SHADE = 0.45
 # 체크포인트 저장 알림의 표시 시간과 끝에서 사라지는 시간(초)
 CHECKPOINT_NOTICE_SECONDS = 2.5
+# Break 훈련을 마친 적을 일으켜 세우기까지 Break 모습을 보여 주는 시간(초)
+BREAK_RECOVER_DELAY_SECONDS = 0.8
 # 맵 훈련에서 단계별로 드러내는 HUD 부분. 필살기와 로드아웃 전환 표시는 훈련 내내 숨긴다.
 TRAINING_UNLOCK_PARTS = {
     "core": {"resources"},
@@ -250,6 +252,9 @@ class GameApplication(EncounterApplication):
         self._training_seconds = 0.0
         # 코스 지점에 닿은 섬광: (지점 미터, 반지름 미터, 닿은 시각), 목표별로 본 지점 번호
         self._course_flashes, self._course_seen = [], {}
+        # 대사 동안 붙잡아 둔(passive로 바꾼) 적 ID, Break에서 일으킬 (시각, 적 ID)
+        self._dialogue_hold = set()
+        self._break_recoveries = []
         # 하늘에서 떨어지는 중인 적과, 착지하면 되돌릴 멈춤(passive) 상태
         self.enemy_drops = EnemyDrops()
         self._drop_passive = {}
@@ -674,28 +679,28 @@ class GameApplication(EncounterApplication):
 
     def _update_training(self, delta_seconds):
         run = self.training
-        if run.director.blocking and not self.paused:
-            # ADV 창이 떠 있는 동안 교전 시간은 멈춘다. 적 낙하 등장은 연출이라 대사 중에도 이어 간다.
-            self.training_adv.update(delta_seconds)
-            self.update_enemy_drops(min(delta_seconds, .1))
-            if self.training_adv.finished:
+        # 대화·지시 동안은 조작만 막고 교전 시간은 흐른다. 깨어 있는 적은 공격하지 않게 붙잡아 둔다.
+        # 제목 카드·카메라 비춤과 `pause` 대사만 교전 시간까지 멈춘다. 적 낙하 연출은 어느 때나 이어 간다.
+        frozen = run.director.frozen and not self.paused
+        stops_time = frozen and run.director.stops_time
+        if frozen:
+            self.keys.clear()
+        self._hold_enemies(frozen and not stops_time)
+        if not stops_time:
+            super().update(delta_seconds)
+        if not self.paused:
+            mode = run.director.step.mode
+            if mode == "focus":
+                self._update_camera_tour(delta_seconds)
+            if mode in ("adv", "auto", "brief", "focus"):
+                self.training_adv.update(delta_seconds)
+            if run.director.blocking and self.training_adv.finished:
                 self._training_adv_beat = None
                 run.advance()
-        elif run.director.step.mode == "focus" and not self.paused:
-            self._update_camera_tour(delta_seconds)
-        elif run.director.step.mode == "brief" and not self.paused:
-            # 목표 지시 동안은 교전을 멈추고 조작을 막는다. 대사는 시간으로 넘어가고 적 낙하 연출은 이어 간다.
-            self.training_adv.update(delta_seconds)
             self.update_enemy_drops(min(delta_seconds, .1))
-            run.update(min(delta_seconds, .1), self.controller, self._training_enemy_alive)
-        else:
-            super().update(delta_seconds)
-            if not self.paused:
-                if run.director.step.mode == "auto":
-                    self.training_adv.update(delta_seconds)
-                self.update_enemy_drops(min(delta_seconds, .1))
+            if not stops_time:
                 self._watch_training_events()
-                run.update(min(delta_seconds, .1), self.controller, self._training_enemy_alive)
+            run.update(min(delta_seconds, .1), self.controller, self._training_enemy_alive)
         if not self.paused:
             self._training_seconds += min(delta_seconds, .1)
         if not (self.training_allows("move") or self.paused):
@@ -710,6 +715,13 @@ class GameApplication(EncounterApplication):
                 self.stage.open_gate(gate_id)
             else:
                 self.stage.close_gate(gate_id)
+        for enemy_id in run.pop_recover_commands():
+            self._break_recoveries.append((self._training_seconds + BREAK_RECOVER_DELAY_SECONDS, enemy_id))
+        due = [enemy_id for at, enemy_id in self._break_recoveries if at <= self._training_seconds]
+        self._break_recoveries = [row for row in self._break_recoveries if row[0] > self._training_seconds]
+        for enemy_id in due:
+            if enemy_id in self.encounter.enemies:
+                self.encounter.release_break(enemy_id)
         for wave in run.pop_wave_commands():
             self.drop_wave(wave)
         for enemy_id in run.pop_engage_commands():
@@ -743,14 +755,27 @@ class GameApplication(EncounterApplication):
         self._show_training_step()
 
     def _update_camera_tour(self, delta_seconds):
-        """교전을 멈춘 채 카메라가 목표 지점을 차례로 비추고 기체로 돌아온다. 대사는 자동으로 넘어간다."""
+        """카메라가 목표 지점을 차례로 비추고 기체로 돌아온다. 교전 갱신이 정한 카메라 위치를 덮어쓴다."""
         run, seconds = self.training, min(delta_seconds, .1)
         if self._camera_tour is None:
             points = [self.projection.project(point) for point in run.focus_points()]
             self._camera_tour = CameraTour(self.camera.position, points)
         self.camera.drive(self._camera_tour.update(seconds), self.camera.zoom, seconds)
-        self.training_adv.update(delta_seconds)
-        run.update(seconds, self.controller, self._training_enemy_alive)
+
+    def _hold_enemies(self, hold):
+        """대사 동안 깨어 있는 적을 멈춰 세워 공격하지 않게 하고, 끝나면 되돌린다."""
+        held = self._dialogue_hold
+        if hold:
+            for enemy_id, enemy in self.encounter.enemies.items():
+                if enemy.alive and not enemy.profile.passive and enemy_id not in self._drop_passive:
+                    self.encounter.set_passive(enemy_id, True)
+                    held.add(enemy_id)
+        elif held:
+            for enemy_id in held:
+                enemy = self.encounter.enemies.get(enemy_id)
+                if enemy is not None and enemy.alive:
+                    self.encounter.set_passive(enemy_id, False)
+            held.clear()
 
     def _training_enemy_alive(self, enemy_id):
         """살아 있거나 아직 투입하지 않은 웨이브의 적이면 참이다."""
@@ -865,6 +890,8 @@ class GameApplication(EncounterApplication):
         self._training_notice_seconds = 0.0
         self._camera_tour = None
         self._course_flashes, self._course_seen = [], {}
+        self._dialogue_hold.clear()
+        self._break_recoveries = []
         self.key_prompts.clear()
         self._restore_full_loadout()
         if self.hud:

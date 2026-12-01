@@ -34,6 +34,7 @@ class TrainingObjective:
     course_radius_m: float = 0.0  # 지점에 닿았다고 보는 지면 반지름
     gate_cycle: dict | None = None  # 진행 중 주기적으로 여닫을 게이트 설정(GateCycle 인자)
     drop_wave: str = ""  # 시작할 때 투입할 맵 배치의 웨이브 이름
+    recover_on_complete: tuple = ()  # 끝나면 Break 자세에서 일으켜 세울 적 id
 
     def make_gate_cycle(self):
         return GateCycle(**self.gate_cycle) if self.gate_cycle else None
@@ -127,7 +128,7 @@ def load_training_objectives(map_path, gate_ids):
         objectives[objective_id] = TrainingObjective(
             objective_id, entry["text"], *gates, reach, bool(entry.get("dash_then_boost", False)),
             tuple(entry.get("defeat", ())), tuple(entry.get("engage_on_start", ())), event, entry.get("enemy", ""),
-            course, radius, cycle, entry.get("drop_wave", ""))
+            course, radius, cycle, entry.get("drop_wave", ""), tuple(entry.get("recover_on_complete", ())))
         objectives[objective_id].make_gate_cycle()  # 설정 검증
     return objectives
 
@@ -151,6 +152,7 @@ class TrainingRun:
         self.engage_commands = []  # 실행부가 pop_engage_commands()로 가져가 움직이게 할 적 id
         self.wave_commands = []  # 실행부가 pop_wave_commands()로 가져가 투입할 웨이브 이름
         self.dropped_waves = set()  # 이미 투입을 요청한 웨이브
+        self.recover_commands = []  # 실행부가 pop_recover_commands()로 가져가 Break에서 일으킬 적 id
         self.dashed = set()  # 대시를 쓴 dash_then_boost 목표
         self.latest = None  # 패널에 보여 줄 가장 최근에 시작한 진행 중 목표
         # 체크포인트부터 시작할 때 이미 끝난 목표의 결과: 바로 열어 둘 문과 쓰러뜨려 둘 적
@@ -185,6 +187,7 @@ class TrainingRun:
         self.gate_cycles.pop(objective_id, None)
         if not failed:
             self.gate_commands += [(gate, True) for gate in self.objectives[objective_id].open_on_complete]
+            self.recover_commands += list(self.objectives[objective_id].recover_on_complete)
         if self.latest == objective_id:
             self.latest = next(reversed(self.director.active), None)
         self._take_started()
@@ -219,6 +222,10 @@ class TrainingRun:
 
     def pop_engage_commands(self):
         commands, self.engage_commands = self.engage_commands, []
+        return commands
+
+    def pop_recover_commands(self):
+        commands, self.recover_commands = self.recover_commands, []
         return commands
 
     def pop_wave_commands(self):
