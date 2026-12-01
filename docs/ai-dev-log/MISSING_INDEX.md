@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [튜토리얼 훈련 드론 신규 적](2026-12-02-training-drone.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261202-training-drone:scope]]. 검색 단서: “Shock bot 하니까 바로 예측이 가능해서”, “OK, 진행”.
 - [ADV 배경 자동 제작 체계와 공통 코어](2026-12-02-adv-background-core.md)의 U8 시각 [[FDLOG_MISSING_TIME:FDLOG-20261202-adv-background-core:U8]](2026-12-01 11:04~11:10 KST 사이), U2의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261202-adv-background-core:U2]], A1~A3의 명시 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261202-adv-background-core:A1-A3]]. 검색 단서: “SCENE 00에서 진행한 걸 기반으로”, “튜토리얼 하면서 가다듬을게”.
 - [적 피격·Break Assault 효과음](2026-12-02-enemy-hit-sfx.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261202-enemy-hit-sfx:scope]], U1~U7의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261202-enemy-hit-sfx:U1-U7]]. 검색 단서: “too metal pipish”, “Break Assault할 때 SFX 강화”.
 - [미사일 MLRS 효과음](2026-12-01-missile-mlrs-sfx.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-missile-mlrs-sfx:scope]], U1의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-missile-mlrs-sfx:U1]]. 검색 단서: “미사일에 SFX 넣고”, “에너지 무기 아니야”.
