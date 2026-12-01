@@ -14,6 +14,8 @@ from ferrial_drive.assets.directional import SCREEN_DIRECTIONS
 from ferrial_drive.combat.camera import LookAheadCamera
 from ferrial_drive.combat.assault_camera import AssaultCameraRig
 from ferrial_drive.combat.camera_impact import CameraImpact
+from ferrial_drive.combat.cinematic_blur import CinematicBlur, CinematicBlurSettings
+from ferrial_drive.combat.finisher_effects import FinisherEffects
 from ferrial_drive.combat.finisher_impact import FinisherImpact
 from ferrial_drive.combat.combat_clock import CombatClock
 from ferrial_drive.combat.counter_feedback import CounterFeedback, CounterFeedbackSettings
@@ -112,7 +114,11 @@ class MovementApplication:
         self.break_assault = None
         self.break_assault_settings = None
         self.assault_rig = None
+        self.cinematic_blur = CinematicBlur(CinematicBlurSettings.from_config(
+            self.config.get("cinematic_motion_blur")))
         self.finisher_impact = FinisherImpact()
+        self.finisher_effects = FinisherEffects(self.config.get("weapons", {}).get("contact_effects"))
+        self.finisher_slash_renderer = self.finisher_debris_renderer = None
         self.finisher_impact_renderer = None
         self.swap_actions = SwapActions(self.config["swap_actions"]) if "swap_actions" in self.config else None
         self.sword_swap_trajectory = None
@@ -524,6 +530,8 @@ class MovementApplication:
             self.ultimate.reset_cast()
         self.action_effects.reset()
         self.finisher_impact.reset()
+        self.finisher_effects.reset()
+        self.cinematic_blur.reset()
         self.assault_rig = None
         if self.ultimate_effects:
             self.ultimate_effects.reset()
@@ -1613,7 +1621,9 @@ class MovementApplication:
                                     p.SDLK_F8: "absorb", p.SDLK_F9: "dash",
                                     p.SDLK_t: "toggle_target", p.SDLK_b: "dialogue", p.SDLK_4: "level"})
                     if self.break_assault_settings:
-                        actions.update({p.SDLK_c: "break_assault", p.SDLK_F11: "practice_break"})
+                        actions[p.SDLK_F11] = "practice_break"
+                if self.break_assault_settings:
+                    actions[p.SDLK_c] = "break_assault"
                 if event.key in actions:
                     self.perform_hud_action(actions[event.key])
                     self.energy_level = self.hud.state.energy_level
@@ -1718,6 +1728,7 @@ class MovementApplication:
             self.hit_shockwaves.update(dt)
             self.action_effects.update(dt)
             self.finisher_impact.update(dt)
+            self.finisher_effects.update(dt)
             if self.ultimate_effects:
                 self.ultimate_effects.update(dt)
         casting = self.casting_ultimate
@@ -1854,6 +1865,7 @@ class MovementApplication:
             amplitude = self.dash_camera_kick.amplitude_pixels * (0.65 if movement_state == "run" else 1)
             self.dash_camera_kick.trigger(self.frame, (-dx, -dy), amplitude_pixels=amplitude)
         self.sync_camera_feedback()
+        self.track_cinematic_blur()
         if self.sword_effects:
             steps = self.combat.attack_steps if self.combat else []
             # 공격 위상은 가속된 steps를 따르고, 효과의 생성 시각·수명은 실제 초를 쓴다.
@@ -2115,6 +2127,49 @@ class MovementApplication:
         lead = self.projection.project((assault.direction.x, assault.direction.y))
         rig.frame(self.camera, player, target, lead, assault.elapsed_seconds, real_seconds)
 
+    def draw_finisher_effects(self):
+        """피니셔 전용 접촉 불꽃, 검광 뒤층, 금속 파편, 검광 앞층. 그리기 코드만 공용 렌더러를 쓴다."""
+        effects = self.finisher_effects
+        if self.gun_renderer is not None and effects.contact_active:
+            self.gun_renderer.draw_contacts(self.camera, effects.contact,
+                                            self.renderer.rgba(self.current_energy_color())[:3])
+        if not (effects.slashes.items or effects.debris.pieces):
+            return
+        if self.finisher_slash_renderer is None:
+            from ferrial_drive.rendering.pico_finisher_slash import PicoFinisherSlash
+            from ferrial_drive.rendering.pico_metal_debris import PicoMetalDebris
+            self.finisher_slash_renderer = PicoFinisherSlash(self.renderer)
+            self.finisher_debris_renderer = PicoMetalDebris(self.renderer)
+        slashes = self.finisher_slash_renderer
+        slashes.prepare(self.camera, effects.slashes.items, effects.time_seconds)
+        slashes.draw_back()
+        self.finisher_debris_renderer.draw(self.camera, effects.debris, effects.time_seconds)
+        slashes.draw_front()
+
+    def track_cinematic_blur(self):
+        self.cinematic_blur.track(self.camera.position, self.camera.zoom, self.camera.feedback_offset_pixels,
+                                  active=bool(self.break_assault or self.casting_ultimate))
+
+    def world_blur_filter(self):
+        """연출 중에는 카메라 워킹과 충격파의 블러를, 그 밖에는 이동 블러를 월드에만 건다."""
+        if not self.hud:
+            return nullcontext()
+        view = self.hud.view
+        enabled = not self.paused and self.hud.scene == "combat"
+        if enabled and view.config.data["v2"].get("camera_motion_blur", {}).get("enabled", False):
+            burst = self.finisher_impact.burst
+            request = self.cinematic_blur.request(
+                (self.window_size[0] / 2, self.window_size[1] / 2),
+                None if burst is None else self.finisher_impact.age_seconds,
+                None if burst is None else self.camera.world_to_screen(burst.ground))
+            if request is not None:
+                displacement, zoom_amount, center = request
+                return view.renderer.directional_blur(
+                    Rect(0, 0, *self.window_size), displacement, 1.0, self.cinematic_blur.settings.samples,
+                    zoom_amount=zoom_amount, zoom_center=center)
+        return view.world_motion_blur(self.camera.velocity_pixels_per_second,
+                                      enabled=enabled and self.ultimate_impact_frame is None)
+
     def finisher_renderer(self):
         if self.finisher_impact_renderer is None:
             from ferrial_drive.rendering.pico_finisher_impact import PicoFinisherImpact
@@ -2148,6 +2203,7 @@ class MovementApplication:
             self.frame_counter(real_seconds, zoom)
         self.camera_impact.update(real_seconds)
         self.sync_camera_feedback()
+        self.track_cinematic_blur()
         self.update_hud(0)
 
     def start_counter_feedback(self, hit):
@@ -2386,6 +2442,7 @@ class MovementApplication:
             self.gun_renderer.draw_contacts(self.camera, self.gun_contact, r.rgba(self.current_energy_color())[:3])
         if self.shockwave_renderer and (self.hit_shockwaves.debris.pieces or self.hit_shockwaves.sword_bursts.items):
             self.shockwave_renderer.draw_overlay(self.camera, self.hit_shockwaves)
+        self.draw_finisher_effects()
         if self.sword_effects:
             self.sword_renderer.draw_contacts(self.sword_effects, self.camera, self.shockwave_color())
     def draw(self):
@@ -2414,10 +2471,7 @@ class MovementApplication:
     def draw_scene(self, *, preview_due=False):
         width, height = self.window_size
         preview_renderer = None
-        world_filter = (self.hud.view.world_motion_blur(self.camera.velocity_pixels_per_second,
-                                                       enabled=not self.paused and self.hud.scene == "combat"
-                                                       and self.ultimate_impact_frame is None)
-                        if self.hud else nullcontext())
+        world_filter = self.world_blur_filter()
         world_aa = (self.world_smaa.frame(self.renderer)
                     if self.world_smaa is not None and self.game_settings.upscale_aa == "smaa" else nullcontext())
         with world_aa, world_filter:

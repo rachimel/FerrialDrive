@@ -164,6 +164,8 @@ class BreakAssaultCast:
     target_start_m: Vec2 | None = None
     # 맵 끝에 가까우면 밀림과 추격을 같은 비율로 줄인다.
     push_scale: float = 1.0
+    # 주 대상이 지형과 교전 구역 안에서 갈 수 있는 직선 거리. 밀림과 비행이 이를 넘지 않는다.
+    room_m: float = float("inf")
     dust_distance_m: float = 0.0
     # 결정타가 닿은 순간의 주 대상 위치. 닿지 않았으면 비어 있다.
     throw_from_m: Vec2 | None = None
@@ -189,8 +191,9 @@ class BreakAssaultCast:
     def thrown_position(self):
         """결정타 뒤 날아가는 주 대상 위치."""
         progress = (self.elapsed_seconds - self.settings.hits[-1][0]) / self.settings.primary_throw_seconds
-        return self.throw_from_m + self.direction * (
-            self.settings.primary_throw_m * self.push_scale * ease_out_quint(min(1.0, max(0.0, progress))))
+        pushed = self.settings.victim_push_m[-1][1] * self.push_scale
+        distance = min(self.settings.primary_throw_m * self.push_scale, max(0.0, self.room_m - pushed))
+        return self.throw_from_m + self.direction * (distance * ease_out_quint(min(1.0, max(0.0, progress))))
 
     def position_at(self, seconds):
         settings = self.settings

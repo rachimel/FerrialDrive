@@ -10,7 +10,7 @@ from math import cos, sin
 import numpy as np
 
 from ferrial_drive.combat.finisher_impact import FINISHER_IMPACT_SECONDS
-from .pico_sword_burst import VERTEX_DTYPE
+from .pico_finisher_slash import VERTEX_DTYPE
 
 
 WHITE = (255, 255, 255)
@@ -36,6 +36,8 @@ GROUND_GROW_SECONDS = .46
 GROUND_WAVES = ((0., 1.), (.2, .5))
 GROUND_SEGMENTS = 96
 GROUND_TRAIL, GROUND_EDGE = 110, 24
+# 옅어지면서 파면이 안팎으로 번져 뭉개지는 배율의 증가분과 시작 위치(파면 수명 비율)
+GROUND_SMEAR, GROUND_SMEAR_START = 2.6, .22
 GROUND_CORE_SCALE = .2
 GROUND_ALPHA, GROUND_CORE_ALPHA = .42, .8
 # 접점 섬광: (반지름, 색, 알파)
@@ -179,10 +181,11 @@ def _ground_wave(burst, center, zoom, age, brightness):
     heading = np.array((cos(burst.cut), sin(burst.cut)))
     weight = .35 + .65 * np.clip(unit @ heading * .5 + .5, 0, 1) ** 1.6
     fade = (1 - _smooth((u - .35) / .65)) * weight
+    smear = 1 + GROUND_SMEAR * float(_smooth((u - GROUND_SMEAR_START) / (1 - GROUND_SMEAR_START)))
     layers = []
     for scale, color, strength in ((1., GOLD, GROUND_ALPHA), (GROUND_CORE_SCALE, HOT, GROUND_CORE_ALPHA)):
-        inner = ring - flat * GROUND_TRAIL * scale * (1 - .5 * u)
-        outer = ring + flat * GROUND_EDGE * scale
+        inner = ring - flat * GROUND_TRAIL * scale * (1 - .5 * u) * smear
+        outer = ring + flat * GROUND_EDGE * scale * smear * smear
         layers.append(soft_strip(inner[None], ring[None], outer[None], color, (fade * strength * brightness)[None]))
     return layers
 

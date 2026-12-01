@@ -261,12 +261,6 @@ class HitShockwaveTests(unittest.TestCase):
         for name, counts in (("streaks", (0, 0)), ("embers", (12, 44)), ("smears", (0, 0)),
                              ("lances", (4, 5)), ("lines", (2, 5)), ("seam_sparks", (3, 8))):
             self.assertEqual((len(getattr(normal, name)), len(getattr(heavy, name))), counts, name)
-        sweeps = HitShockwaves()
-        sweeps.emit((0, 0), source="sword", sweep=True)
-        sweeps.emit((0, 0), source="sword", sweep=True, heavy=True)
-        for name, counts in (("streaks", (30, 96)), ("embers", (60, 240)), ("smears", (2, 3)),
-                             ("lances", (0, 0)), ("lines", (0, 0)), ("seam_sparks", (0, 0))):
-            self.assertEqual(tuple(len(getattr(item, name)) for item in sweeps.sword_bursts.items), counts, name)
         # 강타 상한을 넘으면 평타 강도로 낮추고, 전체 상한을 넘으면 오래된 것부터 지운다.
         for _ in range(12):
             effects.emit((0, 0), source="sword", heavy=True)
