@@ -195,20 +195,31 @@ class EnemyEncounter:
             raise ValueError("방향장 비교 격자 크기 초과")
         self.pursuit_flow = self.movement_batch.flow = flow
 
+    def _spawn_enemy(self, row, taken):
+        profile = self.profiles[row["profile"]]
+        position = Vec2(*row["position_m"])
+        radius = profile.radius_m
+        low_x, low_y, high_x, high_y = self.bounds_m
+        if (row["id"] in taken or not row["id"]
+                or not (isfinite(position.x) and low_x + radius <= position.x <= high_x - radius)
+                or not (isfinite(position.y) and low_y + radius <= position.y <= high_y - radius)):
+            raise ValueError("적 ID 중복 또는 출현 위치 범위 오류")
+        return EncounterEnemy(row["id"], profile, position, profile.health)
+
     def reset(self):
-        spawns = {}
+        """`wave`가 없는 출현만 바로 만든다. `wave`가 있는 출현은 spawn_wave()가 부를 때 만든다."""
+        spawns, waves, taken = {}, {}, set()
         for row in self.settings["spawns"]:
-            profile = self.profiles[row["profile"]]
-            position = Vec2(*row["position_m"])
-            radius = profile.radius_m
-            low_x, low_y, high_x, high_y = self.bounds_m
-            if (row["id"] in spawns or not row["id"]
-                    or not (isfinite(position.x) and low_x + radius <= position.x <= high_x - radius)
-                    or not (isfinite(position.y) and low_y + radius <= position.y <= high_y - radius)):
-                raise ValueError("적 ID 중복 또는 출현 위치 범위 오류")
-            spawns[row["id"]] = EncounterEnemy(row["id"], profile, position, profile.health)
-        if not spawns and self.clear_wins:
+            enemy = self._spawn_enemy(row, taken)
+            taken.add(row["id"])
+            if row.get("wave"):
+                waves.setdefault(row["wave"], []).append(row)
+            else:
+                spawns[row["id"]] = enemy
+        if not spawns and not waves and self.clear_wins:
             raise ValueError("교전에는 적이 한 기 이상 필요하다.")
+        # 아직 투입하지 않은 웨이브 이름 → 출현 행. 남아 있으면 적을 모두 쓰러뜨려도 승리가 아니다.
+        self.waves = waves
         self.enemies.clear()
         self.enemies.update(spawns)
         self.movement_batch = _movement_batch(len(spawns))
@@ -311,12 +322,21 @@ class EnemyEncounter:
     def update_result(self, player_health=None):
         if player_health is not None and player_health <= 0:
             self.result = "defeat"
-        elif (self.result == "running" and self.clear_wins
+        elif (self.result == "running" and self.clear_wins and not self.waves
               and not any(enemy.alive for enemy in self.enemies.values())):
             self.result = "victory"
         if self.result != "running":
             self.projectiles.clear()
             self._pending_throws = []
+
+    def spawn_wave(self, name):
+        """남은 웨이브의 적을 지금 만든다. 만든 적 ID를 출현 순서대로 반환한다."""
+        rows = self.waves.pop(name)
+        spawns = {row["id"]: self._spawn_enemy(row, set(self.enemies)) for row in rows}
+        self.enemies.update(spawns)
+        if self.movement_batch is None:
+            self._sync_spacing()
+        return list(spawns)
 
     def set_passive(self, enemy_id, passive):
         """적을 멈춰 두거나 다시 움직이게 한다. 이동 속도·공격 거리를 기록에 다시 쓴다."""

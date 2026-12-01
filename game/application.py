@@ -12,15 +12,20 @@ from ferrial_drive.adv_scene import AdvBeat, AdvPlayback, AdvScene
 from ferrial_drive.adv_storage import AdvStorage
 from ferrial_drive.combat.balance_csv import load_default_balance
 from ferrial_drive.combat.encounter_application import EncounterApplication
+from ferrial_drive.combat.enemy_drop import EnemyDrops
+from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.continuation import ContinueSession
 from ferrial_drive.level.camera_tour import CameraTour
-from ferrial_drive.level.training_run import TrainingRun, load_training_checkpoints, load_training_objectives
+from ferrial_drive.adv_scene import TRAINING_UNLOCKS
+from ferrial_drive.level.training_run import (TrainingRun, load_training_checkpoints, load_training_key_hints,
+                                              load_training_objectives, load_training_placements)
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.animation import exponential_out, smooth_step
 from ferrial_drive.runtime import poll_events
 from ferrial_drive.ui.adv_application import AdvApplication, SAVE_DIR
 from ferrial_drive.ui.course_marker import draw_course_markers
 from ferrial_drive.ui.hud_view import HUD_PARTS
+from ferrial_drive.ui.key_prompt import KeyPrompt, KeyPrompts, draw_key_prompt
 from ferrial_drive.ui.objective_panel import draw_objective_panel, draw_panel_notice
 from ferrial_drive.ui.loading import LoadingCancelled
 from ferrial_drive.ui.movement_hud import MovementHud
@@ -37,6 +42,8 @@ GAME_DIRECTORY = Path(__file__).resolve().parent
 TUTORIAL_MAP = GAME_DIRECTORY / "tutorial_map.json"
 # 교전 위 ADV 창의 읽음 기록이 실제 씬과 섞이지 않게 쓰는 씬 이름
 TRAINING_ADV_SCENE_ID = "scene_04_training"
+# 맵에서 플레이하는 씬의 대본에서 웨이브 진행 항목을 켜는 조건 이름. 일반 ADV 재생에서는 건너뛴다.
+MAP_SCRIPT_FLAGS = ("scripted_waves",)
 # 교전을 멈추지 않는 자동 진행 대사에서 대화창 배경 그라데이션 진하기 배율
 TRAINING_AUTO_SHADE = 0.45
 # 체크포인트 저장 알림의 표시 시간과 끝에서 사라지는 시간(초)
@@ -46,11 +53,12 @@ TRAINING_UNLOCK_PARTS = {
     "core": {"resources"},
     "ranged": {"weapons", "ranged_card", "targets", "counters", "damage", "cursor"},
     "melee": {"melee_card", "swap_slot", "minimap", "radar"},
+    "guard": set(), "counter": set(), "assault": set(),
 }
 TRAINING_LOCKED_PARTS = {"ultimate", "loadout_tabs"}
 # 맵 훈련에서 각 조작을 여는 단계. 로드아웃 전환·필살기는 훈련 내내 막는다.
 TRAINING_ACTION_UNLOCKS = {"move": "core", "attack": "ranged", "lock": "ranged", "swap": "melee",
-                           "guard": "melee", "overdrive": "melee", "assault": "melee"}
+                           "guard": "guard", "overdrive": "melee", "assault": "assault"}
 CHECKPOINT_NOTICE_FADE_SECONDS = 0.5
 TRAINING_MOVEMENT_CONFIG = GAME_DIRECTORY.parent / "samples/sword_movement/movement_config.json"
 EXIT_FADE_SECONDS = 0.5
@@ -240,6 +248,13 @@ class GameApplication(EncounterApplication):
         # 카메라 비춤 경로, 훈련 전 로드아웃(훈련 동안 1세트로 줄인다), 마커 맥동 시간(초)
         self._camera_tour = self._full_loadouts = None
         self._training_seconds = 0.0
+        # 하늘에서 떨어지는 중인 적과, 착지하면 되돌릴 멈춤(passive) 상태
+        self.enemy_drops = EnemyDrops()
+        self._drop_passive = {}
+        # 새로 연 조작을 알리는 화면 가운데 팝업과 이미 알린 기능 단계
+        self.key_prompts = KeyPrompts()
+        self._announced_unlocks = set()
+        self._key_hints = {}
 
     @property
     def accept_text(self):
@@ -379,6 +394,9 @@ class GameApplication(EncounterApplication):
             # ADV 흐름에서 이 씬에 도착하면 맵 훈련으로 플레이한다.
             self._start_training(route)
             return
+        # 맵 진행 중에 ADV로 나가면 맵 진행을 먼저 정리한다.
+        if self.training is not None:
+            self._close_training()
         scene = route.scene
         if self.adv is not None:
             self.adv.set_scene(scene, self.adv.playback.language)
@@ -457,17 +475,30 @@ class GameApplication(EncounterApplication):
             else:
                 self._return_to_title()
 
-    def _start_training(self, route, *, start=0):
+    def _start_training(self, route, *, start=0, keep_position=False):
         """씬을 튜토리얼 맵에서 플레이한다. 대사는 교전 위 ADV 창에 띄운다.
 
         대화(`adv`)는 교전을 멈추고 클릭을 기다리고, 조작 중 지시(`auto`)는 옅은 배경으로 띄워 자동으로 넘긴다.
+        `keep_position`이면 앞 맵 씬에 이어 기체 위치와 열린 문을 그대로 둔다(적 배치·HP는 새로 시작).
         """
         self._prepare_encounter()
         if not self.running:
             return
         self._close_adv()
-        self.use_map_encounter("training")
+        kept = None
+        if keep_position:
+            kept = (tuple(self.controller.position_m),
+                    [gate.gate_id for gate in self.stage.layout.gates if self.stage.gate_motion.is_opening(gate.gate_id)])
+        placement = load_training_placements(TUTORIAL_MAP).get(route.scene.scene_id, "training")
+        self.use_map_encounter(placement)
         self.reset()
+        if kept is not None:
+            position, opened = kept
+            self.controller.position_m = position
+            self.camera.reset(self.projection.project(position))
+            for gate_id in opened:
+                self.stage.open_gate(gate_id, instant=True)
+        self.result_seconds = 0.0
         self.paused = False
         self.hud.scene = "combat"
         # 첫 대사가 교전을 멈춘 채 시작하므로 HUD의 타이틀→교전 전환을 기다리지 않고 끝낸다.
@@ -476,10 +507,17 @@ class GameApplication(EncounterApplication):
         language = self.game_settings.language
         gates = [gate.gate_id for gate in self.stage.layout.gates]
         self.training = TrainingRun(route.scene.scripts[language], load_training_objectives(TUTORIAL_MAP, gates),
-                                    language, start=start)
+                                    language, start=start, flags=MAP_SCRIPT_FLAGS)
         self.training_route = route
         self._limit_training_loadout()
+        # 가드는 꺼 둔 채 시작한다. 가드 단계가 열리면 X로 켠다(켜 두면 공격을 받을 때 자동으로 막는다).
+        if self.guard_settings and "guard" not in self.training.director.unlocked:
+            self.guard_enabled = False
+            self.sync_guard_status()
         self._restore_training_checkpoint()
+        self._key_hints = load_training_key_hints(TUTORIAL_MAP, language)
+        self.key_prompts.clear()
+        self._announced_unlocks = set(self.training.director.unlocked)
         self._apply_training_hud()
         self.hud.combat_overlay = self._draw_training_panel
         adv = AdvApplication(language, scene=self._training_scene(AdvBeat("narration", "…"), language),
@@ -492,6 +530,8 @@ class GameApplication(EncounterApplication):
             adv.exit()
             raise
         self.training_adv = adv
+        # 플레이어가 고른 ADV 자동 넘김은 클릭 대화에만 쓴다. 자동 대사는 진행기가 시간으로 넘긴다.
+        self._training_adv_mode = adv.mode
         if self.combat_collection:
             self.combat_collection.set_combat(True)
         self._show_training_step()
@@ -501,6 +541,11 @@ class GameApplication(EncounterApplication):
         run = self.training
         for gate_id in run.restore_gates:
             self.stage.open_gate(gate_id, instant=True)
+        # 앞 단계에서 끝낸 목표의 웨이브는 투입하지 않는다. 웨이브가 아닌 적은 쓰러진 상태로 둔다.
+        for objective_id in run.director.completed:
+            wave = run.objectives[objective_id].drop_wave
+            if wave:
+                self.encounter.waves.pop(wave, None)
         for enemy_id in run.restore_defeated:
             enemy = self.encounter.enemies.get(enemy_id)
             if enemy is not None and enemy.health > 0:
@@ -532,6 +577,16 @@ class GameApplication(EncounterApplication):
         hidden = frozenset(set(HUD_PARTS) - shown | TRAINING_LOCKED_PARTS)
         if self.hud.view.hidden_parts != hidden:
             self.hud.view.hidden_parts = hidden
+
+    def _announce_unlocks(self):
+        """새로 연 기능 단계마다 조작 안내 팝업을 대기열에 넣는다. 체크포인트로 이미 연 단계는 알리지 않는다."""
+        unlocked = self.training.director.unlocked
+        for name in TRAINING_UNLOCKS:
+            if name in unlocked and name not in self._announced_unlocks:
+                self._announced_unlocks.add(name)
+                hint = self._key_hints.get(name)
+                if hint is not None:
+                    self.key_prompts.push(KeyPrompt(*hint))
 
     def training_allows(self, action):
         """맵 훈련 중이면 진행기가 연 단계에서만 조작을 허용한다. 훈련 밖에서는 모두 허용한다."""
@@ -585,7 +640,8 @@ class GameApplication(EncounterApplication):
 
     @staticmethod
     def _training_scene(beat, language):
-        return AdvScene(TRAINING_ADV_SCENE_ID, 1, {language: (beat,)})
+        # 조건(`when`)은 진행기가 이미 판정했다. 그대로 넘기면 ADV가 조건 미충족으로 건너뛰어 '장면 완료'가 보인다.
+        return AdvScene(TRAINING_ADV_SCENE_ID, 1, {language: (replace(beat, when=""),)})
 
     def _show_training_step(self):
         run = self.training
@@ -595,6 +651,8 @@ class GameApplication(EncounterApplication):
         if step.mode in ("adv", "auto", "focus") and step.beat is not self._training_adv_beat:
             self._training_adv_beat = step.beat
             self.training_adv.set_scene(self._training_scene(step.beat, run.language), run.language)
+            # 한 줄짜리 장면이라 ADV가 스스로 넘기면 '장면 완료'가 보인다.
+            self.training_adv.mode = self._training_adv_mode if step.mode == "adv" else ""
             if step.mode in ("adv", "focus"):
                 # 교전이 멈추는 동안 눌린 이동·공격 입력이 남지 않게 한다.
                 self.keys.clear()
@@ -603,8 +661,9 @@ class GameApplication(EncounterApplication):
     def _update_training(self, delta_seconds):
         run = self.training
         if run.director.blocking and not self.paused:
-            # ADV 창이 떠 있는 동안 교전 시간은 멈춘다.
+            # ADV 창이 떠 있는 동안 교전 시간은 멈춘다. 적 낙하 등장은 연출이라 대사 중에도 이어 간다.
             self.training_adv.update(delta_seconds)
+            self.update_enemy_drops(min(delta_seconds, .1))
             if self.training_adv.finished:
                 self._training_adv_beat = None
                 run.advance()
@@ -615,6 +674,7 @@ class GameApplication(EncounterApplication):
             if not self.paused:
                 if run.director.step.mode == "auto":
                     self.training_adv.update(delta_seconds)
+                self.update_enemy_drops(min(delta_seconds, .1))
                 self._watch_training_events()
                 run.update(min(delta_seconds, .1), self.controller, self._training_enemy_alive)
         if not self.paused:
@@ -622,22 +682,40 @@ class GameApplication(EncounterApplication):
         if not (self.training_allows("move") or self.paused):
             self.keys.clear()
         self._apply_training_hud()
+        self._announce_unlocks()
+        if not (self.paused or run.director.frozen):
+            self.key_prompts.update(min(delta_seconds, .1))
         for gate_id, opened in run.pop_gate_commands():
             if opened:
                 self.stage.open_gate(gate_id)
             else:
                 self.stage.close_gate(gate_id)
+        for wave in run.pop_wave_commands():
+            self.drop_wave(wave)
         for enemy_id in run.pop_engage_commands():
-            if enemy_id in self.encounter.enemies:
+            if enemy_id in self._drop_passive:
+                self._drop_passive[enemy_id] = False
+            elif enemy_id in self.encounter.enemies:
                 self.encounter.set_passive(enemy_id, False)
         for _, position in run.pop_checkpoints():
             self._save_training_checkpoint(position)
         if self._training_notice_seconds > 0 and not self.paused:
             self._training_notice_seconds = max(0.0, self._training_notice_seconds - min(delta_seconds, .1))
+        route = self.training_route
+        if self.encounter.result == "defeat" and route.on_defeat and not self.paused:
+            # 기체가 쓰러지면 잠시 뒤 패배 씬으로 간다.
+            self.result_seconds += delta_seconds
+            if self.result_seconds >= ENCOUNTER_RESULT_SECONDS:
+                self._close_training()
+                self._enter_adv(route.on_defeat)
+            return
         if run.director.finished:
-            route = self.training_route
             self._close_training()
-            if route.next_scene:
+            following = self.campaign.routes.get(route.next_scene) if route.next_scene else None
+            if following is not None and following.stage == "map_training":
+                # 다음 씬도 맵에서 플레이하면 ADV로 나가지 않고 같은 자리에서 이어 간다.
+                self._start_training(following, keep_position=True)
+            elif route.next_scene:
                 self._enter_adv(route.next_scene)
             else:
                 self._return_to_title()
@@ -655,8 +733,51 @@ class GameApplication(EncounterApplication):
         run.update(seconds, self.controller, self._training_enemy_alive)
 
     def _training_enemy_alive(self, enemy_id):
+        """살아 있거나 아직 투입하지 않은 웨이브의 적이면 참이다."""
         enemy = self.encounter.enemies.get(enemy_id)
-        return enemy is not None and enemy.alive
+        if enemy is None:
+            return any(row["id"] == enemy_id for rows in self.encounter.waves.values() for row in rows)
+        return enemy.alive
+
+    def drop_wave(self, name):
+        """맵 배치의 웨이브를 투입한다. 적은 하늘에서 떨어지는 동안 멈춰 있고 착지하면 원래 상태로 움직인다."""
+        if name not in self.encounter.waves:
+            return
+        enemy_ids = self.encounter.spawn_wave(name)
+        for enemy_id in enemy_ids:
+            self._drop_passive[enemy_id] = self.encounter.enemies[enemy_id].profile.passive
+            self.encounter.set_passive(enemy_id, True)
+        self.enemy_drops.start(enemy_ids)
+        self.encounter_view.lift_pixels = self.enemy_drops.lifts()
+
+    def update_enemy_drops(self, seconds):
+        """낙하를 진행하고 착지한 적에 먼지·화면 흔들림·착지음을 낸다."""
+        if not self.enemy_drops.active:
+            return
+        landed = self.enemy_drops.update(seconds)
+        for index, enemy_id in enumerate(landed):
+            enemy = self.encounter.enemies.get(enemy_id)
+            passive = self._drop_passive.pop(enemy_id, None)
+            if enemy is None:
+                continue
+            if passive is not None:
+                self.encounter.set_passive(enemy_id, passive)
+            ground = Vec2(*self.projection.project((enemy.position_m.x, enemy.position_m.y)))
+            self.action_effects.emit("landing_dust", ground)
+            if index == 0:
+                self.camera_impact.trigger(("enemy_drop", self.frame, enemy_id), (0, 1),
+                                           amplitude_pixels=self.counter_feedback.settings.landing_shake_pixels)
+            self.play_sound("enemy_landing", fallback=("step", .7))
+        self.encounter_view.lift_pixels = self.enemy_drops.lifts()
+
+    def reset(self):
+        super().reset()
+        # 부모 생성 중의 첫 reset()은 낙하 상태를 만들기 전이다.
+        if hasattr(self, "enemy_drops"):
+            self.enemy_drops.clear()
+            self._drop_passive.clear()
+        if getattr(self, "encounter_view", None) is not None:
+            self.encounter_view.lift_pixels = {}
 
     def _watch_training_events(self):
         """방어와 Break Assault의 결과를 훈련 진행에 알린다. 카운터·Break는 발생 지점에서 알린다."""
@@ -707,6 +828,9 @@ class GameApplication(EncounterApplication):
         if self._training_notice_seconds > 0:
             fade = min(1.0, self._training_notice_seconds / CHECKPOINT_NOTICE_FADE_SECONDS)
             draw_panel_notice(view, self._training_notice, opacity * fade)
+        # 조작 안내는 조작할 수 있을 때만 보인다. 대화로 교전이 멈춘 동안은 숨기고 시간도 흘리지 않는다.
+        if self.training is not None and not self.training.director.frozen:
+            draw_key_prompt(view, self.key_prompts.current, opacity * self.key_prompts.opacity)
 
     def _close_training(self):
         if self.training_adv is not None:
@@ -716,6 +840,7 @@ class GameApplication(EncounterApplication):
         self._defense_health = self._assault_target = None
         self._training_notice_seconds = 0.0
         self._camera_tour = None
+        self.key_prompts.clear()
         self._restore_full_loadout()
         if self.hud:
             self.hud.combat_overlay = None

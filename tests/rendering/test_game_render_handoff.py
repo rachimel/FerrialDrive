@@ -32,8 +32,9 @@ class GameRenderHandoffTests(unittest.TestCase):
                     states.append((self.hud.scene, self.adv is not None, None, hasattr(self.pico, "fdrive_native_gl")))
                     self.running = False
                     return
-                states.append((self.hud.scene, self.adv is not None,
-                               self.encounter_route.scene.scene_id if self.encounter_route else None,
+                # SCENE 05는 맵 진행(종합 평가)으로 교전 화면에서 플레이한다.
+                route = self.encounter_route or self.training_route
+                states.append((self.hud.scene, self.adv is not None, route.scene.scene_id if route else None,
                                hasattr(self.pico, "fdrive_native_gl")))
                 if self.step == 2:
                     self.new_game_started_at = self.new_game_black_at = None
