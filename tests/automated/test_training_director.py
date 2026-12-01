@@ -1,0 +1,151 @@
+"""맵 훈련 진행기의 표시 순서·목표 대기·조건 판정과 씬 데이터 검증을 확인한다."""
+
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from ferrial_drive.adv_scene import AdvBeat, AdvScene
+from ferrial_drive.training_director import TrainingDirector, hud_seconds
+
+
+def beat(kind, text, **options):
+    return AdvBeat(kind, text, speaker="로제" if kind == "dialogue" else "", **options)
+
+
+class TrainingDirectorTests(unittest.TestCase):
+    def test_default_display_hides_narration_and_shows_dialogue_in_adv(self):
+        director = TrainingDirector([beat("narration", "설명"), beat("cue", "지시"),
+                                     beat("dialogue", "좋아."), beat("title_card", "TRAINING 01\nMOVE")])
+        self.assertEqual((director.step.mode, director.step.beat.text), ("adv", "좋아."))
+        self.assertTrue(director.blocking)
+        director.update(10)
+        self.assertEqual(director.step.beat.text, "좋아.")
+        director.advance()
+        self.assertEqual(director.step.beat.kind, "title_card")
+        director.advance()
+        self.assertTrue(director.finished)
+
+    def test_hud_lines_advance_by_time_without_blocking(self):
+        lines = ["앞에 표시된 지점 보이지?", "거기까지 이동해."]
+        director = TrainingDirector([beat("dialogue", text, display="hud") for text in lines])
+        self.assertEqual(director.step.mode, "hud")
+        self.assertFalse(director.blocking)
+        director.advance()
+        self.assertEqual(director.step.beat.text, lines[0])
+        director.update(hud_seconds(lines[0]) - .01)
+        self.assertEqual(director.step.beat.text, lines[0])
+        # 한 번의 긴 갱신으로 여러 줄을 지나간다.
+        director.update(.01 + hud_seconds(lines[1]))
+        self.assertTrue(director.finished)
+
+    def test_objective_starts_without_waiting_and_waits_until_complete(self):
+        director = TrainingDirector([
+            beat("cue", "목표: 지정된 위치로 이동", objective_start="move"),
+            beat("dialogue", "거기까지 이동해.", display="hud"),
+            beat("narration", "플레이어가 이동을 완료한다.", objective_wait="move"),
+            beat("dialogue", "좋아."),
+        ])
+        self.assertEqual(director.pop_started(), ["move"])
+        self.assertEqual(director.pop_started(), [])
+        self.assertEqual(director.active, {"move": "목표: 지정된 위치로 이동"})
+        self.assertEqual(director.step.mode, "hud")
+        director.update(60)
+        self.assertEqual((director.step.mode, director.step.objective), ("wait", "move"))
+        self.assertFalse(director.blocking)
+        director.complete("other")
+        self.assertEqual(director.step.mode, "wait")
+        director.complete("move")
+        self.assertEqual((director.step.mode, director.step.beat.text), ("adv", "좋아."))
+        self.assertEqual(director.active, {})
+
+    def test_objective_completed_early_does_not_wait(self):
+        director = TrainingDirector([
+            beat("cue", "목표", objective_start="move"),
+            beat("dialogue", "기다려.", display="hud"),
+            beat("narration", "완료", objective_wait="move"),
+            beat("dialogue", "벌써?"),
+        ])
+        director.complete("move")
+        director.update(60)
+        self.assertEqual(director.step.beat.text, "벌써?")
+
+    def test_when_is_judged_when_the_beat_is_reached(self):
+        director = TrainingDirector([
+            beat("dialogue", "공격 준비."),
+            beat("dialogue", "봤는데 왜 맞아?", when="defense_failed"),
+            beat("dialogue", "잘 읽었네.", when="defense_first_try"),
+        ])
+        director.set_flag("defense_first_try")
+        director.advance()
+        self.assertEqual(director.step.beat.text, "잘 읽었네.")
+
+    def test_invalid_time_is_rejected(self):
+        director = TrainingDirector([beat("dialogue", "좋아.", display="hud")])
+        for value in (-1, float("nan")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                director.update(value)
+
+
+class Scene04TrainingTests(unittest.TestCase):
+    ORDER = ["move_marker", "dash", "gun_targets", "melee_targets", "defense", "counter", "break", "break_assault"]
+
+    def play(self, language, defense_flag):
+        scene = AdvScene.load(Path(__file__).resolve().parents[2] / "docs/tutorial/scene_04.json")
+        director = TrainingDirector(scene.scripts[language])
+        started, shown = [], []
+        for _ in range(500):
+            started += director.pop_started()
+            step = director.step
+            if step.mode == "finished":
+                break
+            if step.mode == "adv":
+                shown.append(step.beat.text)
+                director.advance()
+            elif step.mode == "hud":
+                shown.append(step.beat.text)
+                director.update(60)
+            else:
+                if step.objective == "defense":
+                    director.set_flag(defense_flag)
+                director.complete(step.objective)
+        return director, started, shown
+
+    def test_every_objective_starts_in_order_and_the_scene_finishes(self):
+        for language in ("ko", "en"):
+            with self.subTest(language=language):
+                director, started, _ = self.play(language, "defense_first_try")
+                self.assertTrue(director.finished)
+                self.assertEqual(started, self.ORDER)
+                self.assertEqual(director.completed, set(self.ORDER))
+
+    def test_defense_reaction_follows_the_result(self):
+        _, _, failed = self.play("ko", "defense_failed")
+        _, _, clean = self.play("ko", "defense_first_try")
+        self.assertIn("봤는데 왜 맞아?", failed)
+        self.assertNotIn("봤는데 왜 맞아?", clean)
+        self.assertIn("좋아. 공격은 제대로 읽었네.", clean)
+        # 플레이 장면을 설명하는 내레이션은 맵에 띄우지 않는다.
+        self.assertNotIn("플레이어가 이동을 완료한다.", clean)
+
+
+class TrainingBeatDataTests(unittest.TestCase):
+    def load(self, row):
+        document = {"id": "x", "revision": 1, "scripts": {"ko": [row]}}
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "scene.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            return AdvScene.load(path)
+
+    def test_training_fields_are_validated(self):
+        valid = self.load({"kind": "cue", "text": "목표", "objective_start": "move", "display": "hud"})
+        self.assertEqual(valid.scripts["ko"][0].objective_start, "move")
+        for row in ({"kind": "cue", "text": "x", "display": "popup"},
+                    {"kind": "cue", "text": "x", "objective_start": "Move"},
+                    {"kind": "cue", "text": "x", "objective_start": "a", "objective_wait": "a"}):
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                self.load(row)
+
+
+if __name__ == "__main__":
+    unittest.main()

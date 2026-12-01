@@ -13,6 +13,8 @@ DEFAULT_ADV_AUTO_SPEED = "normal"
 ADV_DIALOGUE_FONTS = {"suite": "SUITE", "s_core_dream": "S-Core Dream"}
 ADV_DIALOGUE_FONT_SIZE_RANGE = (18, 64)
 ADV_OPENING_EFFECTS = (None, "tv_news")
+# 맵 훈련에서 항목을 띄울 곳. 빈 값은 종류별 기본값이다. 일반 ADV 재생은 이 값을 쓰지 않는다.
+ADV_BEAT_DISPLAYS = ("", "adv", "hud", "none")
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,10 @@ class AdvBeat:
     text: str
     speaker: str = ""
     when: str = ""
+    # 아래 세 필드는 맵 훈련(TrainingDirector)에서만 쓴다.
+    display: str = ""
+    objective_start: str = ""
+    objective_wait: str = ""
 
 
 @dataclass(frozen=True)
@@ -98,6 +104,10 @@ class AdvScene:
                 or not isinstance(beat.speaker, str)
                 or not isinstance(beat.when, str)
                 or (beat.when and not re.fullmatch(r"[a-z0-9_]+", beat.when))
+                or beat.display not in ADV_BEAT_DISPLAYS
+                or any(not isinstance(value, str) or (value and not re.fullmatch(r"[a-z0-9_]+", value))
+                       for value in (beat.objective_start, beat.objective_wait))
+                or (beat.objective_start and beat.objective_wait)
                 or (beat.kind == "dialogue" and not beat.speaker.strip())
                 # 제목 카드는 줄바꿈으로 나눈 각 줄이 비어 있으면 안 된다.
                 or (beat.kind == "title_card" and not all(line.strip() for line in beat.text.split("\n")))
