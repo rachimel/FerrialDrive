@@ -210,6 +210,22 @@ class SoundPlayerTests(unittest.TestCase):
         self.assertLess(round(player.voices[older]["current_volume"]), round(128 * .5))
         self.assertEqual(round(player.voices[newest]["current_volume"]), round(128 * .5))
 
+    def test_event_tail_budget_keeps_all_layers_of_newest_play(self):
+        player = self.player
+        first, second = sorted(player.sounds)[:2]
+        player.bank["layered_test"] = {"layers": [{"files": [first], "volume": .4}, {"files": [second], "volume": .4}]}
+        player.tail_mix_budgets["layered_test"] = 1.0
+        player.set_volume(1.0)
+        self.assertTrue(player.play("layered_test"))
+        player.update(.03)
+        # 같은 호출의 두 레이어는 서로를 이전 꼬리로 보지 않는다.
+        self.assertTrue(all(round(voice["current_volume"]) == round(128 * .4) for voice in player.voices.values()))
+        self.assertTrue(player.play("layered_test"))
+        player.update(.03)
+        volumes = [round(voice["current_volume"]) for voice in player.voices.values()]
+        self.assertTrue(all(value < round(128 * .4) for value in volumes[:2]))
+        self.assertEqual(volumes[2:], [round(128 * .4)] * 2)
+
     def test_volume_change_stops_in_progress_fade_and_applies_to_next_playback(self):
         player = self.player
         sample = next(iter(player.sounds))
@@ -550,6 +566,17 @@ class SoundProcessingTests(unittest.TestCase):
         self.assertGreater(sum(v * v for v in driven), sum(v * v for v in plain) * 1.5)
         with self.assertRaises(ValueError):
             layered_burst([source], SAMPLE_RATE, recipe | {"drive": 0})
+
+    def test_diffuse_tail_dry_zero_keeps_only_the_delayed_reflections(self):
+        impulse = [1.0] + [0.0] * 999
+        recipe = {"duration_seconds": .05, "pre_delay_seconds": .01, "taps": 8, "wet": 1, "damping_hz": 6000}
+        mixed = diffuse_tail(impulse, SAMPLE_RATE, recipe)
+        tail = diffuse_tail(impulse, SAMPLE_RATE, recipe | {"dry": 0})
+        self.assertAlmostEqual(mixed[0] - tail[0], 1.0)
+        self.assertTrue(all(abs(value) < 1e-9 for value in tail[:round(.009 * SAMPLE_RATE)]))
+        self.assertGreater(sum(value * value for value in tail), 0)
+        with self.assertRaises(ValueError):
+            diffuse_tail(impulse, SAMPLE_RATE, recipe | {"dry": 1.5})
 
     def test_layered_burst_checks_layer_bounds_and_rejects_silent_sources(self):
         source = [.1, -.1] * 500

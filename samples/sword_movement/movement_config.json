@@ -71,7 +71,11 @@
       "smg_01.wav": 0.6,
       "user_gun_explosion.wav": 0.55,
       "missile_blast": 1.0,
-      "missile_launch": 1.0
+      "missile_launch": 1.0,
+      "hit_metal": 1.0,
+      "gun_hit": 1.0,
+      "assault_hit": 1.0,
+      "assault_final": 1.0
     },
     "event_gains": {
       "swing_4": 0.87,

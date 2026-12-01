@@ -82,6 +82,11 @@ class MissileTargetPositions:
 
 
 ASSAULT_FLASH_OPACITY = .22
+# Break Assault 약타 전용 타격층 음량: 첫 타 0.65에서 타마다 0.15씩 키운다.
+ASSAULT_HIT_GAIN_START = .65
+ASSAULT_HIT_GAIN_STEP = .15
+# Break Assault 중 기본 검 피격음 음량(약타, 결정타). 전용 타격층과 합쳐 클리핑을 막는다.
+ASSAULT_BASE_IMPACT_GAIN = (.8, .6)
 # 카타나 피니셔의 타격별 검 충격파: (베임선 화면 각도(도), 베임선이 밀림 방향 기준인지, 강타, 크기 배율)
 # 피니셔는 전용 검광(finisher_effects)을 쓰며 모두 틈과 직각 파열이 없는 쓸기 모양이다. 옆으로 벌어지는 틈이 밀고 나가는 흐름을 끊기 때문이다.
 # 어깨 돌입과 꿰뚫기는 밀림 방향, 올려베기는 비스듬히, 결정타 횡베기는 화면의 수평선을 따른다. 화면 각도는 오른쪽이 0이고 아래가 양수다.
@@ -575,9 +580,22 @@ class EncounterApplication(MovementApplication):
                 self.primary_landing_id = None
                 self.camera_impact.trigger(("counter_landing", self.frame), (0, 1),
                                            amplitude_pixels=self.counter_feedback.settings.landing_shake_pixels)
-                if self.sound_player:
-                    self.sound_player.play("step", rate=.7)
+                self.play_sound("enemy_landing", fallback=("step", .7))
         self.counter_landings = waiting
+
+    def play_sound(self, name, *, fallback=None, gain=1):
+        """bank에 사건이 없으면 종전 대체음을 재생한다. 효과음이 꺼져 있으면 아무것도 하지 않는다.
+
+        사건을 재생했으면 True를 돌려준다.
+        """
+        if not self.sound_player:
+            return False
+        if name in self.sound_player.bank:
+            self.sound_player.play(name, gain=gain)
+            return True
+        if fallback is not None:
+            self.sound_player.play(fallback[0], rate=fallback[1])
+        return False
 
     def announce_melee_cues(self):
         """새로 신호 구간에 들어선 공격이 가까우면 경고음을 한 번 낸다."""
@@ -695,6 +713,7 @@ class EncounterApplication(MovementApplication):
             self.tonfa.reset()
         if self.sound_player:
             self.sound_player.play("boost")
+        self.play_sound("assault_charge")
         return True
 
     def equip_assault_weapon(self, kind):
@@ -805,8 +824,13 @@ class EncounterApplication(MovementApplication):
                                   heavy=heavy, scale=scale)
         self.finisher_effects.contact.emit(point, screen_axis, "metal", seed=self.frame + index)
         self.action_effects.emit("debris", point)
+        self.play_sound("debris")
         if not shotgun and self.sound_cues:
-            self.sound_cues.play_sword_impact(self.energy_level, metal_hit=hit_target.material == "metal")
+            # 전용 타격층(assault_hit·assault_final)이 겹치므로 기본 피격음을 낮춰 합이 넘치지 않게 한다.
+            final = index == len(settings.hits) - 1
+            gain = (ASSAULT_BASE_IMPACT_GAIN[final] if self.sound_player and "assault_hit" in self.sound_player.bank
+                    else 1)
+            self.sound_cues.play_sword_impact(self.energy_level, metal_hit=hit_target.material == "metal", gain=gain)
         self.combat_clock.hold(settings.hit_stops_seconds[index])
         if self.assault_rig:
             self.assault_rig.punch(index)
@@ -817,10 +841,15 @@ class EncounterApplication(MovementApplication):
         if self.sound_player:
             self.sound_player.play("gun_fire" if cast.motion == SHOTGUN_MOTION else f"swing_{index + 1}",
                                    energy_level=self.energy_level)
+        # 마지막 약타에서 결정타 직전까지 차오르는 상승음을 건다. 파일 앞 무음으로 결정타에 정점을 맞춘다.
+        if index == len(cast.settings.hits) - 2:
+            self.play_sound("assault_windup")
         hit_target = self.assault_target_in_reach(cast, index)
         if hit_target is None:
             return
         self.assault_impact(cast, index, hit_target)
+        # 약타가 이어질수록 전용 타격층을 키운다.
+        self.play_sound("assault_hit", gain=min(1.0, ASSAULT_HIT_GAIN_START + ASSAULT_HIT_GAIN_STEP * index))
         # 결정타 전에는 죽지 않는다.
         damage = min(cast.settings.hits[index][1], self.encounter.enemies[cast.target_id].health - 1)
         if damage > 0:
@@ -851,6 +880,7 @@ class EncounterApplication(MovementApplication):
         if self.sound_player:
             self.sound_player.play("hit_metal", energy_level=self.energy_level)
             self.sound_player.play("counter")
+        self.play_sound("assault_final")
         for enemy_id, outcome, damage in results:
             self.apply_finisher_result(cast, enemy_id, outcome, damage, center_m)
 
@@ -869,6 +899,7 @@ class EncounterApplication(MovementApplication):
             body = self.find_sword_target(enemy_id)
             if body is not None and outcome != "splash":
                 self.action_effects.emit("debris", body.center)
+                self.play_sound("debris")
         if damage > 0:
             self.apply_action_hit(enemy_id, damage)
         if outcome == "cripple":
@@ -886,13 +917,16 @@ class EncounterApplication(MovementApplication):
         self.finisher_effects.contact.emit_explosion(ground + Vec2(0, -46), (150, 110), seed=self.frame + 1)
         self.action_effects.emit("landing_dust", ground)
         self.camera_impact.trigger(("assault_aftermath", self.frame), (0, 1), amplitude_pixels=34)
-        if self.sound_player:
-            self.sound_player.play("step", rate=.6)
+        # 화면의 두 번째 폭발에 맞춘 전용 폭발음. 없으면 종전 착지·파편음을 쓴다.
+        if not self.play_sound("assault_aftermath"):
+            self.play_sound("enemy_landing", fallback=("step", .6))
+            self.play_sound("debris")
 
     def emit_break(self, target_id):
         target = self.targets_by_id.get(target_id)
         if target is not None:
             self.action_effects.emit_break(target.center, self.hud.break_color)
+            self.play_sound("break")
 
     def resolve_ultimate_defeats(self, target_ids):
         self.encounter.resolve_deferred_defeats(target_ids)

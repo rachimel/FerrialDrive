@@ -24,11 +24,13 @@ class MovementSoundCues:
         self.pebble_remaining_seconds = 0
         self.player.reset()
 
-    def play_sword_impact(self, energy_level, *, metal_hit):
+    def play_sword_impact(self, energy_level, *, metal_hit, gain=1):
+        """gain은 전용 타격층이 겹치는 연출(Break Assault)에서 기본 피격음을 낮출 때 쓴다."""
+        options = {"energy_level": energy_level} | ({"gain": gain} if gain != 1 else {})
         if not (metal_hit and self.metal_replaces_hit):
-            self.player.play("hit", energy_level=energy_level)
+            self.player.play("hit", **options)
         if metal_hit:
-            self.player.play("hit_metal", energy_level=energy_level)
+            self.player.play("hit_metal", **options)
 
     def update(self, delta_seconds, controller, steps, hits, *, prepare_before_seconds=0,
                energy_level=1, run_phase=None, scraping=False, dashing=False, dash_output=1, hit_materials=None):

@@ -56,8 +56,12 @@ def diffuse_tail(samples, sample_rate, recipe):
             reverberation[index+delay] += value*gain/norm
     reverberation = biquad(reverberation, sample_rate, "lowpass", recipe["damping_hz"])
     output = [value*wet for value in reverberation]
+    # dry 0이면 원음 없이 잔향 꼬리만 남겨 별도 레이어로 재생할 수 있다. 생략하면 종전처럼 원음을 그대로 더한다.
+    dry = recipe.get("dry", 1)
+    if not 0 <= dry <= 1:
+        raise ValueError("원음 혼합 값은 0~1이어야 한다.")
     for index, value in enumerate(samples):
-        output[index] += value
+        output[index] += value*dry
     fade = sample_rate*0.025
     return [value*min(1, (len(output)-1-index)/fade) for index, value in enumerate(output)]
 

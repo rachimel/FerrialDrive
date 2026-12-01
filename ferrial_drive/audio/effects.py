@@ -20,6 +20,7 @@ class SoundEffects:
         self.channels = ()
         self.random = Random(seed)
         self.previous_choices = {}
+        self.play_serial = 0
         self.time_seconds = 0.0
         self.last_played = {}
         self.play_counts = {}
@@ -83,12 +84,14 @@ class SoundEffects:
             if "tail_sample" in voice:
                 groups.setdefault(voice["tail_sample"], []).append((channel, voice))
         for sample, voices in groups.items():
-            newest_channel, newest = voices[-1]
-            old_volume = sum(voice["base_volume"] for _, voice in voices[:-1])
-            available = max(0, 128 * self.tail_mix_budgets[sample] - newest["base_volume"])
+            # 한 번의 play 호출이 시작한 레이어 전체를 가장 새 소리로 보고 함께 원래 음량을 유지한다.
+            newest_play = voices[-1][1]["play_serial"]
+            newest_volume = sum(voice["base_volume"] for _, voice in voices if voice["play_serial"] == newest_play)
+            old_volume = sum(voice["base_volume"] for _, voice in voices if voice["play_serial"] != newest_play)
+            available = max(0, 128 * self.tail_mix_budgets[sample] - newest_volume)
             tail_scale = min(1, available / max(1, old_volume))
             for channel, voice in voices:
-                target = voice["base_volume"] * (1 if channel == newest_channel else tail_scale)
+                target = voice["base_volume"] * (1 if voice["play_serial"] == newest_play else tail_scale)
                 current = voice["current_volume"]
                 ramp_seconds = 0.015 if target < current else 0.09
                 volume = target + (current - target) * exp(-delta_seconds / ramp_seconds)
@@ -118,6 +121,7 @@ class SoundEffects:
         if self.time_seconds - self.last_played.get(name, -float("inf")) < cooldown:
             return False
         played = False
+        self.play_serial += 1
         for index, layer in enumerate(self.bank[name]["layers"]):
             key = (name, index)
             layer_cooldown = layer.get("cooldown_seconds", 0)
@@ -153,7 +157,8 @@ class SoundEffects:
             # 기준 키는 파일명 또는 사건명이다. 사건명이면 같은 사건의 서로 다른 변주 파일이 한 기준을 공유한다.
             tail_key = selected if selected in self.tail_mix_budgets else name if name in self.tail_mix_budgets else None
             if not loop and tail_key is not None:
-                self.voices[channel].update(tail_sample=tail_key, base_volume=volume, current_volume=volume)
+                self.voices[channel].update(tail_sample=tail_key, base_volume=volume, current_volume=volume,
+                                            play_serial=self.play_serial)
             if layer_cooldown:
                 self.last_played[key] = self.time_seconds
             self.layer_counts[selected] = self.layer_counts.get(selected, 0) + 1

@@ -65,7 +65,7 @@ def main():
     parser.add_argument("--directory", type=Path, default=ROOT / "data/runtime/audio/training_cc0_v1")
     parser.add_argument("--output", type=Path, default=ROOT / "output/audio/cc0_review")
     parser.add_argument("--only", choices=("all", "mobility", "boost", "attacks", "contact", "gun", "gun-contact", "gun-explosion",
-                                           "missile"), default="all")
+                                           "missile", "impacts"), default="all")
     parser.add_argument("--channels", type=int, help="효과음 동시 재생 채널 수. 기본은 훈련장 설정")
     args = parser.parse_args()
     sys.path.insert(0, str(ROOT))
@@ -95,6 +95,20 @@ def main():
                 schedule.extend([(time, "gun_fire", {}), (time + .03, "gun_explosion", {})])
             report = {"single": record(player, args.output / "energy_explosion_single.wav", single, 2.4),
                       "overdrive": record(player, args.output / "energy_explosion_overdrive.wav", schedule, 3.2)}
+            report.update(play_counts=player.play_counts, layer_counts=player.layer_counts,
+                          dropped_layers=player.dropped_layers, channels=args.channels)
+            (args.output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return
+        if args.only == "impacts":
+            names = ("hit_metal", "gun_hit", "break", "enemy_landing", "debris")
+            if any(name not in player.bank for name in names):
+                raise ValueError("피격·Break·착지·파편 사건을 먼저 연결한다.")
+            single = [(0.2 + index * 1.4, name, {}) for index, name in enumerate(names)]
+            # 검 4연타와 같은 간격(0.28초)의 금속 피격 반복
+            combo = [(0.2 + index * .28, "hit_metal", {}) for index in range(4)]
+            report = {"single": record(player, args.output / "impacts_single.wav", single, 7.6),
+                      "metal_combo": record(player, args.output / "metal_hit_combo.wav", combo, 2.0)}
             report.update(play_counts=player.play_counts, layer_counts=player.layer_counts,
                           dropped_layers=player.dropped_layers, channels=args.channels)
             (args.output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
