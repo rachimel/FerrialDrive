@@ -10,7 +10,7 @@ from ferrial_drive.ui.adv_application import AdvApplication, OPENING_ART_DIR
 from ferrial_drive.ui.adv_tv_effect import OFF_TOTAL_SECONDS
 
 
-ART_PATH = OPENING_ART_DIR / "scene00_attack_layers_v30.png"
+ART_PATH = OPENING_ART_DIR / "scene00_attack_layers_v33.png"
 
 
 class AdvTvEffectRenderTests(unittest.TestCase):

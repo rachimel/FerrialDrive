@@ -462,6 +462,38 @@
 - **검증:** `tests/automated/test_adv*.py` 24개와 `tests/rendering/test_adv*.py` 2개(`FDRIVE_GPU_TESTS=1`)가 통과했다. 실제 `AdvApplication` 화면 캡처(`composite/ingame_v30_ko_beat3.png`)는 `v30_ko_beat3_tv.png`와 화소 차이 0이다.
 - **미확인:** 타이틀에서 시작하는 직접 플레이와 다른 해상도·언어의 화면은 확인하지 않았다. 작성 시점에는 커밋 전이다.
 
+## v31 외부 피드백 반영: 창살과 건물 지붕 (2026-12-02)
+
+- **요청:** 받은 피드백 “세로 창살이 아래는 2개인데 위는 1개”, 사용자 지적 “자동차 창살 연결 안 됨”, 받은 의견 “건물 지붕 구조가 이해가 안 된다”.
+- **건물 창살:** `wall3d.py`의 가운데 세로틀이 중간 가로틀까지만 있었다. 창 윗끝까지 올렸다. 왼쪽 가는 살은 위아래 모두 창 깊이에 가려지는 것이라 두었다.
+- **밴 창살:** 살을 받는 틀이 없이 몸체에서 띄워 그려 끝이 창틀과 어긋났다. `van3d.py`에 둘레 봉을 두르고 모든 살이 봉에서 끝나게 했으며 받침 6개로 창틀에 고정했다.
+- **건물 지붕:** 1.6 m 눈높이에서 올려다보면 보일 수 없는 길 쪽 경사면이 그려져, 벽에 붙은 차양이나 날개처럼 읽혔다. `rows.py`에서 왼쪽 줄(`out > 0`)만 평지붕의 난간벽과 덮개돌로 바꾸고 난간벽이 옆벽으로 꺾여 돌아가게 했다. 옛 지붕은 버리는 층에 그려 난수 흐름을 유지한다. 오른쪽 줄은 바꾸지 않았다. 왼쪽 줄의 박공·탑·굴뚝 장식은 함께 사라졌다.
+- **파일·검증:** `scene00_news_layers_v31.psd`와 `_preview.png`, 해시는 `_v31_hashes.txt`. 수정 전 소스는 `wall3d_v30.py.txt`, `van3d_v30.py.txt`, `rows_v30.py.txt`, `build_layers_v30.py.txt`. `FULL_CHECK=1`에서 레이어 242/242 일치, 병합 차이 0, 재합성 최대 차이 1. v30과 화소 차이가 14를 넘는 곳은 1.61%이며 차이 지도에서 밴 창, 왼쪽 줄 지붕, 근경 창살에 모여 있고 오른쪽 줄 상단은 0이다. v24·v29·v30 해시는 바뀌지 않았다. ADV 합성(`composite/v31_ko_beat3_tv.png`)을 확인했다.
+- **상태:** 게임 연결은 v30 그대로다. 피드백을 준 사람과 사용자의 확인 전이다.
+
+## v32 길 끝의 지붕 쐐기 제거 (2026-12-02)
+
+- **요청:** 사용자가 작은 캡처로 “이쪽만” 손보라고 했다. 정규화 상관(일치도 0.957)으로 v31 화면의 x 1449~1485, y 396~423임을 찾았다.
+- **원인:** 길 끝 건물 `TOWN`의 s=150, l -10.6~-6.0 건물은 몸통이 앞 건물 줄에 가려지고 우진각 지붕의 비스듬한 끝만 삐져나와, 뒤 박공집의 돌림띠를 덮는 갈색 쐐기로 보였다. v30에도 있었다.
+- **수정:** 그 건물의 지붕 종류만 `flat`(얇은 돌림띠)으로 바꿨다(`far3d.py`). 건물별 난수라 다른 건물은 바뀌지 않는다.
+- **파일·검증:** `scene00_news_layers_v32.psd`와 `_preview.png`, 해시는 `_v32_hashes.txt`. `FULL_CHECK=1`에서 레이어 242/242 일치, 병합 차이 0, 재합성 최대 차이 1. v31과 화소 차이가 3을 넘는 곳은 213화소이며 x 1459~1473, y 399~424 안이다. v30·v31 해시는 바뀌지 않았다. ADV 합성은 이번에 다시 하지 않았다.
+- **상태:** 게임 연결은 v30 그대로다. 사용자 확인 전이다.
+
+## v33 밴 창살 파손 (2026-12-02)
+
+- **요청:** 유리는 깨졌는데 창살이 멀쩡하다. 창살도 파손시키거나 창문을 온전하게 만든다.
+- **선택(AI):** 공격 흔적이 남는 장면이라 창살을 파손시키는 쪽을 골랐다.
+- **변경(`van3d.py`):** 유리의 충격 지점을 기준으로 살을 옆으로 벌리고 안쪽으로 민다. 큰 구멍 창은 가장 가까운 세로살을 끊어 두 끝을 어긋나게 하고 끝에 갈라진 금속 가시를 넣었다. 옆 세로살과 가로대도 휜다. 작은 구멍 창은 약하게 휜다. 처음의 부드러운 곡선은 철사처럼 보여 마디에서 각지게 꺾도록 바꿨다. 둘레 봉과 받침은 그대로다.
+- **파일·검증:** `scene00_news_layers_v33.psd`와 `_preview.png`, 해시는 `_v33_hashes.txt`. 수정 전 소스는 `van3d_v32.py.txt`, `build_layers_v32.py.txt`. `FULL_CHECK=1`에서 레이어 242/242 일치, 병합 차이 0, 재합성 최대 차이 1. v32와 화소 차이가 3을 넘는 곳은 0.649%이며 x 0~339, y 240~539 안이다. v30·v32 해시는 바뀌지 않았다. ADV 합성(`composite/v33_ko_beat3_tv.png`)을 확인했다.
+- **상태:** 게임 연결은 v30 그대로다. 사용자 확인 전이다.
+
+## v33 게임 연결 (2026-12-02)
+
+- **요청:** 사용자가 “v33 연결”을 선택했다. v31(건물·밴 창살, 왼쪽 줄 지붕)과 v32(길 끝 지붕 쐐기)의 수정이 함께 들어간다.
+- **변경:** v33 미리보기를 `data/runtime/adv/scene00_attack_layers_v33.png`(1920×1080, Git 제외, 원본과 해시 동일)로 복사했다. `docs/tutorial/scene_00.json`의 `opening.art`, `tests/rendering/test_adv_tv_effect_render.py`의 경로, `docs/tutorial/README.md`의 파일명을 v30 → v33으로 바꿨다. 기존 실행 이미지는 보존했다.
+- **검증:** `tests/automated/test_adv*.py` 24개와 `tests/rendering/test_adv*.py` 2개(`FDRIVE_GPU_TESTS=1`)가 통과했다. 실제 `AdvApplication` 화면 캡처(`composite/ingame_v33_ko_beat3.png`)는 `v33_ko_beat3_tv.png`와 화소 차이 0이다.
+- **미확인:** 타이틀에서 시작하는 직접 플레이와 다른 해상도·언어의 화면, 피드백을 준 사람의 재확인. 작성 시점에는 커밋 전이다.
+
 ## 조사 근거와 확인 상태
 
 - 참고: [Creative Bloq](https://creativebloq.com/ai/ai-art/how-to-spot-ai-images), [Keith Kisser](https://medium.com/@keithkisser/why-does-all-ai-art-look-like-that-f74e2a9e1c87), [Venngage](https://venngage.com/blog/ai-slop-in-design/), [iTechPost](https://www.itechpost.com/articles/123148/20240706/ai-art-detection-5-subtle-signs-identify-generated-illustrations.htm). 검색 결과 요약 기준이며 [arXiv 2406.08651](https://arxiv.org/abs/2406.08651) 원문은 크기 제한으로 미열람. 특징 목록의 완전성은 보장하지 않음.
