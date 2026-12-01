@@ -1,16 +1,19 @@
-"""타이틀 믹서에서 로컬 Atlas를 스트리밍한다."""
+"""타이틀 믹서에서 로컬 BGM을 반복 스트리밍한다. 타이틀은 Atlas, 교전은 Crystal Reverie다."""
 
 import ctypes as ct
 from pathlib import Path
 import warnings
 
 
-MUSIC = Path(__file__).resolve().parents[1] / "data/source/audio/sources/bgm/credit/Atlas.mp3"
+BGM_DIRECTORY = Path(__file__).resolve().parents[1] / "data/source/audio/sources/bgm"
+MUSIC = BGM_DIRECTORY / "credit/Atlas.mp3"
+COMBAT_MUSIC = BGM_DIRECTORY / "combat/Crystal Reverie.mp3"
 BASE_GAIN = .28
 
 
 class TitleMusic:
-    def __init__(self):
+    def __init__(self, path=MUSIC):
+        self.path = Path(path)
         self.handle = None
         self.lib = None
         self.scale = 1.0
@@ -27,7 +30,7 @@ class TitleMusic:
             self.lib.fd_volume(self.handle, BASE_GAIN * scale)
 
     def start(self, mixer):
-        if mixer is None or not MUSIC.is_file() or self.handle:
+        if mixer is None or not self.path.is_file() or self.handle:
             return
         self.lib = mixer.lib
         try:
@@ -40,9 +43,9 @@ class TitleMusic:
         open_music.restype = ct.c_void_p
         close_music.argtypes = [ct.c_void_p]
         close_music.restype = None
-        self.handle = open_music(mixer.engine, str(MUSIC), BASE_GAIN * self.scale)
+        self.handle = open_music(mixer.engine, str(self.path), BASE_GAIN * self.scale)
         if not self.handle:
-            warnings.warn("Atlas 음악을 열 수 없다.")
+            warnings.warn(f"음악을 열 수 없다: {self.path.name}")
 
     def close(self):
         if self.handle:

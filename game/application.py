@@ -22,7 +22,7 @@ from ferrial_drive.ui.title_menu import advance_menu_hover, submenu_buttons
 from .settings_menu import GameSettingsMenu, GameUiView
 from .title_background import RETURN_INTRO_RATE, TitleBackground
 from .title_intro import INPUT_READY_SECONDS
-from .title_music import TitleMusic
+from .title_music import COMBAT_MUSIC, TitleMusic
 from .ui_theme import adv_colors, apply_hud_theme
 
 
@@ -171,6 +171,7 @@ class GameApplication(EncounterApplication):
         self.grid = False
         self.title_background = TitleBackground()
         self.title_music = TitleMusic()
+        self.combat_music = TitleMusic(COMBAT_MUSIC)
         self.title_music_pending = True
         self.exit_fade_started = False
         self.skip_splash = False
@@ -304,6 +305,7 @@ class GameApplication(EncounterApplication):
                 if self.hud:
                     cleanup.callback(self.hud.graphics_settings.close_preview)
                 cleanup.callback(self.title_music.close)
+                cleanup.callback(self.combat_music.close)
                 cleanup.callback(self._close_adv)
 
     def _prepare_encounter(self):
@@ -411,6 +413,7 @@ class GameApplication(EncounterApplication):
             self.combat_collection.set_combat(True)
 
     def update(self, delta_seconds):
+        self._update_combat_music()
         if self.new_game_started_at is not None:
             now = perf_counter()
             if self.new_game_black_at is not None:
@@ -463,6 +466,15 @@ class GameApplication(EncounterApplication):
                     self._enter_adv(target)
                 else:
                     self._return_to_title()
+
+    def _update_combat_music(self):
+        """교전 화면에 있는 동안만 교전 BGM을 반복 재생한다. ADV·타이틀로 나가면 끈다."""
+        mixer = self.hud.menu_audio.mixer if self.hud and self.hud.menu_audio else None
+        if mixer is None or self.adv is not None or self.hud.scene != "combat" or self.encounter_view is None:
+            self.combat_music.close()
+            return
+        self.combat_music.set_scale(self.game_settings.channel_gain("music"))
+        self.combat_music.start(mixer)
 
     def draw(self):
         if self.new_game_started_at is not None:
