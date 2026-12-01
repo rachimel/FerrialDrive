@@ -1,0 +1,8 @@
+[
+  {"id":"meteor_flyby", "author":"humanoide9000", "page":"https://freesound.org/people/humanoide9000/sounds/329029/", "license":"CC0-1.0",
+   "file_suffix":".mp3", "representation":"public_hq_preview", "purpose":"미사일 발사 쉭·비행 통과음 재료"},
+  {"id":"charge_cannon", "author":"dpren", "page":"https://freesound.org/people/dpren/sounds/440147/", "license":"CC0-1.0",
+   "file_suffix":".mp3", "representation":"public_hq_preview", "purpose":"샷건·Break 에너지층 재료"},
+  {"id":"rocket_loop", "author":"qubodup", "page":"https://freesound.org/people/qubodup/sounds/146770/", "license":"CC0-1.0",
+   "file_suffix":".mp3", "representation":"public_hq_preview", "purpose":"미사일 비행 지속음 재료"}
+]

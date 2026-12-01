@@ -126,8 +126,12 @@ def layered_burst(sources, sample_rate, recipe):
             position = min(len(source) - 1, position)
             left = min(len(source) - 2, int(position))
             resized.append(source[left] + (source[left + 1] - source[left]) * (position - left))
-        signal = biquad(resized, sample_rate, "highpass", layer["highpass_hz"])
-        signal = biquad(signal, sample_rate, "lowpass", layer["lowpass_hz"])
+        # 키가 없거나 null이면 해당 필터를 생략해 원본 대역을 유지한다.
+        signal = resized
+        if layer.get("highpass_hz") is not None:
+            signal = biquad(signal, sample_rate, "highpass", layer["highpass_hz"])
+        if layer.get("lowpass_hz") is not None:
+            signal = biquad(signal, sample_rate, "lowpass", layer["lowpass_hz"])
         if "focus_start_hz" in layer:
             focused = biquad(signal, sample_rate, "bandpass", layer["focus_start_hz"],
                              end_frequency=layer["focus_end_hz"], q=layer.get("focus_q", 0.7))

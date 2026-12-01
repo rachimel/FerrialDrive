@@ -163,6 +163,27 @@ CC0 샘플의 자동 검사·창 없는 실행·청취 파일 기록과 사용�
 
 Heavy Whoosh는 `heavy_whoosh_sources.json`·`heavy_whoosh_processing.json`을 사용한다. 다운로드는 `sound-sources --manifest`, 가공은 `sound-effects --recipe`로 별도 명세를 지정한다. 출력은 `data/runtime/audio/user_audio/heavy_whoosh/`에 둔다. 기본 CC0 명세/출력과 섞지 않는다.
 
+## 미사일·이펙트 효과음 시안
+
+미사일 발사·비행 루프·폭발과 샷건·Break·착지·잔해의 CC0 시안이다. 게임 bank에는 아직 연결하지 않았다.
+
+- 원본: `missile_fx_sources.json`. humanoide9000 [meteor flyby](https://freesound.org/people/humanoide9000/sounds/329029/), dpren [SciFi Gun - Mega Charge Cannon](https://freesound.org/people/dpren/sounds/440147/), qubodup [Rocket Boost Engine Loop](https://freesound.org/people/qubodup/sounds/146770/), 모두 CC0. 공개 HQ MP3 미리듣기 표현이다. 기존 `jet_turbine`·`metal_pipe`·`mechanical`도 재료로 사용한다.
+- 가공: `missile_fx_processing.json`. `layered_burst`와 루프 가공만 사용한다. charge cannon의 타격 시작은 4.88초 부근이므로 타격층은 4.875초부터 자른다.
+- 현재 v2는 v1 대비 모든 레이어·루프의 피치를 0.8배로 낮추고 길이·오프셋·엔벨로프를 1.25배로 늘린다. 필터는 `highpass_hz`·`lowpass_hz`를 `null`로 두어 생략한다. 키를 생략한 종전 레시피는 기존 기본 대역을 유지한다. v1 레시피는 `data/runtime/audio/missile_fx_draft_v1/processing.json`에 보존한다.
+- 준비: `python automate/run.py sound-sources --manifest samples/sound_effects/missile_fx_sources.json --download`, `python automate/run.py sound-effects --recipe samples/sound_effects/missile_fx_processing.json --output data/runtime/audio/missile_fx_draft_v2 --format ogg --preview output/audio/missile_fx_draft_v2/all_drafts.wav`.
+- 무거운 폭발 v3: `missile_blast_heavy_a`·`_b`는 필터 없이 몸통 0.5배·저역 몸통 0.3배·럼블 약 0.45배로 낮추고 파열음 게인을 0.5로 줄인다. `_lp`는 같은 구조에 몸통·저역 몸통·럼블 레이어만 저역 통과(900/250/400 Hz, B는 1000/250/400 Hz)를 적용한다. `--only`로 네 항목만 `data/runtime/audio/missile_fx_draft_v3/`에 생성하며 청취 파일은 `output/audio/missile_fx_draft_v3/heavy_blasts.wav`다.
+- `--format ogg`는 `soundfile`의 Vorbis(품질 0.6)로 저장한다. 기본값은 WAV다. 연속 청취 파일은 WAV로 기록한다.
+- 자동 검사(클리핑·시작 지연·루프 이음매·OGG 디코딩)와 실제 청취·사용자 음색 승인은 구분한다. 현재 청취 승인 전이다.
+
+## MLRS 미사일 효과음 시안
+
+후방 미사일은 에너지 무기가 아니라 MLRS형 로켓이다. 에너지 캐논 재료를 쓰지 않고 실녹음 CC0 재료로 다시 만든 시안이다. 게임 bank에는 아직 연결하지 않았다.
+
+- 원본: `mlrs_sources.json`. Craig Smith [Red Library: Explosions](https://archive.org/details/Red_Library_Explosions)의 WAV 5개(R28-38·R29-59·R09-52·R30-01·R30-12), Kinoton [Firework Single Rocket #1](https://freesound.org/people/Kinoton/sounds/347163/), markedit [Fireworks.wav](https://freesound.org/people/markedit/sounds/158727/). 모두 CC0. Red Library는 1930~40년대 광학 녹음이며 에너지 99%가 약 1.6~2.1 kHz 아래에 있다.
+- 가공: `mlrs_processing.json`. 원래 피치·필터 없음. 폭발은 Red Library 단일 폭발 구간을 몸통으로, 근거리 불꽃놀이의 밝은 파열(77.86·19.91·37.51초)을 0.6 게인 crack 층으로 겹친다. `mlrs_blast_1_raw`는 crack 없는 비교본이다. 발사는 Kinoton 로켓 원구간(`_a`), 0.7배 피치(`_b`), 4발 연속 참고본(`_salvo`)이다.
+- 준비: `python automate/run.py sound-sources --manifest samples/sound_effects/mlrs_sources.json --download`, `python automate/run.py sound-effects --recipe samples/sound_effects/mlrs_processing.json --output data/runtime/audio/mlrs_draft_v1 --format ogg --preview output/audio/mlrs_draft_v1/all_drafts.wav`.
+- 자동 검사(클리핑·시작 지연·대역)와 실제 청취·사용자 음색 승인은 구분한다. 현재 청취 승인 전이다.
+
 ## 사용자 제공 VARCO 검 음원
 
 - 원본: `data/source/audio/sources/sword_swing/sword_swing(GEN_1).mp3`~`GEN_3`. 사용자 제공 생성 결과로 기록하며 CC0/CC BY로 재표기하지 않는다.
