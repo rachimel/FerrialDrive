@@ -12,7 +12,8 @@ from ferrial_drive.combat.hit_shockwaves import (
     MAX_ENERGY_PARTICLES, SWORD_ENERGY_PARTICLES, EnergyParticle, HitShockwaves)
 from ferrial_drive.combat.metal_debris import (
     DEBRIS_CORNERS, DEBRIS_START_HEIGHT_PIXELS, DebrisPiece, MetalDebris)
-from ferrial_drive.rendering.pico_energy_particles import ORB_BATCH_SIZE, pack_orb_rows
+from ferrial_drive.rendering.pico_energy_particles import ORB_BATCH_SIZE, pack_orb_rows, quad_index_buffer
+from ferrial_drive.rendering.pico_hit_shockwaves import SOFT_MESH, wave_index_buffer
 from ferrial_drive.rendering.pico_metal_debris import (
     PIECE_INDICES, PIECE_VERTICES, ROW_VALUES, VERTEX_DTYPE, _fill_debris, build_index_buffer, live_rows)
 
@@ -184,6 +185,27 @@ class MetalDebrisEquivalenceTests(unittest.TestCase):
         for capacity in (1, 2, 32, 160, 321):
             self.assertEqual(build_index_buffer(capacity).tolist(), reference_indices(capacity))
         self.assertEqual(build_index_buffer(160).dtype, np.int32)
+
+
+class WaveIndexEquivalenceTests(unittest.TestCase):
+    def test_quad_indices_match_the_python_generators(self):
+        for capacity in (1, 3, 16, 33, 64):
+            # 총탄 충격파: 사각형 capacity개, 오브 SDL 경로: 사각형 2*capacity개
+            old_gun = [index * 4 + corner for index in range(capacity) for corner in (0, 1, 2, 0, 2, 3)]
+            old_orb = [4*q+i for q in range(2*capacity) for i in (0, 1, 2, 0, 2, 3)]
+            self.assertEqual(quad_index_buffer(capacity).tolist(), old_gun)
+            self.assertEqual(quad_index_buffer(2 * capacity).tolist(), old_orb)
+
+    def test_soft_wave_indices_match_the_python_generator(self):
+        mesh_length, rails = len(SOFT_MESH), 3
+        segments = mesh_length // rails - 1
+        for capacity in (1, 2, 64, 128):
+            old = [wave * mesh_length + (segment + along) * rails + edge + radial
+                   for wave in range(capacity) for segment in range(segments) for edge in range(rails - 1)
+                   for along, radial in ((0, 0), (0, 1), (1, 1), (0, 0), (1, 1), (1, 0))]
+            new = wave_index_buffer(capacity, mesh_length, rails)
+            self.assertEqual(new.tolist(), old)
+            self.assertEqual(new.dtype, np.int32)
 
 
 class EnergyOrbEquivalenceTests(unittest.TestCase):
