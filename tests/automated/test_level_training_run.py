@@ -65,6 +65,9 @@ class TrainingRunTests(unittest.TestCase):
         for index, point in enumerate(course):
             self.assertNotIn("move_marker", self.run.director.completed)
             self.run.update(1 / 60, controller(point))
+            if index == 1:
+                # 마지막 지점 앞에서 출구 문을 미리 연다.
+                self.assertEqual(self.run.pop_gate_commands(), [("gate_start", True)])
         self.assertIn("move_marker", self.run.director.completed)
         self.assertEqual(self.run.pop_gate_commands(), [("gate_start", True)])
         inside = course[-1]

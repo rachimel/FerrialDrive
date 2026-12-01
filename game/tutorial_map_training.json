@@ -38,6 +38,7 @@
       "text": {"ko": "지정된 위치로 이동", "en": "Move to the marked point"},
       "course": "move_markers",
       "course_radius": 14,
+      "open_on_course": {"2": ["gate_start"]},
       "open_on_complete": ["gate_start"]
     },
     "dash": {
