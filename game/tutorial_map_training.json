@@ -54,9 +54,9 @@
       "course_radius": 30,
       "open_on_start": ["gate_training", "gate_arena"]
     },
-    "wave_assault": {"drop_wave": "assault", "text": {"ko": "소형 근접형 격파", "en": "Destroy the close-combat units"}, "defeat": ["A1", "A2", "A3", "A4"]},
-    "wave_gunner": {"drop_wave": "gunner", "text": {"ko": "소형 사격형 격파", "en": "Destroy the gunner units"}, "defeat": ["S1", "S2", "S3"]},
-    "wave_heavy": {"drop_wave": "heavy", "text": {"ko": "중형 격파", "en": "Destroy the medium units"}, "defeat": ["K1", "K2"]},
+    "wave_assault": {"drop_wave": "assault", "text": {"ko": "소형 근접형 격파", "en": "Destroy the close-combat units"}, "defeat": ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8"]},
+    "wave_gunner": {"drop_wave": "gunner", "text": {"ko": "소형 사격형 격파", "en": "Destroy the gunner units"}, "defeat": ["S1", "S2", "S3", "S4", "S5", "S6"]},
+    "wave_heavy": {"drop_wave": "heavy", "text": {"ko": "중형 격파", "en": "Destroy the medium units"}, "defeat": ["K1", "K2", "K3"]},
     "wave_humanoid": {"drop_wave": "humanoid", "text": {"ko": "인간형 격파", "en": "Destroy the humanoid unit"}, "defeat": ["H1"]},
     "gun_targets": {"drop_wave": "gun", "text": {"ko": "사격 표적 파괴", "en": "Destroy the shooting targets"}, "defeat": ["G1", "G2", "G3", "G4"]},
     "melee_targets": {"drop_wave": "melee", "text": {"ko": "근접 표적 파괴", "en": "Destroy the melee targets"}, "defeat": ["M1", "M2", "M3", "M4"]},
