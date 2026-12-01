@@ -15,6 +15,8 @@ from .numeric_runtime import configure_combat_blas
 
 ENEMY_KINDS = ("small", "medium", "humanoid")
 MIN_BATCH_ENEMIES = 8
+# 제압 타이머를 멈출 때 보장하는 남은 시간. 갱신 한 번에 풀리지 않을 만큼 크다.
+MIN_HELD_BREAK_SECONDS = .5
 
 
 def _movement_batch(count):
@@ -76,6 +78,8 @@ class EnemyProfile:
     cue_lead_seconds: float = 0
     strike_seconds: float = 0
     windup_hold_fraction: float = 0
+    # Break 상태에서 피니셔를 맞은 결과. 처치(kill) 또는 빈사(cripple)
+    finisher_result: str = "kill"
 
     def __post_init__(self):
         if self.kind not in ENEMY_KINDS:
@@ -90,6 +94,8 @@ class EnemyProfile:
                 raise ValueError(f"적 설정 {name}은 양수 유한값이다.")
         if self.fire_range_m < self.preferred_range_m:
             raise ValueError("사격 개시 거리는 유지 거리 이상이어야 한다.")
+        if self.finisher_result not in ("kill", "cripple"):
+            raise ValueError("피니셔 결과는 kill 또는 cripple이다.")
         if not isfinite(self.melee_windup_seconds) or self.melee_windup_seconds < 0:
             raise ValueError("근접 준비 시간은 0 이상의 유한값이다.")
         if self.cue_lead_seconds != 0 and not (
@@ -206,6 +212,7 @@ class EnemyEncounter:
         self.hit_events = []
         self.counter_events = []
         self._pending_throws = []
+        self._held_breaks = {}
         self.elapsed_seconds = 0
         self.reaction_elapsed_seconds = 0.
         self.result = "running"
@@ -595,6 +602,8 @@ class EnemyEncounter:
             cell_size = self._advance_enemies(step, first, last, cell_size)
             first = last
             self.elapsed_seconds += step
+            if self._held_breaks:
+                self._restore_held_breaks()
             if self._pending_throws:
                 self._apply_pending_throws()
         if self.broken_ids:
@@ -602,6 +611,58 @@ class EnemyEncounter:
                 if (enemy := self.enemies.get(enemy_id)) is None or not enemy.alive or enemy.phase != "break")
         return tuple(self.hits)
 
+
+    def hold_breaks(self, enemy_ids):
+        """피니셔 연출 동안 대상의 제압 타이머를 멈춘다. 남은 시간이 짧으면 최소 여유를 준다."""
+        self.release_held_breaks()
+        for enemy_id in enemy_ids:
+            enemy = self.enemies.get(enemy_id)
+            if enemy is not None and enemy.alive and enemy.phase == "break":
+                self._held_breaks[enemy_id] = max(enemy.remaining_seconds, MIN_HELD_BREAK_SECONDS)
+        self._restore_held_breaks()
+
+    def release_held_breaks(self):
+        self._held_breaks = {}
+
+    def _restore_held_breaks(self):
+        for enemy_id, held in self._held_breaks.items():
+            enemy = self.enemies.get(enemy_id)
+            if enemy is None or not enemy.alive or enemy.phase != "break":
+                continue
+            added = held - enemy.remaining_seconds
+            if added <= 0:
+                continue
+            enemy.remaining_seconds = held
+            # 쓰러짐 동작의 경과(지속 - 남은 시간)는 계속 흐르고 면역 시각도 같은 만큼 늦춘다.
+            enemy.break_duration_seconds += added
+            if enemy_id in self.break_immune_until:
+                self.break_immune_until[enemy_id] += added
+
+    def finisher_sweep(self, target_id, *, radius_m, splash_damage, cripple_health_ratio):
+        """결정타가 주 대상 주변에 주는 결과를 (적 ID, 결과, 피해) 순서로 반환한다.
+
+        Break 상태의 적만 체급별 처치·빈사를 받는다. 그 밖의 적은 죽지 않는 피해를 받는다.
+        주 대상은 항상 Break 상태로 취급하며 첫 항목이다.
+        """
+        target = self.enemies.get(target_id)
+        if target is None or not target.alive:
+            return []
+        center = target.position_m
+        nearby = sorted(((enemy.position_m - center).length, enemy.enemy_id) for enemy in self.enemies.values()
+                        if enemy.alive and enemy.enemy_id != target_id
+                        and (enemy.position_m - center).length <= radius_m + enemy.profile.radius_m)
+        results = []
+        for enemy_id in (target_id, *(enemy_id for _, enemy_id in nearby)):
+            enemy = self.enemies[enemy_id]
+            if enemy_id != target_id and enemy.phase != "break":
+                results.append((enemy_id, "splash", max(0, min(splash_damage, enemy.health - 1))))
+                continue
+            floor = ceil(enemy.profile.health * cripple_health_ratio)
+            if enemy.profile.finisher_result == "cripple" and enemy.health > floor:
+                results.append((enemy_id, "cripple", enemy.health - floor))
+            else:
+                results.append((enemy_id, "kill", enemy.health))
+        return results
 
     def _advance_projectiles(self, seconds, start, end):
         if not self.projectiles:

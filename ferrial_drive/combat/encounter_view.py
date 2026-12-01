@@ -52,6 +52,10 @@ class EncounterView:
         self.melee_strokes = []
         self.sprites = {}
         self.humanoid_mesh = None
+        # 피니셔에 붙잡혀 떠 있는 적과 확대 전 높이(픽셀). (적 ID, 높이) 또는 None
+        self.held_enemy = None
+        # 피니셔처럼 플레이어가 무적인 구간에는 근접 신호를 숨긴다.
+        self.show_melee_cues = True
         self.crowd_atlas = None
         self.crowd_arrays = None
         if resolve_crowd_backend()[0] == "arrays":
@@ -486,7 +490,7 @@ class EncounterView:
     def _draw_melee_cues(self, encounter, zoom):
         """카운터할 수 있는 근접 공격의 센서 섬광. 신호 직후 크게 터지고 타격까지 서서히 꺼진다."""
         r = self.primitives
-        for enemy in encounter.melee_cues():
+        for enemy in encounter.melee_cues() if self.show_melee_cues else ():
             profile = enemy.profile
             burst, fade = cue_glint(profile, enemy.remaining_seconds, MELEE_CUE_BURST_SECONDS)
             if fade <= 0:
@@ -556,6 +560,9 @@ class EncounterView:
                      ranged_effects=None):
         r = self.primitives
         mesh = self.humanoid_mesh
+        if self.held_enemy is not None:
+            # 본체만 띄우고 그림자는 접지점에 남긴다.
+            placed = self._lift_held_enemy(placed, zoom)
         if (ranged_effects is not None and mesh is not None and mesh.use_instances
                 and len(placed) >= 2 and placed[0][-1] == HUMANOID_MESH):
             if r.count:
@@ -585,6 +592,11 @@ class EncounterView:
             motions = r.stats["enemy_motions"]
             key = f"{kind}/{motion}"
             motions[key] = motions.get(key, 0) + count
+
+    def _lift_held_enemy(self, placed, zoom):
+        enemy_id, height = self.held_enemy
+        return [(row[0] - height * zoom, *row[1:]) if getattr(row[2], "enemy_id", None) == enemy_id else row
+                for row in placed]
 
     def _draw_crowd_bodies(self, rows, zoom, *, ranged_effects=None):
         r = self.primitives

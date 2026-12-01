@@ -51,9 +51,12 @@ class CounterFeedback:
     def reset(self):
         self.elapsed_seconds = None
         self.focus_m = None
+        self.peak_opacity = self.settings.flash_opacity
 
-    def start(self, focus_m):
+    def start(self, focus_m, *, flash_opacity=None):
+        """flash_opacity를 주면 이번 섬광만 그 세기로 낸다."""
         self.elapsed_seconds, self.focus_m = 0., focus_m
+        self.peak_opacity = self.settings.flash_opacity if flash_opacity is None else flash_opacity
 
     def update(self, real_seconds):
         if self.elapsed_seconds is None:
@@ -71,4 +74,4 @@ class CounterFeedback:
     def flash_opacity(self):
         if self.elapsed_seconds is None or self.elapsed_seconds >= self.settings.flash_seconds:
             return 0.
-        return self.settings.flash_opacity * (1 - self.elapsed_seconds / self.settings.flash_seconds) ** 2
+        return self.peak_opacity * (1 - self.elapsed_seconds / self.settings.flash_seconds) ** 2
