@@ -45,7 +45,7 @@ class AdvCampaign:
                 raise ValueError(f"ADV 전투 연결 오류: {route.scene.scene_id}")
             if route.stage not in (None, "map_training") or (route.stage and route.encounter):
                 raise ValueError(f"ADV 맵 훈련 연결 오류: {route.scene.scene_id}")
-            if route.on_defeat and not route.encounter:
+            if route.on_defeat and not (route.encounter or route.stage):
                 raise ValueError(f"ADV 패배 연결에 전투가 없다: {route.scene.scene_id}")
 
     @property

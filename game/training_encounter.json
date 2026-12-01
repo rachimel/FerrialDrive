@@ -6,8 +6,8 @@
     "sprite_scale": 1.25,
     "shared_frame_distance_m": 0,
     "enemy_primary_part_sprites": [
-      "../data/runtime/part_motion/enemy_shock_bot_r03/enemy_parts.json",
-      "../data/runtime/part_motion/enemy_shock_bot_r01/enemy_parts.json"
+      "../data/runtime/part_motion/enemy_combined_r03/enemy_parts.json",
+      "../data/runtime/part_motion/enemy_combined_r01/enemy_parts.json"
     ],
     "enemy_sprites": "../data/runtime/catalog/prerender/enemy_humanoid_shock_bot_r02/enemy_sprites.json"
   },
@@ -21,6 +21,9 @@
     "distance_m_by_kind": {"humanoid": 0.07}
   },
   "profiles": {
+    "eval_assault": {"name": "소형 근접형", "kind": "small", "health": 180, "radius_m": 1.5, "height_pixels": 24, "hit_radius_pixels": 24, "speed_mps": 38, "melee_reach_m": 7, "melee_damage": 35, "preferred_range_m": 1, "fire_range_m": 1.5, "shot_damage": 10, "projectile_speed_mps": 70, "projectile_range_m": 160, "windup_seconds": 0.32, "active_seconds": 0.14, "recovery_seconds": 0.65, "color": "#EBB66D", "melee_windup_seconds": 0.7, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6},
+    "eval_gunner": {"name": "소형 사격형", "kind": "small", "health": 180, "radius_m": 1.5, "height_pixels": 24, "hit_radius_pixels": 24, "speed_mps": 38, "melee_reach_m": 7, "melee_damage": 35, "preferred_range_m": 25, "fire_range_m": 80, "shot_damage": 10, "projectile_speed_mps": 70, "projectile_range_m": 160, "windup_seconds": 0.32, "active_seconds": 0.14, "recovery_seconds": 0.65, "color": "#EBB66D", "melee_windup_seconds": 0.7, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6},
+    "eval_heavy": {"name": "중형", "kind": "medium", "health": 480, "radius_m": 2.8, "height_pixels": 38, "hit_radius_pixels": 36, "speed_mps": 20, "melee_reach_m": 7, "melee_damage": 35, "preferred_range_m": 36, "fire_range_m": 95, "shot_damage": 45, "projectile_speed_mps": 80, "projectile_range_m": 180, "windup_seconds": 0.5, "active_seconds": 0.1, "recovery_seconds": 0.8, "color": "#C98A75", "melee_windup_seconds": 0.9, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6},
     "humanoid": {
       "name": "Shock Bot", "kind": "humanoid", "health": 1200,
       "radius_m": 2.5, "height_pixels": 48, "hit_radius_pixels": 34,

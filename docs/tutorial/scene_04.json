@@ -297,7 +297,10 @@
       {
         "kind": "narration",
         "text": "공격형 훈련 드론이 나타난다.",
-        "objective_start": "defense"
+        "objective_start": "defense",
+        "unlock": [
+          "guard"
+        ]
       },
       {
         "kind": "dialogue",
@@ -409,7 +412,10 @@
         "speaker": "로제",
         "text": "좋아. 이번에는 반격이다.",
         "display": "auto",
-        "objective_start": "counter"
+        "objective_start": "counter",
+        "unlock": [
+          "counter"
+        ]
       },
       {
         "kind": "dialogue",
@@ -461,7 +467,10 @@
         "speaker": "로제",
         "text": "지금이야! 들어가!",
         "display": "auto",
-        "objective_start": "break_assault"
+        "objective_start": "break_assault",
+        "unlock": [
+          "assault"
+        ]
       },
       {
         "kind": "narration",
@@ -778,7 +787,10 @@
       {
         "kind": "narration",
         "text": "An armed training drone appears.",
-        "objective_start": "defense"
+        "objective_start": "defense",
+        "unlock": [
+          "guard"
+        ]
       },
       {
         "kind": "dialogue",
@@ -890,7 +902,10 @@
         "speaker": "Rose",
         "text": "All right. Now counterattack.",
         "display": "auto",
-        "objective_start": "counter"
+        "objective_start": "counter",
+        "unlock": [
+          "counter"
+        ]
       },
       {
         "kind": "dialogue",
@@ -942,7 +957,10 @@
         "speaker": "Rose",
         "text": "Now! Get in there!",
         "display": "auto",
-        "objective_start": "break_assault"
+        "objective_start": "break_assault",
+        "unlock": [
+          "assault"
+        ]
       },
       {
         "kind": "narration",

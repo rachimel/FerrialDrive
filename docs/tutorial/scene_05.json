@@ -66,23 +66,38 @@
         "text": "빨리 준비해."
       },
       {
+        "kind": "cue",
+        "text": "목표: 종합 평가장으로 이동",
+        "when": "scripted_waves",
+        "objective_start": "arena_entry"
+      },
+      {
+        "kind": "narration",
+        "text": "플레이어가 평가장에 들어선다.",
+        "when": "scripted_waves",
+        "objective_wait": "arena_entry"
+      },
+      {
         "kind": "title_card",
         "text": "SIMULATION START"
       },
       {
         "kind": "narration",
         "text": "소형 근접형 기체가 진입한다.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "objective_start": "wave_assault"
       },
       {
         "kind": "narration",
         "text": "첫 번째 교전이 시작된다.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "objective_wait": "wave_assault"
       },
       {
         "kind": "narration",
         "text": "이후 원거리형 및 중형 기체가 순차적으로 투입된다.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "objective_start": "wave_gunner"
       },
       {
         "kind": "narration",
@@ -93,29 +108,46 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "야, 적 숫자만 세고 있지 마.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "display": "auto"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "지금 널 공격할 수 있는 놈부터 확인해.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "display": "auto"
+      },
+      {
+        "kind": "narration",
+        "text": "사격형 기체를 모두 격파한다.",
+        "when": "scripted_waves",
+        "objective_wait": "wave_gunner"
       },
       {
         "kind": "narration",
         "text": "중형 기체가 등장한다.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "objective_start": "wave_heavy"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "좋아. 계속해.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "display": "auto"
+      },
+      {
+        "kind": "narration",
+        "text": "중형 기체를 모두 격파한다.",
+        "when": "scripted_waves",
+        "objective_wait": "wave_heavy"
       },
       {
         "kind": "narration",
         "text": "마지막으로 인간형 적성 기체가 출현한다.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "objective_start": "wave_humanoid"
       },
       {
         "kind": "dialogue",
@@ -144,7 +176,8 @@
       {
         "kind": "narration",
         "text": "마지막 교전.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "objective_wait": "wave_humanoid"
       }
     ],
     "en": [
@@ -201,23 +234,38 @@
         "text": "Get ready."
       },
       {
+        "kind": "cue",
+        "text": "Objective: Move to the evaluation arena.",
+        "when": "scripted_waves",
+        "objective_start": "arena_entry"
+      },
+      {
+        "kind": "narration",
+        "text": "The player enters the arena.",
+        "when": "scripted_waves",
+        "objective_wait": "arena_entry"
+      },
+      {
         "kind": "title_card",
         "text": "SIMULATION START"
       },
       {
         "kind": "narration",
         "text": "Small close-combat units enter the arena.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "objective_start": "wave_assault"
       },
       {
         "kind": "narration",
         "text": "The first engagement begins.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "objective_wait": "wave_assault"
       },
       {
         "kind": "narration",
         "text": "Ranged and medium-class units are deployed in subsequent waves.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "objective_start": "wave_gunner"
       },
       {
         "kind": "narration",
@@ -228,29 +276,46 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Hey! Stop counting enemies.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "display": "auto"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Watch the ones that can actually hit you.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "display": "auto"
+      },
+      {
+        "kind": "narration",
+        "text": "All gunner units are destroyed.",
+        "when": "scripted_waves",
+        "objective_wait": "wave_gunner"
       },
       {
         "kind": "narration",
         "text": "A medium-class unit appears.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "objective_start": "wave_heavy"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Good. Keep it up.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "display": "auto"
+      },
+      {
+        "kind": "narration",
+        "text": "All medium units are destroyed.",
+        "when": "scripted_waves",
+        "objective_wait": "wave_heavy"
       },
       {
         "kind": "narration",
         "text": "Finally, a humanoid hostile unit enters the arena.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "objective_start": "wave_humanoid"
       },
       {
         "kind": "dialogue",
@@ -279,7 +344,8 @@
       {
         "kind": "narration",
         "text": "Final engagement.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "objective_wait": "wave_humanoid"
       }
     ]
   }

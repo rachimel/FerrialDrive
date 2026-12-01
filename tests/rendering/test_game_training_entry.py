@@ -115,6 +115,7 @@ class GameTrainingEntryTests(unittest.TestCase):
                         run.update(60, app.controller)
                 app._apply_training_hud()
                 snapshots[label] = snapshot(app)
+            snapshots["guard_on_at_melee"] = app.guard_enabled
             cooldown = app.hud.state.ultimate_cooldown_seconds
             app.perform_hud_action("ultimate")
             app.perform_hud_action("loadout")
@@ -137,10 +138,11 @@ class GameTrainingEntryTests(unittest.TestCase):
         self.assertFalse({"weapons", "ranged_card", "cursor"} & ranged["hidden"])
         self.assertTrue({"melee_card", "swap_slot", "ultimate"} <= ranged["hidden"])
         self.assertEqual(ranged["allows"], {"move", "attack"})
-        # 근접 훈련: 도검 카드와 무기 전환. 필살기·로드아웃 탭은 끝까지 숨긴다.
+        # 근접 훈련: 도검 카드와 무기 전환. 필살기·로드아웃 탭은 끝까지 숨긴다. 가드는 방어 훈련에서 연다.
         self.assertFalse({"melee_card", "swap_slot"} & melee["hidden"])
         self.assertEqual(melee["hidden"], {"ultimate", "loadout_tabs"})
-        self.assertEqual(melee["allows"], {"move", "attack", "swap", "guard"})
+        self.assertEqual(melee["allows"], {"move", "attack", "swap"})
+        self.assertFalse(snapshots["guard_on_at_melee"])
         self.assertEqual(snapshots["blocked"], (True, 0))
         # 평가 교전에서는 다시 모두 보이고 로드아웃 2세트로 돌아온다.
         after = snapshots["after"]

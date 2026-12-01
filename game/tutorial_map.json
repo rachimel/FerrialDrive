@@ -74,22 +74,31 @@
       "enemy_zone": "training_room",
       "clear_wins": false,
       "spawns": [
-        {"id": "G1", "profile": "training_target", "position": [847, 152]},
-        {"id": "G2", "profile": "training_target", "position": [950, 160]},
-        {"id": "G3", "profile": "training_target", "position": [795, 207]},
-        {"id": "G4", "profile": "training_target", "position": [905, 213]},
-        {"id": "M1", "profile": "training_target", "position": [812, 430]},
-        {"id": "M2", "profile": "training_target", "position": [925, 580]},
-        {"id": "M3", "profile": "training_target", "position": [830, 760]},
-        {"id": "M4", "profile": "training_target", "position": [925, 930]},
-        {"id": "D1", "profile": "training_drone", "position": [862, 298]}
+        {"id": "G1", "profile": "training_target", "position": [847, 152], "wave": "gun"},
+        {"id": "G2", "profile": "training_target", "position": [950, 160], "wave": "gun"},
+        {"id": "G3", "profile": "training_target", "position": [795, 207], "wave": "gun"},
+        {"id": "G4", "profile": "training_target", "position": [905, 213], "wave": "gun"},
+        {"id": "M1", "profile": "training_target", "position": [812, 430], "wave": "melee"},
+        {"id": "M2", "profile": "training_target", "position": [925, 580], "wave": "melee"},
+        {"id": "M3", "profile": "training_target", "position": [830, 760], "wave": "melee"},
+        {"id": "M4", "profile": "training_target", "position": [925, 930], "wave": "melee"},
+        {"id": "D1", "profile": "training_drone", "position": [862, 298], "wave": "drone"}
       ]
     },
     "evaluation": {
       "player_start": [1340, 245],
       "enemy_zone": "arena",
       "spawns": [
-        {"id": "H1", "profile": "humanoid", "position": [1420, 290]}
+        {"id": "A1", "profile": "eval_assault", "position": [1560, 400], "wave": "assault"},
+        {"id": "A2", "profile": "eval_assault", "position": [1680, 360], "wave": "assault"},
+        {"id": "A3", "profile": "eval_assault", "position": [1520, 600], "wave": "assault"},
+        {"id": "A4", "profile": "eval_assault", "position": [1660, 640], "wave": "assault"},
+        {"id": "S1", "profile": "eval_gunner", "position": [1760, 760], "wave": "gunner"},
+        {"id": "S2", "profile": "eval_gunner", "position": [1600, 860], "wave": "gunner"},
+        {"id": "S3", "profile": "eval_gunner", "position": [1780, 520], "wave": "gunner"},
+        {"id": "K1", "profile": "eval_heavy", "position": [1660, 300], "wave": "heavy"},
+        {"id": "K2", "profile": "eval_heavy", "position": [1700, 940], "wave": "heavy"},
+        {"id": "H1", "profile": "humanoid", "position": [1600, 600], "wave": "humanoid"}
       ]
     }
   }

@@ -45,7 +45,14 @@ class EvaluationPlacementTests(unittest.TestCase):
         settings["spawns"] = [dict(row) for row in self.placement.spawns]
         encounter = EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5,
                                    bounds_m=self.placement.enemy_bounds_m)
-        self.assertEqual(set(encounter.enemies), {"H1"})
+        # 평가 적은 모두 웨이브다. 대본 순서대로 투입하며 출현 위치는 평가장 안이어야 한다.
+        self.assertEqual(len(encounter.enemies), 0)
+        self.assertEqual(list(encounter.waves), ["assault", "gunner", "heavy", "humanoid"])
+        for wave in list(encounter.waves):
+            encounter.spawn_wave(wave)
+        self.assertEqual(set(encounter.enemies), {"A1", "A2", "A3", "A4", "S1", "S2", "S3", "K1", "K2", "H1"})
+        self.assertEqual({enemy.profile.kind for enemy in encounter.enemies.values()},
+                         {"small", "medium", "humanoid"})
 
     def training_encounter(self, count=None):
         placement = self.layout.encounters["training"]
@@ -55,7 +62,35 @@ class EvaluationPlacementTests(unittest.TestCase):
                                    bounds_m=placement.enemy_bounds_m)
         encounter.clear_wins = placement.clear_wins
         encounter.reset()
+        # 훈련 적은 모두 웨이브라 교전 시작 때는 없다. 목표가 부르는 순서대로 투입한다.
+        for wave in list(encounter.waves):
+            encounter.spawn_wave(wave)
         return encounter
+
+    def test_training_waves_spawn_on_demand_and_waves_block_victory(self):
+        placement = self.layout.encounters["training"]
+        settings = json.loads(GAME_ENCOUNTER.read_text(encoding="utf-8"))
+        settings["spawns"] = [dict(row) for row in placement.spawns]
+        encounter = EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5,
+                                   bounds_m=placement.enemy_bounds_m)
+        encounter.clear_wins = True
+        encounter.reset()
+        self.assertEqual(len(encounter.enemies), 0)
+        self.assertEqual(list(encounter.waves), ["gun", "melee", "drone"])
+        encounter.update_result()
+        self.assertEqual(encounter.result, "running")
+        self.assertEqual(encounter.spawn_wave("gun"), ["G1", "G2", "G3", "G4"])
+        for enemy_id in ("G1", "G2", "G3", "G4"):
+            encounter.damage_enemy(enemy_id, 10_000)
+        encounter.update_result()
+        self.assertEqual(encounter.result, "running")
+        for wave in list(encounter.waves):
+            for enemy_id in encounter.spawn_wave(wave):
+                encounter.damage_enemy(enemy_id, 10_000)
+        encounter.update_result()
+        self.assertEqual(encounter.result, "victory")
+        with self.assertRaises(KeyError):
+            encounter.spawn_wave("gun")
 
     def check_passive_until_engaged(self, encounter):
         player = self.layout.encounters["training"].player_start

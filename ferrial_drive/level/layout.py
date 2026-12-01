@@ -246,7 +246,9 @@ def load_layout(path):
         start = point(entry["player_start"])
         if not any(contains(candidate.polygon, start) for candidate in zones):
             raise ValueError(f"교전 {name}의 플레이어 시작점이 바닥 밖이다.")
-        spawns = tuple({"id": row["id"], "profile": row["profile"], "position_m": list(point(row["position"]))}
+        # `wave`가 있는 출현은 교전 시작 때 만들지 않고 진행이 그 웨이브를 부를 때 만든다.
+        spawns = tuple({"id": row["id"], "profile": row["profile"], "position_m": list(point(row["position"])),
+                        **({"wave": row["wave"]} if row.get("wave") else {})}
                        for row in entry["spawns"])
         clear_wins = entry.get("clear_wins", True)
         if type(clear_wins) is not bool or (clear_wins and not spawns):

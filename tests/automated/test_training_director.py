@@ -160,7 +160,8 @@ class TrainingDirectorTests(unittest.TestCase):
         director.advance()
         self.assertEqual(director.unlocked, {"core", "ranged"})
         self.assertEqual(TrainingDirector(beats, start=2).unlocked, {"core"})
-        self.assertEqual(TrainingDirector([beat("dialogue", "좋아.")]).unlocked, {"core", "ranged", "melee"})
+        self.assertEqual(TrainingDirector([beat("dialogue", "좋아.")]).unlocked,
+                         {"core", "ranged", "melee", "guard", "counter", "assault"})
 
     def test_invalid_time_is_rejected(self):
         director = TrainingDirector([beat("dialogue", "좋아.", display="auto")])
@@ -212,13 +213,41 @@ class Scene04TrainingTests(unittest.TestCase):
 
 
 class CampaignStageTests(unittest.TestCase):
-    def test_scene04_is_played_on_the_map(self):
+    def test_training_and_evaluation_are_played_on_the_map(self):
         from ferrial_drive.adv_campaign import AdvCampaign
 
         campaign = AdvCampaign(Path(__file__).resolve().parents[2] / "docs/tutorial/campaign.json")
         self.assertEqual(campaign.routes["scene_04"].stage, "map_training")
         self.assertEqual(campaign.routes["scene_04"].next_scene, "scene_05")
-        self.assertTrue(all(route.stage is None for key, route in campaign.routes.items() if key != "scene_04"))
+        evaluation = campaign.routes["scene_05"]
+        self.assertEqual((evaluation.stage, evaluation.encounter, evaluation.next_scene, evaluation.on_defeat),
+                         ("map_training", None, "scene_05_result", "scene_05_defeat"))
+        self.assertTrue(all(route.stage is None for key, route in campaign.routes.items()
+                            if key not in ("scene_04", "scene_05")))
+
+    def test_scene05_waves_follow_the_script_only_on_the_map(self):
+        scene = AdvScene.load(Path(__file__).resolve().parents[2] / "docs/tutorial/scene_05.json")
+        for language in ("ko", "en"):
+            with self.subTest(language=language):
+                director = TrainingDirector(scene.scripts[language], flags={"scripted_waves"})
+                started = []
+                for _ in range(200):
+                    started += director.pop_started()
+                    step = director.step
+                    if step.mode == "finished":
+                        break
+                    if step.mode == "adv":
+                        director.advance()
+                    elif step.mode in ("auto", "focus"):
+                        director.update(60)
+                    else:
+                        director.complete(step.objective)
+                self.assertTrue(director.finished)
+                self.assertEqual(started, ["arena_entry", "wave_assault", "wave_gunner", "wave_heavy",
+                                           "wave_humanoid"])
+                # ADV로 재생하면 웨이브 항목은 건너뛴다.
+                plain = TrainingDirector(scene.scripts[language])
+                self.assertEqual(plain.active, {})
 
     def test_stage_must_be_known_and_not_an_encounter(self):
         from ferrial_drive.adv_campaign import AdvCampaign

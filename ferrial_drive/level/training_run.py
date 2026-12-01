@@ -3,7 +3,8 @@
 목표 설정은 맵 옆의 `<맵 이름>_training.json`이다. 좌표는 맵과 같은 컨셉 그림 단위다.
 판정 조건은 도착 영역(`reach`), 지점을 차례로 밟는 코스(`course`: 맵의 점 목록 이름 또는 좌표, `course_radius`), 대시 뒤 부스트(`dash_then_boost`), 지정한 적 전멸(`defeat`),
 실행부가 알리는 사건(`event`: defense·counter·break·break_assault)이다. `engage_on_start`의 적은
-목표가 시작될 때 실행부가 움직이게 한다. `gate_cycle`은 목표가 진행되는 동안 게이트를 시간차를 두고
+목표가 시작될 때 실행부가 움직이게 한다. `drop_wave`는 목표가 시작될 때 실행부가 투입할 맵 배치의
+웨이브 이름이다(하늘에서 떨어져 등장). `gate_cycle`은 목표가 진행되는 동안 게이트를 시간차를 두고
 주기적으로 여닫는다(`gates`, `period_seconds`, `open_seconds`, `offsets_seconds`). 끝나면 `open_on_complete`로 연다.
 """
 
@@ -32,6 +33,7 @@ class TrainingObjective:
     course: tuple = ()  # 차례로 밟을 지점 (x, y) 월드 미터
     course_radius_m: float = 0.0  # 지점에 닿았다고 보는 지면 반지름
     gate_cycle: dict | None = None  # 진행 중 주기적으로 여닫을 게이트 설정(GateCycle 인자)
+    drop_wave: str = ""  # 시작할 때 투입할 맵 배치의 웨이브 이름
 
     def make_gate_cycle(self):
         return GateCycle(**self.gate_cycle) if self.gate_cycle else None
@@ -67,6 +69,25 @@ def load_training_checkpoints(map_path):
             raise ValueError(f"체크포인트 시작점이 유효하지 않다: {name}")
         checkpoints[name] = ((x - origin[0]) * scale, (y - origin[1]) * scale)
     return checkpoints
+
+
+def load_training_placements(map_path):
+    """씬 ID → 그 씬을 맵에서 플레이할 때 쓰는 맵 교전 배치 이름. 없는 씬은 `training`이다."""
+    return dict(read_json(training_path(map_path)).get("scene_placements", {}))
+
+
+def load_training_key_hints(map_path, language):
+    """기능 단계 이름 → (팝업 제목, ((키, ...), 설명) 목록). 설정이 없으면 빈 사전이다."""
+    hints = read_json(training_path(map_path)).get("key_hints", {})
+    title = hints.get("title", {}).get(language, "")
+    result = {}
+    for name, rows in hints.items():
+        if name == "title":
+            continue
+        if not rows or any(not row["keys"] or language not in row["text"] for row in rows):
+            raise ValueError(f"조작 안내에 키와 문구가 필요하다: {name}")
+        result[name] = (title, tuple((tuple(row["keys"]), row["text"][language]) for row in rows))
+    return result
 
 
 def load_training_objectives(map_path, gate_ids):
@@ -106,13 +127,13 @@ def load_training_objectives(map_path, gate_ids):
         objectives[objective_id] = TrainingObjective(
             objective_id, entry["text"], *gates, reach, bool(entry.get("dash_then_boost", False)),
             tuple(entry.get("defeat", ())), tuple(entry.get("engage_on_start", ())), event, entry.get("enemy", ""),
-            course, radius, cycle)
+            course, radius, cycle, entry.get("drop_wave", ""))
         objectives[objective_id].make_gate_cycle()  # 설정 검증
     return objectives
 
 
 class TrainingRun:
-    def __init__(self, beats, objectives, language, *, start=0):
+    def __init__(self, beats, objectives, language, *, start=0, flags=()):
         self.objectives = objectives
         self.language = language
         missing = ({value for beat in beats for value in (beat.objective_start, beat.objective_wait, beat.camera_focus)}
@@ -121,13 +142,15 @@ class TrainingRun:
             raise ValueError(f"훈련 설정에 없는 목표: {sorted(missing)}")
         if any(beat.camera_focus and not objectives[beat.camera_focus].course for beat in beats):
             raise ValueError("카메라로 비출 목표에는 코스가 필요하다.")
-        self.director = TrainingDirector(beats, start=start,
+        self.director = TrainingDirector(beats, start=start, flags=flags,
                                          focus_seconds=lambda objective: tour_seconds(len(objectives[objective].course)))
         self.start = start
         self.course_index = {}  # 코스 목표 id → 다음에 밟을 지점 번호
         self.gate_cycles = {}  # 진행 중인 목표 id → 여닫는 문 주기
         self.gate_commands = []  # 실행부가 pop_gate_commands()로 가져가는 (게이트 id, 열기)
         self.engage_commands = []  # 실행부가 pop_engage_commands()로 가져가 움직이게 할 적 id
+        self.wave_commands = []  # 실행부가 pop_wave_commands()로 가져가 투입할 웨이브 이름
+        self.dropped_waves = set()  # 이미 투입을 요청한 웨이브
         self.dashed = set()  # 대시를 쓴 dash_then_boost 목표
         self.latest = None  # 패널에 보여 줄 가장 최근에 시작한 진행 중 목표
         # 체크포인트부터 시작할 때 이미 끝난 목표의 결과: 바로 열어 둘 문과 쓰러뜨려 둘 적
@@ -198,6 +221,10 @@ class TrainingRun:
         commands, self.engage_commands = self.engage_commands, []
         return commands
 
+    def pop_wave_commands(self):
+        commands, self.wave_commands = self.wave_commands, []
+        return commands
+
     def pop_gate_commands(self):
         commands, self.gate_commands = self.gate_commands, []
         return commands
@@ -229,6 +256,11 @@ class TrainingRun:
             self.latest = objective_id
             self.gate_commands += [(gate, True) for gate in self.objectives[objective_id].open_on_start]
             self.engage_commands += list(self.objectives[objective_id].engage_on_start)
+            wave = self.objectives[objective_id].drop_wave
+            # 재시도로 목표를 다시 열어도 웨이브는 한 번만 투입한다.
+            if wave and wave not in self.dropped_waves:
+                self.dropped_waves.add(wave)
+                self.wave_commands.append(wave)
             cycle = self.objectives[objective_id].make_gate_cycle()
             if cycle is not None:
                 self.gate_cycles[objective_id] = cycle
