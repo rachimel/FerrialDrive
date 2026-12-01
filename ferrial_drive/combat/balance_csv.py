@@ -1,4 +1,4 @@
-"""본편과 독립 전투 테스트가 기본으로 읽는 밸런스 CSV 입력."""
+"""개발에서 설정 JSON 위에 덮어쓰는 밸런스 CSV 입력. 배포본은 CSV 없이 JSON을 쓴다."""
 
 import csv
 from math import isfinite
@@ -79,6 +79,11 @@ for index, name in enumerate(("sword_ultimate", "rail_ultimate")):
         BALANCE_FIELDS[f"{name}.overdrive.hit_count"] = (prefix + ("overdrive_hit_count",), int)
         for field in ("damage_multiplier", "hit_count_multiplier", "range_multiplier"):
             BALANCE_FIELDS[f"{name}.overdrive.{field}"] = (prefix + (f"overdrive_{field}",), float)
+
+
+def load_default_balance():
+    """기본 시트가 있으면 덮어쓸 수치를, 없으면(배포본) None을 반환한다."""
+    return load_combat_balance_csv(DEFAULT_BALANCE_CSV) if DEFAULT_BALANCE_CSV.is_file() else None
 
 
 def load_combat_balance_csv(path):

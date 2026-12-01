@@ -541,7 +541,7 @@
   "tonfa": {
     "damage": 76,
     "shotgun_damage": 60,
-    "reach_m": 50,
+    "reach_m": 25,
     "half_angle_degrees": 15,
     "hit_interval_seconds": 0.16
   },

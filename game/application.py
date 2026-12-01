@@ -9,7 +9,7 @@ from time import perf_counter, sleep
 
 from ferrial_drive.adv_campaign import AdvCampaign
 from ferrial_drive.adv_storage import AdvStorage
-from ferrial_drive.combat.balance_csv import DEFAULT_BALANCE_CSV, load_combat_balance_csv
+from ferrial_drive.combat.balance_csv import load_default_balance
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.continuation import ContinueSession
 from ferrial_drive.ui.components import Button, Rect
@@ -162,7 +162,7 @@ class GameApplication(EncounterApplication):
         if render_session is not None:
             self.render_driver = render_session.driver
         if "balance_overrides" not in options:
-            options["balance_overrides"] = load_combat_balance_csv(DEFAULT_BALANCE_CSV)
+            options["balance_overrides"] = load_default_balance()
         super().__init__(TRAINING_MOVEMENT_CONFIG,
                          encounter_path=GAME_DIRECTORY / "training_encounter.json", **options)
         self.config["hud"]["preset"] = str(GAME_DIRECTORY / "player_hud.json")
