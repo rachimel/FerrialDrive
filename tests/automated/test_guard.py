@@ -5,7 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, PropertyMock, patch
 
-from ferrial_drive.combat.balance_csv import DEFAULT_BALANCE_CSV, load_combat_balance_csv
+from ferrial_drive.combat.balance_csv import DEFAULT_BALANCE_CSV, load_combat_balance_csv, load_default_balance
+from automate.balance_export import apply_balance
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.combat.energy import EnergyAmount
 from ferrial_drive.combat.guard import GuardSettings, resolve_guard
@@ -162,17 +163,27 @@ class GuardBalanceCsvTests(unittest.TestCase):
 
 
 class DefaultBalanceCsvTests(unittest.TestCase):
-    def test_shipped_sheet_matches_the_json_except_intentional_tuning(self):
-        """시트가 다시 크게 어긋나면 본편에 그대로 적용되기 전에 알린다."""
-        base = MovementApplication(CONFIG, demo=True, mute=True).config
-        changed = []
-        for path, value in load_combat_balance_csv(DEFAULT_BALANCE_CSV).items():
-            node = base
-            for key in path:
-                node = node[key]
-            if node != value:
-                changed.append((path, node, value))
-        self.assertEqual(changed, [(("tonfa", "reach_m"), 50, 25.0)])
+    def test_release_json_matches_the_sheet(self):
+        """배포본은 JSON만 읽는다. 어긋나면 balance-export로 반영한다."""
+        text = CONFIG.read_bytes().decode("utf-8")
+        _, changes = apply_balance(text, load_combat_balance_csv(DEFAULT_BALANCE_CSV))
+        self.assertEqual(changes, [])
+
+    def test_export_changes_only_different_numbers_and_keeps_the_layout(self):
+        text = "\r\n".join(('{', '  "tonfa": {"damage": 76,   "reach_m": 50},', '  "levels": [[1, 2]]', '}', ''))
+        updated, changes = apply_balance(text, {("tonfa", "damage"): 76, ("tonfa", "reach_m"): 25.0,
+                                                ("levels", 0, 1): 2.5})
+        self.assertEqual(updated, text.replace("50", "25").replace("[1, 2]", "[1, 2.5]"))
+        self.assertEqual(len(changes), 2)
+
+    def test_export_rejects_a_path_missing_from_the_json(self):
+        with self.assertRaises(ValueError):
+            apply_balance('{"tonfa": {}}', {("tonfa", "reach_m"): 25.0})
+
+    def test_missing_default_sheet_uses_the_json(self):
+        with patch("ferrial_drive.combat.balance_csv.DEFAULT_BALANCE_CSV", Path("missing_balance.csv")):
+            self.assertIsNone(load_default_balance())
+            self.assertIsNone(self.launched_options()["balance_overrides"])
 
     def launched_options(self, *arguments):
         created = []

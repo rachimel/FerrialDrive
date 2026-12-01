@@ -109,3 +109,7 @@ python automate/run.py mcp -- --help
 `attachments[].local_rotation_quat`은 손 기준 파지 회전 `xyzw`를 유지한다. 연계 클립마다 같은 로컬 변환을 사용한다. 선택 `tracking`은 저장된 AnimSequence를 초 단위로 다시 평가해 검 본의 위치·회전·날 양끝을 기록한다. `bone`, `sample_hz`, 새 `Tools/unreal_pipeline/workspace/`의 `output`을 지정한다. 양끝은 `points_local_cm`으로 전달하거나 `blade_mesh`·`blade_axis_bind`로 실제 메시 정점에서 추출한다. 카메라별 좌표는 선택 `cameras`를 사용한다. 좌표계는 메카 component cm이며 게임 월드 좌표와 구분한다. `visual_phase_candidates`는 검토용 구간이고 확정 타격 판정이 아니다.
 
 `model_source.py`의 `inspect_surface`와 `surface_source.py`는 Blender 백그라운드에서 원본 해시를 고정해 표면을 조사/베이크한다. `unreal-surface`의 `operation=surface_import`는 이관 후보의 `surface.json`을 읽어 새 Unreal 재질·텍스처·형상·동일 Skeleton의 출력 메시를 만든다. 완료·실패 보고와 실제 재로딩/렌더 확인을 구분한다. 기본 형상 FBX의 재질 생성 기록만으로 표면 이관 완료를 주장하지 않는다. [표면·조명 인계 규약](../docs/ai-asset-pipeline/unreal_pipeline.md)을 따른다.
+
+## 밸런스 반영
+
+`python automate/run.py balance-export`는 `combat_balance.csv`의 수치를 배포용 설정 JSON에 반영한다. 달라진 숫자만 바꾸며 `--check`는 차이만 보고한다. [훈련장 명세](../docs/unit-tests/sword_movement.md)
