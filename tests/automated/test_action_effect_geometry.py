@@ -10,7 +10,7 @@ from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.rendering.combat_action_effects import CombatActionEffects
 from ferrial_drive.ui.pico_renderer import GEOMETRY_VERTEX_DTYPE, PicoRenderer
 
-from .legacy_action_effects import LegacyActionEffects
+from legacy_action_effects import LegacyActionEffects
 
 PHASES = (.05, .5, .93)
 
