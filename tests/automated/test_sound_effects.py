@@ -444,6 +444,7 @@ class SoundActionIntegrationTests(unittest.TestCase):
         self.app.perform_hud_action("ultimate")
         self.app.sound_player.play.assert_not_called()
         self.app.set_energy_level(3)
+        self.app.hud.set_energy_amount(self.app.hud.energy_amount.recover(100))
         self.app.perform_hud_action("ultimate")
         self.app.perform_hud_action("ultimate")
         self.app.sound_player.play.assert_called_once_with("ultimate")
@@ -457,6 +458,7 @@ class SoundActionIntegrationTests(unittest.TestCase):
 
     def test_ultimate_finisher_plays_once_with_the_last_sword_hit(self):
         self.app.set_energy_level(3)
+        self.app.hud.set_energy_amount(self.app.hud.energy_amount.recover(100))
         self.app.sword_targets = [SimpleNamespace(target_id="A", material="metal")]
         self.app.sound_cues = Mock()
         self.assertTrue(self.app.start_ultimate())

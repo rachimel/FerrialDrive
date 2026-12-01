@@ -67,6 +67,7 @@ class UltimateEffectBudgetParityTests(unittest.TestCase):
         app.bind_hud_world()
         app.aim = Mock(return_value=(1, 0))
         app.set_energy_level(3)
+        app.hud.set_energy_amount(app.hud.energy_amount.recover(100))
         self.assertTrue(app.start_ultimate())
         flashes = []
         app.ultimate_effects = Mock()

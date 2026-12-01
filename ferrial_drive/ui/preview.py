@@ -532,7 +532,8 @@ class HudPreview:
         amount = self.config.data["sample_actions"]["damage_target"] if amount is None else amount
         self.damage_targets(((target_id, amount),), carriers=carriers, overkill=overkill, popup_group=popup_group)
 
-    def damage_targets(self, hits, *, overkill=False, groups=None, carriers=None, popup_group=None):
+    def damage_targets(self, hits, *, overkill=False, groups=None, carriers=None, popup_group=None,
+                       absorb_energy=True):
         """개별 명중을 순서대로 확정하고 공통 카운터와 묶음 숫자는 프레임당 한 번 갱신한다."""
         count = total = 0
         single = self.damage_numbers.single
@@ -540,7 +541,7 @@ class HudPreview:
         changes = {}
         amounts = {}
         for target_id, amount in hits:
-            applied = self._apply_target_damage(target_id, amount, overkill, carriers, changes)
+            applied = self._apply_target_damage(target_id, amount, overkill, carriers, changes, absorb_energy)
             if not applied:
                 continue
             enemy = self.enemies[target_id]
@@ -568,7 +569,7 @@ class HudPreview:
                 groups.show(self.damage_numbers, amounts)
         return killed
 
-    def _apply_target_damage(self, target_id, amount, overkill, carriers, changes):
+    def _apply_target_damage(self, target_id, amount, overkill, carriers, changes, absorb_energy):
         enemy = self.enemies.get(target_id)
         if enemy is None or (not overkill and enemy["health"].current <= 0):
             return 0
@@ -590,7 +591,7 @@ class HudPreview:
                 self.lock_motion.select(None, None)
             else:
                 self.lock_motion.hit(target_id)
-        if previous_ratio > health.ratio:
+        if absorb_energy and previous_ratio > health.ratio:
             self.absorb(target_id=target_id, carriers=carriers)
         return int(applied)
 

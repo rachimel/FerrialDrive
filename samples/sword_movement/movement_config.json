@@ -555,20 +555,20 @@
   "ultimates": [
     {
       "progress_key": "sword",
-      "growth": {"max_level": 3, "energy_cost": 300, "base_chance": 0.12,
+      "growth": {"max_level": 3, "energy_cost": 400, "base_chance": 0.12,
                  "kill_bonus": 0.2, "pity_step": 0.08, "guaranteed_after_failures": 6},
       "timing": {"intro_seconds": 0.32, "spark_seconds": 0.13, "attack_seconds": 0.52,
                  "impact_delay_seconds": 0.80, "sheath_seconds": 0.50, "impact_seconds": 0.12, "recovery_seconds": 0.44,
                  "hit_effect_sweep_seconds": 0.36, "fade_out_seconds": 0.12},
       "levels": [
-        {"range_m": 100, "radius_m": 25, "travel_m": 100, "hit_count": 5, "damage_total": 460},
-        {"range_m": 115, "radius_m": 30, "travel_m": 115, "hit_count": 7, "damage_total": 840},
-        {"range_m": 130, "radius_m": 35, "travel_m": 130, "hit_count": 12, "damage_total": 1320}
+        {"range_m": 100, "radius_m": 18, "travel_m": 100, "hit_count": 5, "damage_total": 460},
+        {"range_m": 115, "radius_m": 21, "travel_m": 115, "hit_count": 7, "damage_total": 840},
+        {"range_m": 130, "radius_m": 25, "travel_m": 130, "hit_count": 12, "damage_total": 1320}
       ],
       "overdrive_damage_multiplier": 1.8181818181818181,
       "overdrive_hit_count_multiplier": 1.5,
       "overdrive_range_multiplier": 1.25,
-      "cooldown_seconds": 5,
+      "cooldown_seconds": 12,
       "invulnerable": true,
       "weapon_motion": "combo_03"
     },

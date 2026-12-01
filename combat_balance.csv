@@ -46,25 +46,25 @@ missile.damage_lv3,150,미사일 에너지 레벨 3 타격당 피해
 missile.overdrive_damage,200,미사일 Overdrive 타격당 피해
 missile.range_m,140,미사일 시험 사거리(m)
 missile.blast_radius_m,8,미사일 폭발 반경(m)
-sword_ultimate.cooldown_seconds,5,검 필살기 쿨다운(초)
-sword_ultimate.energy_cost,300,검 필살기 에너지 비용
+sword_ultimate.cooldown_seconds,12,검 필살기 쿨다운(초)
+sword_ultimate.energy_cost,400,검 필살기 에너지 비용
 sword_ultimate.base_chance,0.12,검 필살기 기본 성장 확률(0~1)
 sword_ultimate.kill_bonus,0.2,검 필살기 처치 시 가산 확률(0~1)
 sword_ultimate.pity_step,0.08,검 필살기 실패당 가산 확률(0~1)
 sword_ultimate.guaranteed_after_failures,6,검 필살기 확정 성장 전 누적 실패 횟수
 sword_ultimate.lv1.range_m,100,검 Lv1 캡슐 중심선 길이(m)
 sword_ultimate.lv1.travel_m,100,검 Lv1 실제 전진 거리(m)
-sword_ultimate.lv1.radius_m,25,검 Lv1 캡슐 반경(m)
+sword_ultimate.lv1.radius_m,18,검 Lv1 캡슐 반경(m)
 sword_ultimate.lv1.hit_count,5,검 Lv1 적당 타수
 sword_ultimate.lv1.damage_total,460,검 Lv1 적당 시험 총피해
 sword_ultimate.lv2.range_m,115,검 Lv2 캡슐 중심선 길이(m)
 sword_ultimate.lv2.travel_m,115,검 Lv2 실제 전진 거리(m)
-sword_ultimate.lv2.radius_m,30,검 Lv2 캡슐 반경(m)
+sword_ultimate.lv2.radius_m,21,검 Lv2 캡슐 반경(m)
 sword_ultimate.lv2.hit_count,7,검 Lv2 적당 타수
 sword_ultimate.lv2.damage_total,840,검 Lv2 적당 시험 총피해
 sword_ultimate.lv3.range_m,130,검 Lv3 캡슐 중심선 길이(m)
 sword_ultimate.lv3.travel_m,130,검 Lv3 실제 전진 거리(m)
-sword_ultimate.lv3.radius_m,35,검 Lv3 캡슐 반경(m)
+sword_ultimate.lv3.radius_m,25,검 Lv3 캡슐 반경(m)
 sword_ultimate.lv3.hit_count,12,검 Lv3 적당 타수
 sword_ultimate.lv3.damage_total,1320,검 Lv3 적당 시험 총피해
 rail_ultimate.cooldown_seconds,5,레일 필살기 쿨다운(초)

@@ -900,7 +900,8 @@ class MovementApplication:
                 priority_id=self.hud.selected_target_id)
             cast.hit_effect_end_seconds = max(cast.hit_effect_end_seconds, cast.elapsed_seconds + lifetime)
         if damage_hits:
-            cast.killed |= self.hud.damage_targets(damage_hits, overkill=True, groups=cast.damage_groups)
+            cast.killed |= self.hud.damage_targets(damage_hits, overkill=True, groups=cast.damage_groups,
+                                                       absorb_energy=False)
         if cast.damage_groups is not None and not cast.target_hit_schedule:
             cast.damage_groups.finish()
             cast.damage_groups = None

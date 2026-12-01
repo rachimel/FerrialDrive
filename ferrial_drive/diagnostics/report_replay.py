@@ -159,6 +159,9 @@ class ReportReplay:
         if command["ultimate"]:
             if not app.ultimate.can_cast(app.hud.state.hud.active_loadout_index, app.hud.energy_amount):
                 app.set_energy_level(3)
+                cost = app.ultimate.loadouts[app.hud.state.hud.active_loadout_index].growth.energy_cost
+                energy = app.hud.energy_amount
+                app.hud.set_energy_amount(energy.recover(max(0, cost - energy.amount)))
             accepted = bool(app.start_ultimate())
             self.actions.append([index + 1, "ultimate", accepted])
             if accepted:

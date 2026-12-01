@@ -332,6 +332,7 @@ class NewCombatActionsTests(unittest.TestCase):
                 app.target_hits = {"A": 0}
                 app.bind_hud_world()
                 app.set_energy_level(3)
+                app.hud.set_energy_amount(app.hud.energy_amount.recover(100))
                 expected = app.ultimate_colors[0]
                 if overdrive:
                     app.hud.config.data["v2"]["style"]["overdrive_red"] = [240, 57, 50]
@@ -350,6 +351,28 @@ class NewCombatActionsTests(unittest.TestCase):
                 self.assertEqual({wave.color for wave in app.hit_shockwaves.waves}, {expected})
                 self.assertEqual({orb.color for orb in app.hit_shockwaves.particles}, {expected})
 
+    def test_ultimate_hits_damage_targets_without_recovering_energy(self):
+        hud_config = ROOT / "samples/ui_unit_test_v2"
+        app = MovementApplication(CONFIG, demo=True, mute=True)
+        app.hud = app.hud_type(hud_config / "ui_config.json", hud_config / "hud_sample.json")
+        app.aim = Mock(return_value=(1, 0))
+        x, y = app.controller.position_m
+        position = (x + 40, y)
+        app.sword_targets = [SwordTarget("A", Vec2(*app.projection.project(position)), 20, position_m=position)]
+        app.target_hits = {"A": 0}
+        app.bind_hud_world()
+        app.set_energy_level(3)
+        app.hud.set_energy_amount(replace(app.hud.energy_amount, amount=500))
+        self.assertTrue(app.start_ultimate())
+        health_before = app.hud.enemies["A"]["health"].current
+
+        app.apply_ultimate_hits(app.move_ultimate(app.ultimate.cast.timing.impact_start_seconds))
+
+        self.assertLess(app.hud.enemies["A"]["health"].current, health_before)
+        self.assertEqual(app.hud.pending_recovery, [])
+        self.assertEqual(app.hud.collecting_orbs, [])
+        self.assertEqual(app.hud.energy_amount.amount, 500)
+
     def test_sword_ultimate_eases_travel_and_overdrive_expands_only_the_capsule(self):
         sword = MovementApplication(CONFIG, demo=True, mute=True).ultimate.loadouts[0]
         base = sword.attack_for(1)
@@ -364,7 +387,7 @@ class NewCombatActionsTests(unittest.TestCase):
             for distance_m in (50, 98.4375, 100):
                 cast.update(quarter_seconds)
                 self.assertAlmostEqual(cast.position.x, distance_m)
-        for position in (Vec2(40, 30), Vec2(140, 0)):
+        for position in (Vec2(40, 20), Vec2(140, 0)):
             self.assertFalse(normal_cast.touches_target(position, 0))
             self.assertTrue(boosted_cast.touches_target(position, 0))
 
