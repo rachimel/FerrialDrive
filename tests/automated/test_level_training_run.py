@@ -71,6 +71,49 @@ class TrainingRunTests(unittest.TestCase):
         self.run.complete("gun_targets")
         self.assertNotEqual(self.run.director.step.objective, "gun_targets")
 
+    def reach_wait(self, objective, alive=lambda enemy_id: True):
+        """앞선 목표를 모두 끝내고 `objective` 대기까지 간다."""
+        position = self.start
+        for _ in range(50):
+            step = self.skip_dialogue(position)
+            if step.objective == objective:
+                return step
+            self.run.complete(step.objective)
+        self.fail(f"{objective} 대기에 도달하지 못했다.")
+
+    def test_targets_complete_when_all_are_down(self):
+        self.reach_wait("gun_targets")
+        down = {"G1", "G2", "G3"}
+        self.run.update(1 / 60, controller(self.start), lambda enemy_id: enemy_id not in down)
+        self.assertNotIn("gun_targets", self.run.director.completed)
+        down.add("G4")
+        self.run.update(1 / 60, controller(self.start), lambda enemy_id: enemy_id not in down)
+        self.assertIn("gun_targets", self.run.director.completed)
+
+    def test_drone_engages_at_defense_and_events_count_only_while_active(self):
+        self.reach_wait("melee_targets")
+        self.run.pop_engage_commands()
+        self.run.notify("counter", "D1")  # 카운터 훈련 전의 반격은 인정하지 않는다.
+        self.run.complete("melee_targets")
+        step = self.skip_dialogue(self.start)
+        self.assertEqual(step.objective, "defense")
+        self.assertEqual(self.run.pop_engage_commands(), ["D1"])
+        self.assertTrue(self.run.wants("defense"))
+        self.run.notify("defense", "G1")  # 다른 적의 사건은 인정하지 않는다.
+        self.assertNotIn("defense", self.run.director.completed)
+        self.run.notify("defense", "D1", success=False)
+        self.assertIn("defense", self.run.director.completed)
+        self.assertNotIn("counter", self.run.director.completed)
+        texts = []
+        for _ in range(20):
+            step = self.run.director.step
+            if step.mode != "adv":
+                break
+            texts.append(step.beat.text)
+            self.run.advance()
+        self.assertIn("봤는데 왜 맞아?", texts)
+        self.assertNotIn("좋아. 공격은 제대로 읽었네.", texts)
+
     def test_adv_dialogue_freezes_time(self):
         self.assertEqual(self.run.director.step.mode, "adv")
         beat = self.run.director.step.beat

@@ -1,6 +1,6 @@
 """소형 근접·중형 사격·인간형 복합 교전. 거리 m·시간 초이며 창을 소유하지 않는다."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import ceil, hypot, isfinite, isqrt
 
 from .geometry import Vec2, _segment_circle_fraction, moving_circle_touches_polygon, segment_circle
@@ -80,6 +80,8 @@ class EnemyProfile:
     windup_hold_fraction: float = 0
     # Break 상태에서 피니셔를 맞은 결과. 처치(kill) 또는 빈사(cripple)
     finisher_result: str = "kill"
+    # 참이면 움직이거나 공격하지 않는다(훈련 표적, 깨우기 전의 훈련 드론). 피해·Break는 받는다.
+    passive: bool = False
 
     def __post_init__(self):
         if self.kind not in ENEMY_KINDS:
@@ -94,6 +96,8 @@ class EnemyProfile:
                 raise ValueError(f"적 설정 {name}은 양수 유한값이다.")
         if self.fire_range_m < self.preferred_range_m:
             raise ValueError("사격 개시 거리는 유지 거리 이상이어야 한다.")
+        if type(self.passive) is not bool:
+            raise ValueError("passive는 참·거짓이다.")
         if self.finisher_result not in ("kill", "cripple"):
             raise ValueError("피니셔 결과는 kill 또는 cripple이다.")
         if not isfinite(self.melee_windup_seconds) or self.melee_windup_seconds < 0:
@@ -313,6 +317,12 @@ class EnemyEncounter:
         if self.result != "running":
             self.projectiles.clear()
             self._pending_throws = []
+
+    def set_passive(self, enemy_id, passive):
+        """적을 멈춰 두거나 다시 움직이게 한다. 이동 속도·공격 거리를 기록에 다시 쓴다."""
+        enemy = self.enemies[enemy_id]
+        if enemy.profile.passive != passive:
+            enemy.profile = replace(enemy.profile, passive=passive)
 
     def carry(self, enemy_id, position_m):
         """연출이 적을 정해진 위치로 옮긴다. 교전 구역 안으로 제한하고 간격 격자를 함께 갱신한다."""

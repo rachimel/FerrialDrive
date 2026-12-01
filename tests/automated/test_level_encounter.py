@@ -47,6 +47,46 @@ class EvaluationPlacementTests(unittest.TestCase):
                                    bounds_m=self.placement.enemy_bounds_m)
         self.assertEqual(set(encounter.enemies), {"H1"})
 
+    def training_encounter(self, count=None):
+        placement = self.layout.encounters["training"]
+        settings = json.loads(GAME_ENCOUNTER.read_text(encoding="utf-8"))
+        settings["spawns"] = [dict(row) for row in placement.spawns][:count]
+        encounter = EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5,
+                                   bounds_m=placement.enemy_bounds_m)
+        encounter.clear_wins = placement.clear_wins
+        encounter.reset()
+        return encounter
+
+    def check_passive_until_engaged(self, encounter):
+        player = self.layout.encounters["training"].player_start
+        start = {key: (enemy.position_m.x, enemy.position_m.y) for key, enemy in encounter.enemies.items()}
+        for _ in range(120):
+            encounter.advance(1 / 60, player, player)
+        for key, enemy in encounter.enemies.items():
+            self.assertEqual((enemy.position_m.x, enemy.position_m.y), start[key])
+            self.assertEqual(enemy.phase, "move")
+        self.assertEqual(encounter.result, "running")
+        encounter.set_passive("D1", False)
+        target = (start["D1"][0] - 30, start["D1"][1])
+        for _ in range(60):
+            encounter.advance(1 / 60, target, target)
+        drone = encounter.enemies["D1"]
+        self.assertLess(drone.position_m.x, start["D1"][0] - 5)
+        self.assertEqual(encounter.enemies["G1"].position_m.x, start["G1"][0])
+
+    def test_training_enemies_stay_passive_until_the_drone_engages(self):
+        scalar = self.training_encounter(count=None)
+        if scalar.movement_batch is None:
+            self.check_passive_until_engaged(scalar)
+        else:
+            self.check_passive_until_engaged(scalar)
+            # 적이 8기 미만이면 Python 경로다. 드론과 표적 일부로 같은 규칙을 확인한다.
+            small = self.training_encounter(count=None)
+            small.settings["spawns"] = [row for row in small.settings["spawns"] if row["id"] in ("G1", "D1")]
+            small.reset()
+            self.assertIsNone(small.movement_batch)
+            self.check_passive_until_engaged(small)
+
     def test_unknown_zone_is_rejected(self):
         from tempfile import TemporaryDirectory
 
