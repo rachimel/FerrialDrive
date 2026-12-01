@@ -30,6 +30,7 @@ ROUTES = {
     "sound-project": "automate/audacity_project.py",
     "trail-texture": "automate/trail_texture.py",
     "hit-vfx-atlas": "automate/hit_vfx_atlas.py",
+    "od-blast-atlas": "automate/od_blast_atlas.py",
     "alpha-textures": "automate/alpha_textures.py",
     "atlas-compact": "automate/atlas_compact.py",
     "unreal-rig": "automate/unreal/prepare_units.py",

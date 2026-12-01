@@ -1400,7 +1400,8 @@ class MovementApplication:
                     continue
                 self.mark_target_hit(target_id)
                 target = self.find_sword_target(target_id)
-                self.gun_contact.emit(impact.position, impact.direction, target.material, seed=shot_id)
+                self.gun_contact.emit(impact.position, impact.direction, target.material, seed=shot_id,
+                                      overdrive=overdrive or impact.explosion_damage > 0)
                 if self.sound_player and not impact.explosion_damage:
                     self.sound_player.play("gun_hit")
                     if target.material in ("metal", "steel"):
@@ -1413,8 +1414,6 @@ class MovementApplication:
                     self.hud.damage_target(target_id, impact.damage, carriers=carriers)
                     self.apply_break_impact(target_id, impact_kind)
                 if impact.explosion_damage:
-                    self.gun_contact.emit_explosion(impact.position,
-                        self.projection.project((impact.explosion_radius_m, impact.explosion_radius_m)), seed=shot_id)
                     if self.sound_player:
                         self.sound_player.play("gun_explosion")
                     for nearby in explosion_targets(impact, target, targets, self.projection):

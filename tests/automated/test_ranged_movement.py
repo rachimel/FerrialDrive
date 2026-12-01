@@ -342,19 +342,21 @@ class MovementGunIntegrationTests(unittest.TestCase):
         self.assertEqual(before['D'], app.hud.enemies['D']['health'].current)
         self.assertEqual(before['A'], app.hud.enemies['A']['health'].current)
         self.assertEqual(app.hud.selected_target_id, 'A')
-        self.assertEqual(len(app.gun_contact.explosions), 1)
+        self.assertEqual(len(app.gun_contact.blasts), 1)
         self.assertEqual([c.args[0] for c in app.sound_player.play.call_args_list], ['gun_fire', 'gun_explosion'])
-        self.assertAlmostEqual(app.gun_contact.explosions[0].radii_pixels.x, 76.8)
+        self.assertTrue(app.gun_contact.hits[-1].overdrive)
+        # 총탄 폭발 표시는 에너지 폭발이 맡고, 고리 표시 목록은 쓰지 않는다.
+        self.assertFalse(app.gun_contact.explosions)
         self.assertEqual([wave.radius_pixels for wave in app.hit_shockwaves.waves if wave.source == 'gun'], [96])
         app.reset()
-        self.assertFalse(app.gun_contact.explosions)
+        self.assertFalse(app.gun_contact.blasts)
         self.assertEqual(app.gun_recoil.offset_pixels, (0, 0))
         self.assertEqual(app.gun.ammo, 60)
         app.weapon_animation.kind = 'ranged'
         app.sound_player.reset_mock()
         app.request_primary_attack()
         app.update_guns(.03, app.projection.project(app.controller.position_m))
-        self.assertFalse(app.gun_contact.explosions)
+        self.assertFalse(app.gun_contact.blasts)
         self.assertNotIn('gun_explosion', [c.args[0] for c in app.sound_player.play.call_args_list])
 
     def test_explosion_sound_follows_fired_projectile_after_overdrive_expires(self):
@@ -369,7 +371,7 @@ class MovementGunIntegrationTests(unittest.TestCase):
         self.assertFalse(app.hud.state.overdrive)
         app.sound_player.reset_mock()
         app.update_guns(.029, (root.x, root.y))
-        self.assertEqual(len(app.gun_contact.explosions), 1)
+        self.assertEqual(len(app.gun_contact.blasts), 1)
         self.assertEqual([c.args[0] for c in app.sound_player.play.call_args_list], ['gun_explosion'])
         self.assertEqual([wave.radius_pixels for wave in app.hit_shockwaves.waves if wave.source == 'gun'], [96])
 
@@ -641,8 +643,9 @@ class MovementGunIntegrationTests(unittest.TestCase):
             self.assertEqual(before - app.hud.enemies['B']['health'].current, damage)
             camera_setting = 'overdrive_hit_camera_pixels' if overdrive else 'hit_camera_pixels'
             self.assertEqual(app.camera_impact.active_amplitude_pixels, effects[camera_setting])
-            self.assertEqual(len(app.gun_contact.sparks), 10)
-            self.assertLess(app.gun_contact.sparks_per_hit, app.config['sword_effects']['contact_effects']['sparks_per_hit'])
+            # Overdrive는 에너지 폭발이 주역이라 직격 금속 불꽃을 덜어낸다.
+            self.assertEqual(len(app.gun_contact.sparks), 3 if overdrive else 10)
+            self.assertEqual(app.gun_contact.sparks_per_hit, 10)
             if overdrive:
                 self.assertEqual(app.gun.ammo, 0)
 

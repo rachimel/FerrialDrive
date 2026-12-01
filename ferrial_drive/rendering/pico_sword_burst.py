@@ -1,6 +1,6 @@
 """검 명중 충격파를 Numba 정점으로 계산해 층마다 한 번씩 제출한다.
 
-금속 파편 앞뒤로 나눠 그린다. 뒤는 직선 검광, 앞은 베인 틈 → 직각 파열 → 섬광 → 속도선·불티 순이다.
+금속 파편 앞뒤로 나눠 그린다. 뒤는 직선 검광(가로 쓸기), 앞은 베인 틈 → 직각 파열 → 섬광 → 속도선·불티 순이다.
 """
 
 import ctypes as ct
@@ -8,7 +8,7 @@ from math import atan2, cos, exp, pi, sin, sqrt, tau
 
 import numpy as np
 
-from ferrial_drive.combat.sword_burst import HEAVY, STREAK_COLORS, SWORD_BURST_SECONDS
+from ferrial_drive.combat.sword_burst import STREAK_COLORS, STRENGTHS, SWORD_BURST_SECONDS
 from .index_buffers import sequential_index_array
 
 try:
@@ -20,10 +20,10 @@ except ModuleNotFoundError as error:
 
 
 # 층 번호. 짝은 (가산 여부)로 정하며 번호 순서가 그리는 순서다.
-SMEAR_VEIL, SMEAR_CORE, SEAM, SEAM_RIM, BURST, HALO, STREAK, HOT = range(8)
-ADDITIVE_LAYERS = (False, True, False, True, False, True, False, True)
+SMEAR_VEIL, SMEAR_CORE, SEAM, BURST, HALO, STREAK, HOT = range(7)
+ADDITIVE_LAYERS = (False, True, False, False, True, False, True)
 BACK_LAYERS = (SMEAR_VEIL, SMEAR_CORE)
-FRONT_LAYERS = (SEAM, SEAM_RIM, BURST, HALO, STREAK, HOT)
+FRONT_LAYERS = (SEAM, BURST, HALO, STREAK, HOT)
 SMEAR_SECONDS = .22
 SMEAR_VEIL_COLOR = (196, 224, 255)
 LANCE_SECONDS = .13
@@ -31,15 +31,25 @@ LINE_SECONDS = .1
 SEAM_SECONDS = .24
 FLASH_SECONDS = .15
 EMBER_DRAG = 4.2
+# 벌어지는 어두운 틈. 베임선과 겹치는 한 겹만 두고 옅게 깐다.
+SEAM_GAP_COLOR = 14, 6, 3
+SEAM_GAP_ALPHA = .34
+# 흰 선은 베임선 하나만 남긴다. 쐐기·파열선·불티 심은 옅은 금색, 쐐기 몸통은 짙은 주황이다.
+PALE_GOLD = 255, 222, 138
+DEEP_GOLD = 255, 148, 42
 # 직선 띠 단면: (길이 위치, 폭 비율)
 BAND_PROFILE = ((0., 0.), (.3, .45), (.68, 1.), (.88, .66), (1., 0.))
-BIG_EMBERS = (HEAVY.ember_count + 10) // 11
-# 충격파 하나가 층마다 쓸 수 있는 최대 정점 수
+# 가로 쓸기가 베임보다 불티·검광이 많으므로 모든 강도의 최댓값으로 버퍼를 잡는다.
+MAX_SMEARS, MAX_LANCES, MAX_LINES, MAX_SEAM_SPARKS, MAX_STREAKS, MAX_EMBERS = (
+    max(getattr(strength, name) for strength in STRENGTHS)
+    for name in ("smear_count", "lance_count", "line_count", "seam_spark_count", "streak_count", "ember_count"))
+BIG_EMBERS = (MAX_EMBERS + 10) // 11
+# 충격파 하나가 층마다 쓸 수 있는 최대 정점 수. 큰 쐐기 둘을 더한 쐐기마다 세 겹이다.
 LAYER_VERTICES = (
-    HEAVY.smear_count * 48, HEAVY.smear_count * 48, 6 + 2 * 6, 2 * 6,
-    HEAVY.seam_spark_count * 6 + (HEAVY.lance_count + 2) * 12 + HEAVY.line_count * 6 + (HEAVY.lance_count + 2) * 6,
-    2 * 22 * 3 + BIG_EMBERS * 14 * 3, HEAVY.streak_count * 6 + HEAVY.ember_count * 6,
-    HEAVY.ember_count * 6 + 22 * 3,
+    MAX_SMEARS * 48, MAX_SMEARS * 48, 6,
+    MAX_SEAM_SPARKS * 6 + (MAX_LANCES + 2) * 18 + MAX_LINES * 6,
+    2 * 22 * 3 + BIG_EMBERS * 14 * 3, MAX_STREAKS * 6 + MAX_EMBERS * 6,
+    MAX_EMBERS * 6 + 22 * 3,
 )
 VERTEX_DTYPE = np.dtype({
     "names": ("x", "y", "red", "green", "blue", "alpha", "u", "v"),
@@ -137,22 +147,14 @@ def _fill_burst(vertices, cursor, view, header, lances, lines, seam_sparks, stre
               .72 * fade)
         _band(vertices, cursor, SMEAR_CORE, view, profile, bx, by, angle, tail + 10, reach * .96,
               width * size * .36 * (1 - u * .7), 255, 255, 255, .9 * fade)
-    # 벌어지는 베인 틈. 두 줄은 화면의 베임선을 따른다.
+    # 벌어지는 베인 틈. 화면의 베임선을 따른다.
     ax, ay = cos(cut), sin(cut)
-    nx, ny = -ay, ax
     if age < SEAM_SECONDS:
         u = age / SEAM_SECONDS
         half = (80 + 150 * min(1., age / .045)) * size * seam_scale
         gap = (3 + 34 * (1 - (1 - u) ** 3)) * size * seam_scale
-        thick = 6.5 * (1 - u) ** 1.3 * size * seam_scale
-        _lens(vertices, cursor, SEAM, view, x, y, cut, half * .8, gap * .78, 14, 6, 3,
-              .82 * (1 - _smooth((u - .35) / .65)))
-        for side in (-1, 1):
-            sx, sy = x + nx * side * gap, y + ny * side * gap
-            _lens(vertices, cursor, SEAM, view, sx, sy, cut, half * (1 - .25 * u), thick * 2.1, 255, 112, 30,
-                  .9 * (1 - u))
-            _lens(vertices, cursor, SEAM_RIM, view, sx, sy, cut, half * (1 - .3 * u) * .96, thick * .75,
-                  255, 244, 214, 1 - u * u)
+        _lens(vertices, cursor, SEAM, view, x, y, cut, half * .8, gap * .78, SEAM_GAP_COLOR[0], SEAM_GAP_COLOR[1],
+              SEAM_GAP_COLOR[2], SEAM_GAP_ALPHA * (1 - _smooth((u - .35) / .65)))
     half = (80 + 150 * min(1., age / .045)) * size * seam_scale
     gap = (3 + 34 * (1 - (1 - min(1., age / SEAM_SECONDS)) ** 3)) * size * seam_scale
     for i in range(len(seam_sparks)):
@@ -180,10 +182,11 @@ def _fill_burst(vertices, cursor, view, header, lances, lines, seam_sparks, stre
                 _wedge(vertices, cursor, BURST, view, x, y, angle, tail - 5, reach + 12, w + 3.2, .22,
                        22, 14, 8, .7 * (1 - u * .6))
             elif part == 1:
-                _wedge(vertices, cursor, BURST, view, x, y, angle, tail, reach, w, .22, 255, 206, 110, 1.)
+                _wedge(vertices, cursor, BURST, view, x, y, angle, tail, reach, w, .22,
+                       DEEP_GOLD[0], DEEP_GOLD[1], DEEP_GOLD[2], 1.)
             else:
                 _wedge(vertices, cursor, BURST, view, x, y, angle, tail + 3, reach * .93, w * .52, .22,
-                       255, 255, 246, 1.)
+                       PALE_GOLD[0], PALE_GOLD[1], PALE_GOLD[2], 1.)
         if part == 1:
             for i in range(len(lines)):
                 local = age - lines[i, 4]
@@ -193,7 +196,7 @@ def _fill_burst(vertices, cursor, view, header, lances, lines, seam_sparks, stre
                 head = (lines[i, 1] + lines[i, 2] * (1 - (1 - u) ** 2) + 40 * u) * size
                 tail = head - lines[i, 2] * size * (1 - u)
                 _wedge(vertices, cursor, BURST, view, x, y, lines[i, 0], tail, head, lines[i, 3] * (1 - u * .6),
-                       .75, 255, 240, 205, 1 - u * .5)
+                       .75, PALE_GOLD[0], PALE_GOLD[1], PALE_GOLD[2], 1 - u * .5)
     # 접점 섬광
     if age < FLASH_SECONDS:
         u = age / FLASH_SECONDS
@@ -239,7 +242,7 @@ def _fill_burst(vertices, cursor, view, header, lances, lines, seam_sparks, stre
         _wedge(vertices, cursor, STREAK, view, head_x, head_y, direction, -stretch, extent * 1.2, extent, .78,
                255, green, blue, alpha)
         _wedge(vertices, cursor, HOT, view, head_x, head_y, direction, -stretch * .45, extent * .8, extent * .45,
-               .72, 255, 250, 232, alpha)
+               .72, PALE_GOLD[0], PALE_GOLD[1], PALE_GOLD[2], alpha)
         if embers[i, 7] > 0:
             _glow(vertices, cursor, HALO, view, head_x, head_y, extent * 3.6, 14, 255, max(90, green - 40), 60,
                   .5 * alpha)
