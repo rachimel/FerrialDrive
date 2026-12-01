@@ -4,7 +4,7 @@
   "scripts": {
     "ko": [
       {
-        "kind": "location",
+        "kind": "title_card",
         "text": "루비아 공화국군\n모병센터"
       },
       {
@@ -103,7 +103,7 @@
     ],
     "en": [
       {
-        "kind": "location",
+        "kind": "title_card",
         "text": "Luvia Republican Armed Forces\nRecruitment Center"
       },
       {

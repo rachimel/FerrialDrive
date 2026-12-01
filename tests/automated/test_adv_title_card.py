@@ -1,4 +1,4 @@
-"""ADV 장소 자막의 시간표와 장면 데이터를 검사한다."""
+"""ADV 제목 카드의 시간표와 장면 데이터를 검사한다."""
 
 import json
 import tempfile
@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from ferrial_drive.adv_scene import AdvScene
-from ferrial_drive.ui.adv_location_title import EXIT_SECONDS, START_DELAY_SECONDS, LocationTitle
+from ferrial_drive.ui.adv_title_card import EXIT_SECONDS, START_DELAY_SECONDS, TitleCard
 
 
 TUTORIAL = Path(__file__).resolve().parents[2] / "docs" / "tutorial"
@@ -17,9 +17,9 @@ def visible_text(title):
     return "".join(glyph.character for glyph in title.glyphs() if glyph.opacity)
 
 
-class AdvLocationTitleTests(unittest.TestCase):
+class AdvTitleCardTests(unittest.TestCase):
     def test_types_lines_in_order(self):
-        title = LocationTitle(TEXT)
+        title = TitleCard(TEXT)
         self.assertEqual(visible_text(title), "")
         title.advance(START_DELAY_SECONDS + 0.13)
         self.assertEqual(visible_text(title), "몇 ")
@@ -31,13 +31,13 @@ class AdvLocationTitleTests(unittest.TestCase):
         self.assertEqual(visible_text(title), TEXT.replace("\n", ""))
 
     def test_finish_typing_clears_highlight(self):
-        title = LocationTitle(TEXT)
+        title = TitleCard(TEXT)
         title.finish_typing()
         self.assertEqual(visible_text(title), TEXT.replace("\n", ""))
         self.assertFalse(any(glyph.hot for glyph in title.glyphs()))
 
     def test_exit_fades_upward_from_left(self):
-        title = LocationTitle(TEXT)
+        title = TitleCard(TEXT)
         title.start_exit()
         self.assertIsNone(title.cursor())
         title.advance(EXIT_SECONDS / 2)
@@ -52,7 +52,7 @@ class AdvLocationTitleTests(unittest.TestCase):
         self.assertEqual(visible_text(title), "")
 
     def test_second_exit_request_keeps_progress(self):
-        title = LocationTitle(TEXT)
+        title = TitleCard(TEXT)
         title.start_exit()
         title.advance(0.2)
         title.start_exit()
@@ -63,11 +63,20 @@ class AdvLocationTitleTests(unittest.TestCase):
             scene = AdvScene.load(TUTORIAL / f"scene_0{number}.json")
             for beats in scene.scripts.values():
                 self.assertEqual((beats[0].kind, len(beats[0].text.split("\n"))),
-                                 ("location", line_count), scene.scene_id)
+                                 ("title_card", line_count), scene.scene_id)
 
-    def test_rejects_empty_location_line(self):
+    def test_title_cards_match_between_languages(self):
+        expected = {"00": [16], "01": [0], "02": [0], "03": [0], "04": [0, 14, 32, 51],
+                    "05": [0, 11], "05_result": [], "06": [0, 32, 33]}
+        for number, positions in expected.items():
+            scene = AdvScene.load(TUTORIAL / f"scene_{number}.json")
+            for language, beats in scene.scripts.items():
+                found = [index for index, beat in enumerate(beats) if beat.kind == "title_card"]
+                self.assertEqual(found, positions, (number, language))
+
+    def test_rejects_empty_title_card_line(self):
         document = {"id": "probe", "revision": 1,
-                    "scripts": {"ko": [{"kind": "location", "text": "몇 주 후\n\n벨란"}]}}
+                    "scripts": {"ko": [{"kind": "title_card", "text": "몇 주 후\n\n벨란"}]}}
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "scene.json"
             path.write_text(json.dumps(document), encoding="utf-8")

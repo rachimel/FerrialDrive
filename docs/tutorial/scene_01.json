@@ -8,7 +8,7 @@
   "scripts": {
     "ko": [
       {
-        "kind": "location",
+        "kind": "title_card",
         "text": "몇 주 후\n루비아 공화국 국경 인근\n도시 벨란"
       },
       {
@@ -121,7 +121,7 @@
     ],
     "en": [
       {
-        "kind": "location",
+        "kind": "title_card",
         "text": "Several weeks later\nVelan, a major city near the border\nof the Luvia Republic"
       },
       {

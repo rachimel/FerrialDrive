@@ -4,7 +4,7 @@
   "scripts": {
     "ko": [
       {
-        "kind": "location",
+        "kind": "title_card",
         "text": "잠시 후\n제3훈련구역"
       },
       {
@@ -71,8 +71,8 @@
         "text": "알아들었으면 훈련을 개시한다."
       },
       {
-        "kind": "cue",
-        "text": "TRAINING 01 — BASIC MOVEMENT"
+        "kind": "title_card",
+        "text": "TRAINING 01\nBASIC MOVEMENT"
       },
       {
         "kind": "narration",
@@ -154,8 +154,8 @@
         "text": "좋아. 다음."
       },
       {
-        "kind": "cue",
-        "text": "TRAINING 02 — WEAPON CONTROL"
+        "kind": "title_card",
+        "text": "TRAINING 02\nWEAPON CONTROL"
       },
       {
         "kind": "narration",
@@ -244,8 +244,8 @@
         "text": "좋아. 다음."
       },
       {
-        "kind": "cue",
-        "text": "TRAINING 03 — DEFENSIVE CONTROL"
+        "kind": "title_card",
+        "text": "TRAINING 03\nDEFENSIVE CONTROL"
       },
       {
         "kind": "narration",
@@ -429,7 +429,7 @@
     ],
     "en": [
       {
-        "kind": "location",
+        "kind": "title_card",
         "text": "Shortly afterward\nTraining Sector Three"
       },
       {
@@ -496,8 +496,8 @@
         "text": "If you understand, we begin now."
       },
       {
-        "kind": "cue",
-        "text": "TRAINING 01 — BASIC MOVEMENT"
+        "kind": "title_card",
+        "text": "TRAINING 01\nBASIC MOVEMENT"
       },
       {
         "kind": "narration",
@@ -579,8 +579,8 @@
         "text": "Fine. Next."
       },
       {
-        "kind": "cue",
-        "text": "TRAINING 02 — WEAPON CONTROL"
+        "kind": "title_card",
+        "text": "TRAINING 02\nWEAPON CONTROL"
       },
       {
         "kind": "narration",
@@ -669,8 +669,8 @@
         "text": "Good. Next."
       },
       {
-        "kind": "cue",
-        "text": "TRAINING 03 — DEFENSIVE CONTROL"
+        "kind": "title_card",
+        "text": "TRAINING 03\nDEFENSIVE CONTROL"
       },
       {
         "kind": "narration",

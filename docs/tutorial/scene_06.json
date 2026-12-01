@@ -8,7 +8,7 @@
   "scripts": {
     "ko": [
       {
-        "kind": "location",
+        "kind": "title_card",
         "text": "훈련 종료 후\n통로"
       },
       {
@@ -160,11 +160,11 @@
         "text": "화면 암전."
       },
       {
-        "kind": "cue",
-        "text": "MISSION 00 — F.N.G."
+        "kind": "title_card",
+        "text": "MISSION 00\nF.N.G."
       },
       {
-        "kind": "cue",
+        "kind": "title_card",
         "text": "COMPLETE"
       },
       {
@@ -174,7 +174,7 @@
     ],
     "en": [
       {
-        "kind": "location",
+        "kind": "title_card",
         "text": "After training\nCorridor"
       },
       {
@@ -326,11 +326,11 @@
         "text": "Fade to black."
       },
       {
-        "kind": "cue",
-        "text": "MISSION 00 — F.N.G."
+        "kind": "title_card",
+        "text": "MISSION 00\nF.N.G."
       },
       {
-        "kind": "cue",
+        "kind": "title_card",
         "text": "COMPLETE"
       },
       {

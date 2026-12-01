@@ -9,7 +9,7 @@
   "scripts": {
     "ko": [
       {
-        "kind": "location",
+        "kind": "title_card",
         "text": "루비아 공화국군\n페리얼 운용 훈련시설"
       },
       {
@@ -201,7 +201,7 @@
     ],
     "en": [
       {
-        "kind": "location",
+        "kind": "title_card",
         "text": "Luvia Republican Armed Forces\nFerrial Operator Training Facility"
       },
       {

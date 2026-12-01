@@ -15,8 +15,8 @@ from ferrial_drive.animation import smooth_step
 from ferrial_drive.audio.adv_beep import PicoAdvBeep
 from ferrial_drive.ui.adv_dialogue_controls import AdvDialogueControls
 from ferrial_drive.ui.adv_fonts import DialogueFont, DialogueFonts, FontFace
-from ferrial_drive.ui.adv_location_title import (
-    FONT_FILES as LOCATION_FONT_FILES, FONT_SIZES as LOCATION_FONT_SIZES, LocationTitle, draw_location_title,
+from ferrial_drive.ui.adv_title_card import (
+    FONT_FILES as TITLE_CARD_FONT_FILES, FONT_SIZES as TITLE_CARD_FONT_SIZES, TitleCard, draw_title_card,
 )
 from ferrial_drive.ui.adv_menu_icons import (
     ICON_LABEL_GAP_PIXELS, ICON_LABEL_PIXELS, ICON_ONLY_PIXELS, AdvMenuIcons,
@@ -53,7 +53,7 @@ TEXT_SPEED_LABELS = (("slow", "느림", "Slow"), ("normal", "보통", "Normal"),
                      ("fast", "고속", "Fast"), ("none", "없음", "None"))
 AUTO_SPEED_LABELS = (("fast", "빠름", "Fast"), ("normal", "보통", "Normal"), ("slow", "느림", "Slow"))
 TEXT_COLORS = {"narration": "#F1F2F4", "dialogue": "#FFFFFF", "quote": "#CBE5FA", "cue": "#D5CCA9",
-               "location": "#D5CCA9"}
+               "title_card": "#D5CCA9"}
 # 색을 공급하지 않는 단독 실행의 대화 화면 색
 DEFAULT_COLORS = {"background": "#344A5D", "shade": "#030508", "speaker": "#96CEE6", "text": None,
                   "cue": "#CBE5FA", "menu": "#C8CFD8"}
@@ -120,7 +120,7 @@ class AdvApplication:
         self.dialogue_controls = None
         self.menu_icons = None
         self.visible_characters = 0.0
-        self.location_title = None
+        self.title_card = None
         self.advance_hint_seconds = 0.0
         self.menu_progress = 0.0
         self.renderer = None
@@ -143,8 +143,8 @@ class AdvApplication:
 
     def enter(self):
         font_paths = dict.fromkeys(FONT_SIZES, FONT_PATH)
-        font_paths.update((role, FONT_PATH.with_name(name)) for role, name in LOCATION_FONT_FILES.items())
-        self.renderer = PicoRenderer(font_paths, FONT_SIZES | LOCATION_FONT_SIZES)
+        font_paths.update((role, FONT_PATH.with_name(name)) for role, name in TITLE_CARD_FONT_FILES.items())
+        self.renderer = PicoRenderer(font_paths, FONT_SIZES | TITLE_CARD_FONT_SIZES)
         self.dialogue_fonts = DialogueFonts(self.renderer, DIALOGUE_FONTS)
         self.dialogue_controls = AdvDialogueControls(
             self.dialogue_fonts.font_choices, self._save_dialogue_style,
@@ -269,8 +269,8 @@ class AdvApplication:
         self.auto_speed = preferences.auto_speed
         if self.playback is not None and self.text_speed == "none":
             self.visible_characters = len(self.playback.current.text) if self.playback.current else 0
-            if self.location_title is not None:
-                self.location_title.finish_typing()
+            if self.title_card is not None:
+                self.title_card.finish_typing()
 
     def set_scene(self, scene, language, *, flags=()):
         mode, ctrl_keys = self.mode, self.ctrl_keys.copy()
@@ -403,9 +403,9 @@ class AdvApplication:
         self._refresh_dialogue_lines()
         complete = complete or self.text_speed == "none"
         self.visible_characters = len(beat.text) if beat and complete else 0.0
-        self.location_title = LocationTitle(beat.text) if beat and beat.kind == "location" else None
-        if self.location_title is not None and complete:
-            self.location_title.finish_typing()
+        self.title_card = TitleCard(beat.text) if beat and beat.kind == "title_card" else None
+        if self.title_card is not None and complete:
+            self.title_card.finish_typing()
         self.advance_hint_seconds = 0.0
 
     @property
@@ -417,16 +417,16 @@ class AdvApplication:
         beat = self.playback.current
         if beat is not None and self.visible_characters < len(beat.text):
             self.visible_characters = len(beat.text)
-            if self.location_title is not None:
-                self.location_title.finish_typing()
+            if self.title_card is not None:
+                self.title_card.finish_typing()
             self.elapsed_seconds = 0.0
             self._stop_beep()
         else:
             self._leave_beat()
 
     def _leave_beat(self):
-        """장소 자막은 퇴장 연출을 거친다. 퇴장 중 다시 넘기면 바로 다음 항목으로 간다."""
-        title = self.location_title
+        """제목 카드은 퇴장 연출을 거친다. 퇴장 중 다시 넘기면 바로 다음 항목으로 간다."""
+        title = self.title_card
         if title is not None and not title.exiting:
             title.start_exit()
         else:
@@ -462,9 +462,9 @@ class AdvApplication:
     def _reveal_text(self, delta_seconds):
         beat = self.playback.current
         end = len(beat.text)
-        title = self.location_title
+        title = self.title_card
         if title is not None:
-            # 장소 자막은 대사 속도 대신 자체 시간표로 찍는다.
+            # 제목 카드은 대사 속도 대신 자체 시간표로 찍는다.
             title.advance(delta_seconds)
             if title.typed:
                 self.visible_characters = end
@@ -507,7 +507,7 @@ class AdvApplication:
             self.menu_progress = max(0.0, self.menu_progress - menu_step)
         if self.playback.current is None:
             return
-        title = self.location_title
+        title = self.title_card
         if title is not None and title.exiting:
             title.advance(delta_seconds)
             if title.gone:
@@ -725,9 +725,9 @@ class AdvApplication:
                 self._advance_input()
 
     def _dialogue_click_area(self):
-        if self.location_title is None:
+        if self.title_card is None:
             return TEXT_AREA
-        # 장소 자막은 대사 영역보다 왼쪽에서 시작하므로 화면 폭 전체를 받는다.
+        # 제목 카드은 대사 영역보다 왼쪽에서 시작하므로 화면 폭 전체를 받는다.
         return Rect(0, TEXT_AREA.y, self.window_size[0], TEXT_AREA.height)
 
     def _buttons(self):
@@ -913,8 +913,8 @@ class AdvApplication:
             pico.SDL_RenderCopy(pico.renderer, self.gradient, None, byref(target))
             if self.playback is None:
                 return
-            if self.location_title is not None:
-                draw_location_title(renderer, self.location_title, point(0, 0))
+            if self.title_card is not None:
+                draw_title_card(renderer, self.title_card, point(0, 0))
             else:
                 self._draw_lines(beat, text, point)
 
