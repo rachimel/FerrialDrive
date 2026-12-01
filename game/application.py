@@ -23,7 +23,7 @@ from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.animation import exponential_out, smooth_step
 from ferrial_drive.runtime import poll_events
 from ferrial_drive.ui.adv_application import AdvApplication, SAVE_DIR
-from ferrial_drive.ui.course_marker import draw_course_markers
+from ferrial_drive.ui.course_marker import REACH_FLASH_SECONDS, draw_course_markers, draw_reach_flash
 from ferrial_drive.ui.hud_view import HUD_PARTS
 from ferrial_drive.ui.key_prompt import KeyPrompt, KeyPrompts, draw_key_prompt
 from ferrial_drive.ui.objective_panel import draw_objective_panel, draw_panel_notice
@@ -248,6 +248,8 @@ class GameApplication(EncounterApplication):
         # 카메라 비춤 경로, 훈련 전 로드아웃(훈련 동안 1세트로 줄인다), 마커 맥동 시간(초)
         self._camera_tour = self._full_loadouts = None
         self._training_seconds = 0.0
+        # 코스 지점에 닿은 섬광: (지점 미터, 반지름 미터, 닿은 시각), 목표별로 본 지점 번호
+        self._course_flashes, self._course_seen = [], {}
         # 하늘에서 떨어지는 중인 적과, 착지하면 되돌릴 멈춤(passive) 상태
         self.enemy_drops = EnemyDrops()
         self._drop_passive = {}
@@ -578,6 +580,18 @@ class GameApplication(EncounterApplication):
         if self.hud.view.hidden_parts != hidden:
             self.hud.view.hidden_parts = hidden
 
+    def _watch_course_progress(self):
+        """코스 지점을 새로 밟으면 그 자리에 섬광을 남긴다."""
+        run = self.training
+        for objective_id, index in run.course_index.items():
+            objective = run.objectives[objective_id]
+            for passed in range(self._course_seen.get(objective_id, 0), min(index, len(objective.course))):
+                self._course_flashes.append((objective.course[passed], objective.course_radius_m,
+                                             self._training_seconds))
+            self._course_seen[objective_id] = index
+        self._course_flashes = [flash for flash in self._course_flashes
+                                if self._training_seconds - flash[2] < REACH_FLASH_SECONDS]
+
     def _announce_unlocks(self):
         """새로 연 기능 단계마다 조작 안내 팝업을 대기열에 넣는다. 체크포인트로 이미 연 단계는 알리지 않는다."""
         unlocked = self.training.director.unlocked
@@ -688,6 +702,7 @@ class GameApplication(EncounterApplication):
             self.keys.clear()
         self._apply_training_hud()
         self._announce_unlocks()
+        self._watch_course_progress()
         if not (self.paused or run.director.frozen):
             self.key_prompts.update(min(delta_seconds, .1))
         for gate_id, opened in run.pop_gate_commands():
@@ -822,12 +837,16 @@ class GameApplication(EncounterApplication):
 
     def _draw_training_panel(self, view, opacity):
         projection, camera = self.projection, self.camera
+        panel = self.training.panel(self.controller.position_m) if self.training else None
+        for point, radius_m, reached in self._course_flashes:
+            radius = radius_m * projection.pixels_per_meter * camera.zoom
+            draw_reach_flash(view, camera.world_to_screen(projection.project(point)),
+                             (radius, radius * projection.y_scale), self._training_seconds - reached, opacity)
         for points, next_index, radius_m in self.training.course_markers() if self.training else ():
             radius = radius_m * projection.pixels_per_meter * camera.zoom
             screen = [camera.world_to_screen(projection.project(point)) for point in points]
             draw_course_markers(view, screen, next_index, (radius, radius * projection.y_scale),
-                                self._training_seconds, opacity)
-        panel = self.training.panel(self.controller.position_m) if self.training else None
+                                self._training_seconds, opacity, distance_m=panel[1] if panel else None)
         if panel is not None:
             draw_objective_panel(view, panel[0], panel[1], opacity)
         if self._training_notice_seconds > 0:
@@ -845,6 +864,7 @@ class GameApplication(EncounterApplication):
         self._defense_health = self._assault_target = None
         self._training_notice_seconds = 0.0
         self._camera_tour = None
+        self._course_flashes, self._course_seen = [], {}
         self.key_prompts.clear()
         self._restore_full_loadout()
         if self.hud:
