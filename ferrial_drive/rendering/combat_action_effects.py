@@ -1,7 +1,7 @@
 """샷건·톤파·필살기·카운터의 독립적인 월드 이펙트."""
 
 from dataclasses import dataclass
-from math import atan2
+from math import atan2, cos, degrees, pi, sin
 
 from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.combat.ground_effects import GroundParticle
@@ -42,7 +42,8 @@ class ActionEffect:
 
 class CombatActionEffects:
     DURATIONS = {"shotgun": .14, "tonfa": .18, "rail_ultimate": .36,
-                 "counter": .25, "break": .36, "missile_launch": .15}
+                 "counter": .45, "counter_wave": .42, "landing_dust": .5, "landing_dust_small": .4,
+                 "break": .36, "missile_launch": .15}
 
     def __init__(self):
         self.effects = []
@@ -60,6 +61,10 @@ class CombatActionEffects:
     def emit_tonfa(self, ground_origin, edge, color):
         self.effects.append(ActionEffect("tonfa", ground_origin, ground_origin, self.DURATIONS["tonfa"],
                                          edge=edge, color=color))
+
+    def emit_counter_wave(self, origin, end, side):
+        """범위 카운터의 충격파. side는 캡슐 반경만큼 옆으로 간 화면 벡터다."""
+        self.effects.append(ActionEffect("counter_wave", origin, end, self.DURATIONS["counter_wave"], edge=(side,)))
 
     def emit_break(self, origin, color):
         self.effects.append(ActionEffect("break", origin, origin, self.DURATIONS["break"], color=color))
@@ -133,6 +138,66 @@ class CombatActionEffects:
         renderer.filled_triangle((a.x, a.y), (b.x, b.y), (c.x, c.y), color, opacity)
         renderer.filled_triangle((a.x, a.y), (c.x, c.y), (d.x, d.y), color, opacity)
 
+    @classmethod
+    def draw_counter(cls, renderer, center, axis, phase, zoom):
+        """칼이 맞부딪친 선, 사방으로 뻗는 섬광, 두 겹의 충격 고리."""
+        opacity = 1 - phase
+        fast = 1 - opacity ** 4
+        side = Vec2(-axis.y, axis.x)
+        blade = (side + axis * .45).normalized(Vec2(0, 1))
+        length = (150 + 150 * fast) * zoom
+        heading = degrees(atan2(blade.y, blade.x))
+        for width, color, strength in ((15, "#FF8A2A", .55), (7, "#FFD36A", .85), (2.4, "#FFFFFF", 1)):
+            thickness = max(.6, width * zoom * opacity ** 2)
+            renderer.effect_shape("streak", center.x, center.y, 2 * length, 2 * thickness, color,
+                                  opacity * strength, heading)
+        # 길이와 각도를 어긋나게 둔 파편 광선은 뒤로 날아가며 짧아진다.
+        for index in range(14):
+            angle = index * 2.39996
+            ray = Vec2(cos(angle), sin(angle))
+            inner = (18 + 150 * fast * (.55 + .45 * (index * 7 % 5) / 4)) * zoom
+            reach = (28 + 60 * (index * 3 % 7) / 6) * zoom * opacity
+            middle = center + ray * (inner + reach / 2)
+            renderer.effect_shape("streak", middle.x, middle.y, reach, 5.2 * zoom * opacity, "#FFE7A3",
+                                  opacity, degrees(angle))
+        for scale, color, strength in ((1., "#FFFFFF", .9), (.68, "#FFB347", .8)):
+            radius = (20 + 130 * fast) * zoom * scale
+            renderer.effect_shape("ring", center.x, center.y, 2 * radius, 2 * radius, color,
+                                  opacity ** 2 * strength)
+        cls.spark(renderer, center.x, center.y, (70 * opacity ** 2 + 12) * zoom, opacity, "#FFF3B0")
+
+    @staticmethod
+    def draw_counter_wave(renderer, camera, effect, phase):
+        """캡슐 범위를 따라 앞으로 밀려가는 충격파 앞면과 양쪽 경계."""
+        reach = 1 - (1 - min(1., phase / .6)) ** 3
+        opacity = 1 - phase
+        along = effect.end - effect.origin
+        front = effect.origin + along * reach
+        side = effect.edge[0]
+        forward = along.normalized(Vec2(1, 0)) * (side.length * .55)
+        arc = [front + side * cos(angle) + forward * sin(angle)
+               for angle in ((step / 12) * pi for step in range(13))]
+        outline = [effect.origin + side, *arc, effect.origin - side]
+        points = [Vec2(*camera.world_to_screen((point.x, point.y))) for point in outline]
+        for index, (a, b) in enumerate(zip(points, points[1:])):
+            front_edge = 0 < index < len(points) - 2
+            for offset in range(-3, 4) if front_edge else (0,):
+                renderer.line(a.x + offset, a.y, b.x + offset, b.y, "#FFD27A",
+                              opacity * ((1 - abs(offset) / 4) if front_edge else .45))
+
+    @staticmethod
+    def draw_landing_dust(renderer, ground, phase, zoom, puffs):
+        """착지한 자리에서 바닥을 따라 퍼지는 먼지."""
+        spread = 1 - (1 - phase) ** 3
+        opacity = (1 - phase) ** 1.5
+        for index in range(puffs):
+            angle = index * 2.39996
+            distance = (24 + 70 * spread * (.6 + .4 * (index * 5 % 4) / 3)) * zoom
+            x = ground.x + cos(angle) * distance
+            y = ground.y + sin(angle) * distance * .42 - 16 * spread * zoom * (index % 3) / 2
+            radius = (9 + 13 * spread) * zoom
+            renderer.effect_shape("disc", x, y, 2 * radius, 2 * radius, "#BFA88A", opacity * .34)
+
     @staticmethod
     def spark(renderer, x, y, radius, opacity, color):
         for dx, dy in ((1, 0), (0, .78), (.42, .42), (.42, -.42)):
@@ -165,12 +230,14 @@ class CombatActionEffects:
                 self.band(renderer, start, end, width * .23, "#F7FFFF", opacity)
                 self.spark(renderer, start.x, start.y, width * 2, opacity, "#B8C2FF")
             elif effect.kind == "counter":
-                radius = (12 + 37 * phase) * zoom
-                renderer.circle(start.x, start.y, radius, "#FFCA65", opacity)
-                self.spark(renderer, start.x, start.y, radius * .8, opacity, "#FFF3B0")
+                self.draw_counter(renderer, start, axis, phase, zoom)
+            elif effect.kind == "counter_wave":
+                self.draw_counter_wave(renderer, camera, effect, phase)
+            elif effect.kind in ("landing_dust", "landing_dust_small"):
+                self.draw_landing_dust(renderer, start, phase, zoom, 11 if effect.kind == "landing_dust" else 5)
             elif effect.kind == "break":
                 radius = (16 + 62 * phase) * zoom
-                renderer.circle(start.x, start.y, radius, effect.color, opacity)
+                renderer.effect_shape("ring", start.x, start.y, 2 * radius, 2 * radius, effect.color, opacity)
                 self.spark(renderer, start.x, start.y, radius * .5, opacity * opacity, effect.color)
             elif effect.kind == "missile_launch":
                 self.spark(renderer, start.x, start.y, (7 + 7 * phase) * zoom, opacity, "#FFD391")

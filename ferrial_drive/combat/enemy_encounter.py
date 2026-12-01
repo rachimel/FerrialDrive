@@ -3,10 +3,11 @@
 from dataclasses import dataclass, field
 from math import ceil, hypot, isfinite, isqrt
 
-from .geometry import Vec2, _segment_circle_fraction, moving_circle_touches_polygon
+from .geometry import Vec2, _segment_circle_fraction, moving_circle_touches_polygon, segment_circle
 from .enemy_spacing import EnemySpacing
 from .enemy_storage import EncounterEnemy, EnemyActors
 from .entity_storage import EntityRegistry
+from .attack_telegraph import phase_duration_seconds
 from .projectile_storage import EnemyProjectile, EnemyProjectileView, ProjectileGroup, projectile_storage
 from .enemy_steering import MELEE_ATTACK, pursuit, ranged_recovery
 from .numeric_runtime import configure_combat_blas
@@ -70,6 +71,11 @@ class EnemyProfile:
     active_seconds: float
     recovery_seconds: float
     color: str
+    # 근접 예고. 0이면 원거리와 같은 준비 시간을 쓰고 신호를 내지 않는다.
+    melee_windup_seconds: float = 0
+    cue_lead_seconds: float = 0
+    strike_seconds: float = 0
+    windup_hold_fraction: float = 0
 
     def __post_init__(self):
         if self.kind not in ENEMY_KINDS:
@@ -84,6 +90,13 @@ class EnemyProfile:
                 raise ValueError(f"적 설정 {name}은 양수 유한값이다.")
         if self.fire_range_m < self.preferred_range_m:
             raise ValueError("사격 개시 거리는 유지 거리 이상이어야 한다.")
+        if not isfinite(self.melee_windup_seconds) or self.melee_windup_seconds < 0:
+            raise ValueError("근접 준비 시간은 0 이상의 유한값이다.")
+        if self.cue_lead_seconds != 0 and not (
+                0 < self.strike_seconds < self.cue_lead_seconds
+                < (self.melee_windup_seconds or self.windup_seconds)
+                and 0 < self.windup_hold_fraction < 1):
+            raise ValueError("근접 신호는 0 < 타격 전진 < 신호 < 근접 준비 시간이고 정지 자세는 0~1 사이다.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,6 +204,8 @@ class EnemyEncounter:
         self.break_immune_until = {}
         self.projectiles.clear()
         self.hit_events = []
+        self.counter_events = []
+        self._pending_throws = []
         self.elapsed_seconds = 0
         self.reaction_elapsed_seconds = 0.
         self.result = "running"
@@ -280,8 +295,9 @@ class EnemyEncounter:
             self.result = "victory"
         if self.result != "running":
             self.projectiles.clear()
+            self._pending_throws = []
 
-    def knock_back(self, enemy_id, direction, *, source="sword"):
+    def knock_back(self, enemy_id, direction, *, source="sword", throw=None):
         """명중 한 번의 감속 이동. 총탄은 행동을 끊지 않으며 강한 검 넉백을 덮지 않는다."""
         if source not in ("sword", "gun"):
             raise ValueError("넉백 발생원은 sword 또는 gun이다.")
@@ -296,6 +312,8 @@ class EnemyEncounter:
         duration = self.knockback_seconds if interrupts else self.gun_knockback_seconds
         distances = self.knockback_distances if interrupts else self.gun_knockback_distances
         distance = distances[enemy.profile.kind]
+        if throw is not None:
+            distance, duration = throw
         enemy.knockback_velocity_mps = direction.normalized() * (2 * distance / duration)
         enemy.knockback_remaining_seconds = enemy.knockback_duration_seconds = duration
         enemy.knockback_interrupts = interrupts
@@ -340,13 +358,55 @@ class EnemyEncounter:
             self.broken_ids.discard(enemy_id)
             self.break_immune_until[enemy_id] = self.elapsed_seconds + self.break_settings.recovery_immunity_seconds
 
-    def counter_break(self, enemy_id, direction, duration_seconds=None):
+    def counter_break(self, enemy_id, direction, duration_seconds=None, *, throw=None):
         enemy = self.enemies.get(enemy_id)
         if not self._can_break(enemy):
             return False
-        self.knock_back(enemy_id, direction)
+        self.knock_back(enemy_id, direction, throw=throw)
         self._start_break(enemy, self.break_settings.duration_seconds if duration_seconds is None else duration_seconds)
         return True
+
+    def counter_sweep(self, attacker_id, player_m, *, length_m, radius_m, ripple_seconds,
+                      throw_distance_m_by_kind, throw_seconds):
+        """받아친 적과 그 방향 캡슐 안의 적을 날려 제압한다.
+
+        받아친 적은 캡슐 밖이어도 바로 적용하고, 나머지는 가까운 순서로 최대 ripple_seconds만큼 늦춘다.
+        결과는 적용 시점에 counter_events로 쌓인다.
+        """
+        attacker = self.enemies.get(attacker_id)
+        if attacker is None:
+            return
+        toward = attacker.position_m - player_m
+        axis = toward.normalized(Vec2(1, 0))
+        end = player_m + axis * length_m
+        swept = []
+        for enemy in self.enemies.values():
+            if (enemy.alive and enemy.enemy_id != attacker_id and segment_circle(
+                    player_m, end, enemy.position_m, radius_m + enemy.profile.radius_m) is not None):
+                swept.append((min(1., (enemy.position_m - player_m).length / length_m), enemy.enemy_id))
+        for fraction, enemy_id in [(0., attacker_id), *sorted(swept)]:
+            self._pending_throws.append((self.elapsed_seconds + fraction * ripple_seconds, enemy_id, player_m, axis,
+                                         throw_distance_m_by_kind, throw_seconds))
+        self._apply_pending_throws()
+
+    def _apply_pending_throws(self):
+        waiting = []
+        for row in self._pending_throws:
+            due, enemy_id, origin, axis, distances, seconds = row
+            if due > self.elapsed_seconds + 1e-9:
+                waiting.append(row)
+                continue
+            enemy = self.enemies.get(enemy_id)
+            if enemy is None or not enemy.alive:
+                continue
+            away = (enemy.position_m - origin).normalized(axis)
+            throw = distances[enemy.profile.kind], seconds
+            broke = self.counter_break(enemy_id, away, throw=throw)
+            if not broke:
+                # 제압 중이거나 면역인 적은 밀리기만 한다.
+                self.knock_back(enemy_id, away, throw=throw)
+            self.counter_events.append((enemy_id, broke))
+        self._pending_throws = waiting
 
     def _take_reaction_movement(self, enemy, seconds):
         remaining = enemy.knockback_remaining_seconds
@@ -405,8 +465,20 @@ class EnemyEncounter:
     def _begin_attack(self, enemy, kind):
         enemy.attack_kind = kind
         enemy.phase = "windup"
-        enemy.remaining_seconds = enemy.profile.windup_seconds
+        enemy.remaining_seconds = phase_duration_seconds(enemy.profile, "windup", kind)
         enemy.hit_player = False
+
+    def melee_cues(self):
+        """신호 구간에 있는 근접 준비 적. 상태만 읽으며 Break·넉백으로 끊긴 공격은 빠진다."""
+        if self.movement_batch is not None:
+            storage = self.enemies.storage
+            views = storage.views
+            candidates = (views[row] for row in self.movement_batch.melee_windup_rows(storage).tolist())
+        else:
+            candidates = (enemy for enemy in self.enemies.values()
+                          if enemy.phase == "windup" and enemy.attack_kind == "melee" and enemy.health > 0)
+        return [enemy for enemy in candidates
+                if 0 < enemy.remaining_seconds <= enemy.profile.cue_lead_seconds]
 
     def _think(self, enemy, seconds, player):
         body = enemy._record
@@ -523,6 +595,8 @@ class EnemyEncounter:
             cell_size = self._advance_enemies(step, first, last, cell_size)
             first = last
             self.elapsed_seconds += step
+            if self._pending_throws:
+                self._apply_pending_throws()
         if self.broken_ids:
             self.broken_ids.difference_update(enemy_id for enemy_id in tuple(self.broken_ids)
                 if (enemy := self.enemies.get(enemy_id)) is None or not enemy.alive or enemy.phase != "break")

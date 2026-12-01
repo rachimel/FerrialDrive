@@ -11,6 +11,7 @@ from ferrial_drive.rendering.enemy_part_batch import EnemyUpscaleScratch
 from ferrial_drive.rendering.primitive_batch import PrimitiveBatch
 from .geometry import Vec2
 from .camera import LookAheadCamera
+from .attack_telegraph import cue_glint
 from .enemy_encounter import ENEMY_KINDS
 from .enemy_storage import EnemyView
 from .training_ground import GroundProjection
@@ -35,6 +36,11 @@ def use_shared_frame(enemy, player_position_m, locked_id, distance_m):
     dx = x - player_position_m[0]
     dy = y - player_position_m[1]
     return dx * dx + dy * dy > distance_m * distance_m
+
+
+MELEE_CUE_COLOR = "#FF4A32"
+MELEE_CUE_BURST_SECONDS = .15
+MELEE_CUE_HEAD_RATIO = .9
 
 
 class EncounterView:
@@ -459,6 +465,7 @@ class EncounterView:
         if frame is not None:
             r.stats["crowd_frame_submits"] = frame.submits
         bar_width = 66 * zoom
+        self._draw_melee_cues(encounter, zoom)
         if probe:
             probe.mark("body_and_effect_submit")
         for enemy, x, top, color, phase in labels:
@@ -475,6 +482,34 @@ class EncounterView:
             text = "훈련 완료 · 적 전멸" if encounter.result == "victory" else "기체 파괴 · 훈련 종료"
             r.text(text, width / 2, 240, "body", "#F1DBB2", align="center")
             r.text("F5 재시작 · Esc 메뉴 · F10 종료", width / 2, 282, "small", "#CADAE4", align="center")
+
+    def _draw_melee_cues(self, encounter, zoom):
+        """카운터할 수 있는 근접 공격의 센서 섬광. 신호 직후 크게 터지고 타격까지 서서히 꺼진다."""
+        r = self.primitives
+        for enemy in encounter.melee_cues():
+            profile = enemy.profile
+            burst, fade = cue_glint(profile, enemy.remaining_seconds, MELEE_CUE_BURST_SECONDS)
+            if fade <= 0:
+                continue
+            size = (.45 + .55 * fade) * zoom
+            x, foot = self.point(enemy.position_m)
+            y = foot + self._head_offset_pixels(profile) * zoom
+            reach = (34 + 76 * burst) * size
+            for offset in (-2, -1, 0, 1, 2):
+                opacity = (1 - .3 * abs(offset)) * fade
+                length = reach * (1 - .22 * abs(offset))
+                r.line(x - length, y + offset, x + length, y + offset, MELEE_CUE_COLOR, opacity)
+                r.line(x + offset, y - length * .4, x + offset, y + length * .4, MELEE_CUE_COLOR, opacity)
+            r.circle(x, y, (11 + 17 * burst) * size, MELEE_CUE_COLOR, (.6 + .3 * burst) * fade)
+            r.circle(x, y, (4 + 7 * burst) * size, "#FFFFFF", fade)
+
+    def _head_offset_pixels(self, profile):
+        """접지점에서 머리 부근까지의 화면 높이(확대 전, 위쪽이 음수)."""
+        if profile.kind == "humanoid" and self.humanoid_mesh is not None:
+            return self.humanoid_mesh.bounds[1] * MELEE_CUE_HEAD_RATIO
+        sprite = self.sprites.get(profile.kind)
+        bounds = sprite.reference_body_bounds() if sprite is not None else None
+        return bounds[1] * MELEE_CUE_HEAD_RATIO if bounds is not None else -profile.height_pixels
 
     def _draw_test_status(self, encounter, width, break_assault_hint):
         enemies = encounter.enemies

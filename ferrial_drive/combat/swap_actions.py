@@ -2,10 +2,10 @@
 
 from collections import Counter
 from dataclasses import dataclass
-from math import atan2, cos, isfinite, pi, sin
+from math import atan2, cos, isfinite, pi, radians, sin
 
 from .back_weapon import BackWeaponDeployment
-from .geometry import Vec2, moving_circle_touches_polygon, segment_circle
+from .geometry import Vec2, segment_circle
 
 
 MISSILE_SPEED_MPS = 210
@@ -87,6 +87,9 @@ class SwapActions:
                      "missile_cooldown_seconds", "missile_range_m"):
             if not isfinite(settings[name]) or settings[name] <= 0:
                 raise ValueError(f"{name}은 양수 유한값이어야 한다.")
+        self.counter_half_angle_degrees = settings.get("counter_half_angle_degrees", 100)
+        if not 0 < self.counter_half_angle_degrees <= 180:
+            raise ValueError("counter_half_angle_degrees는 0 초과 180 이하여야 한다.")
         if not isfinite(self.blast_radius_m) or self.blast_radius_m <= 0:
             raise ValueError("미사일 폭발 반경은 양수 유한값이어야 한다.")
         self.reset()
@@ -105,7 +108,6 @@ class SwapActions:
         self.followup_damage = 0
         self.blast_hits = []
         self.next_trail_id = 0
-        self.trail_vertices = ()
 
     def swapped(self, slot, *, sword_transition, back_weapon_equipped):
         self.pending_counter = sword_transition and self.cooldown <= 0
@@ -119,7 +121,6 @@ class SwapActions:
         self.window = max(0, self.window - seconds)
         self.success_seconds = max(0, self.success_seconds - seconds)
         self.update_back_slot(seconds, animation_rate)
-        self.trail_vertices = ()
 
     def update_back_slot(self, seconds, animation_rate):
         while seconds > 0 and self.back_stage not in ("stowed", "launching"):
@@ -145,15 +146,23 @@ class SwapActions:
                 self.back_stage = "stowed"
 
     def blade_swept(self, vertices, motion):
-        self.trail_vertices = vertices
+        """칼 궤적이 처음 생긴 순간부터 판정 창을 연다."""
         self.counter_motion = "counter_success_sheath" if motion == "sword_sheath" else "counter_success"
         if vertices and self.pending_counter:
             self.pending_counter = False
             self.window = self.settings["counter_window_seconds"]
             self.cooldown = self.settings["counter_cooldown_seconds"]
 
-    def counter(self, start, end, radius):
-        if self.window <= 0 or not moving_circle_touches_polygon(start, end, radius, self.trail_vertices):
+    def counter(self, incoming, facing):
+        """판정 창 동안 전방 각도 안에서 온 공격을 받아낸다.
+
+        incoming은 플레이어에서 공격이 온 쪽, facing은 시선 방향이며 같은 월드 좌표계다.
+        칼 궤적의 모양은 판정에 쓰지 않는다.
+        """
+        scale = incoming.length * facing.length
+        limit = cos(radians(self.counter_half_angle_degrees))
+        if (self.window <= 0 or scale <= 1e-9
+                or (incoming.x * facing.x + incoming.y * facing.y) / scale < limit - 1e-9):
             return False
         self.window = 0
         self.success_seconds = .32

@@ -576,7 +576,8 @@ class MovementGunIntegrationTests(unittest.TestCase):
         self.assertTrue(app.weapon_animation.switching)
         self.assertTrue(app.combat.boosting)
         self.assertGreater(app.controller.position_m[0], before[0])
-        self.assertIn('holster', app.current_weapon_motion().name)
+        # 카운터가 준비된 총→검 스왑은 총 넣기를 생략하고 발검부터 재생한다.
+        self.assertEqual(app.current_weapon_motion().name, 'sword_draw')
 
     def test_pause_freezes_ammo_projectiles_and_equip_clock(self):
         app = self.app

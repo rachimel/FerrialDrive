@@ -80,6 +80,10 @@ class MissileTargetPositions:
                 if self.entries[key]["health"].current > 0)
 
 
+MELEE_CUE_SOUND_RATE = 1.9
+MELEE_CUE_AUDIBLE_MARGIN_M = 15
+
+
 class EncounterApplication(MovementApplication):
     def __init__(self, config_path, *, encounter_path, enemy_count=None, enemy_spacing_m=12,
                  crowd_atlas_enabled=True, player_hp=None, enable_break_assault=False, practice_shotgun=False, **options):
@@ -118,6 +122,8 @@ class EncounterApplication(MovementApplication):
         self.enemy_sprite_bounds = {}
         self.crowd_atlas_enabled = crowd_atlas_enabled
         self.encounter_trace = []
+        self.melee_cue_ids = set()
+        self.counter_landings, self.primary_landing_id = [], None
         self.targets_by_id = {}
         self.target_hit_membership = None
         self.target_geometry_context = None
@@ -351,6 +357,8 @@ class EncounterApplication(MovementApplication):
 
     def reset(self):
         self.encounter.reset()
+        self.melee_cue_ids = set()
+        self.counter_landings, self.primary_landing_id = [], None
         super().reset()
         if self.practice_shotgun:
             self.equip_practice_shotgun()
@@ -496,15 +504,66 @@ class EncounterApplication(MovementApplication):
         self.encounter.advance(seconds, previous_position_m, self.controller.position_m)
         for hit in self.encounter.hit_events:
             self.on_enemy_hit(hit)
+        self.apply_counter_events()
+        self.land_countered_enemies()
+        self.announce_melee_cues()
         self.bind_hud_world()
+
+    def apply_counter_events(self):
+        """범위 카운터가 적에게 닿은 순간의 제압 표시와 착지 예약."""
+        events, self.encounter.counter_events = self.encounter.counter_events, []
+        for enemy_id, broke in events:
+            if broke:
+                self.emit_break(enemy_id)
+            self.counter_landings.append(
+                (self.encounter.elapsed_seconds + self.counter_feedback.settings.throw_seconds, enemy_id))
+
+    def land_countered_enemies(self):
+        """날아간 적이 멈추는 곳에 먼지를 내고, 받아친 적의 착지에는 두 번째 충격을 준다."""
+        if not self.counter_landings:
+            return
+        now = self.encounter.elapsed_seconds + 1e-9
+        waiting = []
+        for due, enemy_id in self.counter_landings:
+            if due > now:
+                waiting.append((due, enemy_id))
+                continue
+            enemy = self.encounter.enemies.get(enemy_id)
+            if enemy is None:
+                continue
+            ground = Vec2(*self.projection.project((enemy.position_m.x, enemy.position_m.y)))
+            self.action_effects.emit("landing_dust" if enemy_id == self.primary_landing_id else "landing_dust_small",
+                                     ground)
+            if enemy_id == self.primary_landing_id:
+                self.primary_landing_id = None
+                self.camera_impact.trigger(("counter_landing", self.frame), (0, 1),
+                                           amplitude_pixels=self.counter_feedback.settings.landing_shake_pixels)
+                if self.sound_player:
+                    self.sound_player.play("step", rate=.7)
+        self.counter_landings = waiting
+
+    def announce_melee_cues(self):
+        """새로 신호 구간에 들어선 공격이 가까우면 경고음을 한 번 낸다."""
+        cues = self.encounter.melee_cues()
+        started = [enemy for enemy in cues if enemy.enemy_id not in self.melee_cue_ids]
+        self.melee_cue_ids = {enemy.enemy_id for enemy in cues}
+        if not started or not self.sound_player:
+            return
+        player = Vec2(*self.controller.position_m)
+        if any((enemy.position_m - player).length <= enemy.profile.melee_reach_m + MELEE_CUE_AUDIBLE_MARGIN_M
+               for enemy in started):
+            # 전용 음원을 정하기 전까지 기존 점화음을 높은 음으로 쓴다.
+            self.sound_player.play("dash_ignite", rate=MELEE_CUE_SOUND_RATE)
 
     def on_enemy_hit(self, hit):
         if self.resolve_swap_counter(hit):
-            enemy = self.encounter.enemies.get(hit.attacker_id)
-            if enemy is not None and enemy.alive:
-                away = enemy.position_m - Vec2(*self.controller.position_m)
-                if self.encounter.counter_break(hit.attacker_id, away):
-                    self.emit_break(hit.attacker_id)
+            settings = self.counter_feedback.settings
+            self.encounter.counter_sweep(
+                hit.attacker_id, Vec2(*self.controller.position_m), length_m=settings.capsule_length_m,
+                radius_m=settings.capsule_radius_m, ripple_seconds=settings.ripple_seconds,
+                throw_distance_m_by_kind=settings.throw_distance_m_by_kind, throw_seconds=settings.throw_seconds)
+            self.primary_landing_id = hit.attacker_id
+            self.apply_counter_events()
             return
         direction = self.projection.project((hit.direction.x, hit.direction.y))
         contact = self.apply_player_damage(hit.damage, direction)

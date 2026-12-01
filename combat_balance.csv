@@ -34,7 +34,7 @@ tonfa.half_angle_degrees,15,톤파 좌우 반각(도)
 tonfa.hit_interval_seconds,0.16,톤파 기본 타격 간격(초)
 counter.cooldown_seconds,3,카운터 재사용 시간(초)
 break.capacity,100,적 제압에 필요한 누적치
-break.duration_seconds,3,완충된 제압 게이지가 0까지 감소하는 시간(초)
+break.duration_seconds,8,완충된 제압 게이지가 0까지 감소하는 시간(초)
 break.recovery_immunity_seconds,1,제압 해제 뒤 면역 시간(초)
 break.pdw_impact,8,PDW 명중당 제압 누적
 break.shotgun_pellet_impact,3,샷건 펠릿 명중당 제압 누적

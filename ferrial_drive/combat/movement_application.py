@@ -12,6 +12,8 @@ from time import perf_counter
 from ferrial_drive.assets.directional import SCREEN_DIRECTIONS
 from ferrial_drive.combat.camera import LookAheadCamera
 from ferrial_drive.combat.camera_impact import CameraImpact
+from ferrial_drive.combat.combat_clock import CombatClock
+from ferrial_drive.combat.counter_feedback import CounterFeedback, CounterFeedbackSettings
 from ferrial_drive.combat.alternate_loadout import TONFA_HIT_PHASE, TonfaCombo, step_progress
 from ferrial_drive.combat.aim_follow import AimFollow, AimFollowSettings, interpolate_angles
 from ferrial_drive.combat.locomotion import LocomotionController, LocomotionPlayback, LocomotionSettings, direction_name, unit_vector
@@ -61,6 +63,13 @@ def mesh_color(color):
 
 
 TARGET_FLASH_SECONDS = 0.18
+# 카운터 구도가 따라가는 적의 최대 거리와 접촉 섬광을 놓는 최대 화면 거리
+COUNTER_FOCUS_LIMIT_M = 20
+COUNTER_CONTACT_PIXELS = 120
+
+
+# 발검·납도 동작에서 칼 궤적 판정이 시작하는 진행률
+SWAP_TRAIL_START_FRACTION = .18
 
 
 class MovementApplication:
@@ -196,6 +205,8 @@ class MovementApplication:
                                       zoom_transition_seconds=self.config.get("camera_zoom", {}).get("transition_seconds", 0.2))
         self.camera.reset(self.projection.project(self.controller.position_m))
         self.camera_impact = CameraImpact(**self.config.get("camera_impact", {}))
+        self.combat_clock = CombatClock()
+        self.counter_feedback = CounterFeedback(CounterFeedbackSettings.from_config(self.config.get("counter_feedback")))
         self.dash_camera_kick = CameraImpact(**{"enabled": self.camera_impact.enabled, "amplitude_pixels": 0,
                                               **self.config.get("camera_dash_kick", {})})
         self.movement_vignette = MovementVignette(self.config.get("movement_vignette"))
@@ -362,6 +373,7 @@ class MovementApplication:
                 speed=settings["playback_speed"], acceleration=settings.get("acceleration", "smoothstep"))
         if not self.demo:
             self.loading_progress(0.87, "효과 준비")
+            self.renderer.prepare_effect_shapes()
             self.ground_effects, self.ground_effect_renderer = training_resources.ground_effects(
                 pico, self.config.get("ground_effects"), self.mesh_data, self.relative_path)
         sword_settings = self.config.get("sword_effects")
@@ -533,6 +545,8 @@ class MovementApplication:
             self.combat.combo.reset()
         self.camera.reset(self.projection.project(self.controller.position_m))
         self.camera_impact.reset()
+        self.combat_clock.reset()
+        self.counter_feedback.reset()
         self.dash_camera_kick.reset()
         self.movement_vignette.reset()
         self.keys.clear()
@@ -1004,6 +1018,16 @@ class MovementApplication:
                 followups.append(result.followup)
         return followups
 
+    def counter_draw_speed(self, action, kind):
+        """카운터할 수 있는 총→검 전환이면 칼 판정 시작 시각에 맞춘 발검 배율을 반환한다."""
+        if (action != "swap" or kind != "melee" or self.second_loadout or not self.swap_actions
+                or self.swap_actions.cooldown > 0):
+            return None
+        first_blade_seconds = self.swap_actions.settings.get("counter_draw_first_blade_seconds")
+        if not first_blade_seconds:
+            return None
+        return self.weapon_durations.get("sword_draw", .5) * SWAP_TRAIL_START_FRACTION / first_blade_seconds
+
     def update_swap_trail(self, seconds, overdrive):
         if not self.swap_actions:
             return
@@ -1019,8 +1043,8 @@ class MovementApplication:
         if name not in ("sword_draw", "sword_sheath"):
             return
         duration = self.weapon_durations.get(name, .5)
-        speed = animation.swap_speed * (self.overdrive_settings.animation_speed if overdrive else 1)
-        start = max(duration * .18, animation.elapsed_seconds)
+        speed = animation.switch_speed * (self.overdrive_settings.animation_speed if overdrive else 1)
+        start = max(duration * SWAP_TRAIL_START_FRACTION, animation.elapsed_seconds)
         end = min(duration * .86, animation.elapsed_seconds + seconds * speed)
         if start >= end:
             return
@@ -1038,14 +1062,13 @@ class MovementApplication:
     def resolve_swap_counter(self, hit):
         if not self.swap_actions or hit.attack_start is None or hit.attack_end is None:
             return False
-        start, end = (Vec2(*self.projection.project((point.x, point.y))) + Vec2(0, -49)
-                      for point in (hit.attack_start, hit.attack_end))
-        if not self.swap_actions.counter(start, end, self.projection.pixels_per_meter * .8):
+        if not self.swap_actions.counter(hit.attack_start - hit.attack_end, Vec2(*self.controller.facing)):
             return False
         self.hud.state = replace(self.hud.state, counter=True)
-        self.action_effects.emit("counter", end)
+        self.start_counter_feedback(hit)
         if self.sound_player:
             self.sound_player.play("counter")
+            self.sound_player.play("hit_metal", energy_level=self.energy_level)
         return True
 
     def missile_targets(self):
@@ -1461,7 +1484,8 @@ class MovementApplication:
             kind = self.hud.state.hud.active_weapon_kind
             if kind == "melee":
                 self.hud.aiming = False
-            self.weapon_animation.request(kind, force=action == "loadout")
+            self.weapon_animation.request(kind, force=action == "loadout",
+                                          draw_only_speed=self.counter_draw_speed(action, kind))
             if action == "swap" and self.second_loadout:
                 name = "shotgun_to_tonfa" if kind == "melee" else "tonfa_to_shotgun"
                 if name in self.weapon_durations:
@@ -1671,6 +1695,13 @@ class MovementApplication:
                 self.sound_player.stop()
             self.update_hud(dt)
             return
+        # 여기부터 dt는 전투 시간이다. 정지·슬로 중에도 카메라와 화면 연출은 실제 시간으로 진행한다.
+        real_dt = dt
+        dt = self.combat_clock.advance(real_dt)
+        self.counter_feedback.update(real_dt)
+        if dt <= 0:
+            self.update_stopped_frame(real_dt)
+            return
         previous_position_m = self.controller.position_m
         previous_angles = self.upper_lower_angles()
         previous_draw_angles = self.part_render_angles()
@@ -1748,6 +1779,8 @@ class MovementApplication:
         if self.ultimate_impact_frame is not None:
             center, impact_zoom = self.ultimate_impact_frame
             self.camera.update(center, None, dt, target_zoom=impact_zoom, quick_frame=True)
+        elif self.counter_feedback.framing and not (casting or assault):
+            self.frame_counter(real_dt, zoom)
         elif assault:
             self.camera.update(player_world, None, dt, target_zoom=zoom, quick_frame=True)
         elif cast and cast.sheath_progress is not None:
@@ -1770,7 +1803,7 @@ class MovementApplication:
             self.camera.update(player_world, None if casting else self.mouse, dt,
                                target_zoom=1.5 if casting else zoom,
                                focus_world=(focus.x, focus.y) if focus is not None else None)
-        self.camera_impact.update(dt)
+        self.camera_impact.update(real_dt)
         if missile_shake is not None:
             self.camera_impact.trigger(("missile", self.frame), missile_shake, amplitude_pixels=MISSILE_BLAST_SHAKE_PIXELS)
         self.gun_recoil.update(dt)
@@ -2018,6 +2051,49 @@ class MovementApplication:
             self.sound_player.set_rate_multiplier(self.overdrive_settings.pitch_scale if active else 1)
         return animation_speed
 
+    def frame_counter(self, real_seconds, base_zoom):
+        """플레이어와 받아친 적의 사이를 확대해 잡는다."""
+        focus = self.projection.project((self.counter_feedback.focus_m.x, self.counter_feedback.focus_m.y))
+        self.camera.update(self.projection.project(self.controller.position_m), None, real_seconds,
+                           target_zoom=base_zoom * self.counter_feedback.settings.zoom_multiplier,
+                           focus_world=focus, quick_frame=True)
+
+    def update_stopped_frame(self, real_seconds):
+        """타격 정지 프레임. 전투는 그대로 두고 카메라와 화면 충격만 진행한다."""
+        if self.counter_feedback.framing:
+            zoom = self.config.get("camera_zoom", {}).get("scale_by_state", {}).get(
+                self.controller.presentation_state, 1)
+            self.frame_counter(real_seconds, zoom)
+        self.camera_impact.update(real_seconds)
+        self.sync_camera_feedback()
+        self.update_hud(0)
+
+    def start_counter_feedback(self, hit):
+        """접촉점의 섬광·불꽃·충격파·화면 흔들림과 타격 정지를 시작한다."""
+        settings = self.counter_feedback.settings
+        player = Vec2(*self.controller.position_m)
+        toward = hit.attack_start - player
+        axis_m = toward.normalized(hit.direction * -1)
+        self.combat_clock.hold(settings.stop_seconds, settings.slow_seconds, settings.slow_scale,
+                               settings.slow_recover_seconds)
+        self.counter_feedback.start(player + axis_m * min(toward.length, COUNTER_FOCUS_LIMIT_M))
+        origin = Vec2(*self.projection.project(self.controller.position_m))
+        reach = Vec2(*self.projection.project((toward.x, toward.y)))
+        screen_axis = Vec2(*self.projection.project((axis_m.x, axis_m.y))).normalized(Vec2(1, 0))
+        contact = origin + screen_axis * min(COUNTER_CONTACT_PIXELS, reach.length * .5) + Vec2(0, -62)
+        self.action_effects.emit("counter", contact, contact + screen_axis)
+        end_m = axis_m * settings.capsule_length_m
+        side_m = Vec2(-axis_m.y, axis_m.x) * settings.capsule_radius_m
+        self.action_effects.emit_counter_wave(
+            origin, origin + Vec2(*self.projection.project((end_m.x, end_m.y))),
+            Vec2(*self.projection.project((side_m.x, side_m.y))))
+        self.hit_shockwaves.emit((contact.x, contact.y), source="sword", direction=(screen_axis.x, screen_axis.y),
+                                 color=self.shockwave_color(), energy_level=3)
+        self.gun_contact.emit(contact, screen_axis, "metal", seed=self.frame)
+        self.gun_contact.emit(contact, screen_axis * -1, "metal", seed=self.frame + 1)
+        self.camera_impact.trigger(("counter", self.frame), (screen_axis.x, screen_axis.y),
+                                   amplitude_pixels=settings.shake_pixels)
+
     def update_hud(self, delta_seconds, *, targets_current=False):
         if self.hud:
             if targets_current:
@@ -2242,7 +2318,7 @@ class MovementApplication:
                          if self.hud else nullcontext())
         with screen_filter:
             x, y, preview_renderer = self.draw_scene(preview_due=preview_due)
-        flash = self.ultimate_screen_flash_opacity()
+        flash = max(self.ultimate_screen_flash_opacity(), self.counter_feedback.flash_opacity)
         if flash > 0:
             self.renderer.rect(Rect(0, 0, *self.window_size), "#FFFFFF", flash)
         if start is not None:

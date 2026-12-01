@@ -5,6 +5,7 @@ Ferrial Drive의 렌더링, 셰이더, GPU 자원, 아틀라스, 화면 합성 �
 ## 렌더 상태와 제출
 
 - 명중 섬광처럼 같은 아틀라스 영역을 여러 위치에 가산 합성하는 효과는 `FlashQuadInstances`를 재사용한다. 효과 소유자가 아틀라스와 패스를 한 번 만들고 종료 시 해제한다. 같은 타일·수명·시작/종료 반경을 쓰는 연속 효과를 묶고 각 섬광의 월드 위치, 각도(라디안), 경과 시간(초), RGB, 강도를 전달한다. 지연 중인 섬광은 음수 경과 시간으로 표현한다. 호출 전 기존 렌더 배치를 비우며 타일 UV는 반 텍셀 안쪽을 사용한다. [공유 구현](../ferrial_drive/rendering/flash_quad_instances.py) · [필살기 연결 예](../ferrial_drive/rendering/pico_ultimate_effects.py)
+- 큰 광선·고리·원반 효과는 `PicoRenderer.effect_shape`로 도형 하나를 한 번에 그린다. `filled_triangle`·`ring`은 가로줄마다, `circle`은 둘레만큼의 선분마다 Python에서 그리기를 호출하므로 수명 동안 커지는 효과에 쓰지 않는다. 도형 원본은 [effect_shapes.py](../ferrial_drive/rendering/effect_shapes.py)이고 로딩에서 준비한다.
 - 쿼드 네 꼭짓점과 회전·팽창·감쇠는 셰이더에서 계산한다. 효과 수가 배치 한도를 넘으면 표시 순서를 유지해 나누어 제출한다. 새 효과에 다른 수명 곡선이 필요하면 공통 패스에 표현 파라미터를 추가한다. 호환 경로와 비교할 때 화면과 중간 타깃에서 지연·겹침·방향·색·알파를 확인한다.
 
 - GL 상태는 같은 렌더러와 컨텍스트 안에서 관리한다. SDL↔GL 경계에서 SDL 큐를 비우고, GL이 수정하는 상태를 확보한다. GL 구간 중에는 상태 소유자를 하나로 두고, 프로그램·타깃·뷰포트·블렌드·텍스처는 그 구간의 기록으로 접근한다. SDL 또는 별도 코드에 제어권을 넘길 때 수정한 상태를 복원하고 기록을 무효화한다. 예외 경로에도 같은 규칙을 적용한다. [SDL_RenderFlush](https://wiki.libsdl.org/SDL2/SDL_RenderFlush)

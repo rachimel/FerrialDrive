@@ -15,7 +15,10 @@ enum Offset { FX, FY, HEALTH, DEFERRED, DEATH, PHASE, BREAK_DURATION, REMAINING,
 enum Param { STRIDE, MOVE_CYCLE, DEATH_CYCLE, BREAK_SECONDS, HIT_SECONDS, PHASE_SECONDS,
              DEATH_MOTION = PHASE_SECONDS + 3, BREAK_MOTION, HIT_MOTION, MOVE_MOTION, ATTACK_SPANS };
 constexpr int SPAN_WIDTH = 7;
-constexpr int PARAM_COUNT = ATTACK_SPANS + SPAN_WIDTH * 2;
+// 근접 예고 값은 두 공격 구간 뒤에 놓는다. 곡선의 기준은 ferrial_drive/combat/attack_telegraph.py다.
+enum Telegraph { MELEE_WINDUP, CUE_LEAD, STRIKE_SECONDS, HOLD_FRACTION, TELEGRAPH_COUNT };
+constexpr int TELEGRAPH = ATTACK_SPANS + SPAN_WIDTH * 2;
+constexpr int PARAM_COUNT = TELEGRAPH + TELEGRAPH_COUNT;
 constexpr int WINDUP = 1, RECOVERY = 3, BREAK = 5, RANGED = 1;
 constexpr double PI = 3.141592653589793;
 
@@ -92,9 +95,19 @@ PyObject* crowd_playback(PyObject*, PyObject* args) {
             if (phase >= WINDUP && phase <= RECOVERY && !walking_recovery) {
                 const int index = phase - WINDUP;
                 const double* span = param + ATTACK_SPANS + SPAN_WIDTH * (attack == RANGED);
-                const double duration = param[PHASE_SECONDS + index];
+                const double* telegraph = param + TELEGRAPH;
+                const bool melee_windup = phase == WINDUP && attack != RANGED;
+                const double duration = melee_windup ? telegraph[MELEE_WINDUP] : param[PHASE_SECONDS + index];
                 if (duration == 0) return invalid("공격 단계 시간이 0이다.");
-                const double fraction = std::min(.999999, std::max(0.0, 1 - remaining / duration));
+                double progress = 1 - remaining / duration;
+                const double cue = telegraph[CUE_LEAD];
+                if (melee_windup && cue > 0) {
+                    const double hold = telegraph[HOLD_FRACTION], strike = telegraph[STRIKE_SECONDS];
+                    if (remaining > cue) progress = hold * (duration - remaining) / (duration - cue);
+                    else if (remaining > strike) progress = hold;
+                    else progress = hold + (1 - hold) * (1 - remaining / strike);
+                }
+                const double fraction = std::min(.999999, std::max(0.0, progress));
                 motion = span[0];
                 value = (span[1 + index * 2] + span[2 + index * 2] * fraction) / 12;
             } else {

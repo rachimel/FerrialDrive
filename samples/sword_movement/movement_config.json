@@ -460,7 +460,7 @@
   },
   "enemy_break": {
     "capacity": 100,
-    "duration_seconds": 3,
+    "duration_seconds": 8,
     "recovery_immunity_seconds": 1,
     "pdw_impact": 8,
     "shotgun_pellet_impact": 3,
@@ -481,9 +481,28 @@
     "weak_contact_gap_m": 2.5,
     "damage_multiplier": 0.85
   },
+  "counter_feedback": {
+    "stop_seconds": 0.08,
+    "slow_seconds": 0,
+    "slow_scale": 0.3,
+    "slow_recover_seconds": 0,
+    "zoom_multiplier": 1.25,
+    "zoom_hold_seconds": 0.45,
+    "shake_pixels": 44,
+    "landing_shake_pixels": 24,
+    "flash_seconds": 0.09,
+    "flash_opacity": 0.6,
+    "capsule_length_m": 30,
+    "capsule_radius_m": 10,
+    "ripple_seconds": 0.03,
+    "throw_seconds": 0.35,
+    "throw_distance_m_by_kind": {"small": 6, "medium": 4.5, "humanoid": 4}
+  },
   "swap_actions": {
     "counter_cooldown_seconds": 3,
-    "counter_window_seconds": 0.14,
+    "counter_window_seconds": 0.2,
+    "counter_half_angle_degrees": 100,
+    "counter_draw_first_blade_seconds": 0.08,
     "counter_fade_opacity": 0.24,
     "missile_cooldown_seconds": 5,
     "missile_damage_by_energy_level": [75, 100, 150],

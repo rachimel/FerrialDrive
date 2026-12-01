@@ -24,7 +24,11 @@ def make_sprite(stride_m, *, ranged_motion, break_action):
 PROFILES = (SimpleNamespace(kind="small", radius_m=1.5, speed_mps=38, melee_reach_m=7, fire_range_m=80,
                             preferred_range_m=25, windup_seconds=.32, active_seconds=.14, recovery_seconds=.65),
             SimpleNamespace(kind="medium", radius_m=2.8, speed_mps=20, melee_reach_m=7, fire_range_m=95,
-                            preferred_range_m=36, windup_seconds=.5, active_seconds=.1, recovery_seconds=.8))
+                            preferred_range_m=36, windup_seconds=.5, active_seconds=.1, recovery_seconds=.8),
+            SimpleNamespace(kind="humanoid", radius_m=2.5, speed_mps=32, melee_reach_m=11, fire_range_m=85,
+                            preferred_range_m=23, windup_seconds=.3, active_seconds=.18, recovery_seconds=.5,
+                            melee_windup_seconds=.8, cue_lead_seconds=.45, strike_seconds=.12,
+                            windup_hold_fraction=.6))
 
 
 def vector(rng):
@@ -44,14 +48,15 @@ class CrowdPlaybackTests(unittest.TestCase):
     def test_random_states_match_python_playback_exactly(self):
         from ferrial_drive.combat.crowd_playback import CrowdPlaybackTable
         sprites = (make_sprite(2.4, ranged_motion=False, break_action=None),
-                   make_sprite(4.1, ranged_motion=True, break_action="broken_hold"))
+                   make_sprite(4.1, ranged_motion=True, break_action="broken_hold"),
+                   make_sprite(3.2, ranged_motion=True, break_action=None))
         table = CrowdPlaybackTable(list(zip(sprites, PROFILES)))
         rng = Random(1128)
         count = 20000
         actors = EnemyActors(EntityRegistry(), count)
         slots = np.empty(count, np.int32)
         for index in range(count):
-            slot = slots[index] = rng.randrange(2)
+            slot = slots[index] = rng.randrange(3)
             push = rng.choice((0, 0, 0, rng.uniform(0, .2)))
             actors[str(index)] = EncounterEnemy(
                 str(index), PROFILES[slot], Vec2(), rng.choice((0, 180, 180, 180)),
@@ -75,7 +80,7 @@ class CrowdPlaybackTests(unittest.TestCase):
         picked = rows[::-7]
         self.assertEqual(table.decode(*table.compute(storage, picked, slots[picked])), expected[::-7])
         self.assertEqual(table.decode(*table.compute(storage, rows[:0], slots[:0])), [])
-        for bad_rows, bad_slots in ((np.array([10**9]), slots[:1]), (rows[:1], np.array([2])), (rows[:2], slots[:1])):
+        for bad_rows, bad_slots in ((np.array([10**9]), slots[:1]), (rows[:1], np.array([3])), (rows[:2], slots[:1])):
             with self.assertRaises(ValueError):
                 table.compute(storage, bad_rows, bad_slots)
 

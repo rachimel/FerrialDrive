@@ -11,6 +11,7 @@ import re
 
 from .components import Rect
 from .weapon_icons import weapon_icon_pixels
+from ferrial_drive.rendering.effect_shapes import SHAPES, shape_rows
 from ferrial_drive.rendering.hud_batch import batch_barrier
 
 
@@ -57,6 +58,7 @@ class PicoRenderer:
         self.fonts = {}
         self.textures = OrderedDict()
         self.panel_textures = OrderedDict()
+        self.effect_textures = {}
         self.images = OrderedDict()
         self.image_paths = OrderedDict()
         self.pinned_images = set()
@@ -246,6 +248,51 @@ class PicoRenderer:
         pico.SDL_SetTextureAlphaMod(texture, self.rgba(color, opacity)[3])
         destination = pico.SDL_Rect(round(rect.x), round(rect.y), round(rect.width), round(rect.height))
         pico.SDL_RenderCopy(pico.renderer, texture, None, byref(destination))
+
+    def _effect_texture(self, name):
+        texture = self.effect_textures.get(name)
+        if texture is not None:
+            return texture
+        pico = self.pico
+        width, height, rows = shape_rows(name)
+        surface = pico.SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, pico.SDL_PIXELFORMAT_RGBA32)
+        if not surface:
+            raise RuntimeError("효과 도형 surface 생성 실패")
+        try:
+            if pico.SDL_LockSurface(surface) != 0:
+                raise RuntimeError("효과 도형 surface 잠금 실패")
+            try:
+                for y, row in enumerate(rows):
+                    memmove(surface.contents.pixels + y * surface.contents.pitch, row, width * 4)
+            finally:
+                pico.SDL_UnlockSurface(surface)
+            texture = pico.SDL_CreateTextureFromSurface(pico.renderer, surface)
+        finally:
+            pico.SDL_FreeSurface(surface)
+        if not texture:
+            raise RuntimeError("효과 도형 텍스처 생성 실패")
+        pico.SDL_SetTextureBlendMode(texture, pico.SDL_BLENDMODE_BLEND)
+        self.effect_textures[name] = texture
+        return texture
+
+    def prepare_effect_shapes(self):
+        """교전 중 첫 효과에서 텍스처를 만들지 않도록 로딩에서 모두 만든다."""
+        for name in SHAPES:
+            self._effect_texture(name)
+
+    @batch_barrier
+    def effect_shape(self, name, x, y, width, height, color, opacity=1, degrees=0):
+        """중심 (x, y)의 도형 하나를 늘이고 돌려 한 번에 그린다."""
+        if opacity <= 0 or width <= 0 or height <= 0:
+            return
+        pico = self.pico
+        texture = self._effect_texture(name)
+        red, green, blue, alpha = self.rgba(color, opacity)
+        pico.SDL_SetTextureColorMod(texture, red, green, blue)
+        pico.SDL_SetTextureAlphaMod(texture, alpha)
+        wide, tall = max(1, round(width)), max(1, round(height))
+        target = pico.SDL_Rect(round(x - wide / 2), round(y - tall / 2), wide, tall)
+        pico.SDL_RenderCopyEx(pico.renderer, texture, None, byref(target), degrees, None, 0)
 
     def circle(self, x: float, y: float, radius: float, color: str, opacity: float = 1):
         segments = max(24, round(radius * 2))
@@ -688,6 +735,9 @@ class PicoRenderer:
         for texture in self.panel_textures.values():
             self.pico.SDL_DestroyTexture(texture)
         self.panel_textures.clear()
+        for texture in self.effect_textures.values():
+            self.pico.SDL_DestroyTexture(texture)
+        self.effect_textures.clear()
         for texture, _, _ in self.textures.values():
             self.pico.SDL_DestroyTexture(texture)
         self.textures.clear()
