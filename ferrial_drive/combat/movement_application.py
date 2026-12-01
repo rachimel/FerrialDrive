@@ -1698,6 +1698,9 @@ class MovementApplication:
                 self.part_step_directions = not bool(entry["part_renderer"])
             if "player_mesh_groups" in entry:
                 self.player_mesh_groups.update(entry["player_mesh_groups"])
+            # 화면 캡처용: 교전 테스트 상단의 남은 적·단축키 띠를 끄거나 켠다.
+            if "test_status" in entry and getattr(self, "encounter_view", None) is not None:
+                self.encounter_view.show_test_status = bool(entry["test_status"])
             if self.hud and "ui_action" in entry:
                 self.perform_hud_action(entry["ui_action"])
             if self.hud and "scene" in entry:

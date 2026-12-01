@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ferrial Drive 3차 발표</title>
+<style>
+  /* 글꼴: 저장소 data/fonts (공개 허용 경로) */
+  @font-face { font-family: "SUITE"; src: url("../../data/fonts/SUITE-otf/SUITE-Regular.otf"); font-weight: 400; }
+  @font-face { font-family: "SUITE"; src: url("../../data/fonts/SUITE-otf/SUITE-Medium.otf"); font-weight: 500; }
+  @font-face { font-family: "SUITE"; src: url("../../data/fonts/SUITE-otf/SUITE-Bold.otf"); font-weight: 700; }
+  @font-face { font-family: "SUITE"; src: url("../../data/fonts/SUITE-otf/SUITE-ExtraBold.otf"); font-weight: 800; }
+  @font-face { font-family: "FerrialHud"; src: url("../../data/fonts/ferrial_hud_square/FerrialHudSquare-Regular.otf"); }
+  @font-face { font-family: "FerrialHudWide"; src: url("../../data/fonts/ferrial_hud_square_wide/FerrialHudSquareWide-Regular.otf"); }
+
+  /* 게임 UI 기본 테마 steel (game/ui_themes.json) */
+  :root {
+    --background: #0A1218; --panel: #101E27; --surface: #22343F; --line: #2D4B55;
+    --text: #DCEBF0; --muted: #8FA9B8; --accent: #91AEBB; --trim: #7894A2;
+    --e1: #3FA9F5; --e2: #72C9FF; --e3: #AEE6FF; --core: #3B7180; --effect: #9DDFEA;
+    --enemy: #F18775; --damage: #FF625D; --warning: #FFB547; --lock: #FFD166;
+    --title-bg: #20262C; --grid: #8FB4C6; --block: #7FC4DA; --spark: #B4EAF5;
+    --card-head: #F4F6F8; --card-body: #DFE4EA; --cursor: #D5CCA9;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #05080B; }
+  body { font-family: "SUITE", "Noto Sans KR", sans-serif; color: var(--text); }
+  #stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: center; overflow: hidden; background: var(--background); }
+
+  .slide { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .3s ease;
+    background: radial-gradient(ellipse at 70% 20%, #12232D 0%, var(--background) 60%); }
+  .slide.active { opacity: 1; pointer-events: auto; }
+  .grid-bg { position: absolute; inset: 0; opacity: .06;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 80px 80px; }
+  .head { position: absolute; left: 120px; top: 72px; display: flex; align-items: baseline; gap: 26px; }
+  .head .no { font-family: "SUITE"; font-weight: 800; font-size: 34px; color: var(--block); }
+  .head h2 { font-size: 54px; font-weight: 800; letter-spacing: 1px; color: var(--card-head); }
+  .head .sub { font-size: 22px; color: var(--muted); }
+  .footer { position: absolute; left: 120px; right: 120px; bottom: 44px; display: flex; justify-content: space-between;
+    font-family: "SUITE"; font-weight: 700; font-size: 18px; color: var(--trim); letter-spacing: 2px; }
+  .tag { display: inline-block; font-family: "FerrialHud"; font-size: 15px; letter-spacing: 2px; padding: 4px 10px; border: 1px solid var(--line); color: var(--muted); }
+  .tag.todo { border-color: #6B5530; color: var(--warning); }
+  .tag.ok { border-color: var(--core); color: var(--effect); }
+
+  /* ---------- 오프닝: 로고 입자 결집 ---------- */
+  #s0 { background: var(--title-bg); }
+  #gather { position: absolute; inset: 0; }
+  .logo-img { position: absolute; left: 310px; top: 208px; width: 1300px; height: 578px; background: url("../../data/runtime/images/ui/logo.png") center / contain no-repeat; opacity: 0; transition: opacity .45s ease, filter .6s ease; filter: brightness(2.2); }
+  .logo-img.on { opacity: 1; filter: none; }
+  .pitch { position: absolute; left: 0; right: 0; top: 760px; text-align: center; font-size: 40px; font-weight: 700; color: var(--accent); letter-spacing: 1px; opacity: 0; }
+  .by { position: absolute; left: 0; right: 0; bottom: 70px; text-align: center; font-family: "SUITE"; font-size: 18px; letter-spacing: 3px; color: var(--trim); opacity: 0; }
+  #s0.play .pitch { animation: rise .8s cubic-bezier(.2,.7,.2,1) 2.5s forwards; }
+  #s0.play .by { animation: rise .8s ease 2.9s forwards; }
+  @keyframes rise { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+
+  /* ---------- 장 전환: 게임 ADV 제목 카드 (ferrial_drive/ui/adv_title_card.py 수치) ---------- */
+  #card { position: absolute; inset: 0; background: #04070B; z-index: 5; display: none; }
+  #card.show { display: block; }
+  #card .grid-bg { opacity: .04; }
+  .cardline { position: absolute; left: 132px; white-space: pre; }
+  .cardline span { display: inline-block; text-shadow: 2px 2px 0 rgba(0,0,0,.75); }
+  .cardline span.hot { color: #FFFFFF !important; text-shadow: -2px 0 rgba(255,255,255,.25), 2px 0 rgba(255,255,255,.25), 0 -2px rgba(255,255,255,.25), 0 2px rgba(255,255,255,.25), 2px 2px 0 rgba(0,0,0,.75); }
+  .cardline.l0 { font-size: 58px; font-weight: 800; color: var(--card-head); letter-spacing: 3px; }
+  .cardline.l1 { font-size: 38px; font-weight: 500; color: var(--card-body); letter-spacing: 2px; }
+  .cursor { display: inline-block; background: var(--cursor); vertical-align: baseline; margin-left: 4px; }
+
+  /* ---------- 01-1 게임 개요 ---------- */
+  .facts { position: absolute; left: 120px; top: 210px; }
+  .fact { display: flex; align-items: baseline; gap: 26px; margin-bottom: 14px; opacity: 0; transform: translateX(-30px); }
+  .fact b { width: 120px; font-family: "FerrialHud"; font-size: 20px; letter-spacing: 3px; color: var(--block); }
+  .fact span { font-size: 30px; font-weight: 700; }
+  .fact .chip { font-size: 22px; font-weight: 500; padding: 4px 14px; margin-right: 10px; border: 1px solid var(--line); background: rgba(34,52,63,.55); opacity: 0; display: inline-block; transform: translateY(8px); }
+  .slide.active .fact { animation: slideIn .45s cubic-bezier(.2,.8,.2,1) forwards; }
+  .slide.active .fact .chip { animation: rise .35s ease forwards; }
+  @keyframes slideIn { to { opacity: 1; transform: none; } }
+  .rules { position: absolute; left: 120px; right: 120px; top: 560px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
+  .rule { background: rgba(16,30,39,.85); border: 1px solid var(--line); padding: 26px 26px 24px; opacity: 0; transform: translateY(24px); position: relative; }
+  .rule::before { content: ""; position: absolute; left: -1px; top: -1px; width: 22px; height: 22px; border-left: 2px solid var(--block); border-top: 2px solid var(--block); }
+  .slide.active .rule { animation: rise .5s cubic-bezier(.2,.8,.2,1) forwards; }
+  .rule svg { width: 100%; height: 120px; display: block; margin-bottom: 14px; }
+  .rule h3 { font-size: 27px; font-weight: 800; color: var(--card-head); margin-bottom: 10px; }
+  .rule p { font-size: 19px; line-height: 1.55; color: var(--muted); }
+  .rule p em { font-style: normal; color: var(--text); }
+
+  /* ---------- 01-2 조작 · 시뮬레이션 ---------- */
+  .kb { position: absolute; left: 120px; top: 230px; width: 820px; height: 360px; }
+  .key { position: absolute; border-radius: 8px; background: #0B151B; border: 1px solid #1A2A33; user-select: none; }
+  .key .top { position: absolute; inset: 2px 3px 7px; border-radius: 6px; background: #15222A; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: transform .06s, background .1s; }
+  .key b { font-family: "FerrialHud"; font-size: 17px; color: #4A5D68; font-weight: 400; }
+  .key small { font-size: 12px; color: transparent; margin-top: 2px; }
+  .key.active { background: #050B0F; border-color: var(--line); }
+  .key.active .top { background: var(--surface); }
+  .key.active b { color: var(--text); }
+  .key.active small { color: var(--block); }
+  .key.on .top { transform: translateY(4px); background: var(--core); }
+  .key.on small { color: #FFFFFF; }
+  .mouse { position: absolute; left: 765px; top: 0; width: 110px; height: 172px; border-radius: 55px 55px 48px 48px; background: var(--surface); border: 3px solid #050B0F; overflow: hidden; }
+  .mbtn { position: absolute; top: 0; width: 52px; height: 74px; background: #2B414D; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: background .1s; }
+  .mbtn.l { left: 0; border-right: 2px solid #050B0F; } .mbtn.r { right: 0; }
+  .mbtn b { font-family: "FerrialHud"; font-size: 16px; } .mbtn small { font-size: 11px; color: var(--block); text-align: center; line-height: 1.1; }
+  .mbtn.on { background: var(--core); }
+  .mouse::after { content: ""; position: absolute; left: 0; right: 0; top: 74px; border-top: 2px solid #050B0F; }
+  .kcap { position: absolute; left: 120px; top: 610px; width: 980px; font-size: 24px; color: var(--muted); min-height: 40px; }
+  .kcap b { color: var(--block); margin-right: 16px; font-family: "FerrialHud"; }
+  .legend { position: absolute; left: 120px; top: 680px; width: 820px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 26px; font-size: 18px; color: var(--muted); }
+  .legend span b { font-family: "FerrialHud"; color: var(--text); margin-right: 10px; }
+
+  .sim { position: absolute; left: 1010px; top: 200px; width: 790px; height: 444px; background: #060D12; border: 1px solid var(--line); overflow: hidden; }
+  .sim img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .sim .label { position: absolute; left: 0; top: -30px; font-family: "FerrialHud"; font-size: 15px; letter-spacing: 3px; color: var(--trim); }
+  .sim .rec { position: absolute; right: 12px; top: 10px; font-family: "SUITE"; font-weight: 800; font-size: 14px; letter-spacing: 2px; color: #FFFFFF;
+    background: rgba(4,7,11,.65); padding: 4px 10px; border-left: 3px solid var(--block); }
+  .simdata { position: absolute; left: 1010px; top: 664px; width: 790px; }
+  .simdata h4 { font-size: 26px; font-weight: 800; color: var(--card-head); margin-bottom: 14px; }
+  .simdata h4 span { font-family: "FerrialHud"; font-size: 16px; letter-spacing: 3px; color: var(--block); margin-right: 14px; }
+  .simdata .rows { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .simdata .row { padding: 12px 16px; border: 1px solid var(--line); background: rgba(16,30,39,.75); }
+  .simdata .row b { display: block; font-size: 28px; font-weight: 800; color: var(--text); }
+  .simdata .row span { font-size: 15px; color: var(--muted); }
+  .simdata .src { margin-top: 12px; font-size: 14px; color: #5E7480; }
+
+  /* ---------- 02 Git ---------- */
+  .report { position: absolute; left: 120px; top: 190px; width: 1680px; height: 790px; border: 1px solid var(--line); overflow: hidden; background: #FFF; }
+  .report iframe { width: 1440px; height: 677.2px; border: 0; transform: scale(1.1667); transform-origin: 0 0; }
+
+  /* ---------- 03 시연 구성 ---------- */
+  .flow { position: absolute; left: 120px; right: 120px; top: 300px; display: flex; align-items: stretch; gap: 0; }
+  .node { flex: 1; position: relative; padding: 26px 22px; background: rgba(16,30,39,.85); border: 1px solid var(--line); opacity: 0; transform: translateY(20px); }
+  .slide.active .node { animation: rise .45s cubic-bezier(.2,.8,.2,1) forwards; }
+  .node .step { font-family: "FerrialHud"; font-size: 18px; color: var(--block); }
+  .node h3 { font-size: 28px; font-weight: 800; margin: 10px 0 8px; color: var(--card-head); }
+  .node p { font-size: 18px; color: var(--muted); line-height: 1.5; }
+  .node.wide { flex: 1.8; }
+  .node .subs { display: flex; gap: 10px; margin-top: 12px; }
+  .node .subs span { font-size: 17px; padding: 6px 10px; border: 1px solid var(--line); color: var(--text); }
+  .arrow { width: 46px; display: flex; align-items: center; justify-content: center; color: var(--block); font-size: 30px; }
+  .status { position: absolute; left: 120px; top: 640px; right: 120px; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .status div { padding: 22px 26px; border: 1px solid var(--line); background: rgba(16,30,39,.6); font-size: 21px; line-height: 1.6; color: var(--muted); }
+  .status h4 { font-size: 22px; margin-bottom: 8px; }
+  .battle { position: absolute; left: 120px; right: 120px; top: 230px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; }
+  .stat-row { display: flex; gap: 22px; margin-bottom: 30px; }
+  .stat { flex: 1; padding: 22px; border: 1px solid var(--line); background: rgba(16,30,39,.85); }
+  .stat b { display: block; font-family: "SUITE"; font-weight: 800; font-size: 54px; color: var(--card-head); }
+  .stat span { font-size: 19px; color: var(--muted); }
+  .beats { list-style: none; }
+  .beats li { display: flex; gap: 20px; align-items: baseline; padding: 16px 0; border-bottom: 1px solid #16262F; font-size: 23px; }
+  .beats li b { font-family: "SUITE"; font-weight: 800; color: var(--block); width: 64px; }
+
+  .part { position: absolute; left: 120px; right: 120px; display: flex; align-items: center; gap: 16px; font-size: 30px; font-weight: 800; color: var(--card-head); }
+  .part b { font-family: "SUITE"; font-weight: 800; font-size: 22px; color: #04070B; background: var(--block); width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; }
+  .part .tag { font-size: 14px; font-weight: 400; }
+  .part .tag:first-of-type { margin-left: 12px; }
+  #s4 .node { padding: 20px 20px; }
+  #s4 .node h3 { font-size: 26px; margin: 8px 0 6px; }
+  #s4 .battle { grid-template-columns: 1fr 1fr; gap: 36px; align-items: start; }
+  #s4 .stat-row { margin-bottom: 0; }
+  #s4 .stat { opacity: 0; transform: translateY(16px); }
+  .slide.active#s4 .stat { animation: rise .45s cubic-bezier(.2,.8,.2,1) forwards; }
+  #s4 .beats li { padding: 11px 0; font-size: 22px; }
+  #notes { position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 900px; margin: 0 auto; padding: 14px 18px; border-radius: 8px;
+    background: rgba(5,8,11,.94); border: 1px solid #2D4B55; color: #DCEBF0; font-size: 15px; line-height: 1.6; white-space: pre-line; display: none; z-index: 20; }
+  #notes.show { display: block; }
+  #nav { position: fixed; right: 14px; bottom: 10px; font-size: 12px; color: #4F6470; z-index: 19; font-family: sans-serif; }
+  @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; animation-delay: 0s !important; } }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- 오프닝 -->
+  <section class="slide" id="s0" data-notes="[약 5초]
+Ferrial Drive, 적을 계속 격파하고 싶은 스타일리쉬한 스피디 메카 액션 ADV입니다.">
+    <div class="grid-bg"></div>
+    <div class="logo-img" id="logoImg"></div>
+    <canvas id="gather" width="1920" height="1080"></canvas>
+    <div class="pitch">적을 계속 격파하고 싶은 스타일리쉬한 스피디 메카 액션 ADV</div>
+    <div class="by">2D GAME PROGRAMMING · 3RD PRESENTATION · 2023180014 박재성</div>
+  </section>
+
+  <!-- 01-1 게임 개요 -->
+  <section class="slide" id="s1" data-card="게임 소개&#10;Ferrial Drive · 메카 액션 ADV" data-notes="[약 15초]
+장르는 실시간 메카 액션 ADV이고, 배경과 적은 2D, 플레이어는 3D 메시로 그립니다.
+핵심은 무기 스와핑과 백 웨폰, 에너지 관리, Overdrive, 그리고 Break와 Break Assault입니다.">
+    <div class="grid-bg"></div>
+    <div class="head"><span class="no">01</span><h2>게임 소개</h2><span class="sub">GAME OVERVIEW</span></div>
+    <div class="facts">
+      <div class="fact" style="animation-delay:.05s"><b>GENRE</b><span>실시간 메카 액션 ADV</span></div>
+      <div class="fact" style="animation-delay:.18s"><b>GRAPHICS</b><span>2D 배경 · 적 &nbsp;+&nbsp; 3D 플레이어 메시</span></div>
+      <div class="fact" style="animation-delay:.31s"><b>TECH</b><span>
+        <i class="chip" style="animation-delay:.45s">Python</i><i class="chip" style="animation-delay:.53s">Pico2D</i><i class="chip" style="animation-delay:.61s">OpenGL 렌더러</i><i class="chip" style="animation-delay:.69s">Numba</i><i class="chip" style="animation-delay:.77s">orjson</i><i class="chip" style="animation-delay:.85s">C / C++ 네이티브 모듈</i>
+      </span></div>
+    </div>
+    <div class="rules">
+      <div class="rule" style="animation-delay:1.0s">
+        <svg viewBox="0 0 320 120" id="iconSwap"></svg>
+        <h3>무기 스와핑 · 백 웨폰</h3>
+        <p><em>E</em>로 근접 ↔ 원거리 즉시 교체<br>적 공격 순간 스왑하면 <em>카운터</em><br>백 웨폰 조준 시 <em>록온</em>, Q로 재지정</p>
+      </div>
+      <div class="rule" style="animation-delay:1.12s">
+        <svg viewBox="0 0 320 120" id="iconEnergy"></svg>
+        <h3>에너지 관리</h3>
+        <p>명중 · 카운터로 충전, <em>LV1 → 3</em><br>레벨이 오를수록 판정 · 잔상 강화<br>가드 · 필살기가 에너지를 소모</p>
+      </div>
+      <div class="rule" style="animation-delay:1.24s">
+        <svg viewBox="0 0 320 120" id="iconOverdrive"></svg>
+        <h3>Overdrive</h3>
+        <p>LV3 완충 후 추가 게이지 <em>200</em><br>Standby <em>3초</em> 안에 R로 발동<br>이동 <em>×1.5</em> · 공격 강화</p>
+      </div>
+      <div class="rule" style="animation-delay:1.36s">
+        <svg viewBox="0 0 320 120" id="iconBreak"></svg>
+        <h3>Break · Break Assault</h3>
+        <p>카운터 · 누적 타격으로 <em>제압</em><br>제압 <em>8초</em> 동안 C로 돌진 격파<br>든 무기와 무관하게 피니셔로 마무리</p>
+      </div>
+    </div>
+    <div class="footer"><span>FERRIAL DRIVE</span><span>01 / 04</span></div>
+  </section>
+
+  <!-- 01-2 조작 · 시뮬레이션 -->
+  <section class="slide" id="s2" data-notes="[약 15초] 키를 직접 눌러 가며 설명
+WASD 이동, Shift 대시, Space 부스트. 좌클릭으로 공격해 에너지를 모으고,
+적이 공격하는 순간 E로 스왑하면 카운터로 제압, C로 Break Assault.
+LV3를 넘겨 Standby가 뜨면 R로 Overdrive입니다.">
+    <div class="grid-bg"></div>
+    <div class="head"><span class="no">01</span><h2>조작</h2><span class="sub">CONTROLS · LIVE SIMULATION</span></div>
+    <div class="kb" id="kb">
+      <div class="mouse">
+        <div class="mbtn l" data-code="Mouse0"><b>L</b><small>공격</small></div>
+        <div class="mbtn r" data-code="Mouse2"><b>R</b><small>조준<br>막기</small></div>
+      </div>
+    </div>
+    <div class="kcap" id="kcap">키를 누르면 오른쪽에 그 동작의 실제 게임 화면이 재생된다.</div>
+    <div class="legend">
+      <span><b>WASD</b>이동</span><span><b>SHIFT</b>대시</span><span><b>SPACE</b>부스트</span>
+      <span><b>E</b>무기 스왑 · 카운터</span><span><b>C</b>Break Assault</span><span><b>R</b>Overdrive</span>
+      <span><b>V</b>필살기</span><span><b>X</b>자동 가드</span><span><b>Q</b>록온</span>
+      <span><b>F</b>로드아웃 교체</span><span><b>L</b>공격 · 사격</span><span><b>R</b>조준 · 막기</span>
+    </div>
+    <div class="sim" id="sim">
+      <div class="label">IN-GAME CAPTURE · TRAINING</div>
+      <img id="simFrame" alt="훈련장 실제 게임 화면">
+      <div class="rec" id="simRec">IDLE</div>
+    </div>
+    <div class="simdata">
+      <h4 id="simTitle"><span>READY</span>대기</h4>
+      <div class="rows" id="simRows"></div>
+      <div class="src">화면: tests/sword_movement_test.py 사전 입력 캡처 · 수치: combat_balance.csv · movement_config.json · PRE-PRD</div>
+    </div>
+    <div class="footer"><span>FERRIAL DRIVE</span><span>02 / 04</span></div>
+  </section>
+
+  <!-- 02 Git -->
+  <section class="slide" id="s3" data-card="Git 개발 통계&#10;audit.py 보고서" data-notes="[약 10초]
+개발은 11월 2일에 시작해 30일 동안 535번 커밋했고, 30일 중 24일 작업했습니다.
+(제출 직전 audit.py를 다시 돌리면 이 장은 새 보고서를 그대로 보여 준다)">
+    <div class="grid-bg"></div>
+    <div class="head"><span class="no">02</span><h2>Git 개발 통계</h2><span class="sub">GIT REPOSITORY AUDIT</span></div>
+    <div class="report"><iframe src="../../git-audit-report.html" title="Git 개발 활동 보고서" loading="lazy"></iframe></div>
+  </section>
+
+  <!-- 03 시연 구성: 훈련 캠페인 + 실제 교전 -->
+  <section class="slide" id="s4" data-card="시연 구성&#10;훈련 캠페인 · 실제 교전" data-notes="[약 10초, 이어서 시연 영상]
+시연은 두 부분입니다. 먼저 훈련 캠페인 흐름을 보여 드리고, 배경과 세부 연출, 이벤트 처리는 아직 진행 중입니다.
+이어서 2차 발표 이후 다듬은 실제 교전에서 카운터, Break Assault, Overdrive, 필살기를 이어 갑니다.">
+    <div class="grid-bg"></div>
+    <div class="head"><span class="no">03</span><h2>시연 구성</h2><span class="sub">DEMO · TRAINING CAMPAIGN → LIVE COMBAT</span></div>
+
+    <div class="part" style="top:196px"><b>A</b>훈련 캠페인<span class="tag ok">DONE · 흐름 구성</span><span class="tag todo">WIP · 배경 · 세부 연출 · 이벤트 처리</span></div>
+    <div class="flow" style="top:256px">
+      <div class="node" style="animation-delay:.05s"><div class="step">STEP 1</div><h3>타이틀</h3><p>NEW GAME · 진입 연출</p></div>
+      <div class="arrow">›</div>
+      <div class="node" style="animation-delay:.12s"><div class="step">STEP 2</div><h3>ADV 브리핑</h3><p>교관 지시 · 제목 카드</p></div>
+      <div class="arrow">›</div>
+      <div class="node wide" style="animation-delay:.19s"><div class="step">STEP 3</div><h3>맵 훈련</h3><p>구획별 목표 · 체크포인트</p>
+        <div class="subs"><span>이동</span><span>무기</span><span>방어</span></div></div>
+      <div class="arrow">›</div>
+      <div class="node" style="animation-delay:.26s"><div class="step">STEP 4</div><h3>종합 평가</h3><p>평가장 교전 · 재도전</p></div>
+      <div class="arrow">›</div>
+      <div class="node" style="animation-delay:.33s"><div class="step">STEP 5</div><h3>결과</h3><p>결과 대사 · 다음 씬</p></div>
+    </div>
+
+    <div class="part" style="top:560px"><b>B</b>실제 교전 · 2차<span class="tag">NOTE · 적 3종은 임시 배치 · 임시 외형</span></div>
+    <div class="battle" style="top:620px">
+      <div class="stat-row">
+        <div class="stat" style="animation-delay:.45s"><b>22</b><span>소형 · 근접</span></div>
+        <div class="stat" style="animation-delay:.52s"><b>6</b><span>중형 · 원거리</span></div>
+        <div class="stat" style="animation-delay:.59s"><b>2</b><span>인간형 · 복합</span></div>
+      </div>
+      <ul class="beats">
+        <li><b>01</b>대시 · 부스트로 거리 조절, 검 · 총 스왑 연계</li>
+        <li><b>02</b>스왑 카운터 → 제압 → Break Assault</li>
+        <li><b>03</b>LV3 → Overdrive Standby → 발동</li>
+        <li><b>04</b>필살기로 다수 격파, 결과 화면</li>
+      </ul>
+    </div>
+    <div class="footer"><span>FERRIAL DRIVE</span><span>04 / 04</span></div>
+  </section>
+
+  <div id="card"><div class="grid-bg"></div></div>
+</div>
+
+<div id="notes"></div>
+<div id="nav">← → 이동 · N 노트 · 브라우저 F11 전체 화면</div>
+
+<script>
+/* ================= 아이콘 (무기 실루엣은 ferrial_drive/ui/weapon_icons.py의 WEAPON_SHAPES) ================= */
+const WEAPON_SHAPES = {
+  melee: [[0.02,0.42,0.23,0.18],[0.23,0.1,0.05,0.8],[0.28,0.38,0.68,0.26]],
+  ranged: [[0.02,0.24,0.15,0.38],[0.17,0.34,0.07,0.14],[0.24,0.18,0.4,0.4],[0.64,0.22,0.18,0.34],[0.82,0.29,0.09,0.14],[0.91,0.25,0.04,0.22],[0.31,0.58,0.1,0.3],[0.49,0.58,0.14,0.38],[0.29,0.1,0.05,0.08],[0.74,0.12,0.04,0.1]],
+};
+const ASPECT = { melee: 6.25, ranged: 3.2 };
+const weaponSvg = (kind, x, y, w, fill, stroke) => {
+  const h = w / ASPECT[kind];
+  return WEAPON_SHAPES[kind].map(([a,b,c,d]) =>
+    `<rect x="${x+a*w}" y="${y+b*h}" width="${c*w}" height="${d*h}" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>`).join("");
+};
+document.getElementById("iconSwap").innerHTML =
+  weaponSvg("melee", 30, 22, 190, "#DCEBF0", "#3B7180") +
+  weaponSvg("ranged", 120, 58, 150, "#7FC4DA", "#0A1218") +
+  `<path d="M262 20 a26 26 0 0 1 28 26" fill="none" stroke="#FFD166" stroke-width="4"/><path d="M290 46 l-9 -2 l7 -8 z" fill="#FFD166"/>
+   <path d="M44 104 a26 26 0 0 1 -18 -28" fill="none" stroke="#FFD166" stroke-width="4"/><path d="M26 76 l9 3 l-8 7 z" fill="#FFD166"/>
+   <g transform="translate(250 82)"><rect x="0" y="0" width="46" height="20" fill="#22343F" stroke="#7FC4DA"/><rect x="6" y="5" width="8" height="10" fill="#7FC4DA"/><rect x="19" y="5" width="8" height="10" fill="#7FC4DA"/><rect x="32" y="5" width="8" height="10" fill="#7FC4DA"/></g>`;
+document.getElementById("iconEnergy").innerHTML = [["#3FA9F5",0.25,"LV1",100],["#72C9FF",0.5,"LV2",200],["#AEE6FF",1,"LV3",400]].map(([c,f,l,cap],i) =>
+  `<g transform="translate(${20+i*100} 0)"><text x="0" y="22" fill="${c}" font-family="SUITE" font-weight="700" font-size="16">${l}</text>
+   <text x="80" y="22" fill="#5E7480" font-family="SUITE" font-weight="700" font-size="13" text-anchor="end">${cap}</text>
+   ${[0,1,2,3,4,5].map(j=>`<path d="M${j*14} 104 l10 0 l10 -${30+j*10} l-10 0 z" fill="${j < 6*f ? c : '#22343F'}"/>`).join("")}</g>`).join("");
+document.getElementById("iconOverdrive").innerHTML =
+  `<defs><radialGradient id="odg"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".35" stop-color="#AEE6FF"/><stop offset="1" stop-color="#3B7180" stop-opacity="0"/></radialGradient></defs>
+   <circle cx="160" cy="60" r="56" fill="url(#odg)" opacity=".55"/>
+   ${Array.from({length:12},(_,i)=>{const a=i*Math.PI/6, r1=34, r2=i%2?52:62;return `<line x1="${160+Math.cos(a)*r1}" y1="${60+Math.sin(a)*r1}" x2="${160+Math.cos(a)*r2}" y2="${60+Math.sin(a)*r2}" stroke="#AEE6FF" stroke-width="${i%2?2:4}"/>`}).join("")}
+   <polygon points="160,30 186,45 186,75 160,90 134,75 134,45" fill="#0A1218" stroke="#AEE6FF" stroke-width="3"/>
+   <path d="M164 40 l-14 24 h10 l-6 18 l18 -28 h-10 z" fill="#FFD166"/>
+   <text x="10" y="112" fill="#8FA9B8" font-family="SUITE" font-weight="700" font-size="14">STANDBY 3S</text><text x="310" y="112" fill="#8FA9B8" font-family="SUITE" font-weight="700" font-size="14" text-anchor="end">x1.5</text>`;
+document.getElementById("iconBreak").innerHTML =
+  `<g transform="translate(205 60)"><circle r="44" fill="none" stroke="#F18775" stroke-width="3" stroke-dasharray="8 6"/>
+   <path d="M-30 -30 L30 30 M30 -30 L-30 30" stroke="#F18775" stroke-width="3" opacity=".35"/>
+   <path d="M-6 -40 l8 22 l-12 10 l14 18 l-6 30" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+   <text x="0" y="6" fill="#F18775" font-family="SUITE" font-weight="700" font-size="18" text-anchor="middle">BREAK</text></g>
+   <path d="M20 60 h110" stroke="#7FC4DA" stroke-width="4"/><path d="M20 48 h80 M20 72 h80" stroke="#7FC4DA" stroke-width="2" opacity=".5"/>
+   <path d="M130 46 l24 14 l-24 14 z" fill="#7FC4DA"/>`;
+
+/* ================= 키보드: 실제 배치, 쓰지 않는 키는 비활성 ================= */
+const U = 64, GAP = 6;
+const ROWS = [
+  [["Escape","Esc",1],[null,"",0.5],["Digit1","1",1],["Digit2","2",1],["Digit3","3",1],["Digit4","4",1],["Digit5","5",1],["Digit6","6",1],["Digit7","7",1]],
+  [["Tab","Tab",1.5],["KeyQ","Q",1],["KeyW","W",1],["KeyE","E",1],["KeyR","R",1],["KeyT","T",1],["KeyY","Y",1],["KeyU","U",1],["KeyI","I",1],["KeyO","O",1],["KeyP","P",1]],
+  [["CapsLock","Caps",1.75],["KeyA","A",1],["KeyS","S",1],["KeyD","D",1],["KeyF","F",1],["KeyG","G",1],["KeyH","H",1],["KeyJ","J",1],["KeyK","K",1],["KeyL","L",1]],
+  [["ShiftLeft","Shift",2.25],["KeyZ","Z",1],["KeyX","X",1],["KeyC","C",1],["KeyV","V",1],["KeyB","B",1],["KeyN","N",1],["KeyM","M",1]],
+  [["ControlLeft","Ctrl",1.25],["MetaLeft","Win",1.25],["AltLeft","Alt",1.25],["Space","Space",5.5]],
+];
+const ACTIVE = {
+  KeyW:["↑","이동"], KeyA:["←","이동"], KeyS:["↓","이동"], KeyD:["→","이동"],
+  ShiftLeft:["대시","대시 · 이동 속도 50 → 100 m/s"], Space:["부스트","부스트 · 250 m/s로 0.2초 추진"],
+  KeyE:["스왑","무기 스왑 · 적 공격 순간이면 카운터"], KeyR:["OD","Overdrive · Standby 3초 안에 발동"],
+  KeyQ:["록온","록온 대상 재지정"], KeyX:["가드","자동 가드 켜기 · 끄기 (경감 50%)"],
+  KeyC:["BA","Break Assault · 제압한 적에게 돌진 격파"], KeyV:["필살","필살기 · 에너지 400 소모"],
+  KeyF:["교체","로드아웃 교체"], Escape:["정지","일시정지"],
+  Mouse0:["","공격 · 사격"], Mouse2:["","총은 조준 · 근접 무기는 막기"],
+};
+const kb = document.getElementById("kb");
+const keyEls = {};
+ROWS.forEach((row, r) => {
+  let x = 0;
+  for (const [code, label, w] of row) {
+    if (code) {
+      const el = document.createElement("div");
+      el.className = "key" + (ACTIVE[code] ? " active" : "");
+      Object.assign(el.style, { left: x*U + "px", top: r*U + "px", width: w*U - GAP + "px", height: U - GAP + "px" });
+      el.innerHTML = `<div class="top"><b>${label}</b><small>${ACTIVE[code] ? ACTIVE[code][0] : ""}</small></div>`;
+      kb.appendChild(el);
+      keyEls[code] = el;
+    }
+    x += w;
+  }
+});
+document.querySelectorAll(".mbtn").forEach(el => keyEls[el.dataset.code] = el);
+keyEls.ShiftRight = keyEls.ShiftLeft;
+const kcap = document.getElementById("kcap");
+const keyVisual = (code, on) => {
+  const el = keyEls[code]; if (!el || !ACTIVE[code]) return false;
+  el.classList.toggle("on", on);
+  if (on) kcap.innerHTML = `<b>${code.replace("Key","").replace("Mouse0","MOUSE L").replace("Mouse2","MOUSE R").replace("Left","")}</b>${ACTIVE[code][1]}`;
+  return true;
+};
+
+/* ================= 인게임 캡처 플립북 =================
+   tests/sword_movement_test.py를 사전 입력(output/presentation_capture/input.json)으로 돌려 찍은 화면.
+   키를 누르면 그 동작의 연속 캡처를 실제 시간 간격으로 재생하고 대기 화면으로 돌아온다. */
+const CAP = "../../output/presentation_capture/web/";
+const SEQ = { // 이름: [장수, 캡처 간격(60Hz 프레임)]
+  idle: [2, 20], move: [8, 5], dash: [8, 5], boost: [8, 4], attack: [8, 9], swap: [8, 4], gun: [8, 5],
+  energy: [2, 10], overdrive: [8, 5], break: [2, 4], assault: [8, 9], ultimate: [9, 12],
+};
+const ACT = {
+  KeyW: "move", KeyA: "move", KeyS: "move", KeyD: "move", ShiftLeft: "dash", ShiftRight: "dash", Space: "boost",
+  Mouse0: "attack", KeyE: "swap", Mouse2: "gun", KeyR: "overdrive", KeyC: "assault", KeyV: "ultimate",
+  KeyX: "guard", KeyQ: "lock", KeyF: "loadout",
+};
+const PLAY = { overdrive: ["energy", "overdrive"], assault: ["break", "assault"] };
+const INFO = {
+  idle:      ["READY", "대기", [["50 m/s", "기본 이동"], ["100 m/s", "대시"], ["250 m/s", "부스트 시작"]]],
+  move:      ["MOVE", "이동", [["50 m/s", "기본 이동 속도"], ["0.2 s", "가감속 시간"], ["5 × 8 m", "기체 전폭 × 전고"]]],
+  dash:      ["DASH", "대시", [["100 m/s", "대시 속도"], ["90 m/s", "공격 중 대시"], ["0.9×", "대시 카메라 줌"]]],
+  boost:     ["BOOST", "부스트", [["250 m/s", "추진 시작 속도"], ["0.2 s", "추진 시간"], ["0.08 s", "준비 시간"]]],
+  attack:    ["ATTACK", "검 공격", [["60 / 80 / 100", "LV1~3 피해"], ["4단", "콤보"], ["1.5×", "공격 모션 속도"]]],
+  swap:      ["SWAP", "무기 스왑 · 카운터", [["±100°", "카운터 판정 전방 각"], ["3 s", "카운터 쿨다운"], ["2×", "스왑 모션 속도"]]],
+  gun:       ["FIRE", "조준 사격", [["15 / 20 / 25", "SMG LV1~3 탄당 피해"], ["15발/s", "연사 간격 0.067 s"], ["75 m", "사거리"]]],
+  overdrive: ["OVERDRIVE", "Overdrive", [["+200", "LV3 뒤 추가 게이지"], ["3 s", "Standby 안에 R"], ["1.5×", "이동 · 애니메이션 배율"]]],
+  assault:   ["BREAK ASSAULT", "제압 → Break Assault", [["100", "제압 게이지"], ["8 s", "제압 유지"], ["1 s", "해제 뒤 면역"]]],
+  ultimate:  ["ULTIMATE", "필살기", [["400", "에너지 비용"], ["18 / 21 / 25 m", "LV별 반경"], ["12 s", "쿨다운"]]],
+  guard:     ["GUARD", "자동 가드 (화면 없음)", [["50%", "피해 경감률"], ["25 / 35 / 50", "LV별 1타 상한"], ["150", "돌파 피해"]]],
+  lock:      ["LOCK-ON", "록온 재지정 (화면 없음)", [["Q", "마우스 최근접 적"], ["백 웨폰", "조준 시 록온"], ["거리 초과", "자동 해제"]]],
+  loadout:   ["LOADOUT", "로드아웃 교체 (화면 없음)", [["1", "카타나 · SMG"], ["2", "톤파 · 샷건"], ["F", "세트 교체 키"]]],
+};
+const frameImg = document.getElementById("simFrame"), recEl = document.getElementById("simRec");
+const titleEl = document.getElementById("simTitle"), rowsEl = document.getElementById("simRows");
+const cache = {};
+const src = (name, i) => `${CAP}${name}_${String(i).padStart(2, "0")}.jpg`;
+Object.entries(SEQ).forEach(([name, [n]]) => { for (let i = 0; i < n; i++) { const im = new Image(); im.src = src(name, i); cache[src(name, i)] = im; } });
+let queue = [], seqName = "idle", seqIndex = 0, nextAt = 0, holdUntil = 0;
+function setInfo(name) {
+  const [tag, title, rows] = INFO[name];
+  titleEl.innerHTML = `<span>${tag}</span>${title}`;
+  rowsEl.innerHTML = rows.map(([v, l]) => `<div class="row"><b>${v}</b><span>${l}</span></div>`).join("");
+}
+function playAction(name) {
+  setInfo(name);
+  if (!PLAY[name] && !SEQ[name]) return; // 캡처가 없는 동작은 수치만 바꾼다
+  queue = [...(PLAY[name] || [name])];
+  seqName = queue.shift(); seqIndex = 0; nextAt = 0;
+  recEl.textContent = INFO[name][0];
+}
+function flipbook(now) {
+  if (now < nextAt) return;
+  const [count, step] = SEQ[seqName];
+  frameImg.src = src(seqName, seqIndex);
+  nextAt = now + step * 1000 / 60 * (seqName === "idle" ? 3 : 1);
+  seqIndex++;
+  if (seqIndex >= count) {
+    if (queue.length) { seqName = queue.shift(); seqIndex = 0; }
+    else if (seqName !== "idle") { holdUntil = now + 700; nextAt = holdUntil; seqName = "idle"; seqIndex = 0; recEl.textContent = "IDLE"; }
+    else seqIndex = 0;
+  }
+}
+const S = { keys: new Set(), mouse: false, aim: false };
+function act(code, down) { if (down && ACT[code]) playAction(ACT[code]); }
+setInfo("idle");
+function loop(now) {
+  if (slides[current] && slides[current].id === "s2" && !cardBusy) flipbook(now);
+  requestAnimationFrame(loop);
+}
+
+/* ================= 제목 카드 (adv_title_card.py: START 0.5s, 17자/초, 줄 간격 0.32s, 퇴장 0.7s, 스윕 0.35s, 상승 14px) ================= */
+const CARD = { start: 0.5, cps: 17, gap: 0.32, exit: 0.7, sweep: 0.35, rise: 14, hot: 0.08, blink: 3.2, hold: 0.9,
+  base: [832, 894], lineStep: 52, size: [58, 38] };
+const cardEl = document.getElementById("card");
+let cardBusy = false, cardTimer = null;
+function playCard(text, done) {
+  cardBusy = true;
+  const lines = text.split("\n");
+  cardEl.querySelectorAll(".cardline").forEach(n => n.remove());
+  const lineEls = lines.map((t, i) => {
+    const el = document.createElement("div");
+    el.className = "cardline " + (i === 0 ? "l0" : "l1");
+    const size = CARD.size[i === 0 ? 0 : 1], base = i === 0 ? CARD.base[0] : CARD.base[1] + (i - 1) * CARD.lineStep;
+    el.style.top = (base - size * 0.95) + "px";
+    el.innerHTML = [...t].map(c => `<span style="opacity:0">${c === " " ? "&nbsp;" : c}</span>`).join("");
+    cardEl.appendChild(el);
+    el.glyphs = [...el.children];
+    return el;
+  });
+  const cursor = document.createElement("span"); cursor.className = "cursor";
+  const starts = []; let s = CARD.start;
+  lines.forEach(t => { starts.push(s); s += t.length / CARD.cps + CARD.gap; });
+  const typed = s - CARD.gap, lastCol = Math.max(1, Math.max(...lines.map(l => l.length)) - 1);
+  cardEl.classList.add("show");
+  const t0 = performance.now(); let exitAt = null;
+  const tick = () => {
+    const t = (performance.now() - t0) / 1000;
+    if (exitAt === null && t >= typed + CARD.hold) exitAt = t;
+    const ex = exitAt === null ? null : t - exitAt;
+    let cursorLine = -1, cursorCol = 0;
+    lines.forEach((line, li) => {
+      const prog = (t - starts[li]) * CARD.cps, shown = t >= typed ? line.length : Math.max(0, Math.min(line.length, Math.floor(prog)));
+      if (t >= starts[li]) { cursorLine = li; cursorCol = shown; }
+      lineEls[li].glyphs.forEach((sp, col) => {
+        if (col >= shown) { sp.style.opacity = 0; return; }
+        let fade = 0;
+        if (ex !== null) { const e = ex - CARD.sweep * col / lastCol; const k = Math.max(0, Math.min(1, e / (CARD.exit - CARD.sweep))); fade = k * k * (3 - 2 * k); }
+        sp.style.opacity = 1 - fade; sp.style.transform = `translateY(${-CARD.rise * fade}px)`;
+        sp.classList.toggle("hot", ex === null && (prog - col - 1) / CARD.cps < CARD.hot);
+      });
+    });
+    const blinkOff = t >= typed && Math.floor((t - typed) * CARD.blink) % 2;
+    if (ex === null && cursorLine >= 0 && !blinkOff) {
+      const el = lineEls[cursorLine], size = CARD.size[cursorLine === 0 ? 0 : 1];
+      cursor.style.width = size * 0.5 + "px"; cursor.style.height = size * 0.92 + "px";
+      const ref = el.glyphs[cursorCol]; el.insertBefore(cursor, ref || null);
+    } else cursor.remove();
+    if (ex !== null && ex >= CARD.exit) { finishCard(done); return; }
+    cardTimer = requestAnimationFrame(tick);
+  };
+  cardTimer = requestAnimationFrame(tick);
+}
+function finishCard(done) { cancelAnimationFrame(cardTimer); cardEl.classList.remove("show"); cardBusy = false; done && done(); }
+
+/* ================= 오프닝: 로고 입자 결집 =================
+   로고 픽셀을 표본으로 입자를 만든다. 흩어진 입자가 왼쪽부터 차례로 제자리에 모이고,
+   다 모이면 실제 로고 이미지로 바뀐다. */
+const GATHER = { step: 5, scatter: 0.35, gatherStart: 0.25, gatherTime: 1.35, sweep: 0.55, swirl: 0.9, swap: 2.05, fade: 0.5 };
+const LOGO_BOX = { x: 310, y: 208, w: 1300, h: 578 };
+const gcv = document.getElementById("gather"), gg = gcv.getContext("2d");
+let particles = null, gatherT0 = 0, gatherRaf = 0;
+function buildParticles() {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(LOGO_BOX.w / img.width, LOGO_BOX.h / img.height);
+        const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+        const ox = LOGO_BOX.x + (LOGO_BOX.w - w) / 2, oy = LOGO_BOX.y + (LOGO_BOX.h - h) / 2;
+        const off = document.createElement("canvas"); off.width = w; off.height = h;
+        const oc = off.getContext("2d"); oc.drawImage(img, 0, 0, w, h);
+        const data = oc.getImageData(0, 0, w, h).data, list = [];
+        for (let y = 0; y < h; y += GATHER.step) for (let x = 0; x < w; x += GATHER.step) {
+          const i = (y * w + x) * 4;
+          if (data[i + 3] < 140) continue;
+          const tx = ox + x, ty = oy + y, a = Math.random() * Math.PI * 2, r = 500 + Math.random() * 900;
+          list.push({ tx, ty, sx: 960 + Math.cos(a) * r, sy: 540 + Math.sin(a) * r * 0.6,
+            c: `rgb(${data[i]},${data[i+1]},${data[i+2]})`, blue: data[i+2] - data[i] > 60,
+            delay: GATHER.gatherStart + ((tx - LOGO_BOX.x) / LOGO_BOX.w) * GATHER.sweep + Math.random() * 0.2,
+            spin: (Math.random() - 0.5) * GATHER.swirl });
+        }
+        resolve(list);
+      } catch (e) { resolve([]); } // file:// 등으로 픽셀을 못 읽으면 로고만 페이드
+    };
+    img.onerror = () => resolve([]);
+    img.src = "../../data/runtime/images/ui/logo.png";
+  });
+}
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+function gatherFrame(now) {
+  const t = (now - gatherT0) / 1000;
+  gg.clearRect(0, 0, 1920, 1080);
+  const fadeOut = Math.max(0, Math.min(1, (t - GATHER.swap) / GATHER.fade));
+  for (const p of particles) {
+    const k = Math.max(0, Math.min(1, (t - p.delay) / GATHER.gatherTime)), e = easeOut(k);
+    // 모이는 동안 목표점을 중심으로 살짝 휘어 들어온다
+    const ang = p.spin * (1 - e), dx = (p.sx - p.tx) * (1 - e), dy = (p.sy - p.ty) * (1 - e);
+    const x = p.tx + dx * Math.cos(ang) - dy * Math.sin(ang), y = p.ty + dx * Math.sin(ang) + dy * Math.cos(ang);
+    const alpha = (t < p.delay ? GATHER.scatter * Math.min(1, t / 0.4) : 0.35 + 0.65 * e) * (1 - fadeOut);
+    if (alpha <= 0.01) continue;
+    gg.globalAlpha = alpha;
+    gg.fillStyle = k < 1 && !p.blue ? "#B4EAF5" : p.c;
+    const size = k < 1 ? 2.4 : 3.2;
+    gg.fillRect(x - size / 2, y - size / 2, size, size);
+  }
+  gg.globalAlpha = 1;
+  if (t >= GATHER.swap - 0.15) document.getElementById("logoImg").classList.add("on");
+  if (fadeOut < 1) gatherRaf = requestAnimationFrame(gatherFrame);
+  else gg.clearRect(0, 0, 1920, 1080);
+}
+async function playOpening() {
+  const s0 = document.getElementById("s0"), logo = document.getElementById("logoImg");
+  cancelAnimationFrame(gatherRaf); gg.clearRect(0, 0, 1920, 1080);
+  logo.classList.remove("on");
+  s0.classList.remove("play"); void s0.offsetWidth; s0.classList.add("play");
+  if (!particles) particles = await buildParticles();
+  if (!particles.length) { setTimeout(() => logo.classList.add("on"), 400); return; }
+  gatherT0 = performance.now();
+  gatherRaf = requestAnimationFrame(gatherFrame);
+}
+
+/* ================= 슬라이드 진행 ================= */
+const slides = [...document.querySelectorAll(".slide")];
+const notes = document.getElementById("notes");
+let current = -1;
+function show(i, instant) {
+  i = Math.max(0, Math.min(slides.length - 1, i));
+  if (cardBusy) finishCard();
+  const target = slides[i], enter = () => {
+    slides.forEach((s, j) => s.classList.toggle("active", j === i));
+    current = i; notes.textContent = target.dataset.notes || "";
+    history.replaceState(null, "", "#" + (i + 1));
+    if (target.id === "s0") playOpening();
+  };
+  const forward = i > current;
+  if (target.dataset.card && forward && !instant) {
+    slides.forEach(s => s.classList.remove("active"));
+    current = i;
+    playCard(target.dataset.card, enter);
+  } else enter();
+}
+document.addEventListener("keydown", e => {
+  const onSim = slides[current] && slides[current].id === "s2" && !cardBusy;
+  if (onSim && ACTIVE[e.code] && e.code !== "Escape") {
+    e.preventDefault();
+    if (!e.repeat) { keyVisual(e.code, true); S.keys.add(e.code); act(e.code, true); }
+    return;
+  }
+  if (e.repeat) return;
+  if (cardBusy && ["ArrowRight", "PageDown", "Enter"].includes(e.key)) { finishCard(() => show(current, true)); return; }
+  if (["ArrowRight", "PageDown", "Enter"].includes(e.key)) show(current + 1);
+  else if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) show(current - 1);
+  else if (e.key === "Home") show(0);
+  else if (e.key === "n" || e.key === "N") notes.classList.toggle("show");
+});
+document.addEventListener("keyup", e => { keyVisual(e.code, false); S.keys.delete(e.code); act(e.code, false); });
+const s2 = document.getElementById("s2");
+s2.addEventListener("mousedown", e => { if (keyVisual("Mouse" + e.button, true)) act("Mouse" + e.button, true); });
+document.addEventListener("mouseup", e => { keyVisual("Mouse" + e.button, false); act("Mouse" + e.button, false); });
+s2.addEventListener("contextmenu", e => e.preventDefault());
+window.addEventListener("blur", () => { S.keys.clear(); Object.values(keyEls).forEach(el => el.classList.remove("on")); S.mouse = false; S.aim = false; });
+addEventListener("hashchange", () => { const n = parseInt(location.hash.slice(1), 10); if (n && n - 1 !== current) show(n - 1, true); });
+
+const fit = () => { const s = Math.min(innerWidth / 1920, innerHeight / 1080); document.getElementById("stage").style.transform = `translate(-50%, -50%) scale(${s})`; };
+addEventListener("resize", fit); fit();
+const startAt = Math.max(0, (parseInt(location.hash.slice(1), 10) || 1) - 1);
+document.fonts.ready.then(() => { show(startAt, true); requestAnimationFrame(loop); });
+</script>
+</body>
+</html>
