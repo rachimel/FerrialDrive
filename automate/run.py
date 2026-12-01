@@ -28,6 +28,7 @@ ROUTES = {
     "sound-effects": "automate/sound_effects.py",
     "sound-project": "automate/audacity_project.py",
     "trail-texture": "automate/trail_texture.py",
+    "hit-vfx-atlas": "automate/hit_vfx_atlas.py",
     "alpha-textures": "automate/alpha_textures.py",
     "atlas-compact": "automate/atlas_compact.py",
     "unreal-rig": "automate/unreal/prepare_units.py",

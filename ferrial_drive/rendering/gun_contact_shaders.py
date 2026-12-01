@@ -49,32 +49,9 @@ void main() {
     vec4 params = texelFetch(instances, ivec2(1, row), 0);
     vec2 origin = geometry.xy;
     float age = params.x, progress = clamp(age / params.y, 0.0, 1.0);
-    float opacity = pow(1.0 - progress, effectKind == 0 ? 1.5 : effectKind == 1 ? 1.4 : 0.65);
+    float opacity = pow(1.0 - progress, effectKind == 1 ? 1.4 : 0.65);
     int index = gl_VertexID;
-    if (effectKind == 0) {
-        float radius = params.z * (0.65 + 0.35 * progress);
-        vec2 axis = geometry.zw;
-        if (index < 48) {
-            glow(index, 16, origin, vec2(radius), energyInk.rgb, opacity * (170.0 / 255.0));
-        } else if (index < 72) {
-            int shape = (index - 48) / 6;
-            vec2 direction = shape < 2 ? axis : vec2(-axis.y, axis.x) * 0.7;
-            vec2 extent = direction * radius * (shape % 2 == 0 ? 1.0 : 0.4);
-            diamond((index - 48) % 6, origin - extent, origin + extent,
-                    radius * (shape % 2 == 0 ? 0.17 : 0.07),
-                    shape % 2 == 0 ? energyInk.rgb : vec3(1.0, 250.0 / 255.0, 240.0 / 255.0), opacity);
-        } else if (index < 216) {
-            ring(index - 72, origin, vec2(radius, radius * 0.65) * (0.45 + progress),
-                 energyInk.rgb, opacity * 0.85, 0.08);
-        } else {
-            int ray = (index - 216) / 6;
-            float angle = TAU * float(ray) / 6.0 + axis.x;
-            vec2 direction = vec2(cos(angle), sin(angle));
-            float distance = radius * (0.3 + progress * 1.25);
-            diamond((index - 216) % 6, origin + direction * distance * 0.6,
-                    origin + direction * distance, radius * 0.035, energyInk.rgb, opacity);
-        }
-    } else if (effectKind == 1) {
+    if (effectKind == 1) {
         vec2 radii = geometry.zw;
         float expansion = 0.25 + 0.75 * (1.0 - pow(1.0 - progress, 3.0));
         if (index < 144) {
