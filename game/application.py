@@ -22,6 +22,7 @@ from ferrial_drive.ui.title_menu import advance_menu_hover, submenu_buttons
 from .settings_menu import GameSettingsMenu, GameUiView
 from .title_background import RETURN_INTRO_RATE, TitleBackground
 from .title_intro import INPUT_READY_SECONDS
+from .credits import CreditRoll
 from .title_music import COMBAT_MUSIC, TitleMusic
 from .ui_theme import adv_colors, apply_hud_theme
 
@@ -38,6 +39,9 @@ NEW_GAME_TREMBLE_HZ = 17
 CAMPAIGN_PATH = GAME_DIRECTORY.parent / "docs/tutorial/campaign.json"
 CAMPAIGN_SAVE_DIR = GAME_DIRECTORY.parent / "data/local/adv/campaign"
 ENCOUNTER_RESULT_SECONDS = 0.65
+# 크레딧 아래 안내 문구 띠의 높이와 휠 한 칸의 이동량(px)
+CREDIT_FOOTER_PIXELS = 96
+CREDIT_WHEEL_PIXELS = 72
 
 
 @dataclass
@@ -63,6 +67,7 @@ class GameHud(MovementHud):
         title["hover_seconds"] = .10
         title["duration_seconds"] = .14
         self.credits_open = False
+        self.credit_roll = CreditRoll()
         self.menu_audio = None
         buttons = self.title_menu_motion.base_buttons
         exit_button = next(button for button in buttons if button.action == "quit")
@@ -119,6 +124,9 @@ class GameHud(MovementHud):
 
     def pointer(self, event, pico, paused):
         if self.credits_open:
+            if event.type == pico.SDL_MOUSEWHEEL:
+                self.credit_roll.scroll(-event.y * CREDIT_WHEEL_PIXELS)
+                return None
             if ((event.type == pico.SDL_KEYDOWN and event.key == pico.SDLK_ESCAPE)
                     or (event.type == pico.SDL_MOUSEBUTTONUP and event.button == pico.SDL_BUTTON_LEFT)):
                 self.credits_open = False
@@ -140,6 +148,7 @@ class GameHud(MovementHud):
                 self.menu_audio.play("btn_click")
         if action == "credits":
             self.credits_open = True
+            self.credit_roll.reset()
             self.inputs.reset()
             return None
         return action
@@ -438,6 +447,8 @@ class GameApplication(EncounterApplication):
             self.hud.menu_audio.set_volume(self.effects_volume(self.game_settings))
             self.hud.menu_audio.update(delta_seconds)
         if self.hud.scene == "menu":
+            if self.hud.credits_open:
+                self.hud.credit_roll.update(min(delta_seconds, .1))
             if self.title_music_pending and self.hud.menu_audio:
                 self.title_music_pending = False
                 self.title_music.start(self.hud.menu_audio.mixer)
@@ -590,11 +601,10 @@ class GameApplication(EncounterApplication):
             self.title_background.draw(self.hud.view, w, h)
             if self.hud.credits_open:
                 self.renderer.rect(Rect(0, 0, w, h), "#121419", .87)
-                self.renderer.text("CREDIT", w / 2, h * .35, "title_menu", "#FFFFFF", align="center")
-                self.renderer.text("Atlas — Prismatic Tone", w / 2, h * .49, "title_menu", "#FFFFFF", align="center")
-                self.renderer.text("UI Sound Effects — OtoLogic", w / 2, h * .56, "title_version", "#FFFFFF", align="center")
+                # 아래 안내 문구 위의 영역에서만 롤을 올린다.
+                self.hud.credit_roll.draw(self.renderer, w, h - CREDIT_FOOTER_PIXELS, self.game_settings.language)
                 back = "Click or press Esc to return" if self.game_settings.language == "en" else "클릭 또는 Esc로 돌아가기"
-                self.renderer.text(back, w / 2, h * .64,
+                self.renderer.text(back, w / 2, h - CREDIT_FOOTER_PIXELS * .6,
                                    "title_version", "#C4CCD0", align="center")
             else:
                 intro = self.title_background.intro
