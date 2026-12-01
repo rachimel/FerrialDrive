@@ -35,6 +35,7 @@ class TrainingObjective:
     gate_cycle: dict | None = None  # 진행 중 주기적으로 여닫을 게이트 설정(GateCycle 인자)
     drop_wave: str = ""  # 시작할 때 투입할 맵 배치의 웨이브 이름
     recover_on_complete: tuple = ()  # 끝나면 Break 자세에서 일으켜 세울 적 id
+    open_on_course: tuple = ()  # ((밟은 코스 지점 수, (게이트 id, ...)), ...) 코스 중간에 미리 열 문
 
     def make_gate_cycle(self):
         return GateCycle(**self.gate_cycle) if self.gate_cycle else None
@@ -103,7 +104,8 @@ def load_training_objectives(map_path, gate_ids):
         gates = tuple(entry.get("open_on_start", ())), tuple(entry.get("open_on_complete", ()))
         cycle = entry.get("gate_cycle")
         cycle_gates = tuple(cycle["gates"]) if cycle else ()
-        unknown = set(gates[0] + gates[1] + cycle_gates) - set(gate_ids)
+        course_gates = tuple(sorted((int(count), tuple(ids)) for count, ids in entry.get("open_on_course", {}).items()))
+        unknown = set(gates[0] + gates[1] + cycle_gates + tuple(g for _, ids in course_gates for g in ids)) - set(gate_ids)
         if unknown:
             raise ValueError(f"맵에 없는 게이트: {sorted(unknown)}")
         reach = None
@@ -128,7 +130,8 @@ def load_training_objectives(map_path, gate_ids):
         objectives[objective_id] = TrainingObjective(
             objective_id, entry["text"], *gates, reach, bool(entry.get("dash_then_boost", False)),
             tuple(entry.get("defeat", ())), tuple(entry.get("engage_on_start", ())), event, entry.get("enemy", ""),
-            course, radius, cycle, entry.get("drop_wave", ""), tuple(entry.get("recover_on_complete", ())))
+            course, radius, cycle, entry.get("drop_wave", ""), tuple(entry.get("recover_on_complete", ())),
+            course_gates)
         objectives[objective_id].make_gate_cycle()  # 설정 검증
     return objectives
 
@@ -157,8 +160,10 @@ class TrainingRun:
         self.latest = None  # 패널에 보여 줄 가장 최근에 시작한 진행 중 목표
         # 체크포인트부터 시작할 때 이미 끝난 목표의 결과: 바로 열어 둘 문과 쓰러뜨려 둘 적
         done = [objectives[objective_id] for objective_id in sorted(self.director.completed)]
-        self.restore_gates = tuple(dict.fromkeys(gate for objective in done
-                                                 for gate in (*objective.open_on_start, *objective.open_on_complete)))
+        self.restore_gates = tuple(dict.fromkeys(
+            gate for objective in done
+            for gate in (*objective.open_on_start, *objective.open_on_complete,
+                         *(g for _, ids in objective.open_on_course for g in ids))))
         self.restore_defeated = tuple(dict.fromkeys(enemy_id for objective in done for enemy_id in objective.defeat))
         self._take_started()
 
@@ -281,6 +286,9 @@ class TrainingRun:
             px, py = controller.position_m
             if hypot(x - px, y - py) <= objective.course_radius_m:
                 index = self.course_index[objective_id] = index + 1
+                # 마지막 지점 앞의 문은 미리 열어 도착했을 때 기다리지 않게 한다.
+                self.gate_commands += [(gate, True) for count, ids in objective.open_on_course
+                                       if count == index for gate in ids]
             return index >= len(objective.course)
         if objective.reach is not None:
             return objective.distance_m(controller.position_m) == 0

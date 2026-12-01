@@ -139,7 +139,7 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 
 | 목표 | 시작 시 | 완료 조건 | 완료 시 |
 | --- | --- | --- | --- |
-| `move_marker` | 카메라가 코스를 비춤 | START 구역 코스 세 지점을 순서대로 밟음 | START 출구 열기 |
+| `move_marker` | 카메라가 코스를 비춤 | START 구역 코스 세 지점을 순서대로 밟음(2번째 지점에서 START 출구를 미리 연다, `open_on_course`) | START 출구 열기 |
 | `dash` | 통로의 대시 문 세 개를 주기적으로 여닫음 | 이동 통로 끝 지점 도착 | 대시 문 세 개와 훈련장 입구 열기 |
 | `gun_targets` | G1~G4 낙하 | G1~G4 전멸 | |
 | `melee_targets` | M1~M4 낙하 | M1~M4 전멸 | |
