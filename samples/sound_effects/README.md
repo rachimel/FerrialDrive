@@ -177,11 +177,17 @@ Heavy Whoosh는 `heavy_whoosh_sources.json`·`heavy_whoosh_processing.json`을 �
 
 ## MLRS 미사일 효과음 시안
 
-후방 미사일은 에너지 무기가 아니라 MLRS형 로켓이다. 에너지 캐논 재료를 쓰지 않고 실녹음 CC0 재료로 다시 만든 시안이다. 게임 bank에는 아직 연결하지 않았다.
+후방 미사일은 에너지 무기가 아니라 MLRS형 로켓이다. 에너지 캐논 재료를 쓰지 않고 실녹음 CC0 재료로 만든다.
+
+- 게임 연결: `MissileFlight.update(..., sound=)`가 발사가 있는 간격마다 `missile_launch`, 탄착이 있는 간격마다 `missile_blast`를 한 번 요청한다. 로컬 `data/runtime/audio/user_audio/bank.json`에서 `missile_launch`는 `mlrs_launch_c.ogg`(음량 0.7·최소 간격 0.06초), `missile_blast`는 `mlrs_blast_1~5.ogg` 중 직전 제외 무작위(음량 0.75·최소 간격 0.03초)를 재생한다. 두 사건 모두 Overdrive 전역 피치를 따르지 않으며 재생률 변주는 ±3%다. 공개 시연 bank에는 사건이 없어 소리가 나지 않는다.
+- `mlrs_launch_c`는 불꽃놀이 로켓 쉭(게인 0.5)에 R29-59 세 번째 폭발의 첫 0.25초 저음 쿵(게인 1.0)을 겹친다. 쉭만 있는 `_a`는 실제 화면에서 묻혔다.
+- 폭발은 화면의 모든 탄착과 맞추기 위해 최소 간격을 0.03초로 두고, 겹침은 `movement_config.json`의 `tail_mix_budgets`로 제한한다. 기준 키가 사건명(`missile_blast`·`missile_launch`, 각 1.0)이면 같은 사건의 서로 다른 변주 파일이 한 기준을 공유한다. 가장 새 소리는 원래 음량을 유지하고 이전 꼬리를 줄인다. 파일명 키는 종전처럼 같은 파일끼리만 묶는다.
+- `python automate/run.py sound-preview --only missile --output output/audio/mlrs_game_link`가 게임 믹서로 단발과 연사를 기록한다. 연사 탄착 시각은 실제 `SwapActions`·`MissileFlight`를 60 Hz로 갱신한 40 m 표적의 프레임이다(발사 0·0.1초, 탄착 0.617~0.783초). 현재 설정은 클리핑 0, 폭발 5회 모두 재생이다. 0.12초 간격에서는 탄착 6개 중 2개만 소리가 나 화면과 어긋났다. 다른 효과음과 겹칠 때의 클리핑은 아직 확인하지 않았다.
+- 현재 연결 음원은 v2: v1 대비 피치 0.85배, 폭발·발사 그룹별로 최대 0.4초 단기 음량을 맞췄다(피크 상한 -1 dBFS). `mlrs_blast_big`은 피크 상한 때문에 약 5 dB 작다.
 
 - 원본: `mlrs_sources.json`. Craig Smith [Red Library: Explosions](https://archive.org/details/Red_Library_Explosions)의 WAV 5개(R28-38·R29-59·R09-52·R30-01·R30-12), Kinoton [Firework Single Rocket #1](https://freesound.org/people/Kinoton/sounds/347163/), markedit [Fireworks.wav](https://freesound.org/people/markedit/sounds/158727/). 모두 CC0. Red Library는 1930~40년대 광학 녹음이며 에너지 99%가 약 1.6~2.1 kHz 아래에 있다.
 - 가공: `mlrs_processing.json`. 원래 피치·필터 없음. 폭발은 Red Library 단일 폭발 구간을 몸통으로, 근거리 불꽃놀이의 밝은 파열(77.86·19.91·37.51초)을 0.6 게인 crack 층으로 겹친다. `mlrs_blast_1_raw`는 crack 없는 비교본이다. 발사는 Kinoton 로켓 원구간(`_a`), 0.7배 피치(`_b`), 4발 연속 참고본(`_salvo`)이다.
-- 준비: `python automate/run.py sound-sources --manifest samples/sound_effects/mlrs_sources.json --download`, `python automate/run.py sound-effects --recipe samples/sound_effects/mlrs_processing.json --output data/runtime/audio/mlrs_draft_v1 --format ogg --preview output/audio/mlrs_draft_v1/all_drafts.wav`.
+- 준비: `python automate/run.py sound-sources --manifest samples/sound_effects/mlrs_sources.json --download`, `python automate/run.py sound-effects --recipe samples/sound_effects/mlrs_processing.json --output data/runtime/audio/mlrs_draft_v2 --format ogg --preview output/audio/mlrs_draft_v2/all_drafts.wav`.
 - 자동 검사(클리핑·시작 지연·대역)와 실제 청취·사용자 음색 승인은 구분한다. 현재 청취 승인 전이다.
 
 ## 사용자 제공 VARCO 검 음원

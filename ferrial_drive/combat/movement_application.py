@@ -1127,7 +1127,8 @@ class MovementApplication:
         return flight.update(seconds, self.missile_targets(), Vec2(*self.controller.position_m),
                              Vec2(*self.controller.facing).normalized(Vec2(1, 0)), locked_target_id=locked,
                              energy_level=self.energy_level, overdrive=self.hud.state.overdrive,
-                             hit=self.apply_missile_hit)
+                             hit=self.apply_missile_hit,
+                             sound=self.sound_player.play if self.sound_player else None)
 
     def apply_missile_hit(self, target_id, damage):
         """폭발 한 번의 피해를 생존 적에게만 적용한다. 폭발 피해는 여러 틱으로 나눠 Break에 반영한다."""

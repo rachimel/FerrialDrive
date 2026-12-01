@@ -195,6 +195,21 @@ class SoundPlayerTests(unittest.TestCase):
         self.assertLess(reduced, round(player.voices[older]["current_volume"]))
         self.assertLess(round(player.voices[older]["current_volume"]), original)
 
+    def test_event_tail_budget_groups_different_variation_files(self):
+        player = self.player
+        first, second = sorted(player.sounds)[:2]
+        player.bank["variation_test"] = {"layers": [{"files": [first, second], "volume": .5}]}
+        player.tail_mix_budgets["variation_test"] = .6
+        player.set_volume(1.0)
+        self.assertTrue(player.play("variation_test"))
+        self.assertTrue(player.play("variation_test"))
+        older, newest = tuple(player.voices)
+        self.assertEqual(player.voices[older]["tail_sample"], "variation_test")
+        self.assertEqual(player.voices[newest]["tail_sample"], "variation_test")
+        player.update(.03)
+        self.assertLess(round(player.voices[older]["current_volume"]), round(128 * .5))
+        self.assertEqual(round(player.voices[newest]["current_volume"]), round(128 * .5))
+
     def test_volume_change_stops_in_progress_fade_and_applies_to_next_playback(self):
         player = self.player
         sample = next(iter(player.sounds))

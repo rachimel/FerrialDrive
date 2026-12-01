@@ -64,7 +64,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=ROOT / "data/runtime/audio/training_cc0_v1")
     parser.add_argument("--output", type=Path, default=ROOT / "output/audio/cc0_review")
-    parser.add_argument("--only", choices=("all", "mobility", "boost", "attacks", "contact", "gun", "gun-contact", "gun-explosion"), default="all")
+    parser.add_argument("--only", choices=("all", "mobility", "boost", "attacks", "contact", "gun", "gun-contact", "gun-explosion",
+                                           "missile"), default="all")
     parser.add_argument("--channels", type=int, help="효과음 동시 재생 채널 수. 기본은 훈련장 설정")
     args = parser.parse_args()
     sys.path.insert(0, str(ROOT))
@@ -94,6 +95,20 @@ def main():
                 schedule.extend([(time, "gun_fire", {}), (time + .03, "gun_explosion", {})])
             report = {"single": record(player, args.output / "energy_explosion_single.wav", single, 2.4),
                       "overdrive": record(player, args.output / "energy_explosion_overdrive.wav", schedule, 3.2)}
+            report.update(play_counts=player.play_counts, layer_counts=player.layer_counts,
+                          dropped_layers=player.dropped_layers, channels=args.channels)
+            (args.output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return
+        if args.only == "missile":
+            if any(name not in player.bank for name in ("missile_launch", "missile_blast")):
+                raise ValueError("미사일 발사음·폭발음을 먼저 연결한다.")
+            single = [(0.2, "missile_launch", {}), (0.817, "missile_blast", {})]
+            # 실제 SwapActions·MissileFlight를 60 Hz로 갱신해 얻은 40 m 표적의 발사·탄착 프레임(발사 0초 기준)
+            salvo = [(0.2, "missile_launch", {}), (0.3, "missile_launch", {})]
+            salvo += [(0.2 + time, "missile_blast", {}) for time in (0.617, 0.633, 0.683, 0.733, 0.783)]
+            report = {"single": record(player, args.output / "missile_single.wav", single, 3.6),
+                      "salvo": record(player, args.output / "missile_salvo.wav", salvo, 4.6)}
             report.update(play_counts=player.play_counts, layer_counts=player.layer_counts,
                           dropped_layers=player.dropped_layers, channels=args.channels)
             (args.output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

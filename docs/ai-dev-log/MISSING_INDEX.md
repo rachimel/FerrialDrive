@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [미사일 MLRS 효과음](2026-12-01-missile-mlrs-sfx.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-missile-mlrs-sfx:scope]], U1의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-missile-mlrs-sfx:U1]]. 검색 단서: “미사일에 SFX 넣고”, “에너지 무기 아니야”.
 - [교전 CPU 비용 전수조사](2026-12-01-cpu-cost-survey.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-cpu-cost-survey:scope]], U2~U4의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-cpu-cost-survey:U2-U4]]. 검색 단서: “전수조사해서 기존 누적 비용도”, “병합해”.
 - [Overdrive 에너지 폭발과 검 흰 선](2026-12-01-overdrive-energy-blast.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-overdrive-energy-blast:scope]], U4~U6·U9의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-overdrive-energy-blast:U4-U6]] [[FDLOG_MISSING_REASON:FDLOG-20261201-overdrive-energy-blast:U9]]. 검색 단서: “검에 베임선 하나만”, “원형 충격파는 넣자”.
 - [검 충격파 직선 파열](2026-12-01-sword-burst.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-sword-burst:scope]], U2~U4의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-sword-burst:U2-U4]]. 검색 단서: “프로토스 실드 피격”, “Seam하고 Burst”.
