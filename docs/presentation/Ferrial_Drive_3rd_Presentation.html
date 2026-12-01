@@ -69,7 +69,7 @@
   /* ---------- 01-1 게임 개요 ---------- */
   .facts { position: absolute; left: 120px; top: 210px; }
   .fact { display: flex; align-items: baseline; gap: 26px; margin-bottom: 14px; opacity: 0; transform: translateX(-30px); }
-  .fact b { width: 120px; font-family: "FerrialHud"; font-size: 20px; letter-spacing: 3px; color: var(--block); }
+  .fact b { width: 230px; font-family: "FerrialHud"; font-size: 20px; letter-spacing: 3px; color: var(--block); }
   .fact span { font-size: 30px; font-weight: 700; }
   .fact .chip { font-size: 22px; font-weight: 500; padding: 4px 14px; margin-right: 10px; border: 1px solid var(--line); background: rgba(34,52,63,.55); opacity: 0; display: inline-block; transform: translateY(8px); }
   .slide.active .fact { animation: slideIn .45s cubic-bezier(.2,.8,.2,1) forwards; }
@@ -210,7 +210,10 @@ Ferrial Drive, 스타일리쉬 스피디 메카 액션 ADV입니다.">
       <div class="fact" style="animation-delay:.05s"><b>GENRE</b><span>실시간 메카 액션 ADV</span></div>
       <div class="fact" style="animation-delay:.18s"><b>GRAPHICS</b><span>2D 배경 · 적 &nbsp;+&nbsp; 3D 플레이어 메시</span></div>
       <div class="fact" style="animation-delay:.31s"><b>TECH</b><span>
-        <i class="chip" style="animation-delay:.45s">Python</i><i class="chip" style="animation-delay:.53s">Pico2D</i><i class="chip" style="animation-delay:.61s">OpenGL 렌더러</i><i class="chip" style="animation-delay:.69s">Numba</i><i class="chip" style="animation-delay:.77s">orjson</i><i class="chip" style="animation-delay:.85s">C / C++ 네이티브 모듈</i>
+        <i class="chip" style="animation-delay:.45s">Python</i><i class="chip" style="animation-delay:.53s">Pico2D</i>
+      </span></div>
+      <div class="fact" style="animation-delay:.44s"><b>OPTIMIZATION</b><span>
+        <i class="chip" style="animation-delay:.58s">OpenGL 렌더러</i><i class="chip" style="animation-delay:.66s">Numba</i><i class="chip" style="animation-delay:.74s">orjson</i><i class="chip" style="animation-delay:.82s">C / C++ 네이티브 모듈</i>
       </span></div>
     </div>
     <div class="rules">
@@ -259,7 +262,6 @@ LV3를 넘겨 Standby가 뜨면 R로 Overdrive입니다.">
     <div class="simdata">
       <h4 id="simTitle"><span>READY</span>대기</h4>
       <div class="rows" id="simRows"></div>
-      <div class="src">화면: 실제 훈련장 실시간 연출(서버 없으면 사전 입력 캡처) · 수치: combat_balance.csv · movement_config.json · PRE-PRD</div>
     </div>
     <div class="footer"><span>FERRIAL DRIVE</span><span>02 / 04</span></div>
   </section>
@@ -271,6 +273,7 @@ LV3를 넘겨 Standby가 뜨면 R로 Overdrive입니다.">
     <div class="grid-bg"></div>
     <div class="head"><span class="no">02</span><h2>Git 개발 통계</h2><span class="sub">GIT REPOSITORY AUDIT</span></div>
     <div class="report"><iframe src="../../git-audit-report.html" title="Git 개발 활동 보고서" loading="lazy"></iframe></div>
+    <div class="footer"><span>FERRIAL DRIVE</span><span>03 / 04</span></div>
   </section>
 
   <!-- 03 시연 구성: 훈련 캠페인 + 2차 실제 교전 -->
@@ -351,7 +354,7 @@ const ACTIVE = {
   KeyE:["스왑","무기 스왑 · 적 공격 순간이면 카운터"], KeyR:["OD","Overdrive · Standby 3초 안에 발동"],
   KeyQ:["록온","록온 대상 재지정"], KeyX:["가드","자동 가드 켜기 · 끄기 (경감 50%)"],
   KeyC:["BA","Break Assault · 제압한 적에게 돌진 격파"],
-  KeyF:["교체","로드아웃 교체"], Escape:["정지","일시정지"],
+  Escape:["정지","일시정지"],
   Mouse0:["","공격 · 사격"], Mouse2:["","조준"],
 };
 const kb = document.getElementById("kb");
@@ -391,7 +394,7 @@ const SEQ = { // 이름: [장수, 캡처 간격(60Hz 프레임)]
 const ACT = {
   KeyW: "move", KeyA: "move", KeyS: "move", KeyD: "move", ShiftLeft: "dash", ShiftRight: "dash", Space: "boost",
   Mouse0: "attack", KeyE: "swap", Mouse2: "gun", KeyR: "overdrive", KeyC: "assault",
-  KeyX: "guard", KeyQ: "lock", KeyF: "loadout",
+  KeyX: "guard", KeyQ: "lock",
 };
 const PLAY = { overdrive: ["energy", "overdrive"], assault: ["break", "assault"] };
 const INFO = {
@@ -626,7 +629,8 @@ function show(i, instant) {
   const target = slides[i], enter = () => {
     slides.forEach((s, j) => s.classList.toggle("active", j === i));
     current = i; notes.textContent = target.dataset.notes || "";
-    history.replaceState(null, "", "#" + (i + 1));
+    // 오프닝 타이틀은 쪽 번호로 세지 않는다. 주소 #1부터 하단 쪽 번호와 같다.
+    history.replaceState(null, "", i === 0 ? location.pathname + location.search : "#" + i);
     if (target.id === "s0") playOpening();
     if (target.id === "s2") startLive();
   };
@@ -658,11 +662,11 @@ s2.addEventListener("mousedown", e => { if (keyVisual("Mouse" + e.button, true))
 document.addEventListener("mouseup", e => { keyVisual("Mouse" + e.button, false); act("Mouse" + e.button, false); });
 s2.addEventListener("contextmenu", e => e.preventDefault());
 window.addEventListener("blur", () => { S.keys.clear(); Object.values(keyEls).forEach(el => el.classList.remove("on")); S.mouse = false; S.aim = false; });
-addEventListener("hashchange", () => { const n = parseInt(location.hash.slice(1), 10); if (n && n - 1 !== current) show(n - 1, true); });
+addEventListener("hashchange", () => { const n = parseInt(location.hash.slice(1), 10) || 0; if (n !== current) show(n, true); });
 
 const fit = () => { const s = Math.min(innerWidth / 1920, innerHeight / 1080); document.getElementById("stage").style.transform = `translate(-50%, -50%) scale(${s})`; };
 addEventListener("resize", fit); fit();
-const startAt = Math.max(0, (parseInt(location.hash.slice(1), 10) || 1) - 1);
+const startAt = Math.max(0, parseInt(location.hash.slice(1), 10) || 0);
 document.fonts.ready.then(() => { show(startAt, true); requestAnimationFrame(loop); });
 </script>
 </body>
