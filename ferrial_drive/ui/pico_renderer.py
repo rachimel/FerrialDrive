@@ -2,26 +2,42 @@
 
 from collections import OrderedDict
 from contextlib import contextmanager
-from ctypes import byref, c_float, c_int, memmove
+from ctypes import byref, c_float, c_int, memmove, sizeof as ctypes_size
 from functools import lru_cache
 from itertools import groupby
 from math import ceil, cos, exp, floor, sin, sqrt, tau
 from pathlib import Path
 import re
 
+import numpy as np
+
 from .components import Rect
 from .weapon_icons import weapon_icon_pixels
 from ferrial_drive.rendering.effect_shapes import SHAPES, shape_rows
 from ferrial_drive.rendering.hud_batch import batch_barrier
+from ferrial_drive.rendering.index_buffers import sequential_index_array
 
 
 FULL_TEXT_UV = ((0, 0), (1, 0), (1, 1), (0, 1))
+# SDL_Vertex와 같은 배치. 삼각형 일괄 제출 버퍼가 쓴다.
+GEOMETRY_VERTEX_DTYPE = np.dtype({
+    "names": ("x", "y", "red", "green", "blue", "alpha", "u", "v"),
+    "formats": ("<f4", "<f4", "u1", "u1", "u1", "u1", "<f4", "<f4"),
+    "offsets": (0, 4, 8, 9, 10, 11, 12, 16), "itemsize": 20,
+})
+GEOMETRY_TRIANGLES = 256        # 삼각형 일괄 제출 버퍼의 처음 용량. 넘으면 두 배로 늘린다.
 
 
 @lru_cache(maxsize=64)
 def _rgb(color):
     value = color.removeprefix("#")
     return tuple(int(value[index:index + 2], 16) for index in (0, 2, 4))
+
+
+@lru_cache(maxsize=16)
+def _unit_circle(segments):
+    """둘레를 segments등분한 단위원의 (cos, sin) 점. 처음 점을 끝에 반복해 닫는다."""
+    return tuple((cos(tau * index / segments), sin(tau * index / segments)) for index in range(segments + 1))
 
 
 @lru_cache(maxsize=32)
@@ -66,6 +82,8 @@ class PicoRenderer:
         self.measurements = OrderedDict()
         self.rich_layout = lru_cache(maxsize=128)(self._rich_layout)
         self.ascents = {}
+        self.geometry_vertices = self.geometry_indices = None
+        self.geometry_capacity = 0
         try:
             for role, size in font_sizes.items():
                 self.fonts[role] = pico.load_font(str(font_paths[role]), size)
@@ -154,6 +172,38 @@ class PicoRenderer:
         pico = self.pico
         pico.SDL_SetRenderDrawColor(pico.renderer, *self.rgba(color, opacity))
         pico.SDL_RenderDrawLine(pico.renderer, round(x1), round(y1), round(x2), round(y2))
+
+    def _reserve_geometry(self, vertex_count):
+        if vertex_count <= self.geometry_capacity:
+            return
+        pico = self.pico
+        capacity = max(vertex_count, self.geometry_capacity * 2, GEOMETRY_TRIANGLES * 3)
+        if ctypes_size(pico.SDL_Vertex) != GEOMETRY_VERTEX_DTYPE.itemsize:
+            raise RuntimeError("삼각형 일괄 제출의 정점 배치가 SDL_Vertex와 다르다.")
+        self.geometry_vertices = (pico.SDL_Vertex * capacity)()
+        self.geometry_indices = sequential_index_array(capacity)
+        self.geometry_capacity = capacity
+
+    @batch_barrier
+    def triangles(self, triangles):
+        """(첫째, 둘째, 셋째 꼭짓점, 색, 불투명도) 삼각형을 SDL_RenderGeometry 한 번으로 제출한다.
+
+        입력 순서가 겹침 순서다. 블렌드 모드는 렌더러의 현재 상태를 따른다."""
+        live = [triangle for triangle in triangles if triangle[4] > 0]
+        if not live:
+            return
+        count = len(live) * 3
+        self._reserve_geometry(count)
+        rows = []
+        for first, second, third, color, opacity in live:
+            rgba = self.rgba(color, opacity)
+            rows.extend((x, y, *rgba, 0., 0.) for x, y in (first, second, third))
+        np.ndarray((count,), dtype=GEOMETRY_VERTEX_DTYPE, buffer=self.geometry_vertices)[:] = np.array(
+            rows, dtype=GEOMETRY_VERTEX_DTYPE)
+        pico = self.pico
+        if pico.SDL_RenderGeometry(pico.renderer, None, self.geometry_vertices, count,
+                                   self.geometry_indices, count):
+            raise RuntimeError("삼각형 일괄 그리기 실패")
 
     @contextmanager
     def clip(self, rect):
@@ -300,6 +350,21 @@ class PicoRenderer:
             first, second = tau * index / segments, tau * (index + 1) / segments
             self.line(x + cos(first) * radius, y + sin(first) * radius,
                       x + cos(second) * radius, y + sin(second) * radius, color, opacity)
+
+    @batch_barrier
+    def polyline(self, points, color: str, opacity: float = 1):
+        """연결된 선분 하나로 이어 그린다. 점은 (x, y) 열이며 끝점은 한 번만 찍힌다."""
+        if opacity <= 0 or len(points) < 2:
+            return
+        pico = self.pico
+        array = (pico.SDL_Point * len(points))(*(pico.SDL_Point(round(x), round(y)) for x, y in points))
+        pico.SDL_SetRenderDrawColor(pico.renderer, *self.rgba(color, opacity))
+        pico.SDL_RenderDrawLines(pico.renderer, array, len(points))
+
+    def circle_outline(self, x: float, y: float, radius: float, color: str, opacity: float = 1):
+        """circle과 같은 분할의 둘레를 연결선 한 번으로 그린다."""
+        unit = _unit_circle(max(24, round(radius * 2)))
+        self.polyline([(x + cos_ * radius, y + sin_ * radius) for cos_, sin_ in unit], color, opacity)
 
     def ring(self, x, y, radius, thickness, color, opacity=1):
         """동심원 띠를 한 번씩 채워 두꺼운 링의 알파 중첩을 막는다."""
@@ -748,3 +813,5 @@ class PicoRenderer:
         if layout := self.__dict__.pop("rich_layout", None):
             layout.cache_clear()
         self.ascents.clear()
+        self.geometry_vertices = self.geometry_indices = None
+        self.geometry_capacity = 0

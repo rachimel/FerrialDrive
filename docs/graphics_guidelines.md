@@ -6,6 +6,7 @@ Ferrial Drive의 렌더링, 셰이더, GPU 자원, 아틀라스, 화면 합성 �
 
 - 명중 섬광처럼 같은 아틀라스 영역을 여러 위치에 가산 합성하는 효과는 `FlashQuadInstances`를 재사용한다. 효과 소유자가 아틀라스와 패스를 한 번 만들고 종료 시 해제한다. 같은 타일·수명·시작/종료 반경을 쓰는 연속 효과를 묶고 각 섬광의 월드 위치, 각도(라디안), 경과 시간(초), RGB, 강도를 전달한다. 지연 중인 섬광은 음수 경과 시간으로 표현한다. 호출 전 기존 렌더 배치를 비우며 타일 UV는 반 텍셀 안쪽을 사용한다. [공유 구현](../ferrial_drive/rendering/flash_quad_instances.py) · [필살기 연결 예](../ferrial_drive/rendering/pico_ultimate_effects.py)
 - 큰 광선·고리·원반 효과는 `PicoRenderer.effect_shape`로 도형 하나를 한 번에 그린다. `filled_triangle`·`ring`은 가로줄마다, `circle`은 둘레만큼의 선분마다 Python에서 그리기를 호출하므로 수명 동안 커지는 효과에 쓰지 않는다. 도형 원본은 [effect_shapes.py](../ferrial_drive/rendering/effect_shapes.py)이고 로딩에서 준비한다.
+- 띠·리본처럼 삼각형으로 이루어진 효과는 `PicoRenderer.triangles`로 효과 하나의 삼각형을 입력 순서대로 `SDL_RenderGeometry` 한 번에 제출한다. 연결된 선분과 `circle_outline`(둘레)은 `polyline`(`SDL_RenderDrawLines`)으로 긋는다. 블렌드 모드는 렌더러의 현재 상태를 따른다. 기존 가로줄 채우기는 `native_gl`의 선 끝점 규칙으로 줄 오른쪽 끝 픽셀이 빠졌으므로 새 경로는 얇은 띠가 더 이어지고 가장자리 1px가 다르다. 전후 대조는 `tests/rendering/compare_action_effects.py`로 `output/visual_compare/w6_action_effects/`에 만든다. 이 비교의 기준 구현은 `tests/automated/legacy_action_effects.py`다.
 - `directional_blur`는 중첩될 수 있다. 중첩 깊이마다 별도 대상을 쓰며, 하나를 함께 쓰면 안쪽 블러가 바깥에 먼저 그린 월드를 지운다. 화면을 꽉 채우는 월드 레이어는 `zoom_center`를 넘겨 불투명하게 합성한다. 레이어의 알파를 그대로 합성하면 덜 채워진 곳에 이전 프레임이 비쳐 겹겹이 쌓인다. 회귀 검사는 `tests/rendering/test_directional_blur.py`다.
 - 쿼드 네 꼭짓점과 회전·팽창·감쇠는 셰이더에서 계산한다. 효과 수가 배치 한도를 넘으면 표시 순서를 유지해 나누어 제출한다. 새 효과에 다른 수명 곡선이 필요하면 공통 패스에 표현 파라미터를 추가한다. 호환 경로와 비교할 때 화면과 중간 타깃에서 지연·겹침·방향·색·알파를 확인한다.
 

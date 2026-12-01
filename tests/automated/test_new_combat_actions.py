@@ -121,8 +121,12 @@ class NewCombatActionsTests(unittest.TestCase):
             return Vec2(phase * 100, phase ** 2 * 100)
 
         effects.draw_tonfa_ribbon(renderer, hand_at, .5, 1., "#50B8F2")
-        self.assertEqual(renderer.filled_triangle.call_count, 16)
-        last = renderer.filled_triangle.call_args.args
+        renderer.triangles.assert_called_once()
+        renderer.filled_triangle.assert_not_called()
+        self.assertEqual(renderer.line.call_count, 8)
+        triangles = renderer.triangles.call_args.args[0]
+        self.assertEqual(len(triangles), 16)
+        last = triangles[-1]
         center = (Vec2(*last[1]) + Vec2(*last[2])) * .5
         self.assertEqual(center, hand_at(.5))
 
