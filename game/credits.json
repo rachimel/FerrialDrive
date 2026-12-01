@@ -6,7 +6,7 @@
       "title": {"ko": "음악", "en": "MUSIC"},
       "entries": [
         {"name": "Atlas", "by": "Prismatic Tone", "note": {"ko": "타이틀", "en": "Title"}},
-        {"name": "Crystal Reverie", "by": null, "note": {"ko": "교전", "en": "Combat"}}
+        {"name": "Crystal Reverie", "by": "tak_mfk", "note": {"ko": "교전 · YouTube", "en": "Combat · YouTube"}}
       ]
     },
     {

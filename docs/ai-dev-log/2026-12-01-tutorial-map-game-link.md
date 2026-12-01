@@ -60,5 +60,6 @@
 - 자동 검사: 맵 연결 직후 전체 1,659개 중 I1의 2개 오류 → 수정 후 해당 검사 통과. 관련 검사(적 교전·일괄 이동·맵·크레딧·타이틀·설정·렌더러 전환) 통과. 프로젝트 `.venv`(numba 0.68.1) 기준.
 - 실제 창(native_gl, 1920×1080): SCENE 05 교전이 평가장 철판·입구 문·튜토리얼 맵 미니맵으로 열리고 H1이 접근·사격. 교전 중 BGM 핸들이 열리고 타이틀 복귀 뒤 닫힘. 크레딧 롤 처음·중간·끝 캡처.
 - 미검증: 사람의 직접 플레이, 실제 청취(BGM 음량·루프 이음새·start 잘림), 승리·패배 후 ADV 전환을 실제 입력으로 진행, SDL `opengl` 렌더러의 교전 화면, 프레임 시간.
-- 출처 미확인으로 크레딧에서 이름만 쓰거나 뺀 것: `Crystal Reverie` 작곡자 [[FDLOG_MISSING_SOURCE:FDLOG-20261201-tutorial-map-game-link:crystal-reverie]], 사용자 조합 `hit-metal.ogg`·`smg-hit-metal.ogg`, 사용자 제작 `jet_boost.ogg`, `smg_01.wav`·`lock_on_1.wav`·`sword_ultimate_dash.wav`. `moniker_subriquet`는 파일명 형식으로 Pixabay #203470으로 판단(AI의 해석 — 사용자 확인 전).
+- `Crystal Reverie` 작곡자: 사용자가 기록 작성 뒤 “tak_mfk고 유튜브 보면 약관 나와있음”이라고 알려 크레딧에 반영했다. 약관 원문·크레딧 표기 형식은 확인하지 못했다(웹 검색으로 찾지 못함) [[FDLOG_MISSING_SOURCE:FDLOG-20261201-tutorial-map-game-link:crystal-reverie-terms]] — tak_mfk 유튜브 채널의 약관을 확인한다.
+- 출처 미확인으로 크레딧에서 뺀 것: 사용자 조합 `hit-metal.ogg`·`smg-hit-metal.ogg`, 사용자 제작 `jet_boost.ogg`, `smg_01.wav`·`lock_on_1.wav`·`sword_ultimate_dash.wav`. `moniker_subriquet`는 파일명 형식으로 Pixabay #203470으로 판단(AI의 해석 — 사용자 확인 전).
 - 커밋 완료, 미푸시.
