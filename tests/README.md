@@ -28,6 +28,8 @@ Combat Test Runner 선택창의 하드웨어 벤치마크 체크박스는 현재
 
 `automated/`는 화면을 직접 조작하는 프로그램 목록과 분리한 자동 검사다. Unreal 수치·이관 검사도 이 폴더에서 실행한다. `rendering/`은 실제 GPU 픽셀 검사를 담는다. 자동 검사 통과와 사용자 직접 조작·외관 승인은 구분한다.
 
+행동 효과(띠·리본·불꽃·충격파) 전후 화면은 `python tests/rendering/compare_action_effects.py [--driver native_gl|opengl]`로 숨긴 창에서 그려 `output/visual_compare/w6_action_effects/`에 PNG와 차이 요약(`metrics.json`·`metrics.md`)을 저장한다. 사용자 외관 확인용이며 성능 측정은 하지 않는다.
+
 본편 렌더러 유지 검사는 `python -m unittest discover -s tests/rendering -p test_game_render_handoff.py -q`로 실행한다. 실제 창에서 타이틀→ADV→교전→ADV→타이틀이 같은 창과 `native_gl`로 이어지는지 확인한다.
 
 ## 자동 검사 실행
