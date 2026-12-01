@@ -6,6 +6,8 @@ from functools import lru_cache
 from math import cos, hypot, sin, tau
 from struct import Struct
 
+import numpy as np
+
 from ferrial_drive.diagnostics.gpu_profile import bind_gl
 from .canvas import renderer_name
 from .gl_pass import COLOR_BUFFER_STATE, SdlOpenGLPass
@@ -67,6 +69,27 @@ def primitive_points(row):
 def _circle_points(segments):
     angles = (tau * index / segments for index in range(segments + 1))
     return tuple((cos(angle), sin(angle)) for angle in angles)
+
+
+@lru_cache(maxsize=64)
+def _circle_array(segments):
+    """`_circle_points`와 같은 값의 (segments+1, 2) float64 배열. 읽기 전용으로 공유한다."""
+    points = np.array(_circle_points(segments), dtype=np.float64)
+    points.flags.writeable = False
+    return points
+
+
+def fill_circle_rows(out, x, y, radius, segments, rgba):
+    """원 둘레 선분 행(0~8열)을 out[:segments]에 쓴다. 좌표 반올림은 line()과 같은 float64 순서다."""
+    points = _circle_array(segments)
+    px = np.round(x + points[:, 0] * radius) + .5
+    py = np.round(y + points[:, 1] * radius) + .5
+    out[:segments, 0] = px[:-1]
+    out[:segments, 1] = py[:-1]
+    out[:segments, 2] = px[1:]
+    out[:segments, 3] = py[1:]
+    out[:segments, 4:8] = rgba
+    out[:segments, 8] = 1
 
 
 class PrimitiveInstances(SdlOpenGLPass):
@@ -220,20 +243,38 @@ class PrimitiveBatch:
         end = self.count + segments
         if end > self.capacity:
             self._reserve(end)
-        points = iter(_circle_points(segments))
-        u, v = next(points)
-        first_x, first_y = round(x + u * radius) + .5, round(y + v * radius) + .5
         r, g, b, a = self.renderer.rgba(color, opacity)
-        rgba = r / 255, g / 255, b / 255, a / 255
-        pack, data, stride = INSTANCE_ROW.pack_into, self.data, INSTANCE_ROW.size
-        offset = self.count * stride
-        for u, v in points:
-            second_x, second_y = round(x + u * radius) + .5, round(y + v * radius) + .5
-            pack(data, offset, first_x, first_y, second_x, second_y, *rgba, 1)
-            offset += stride
-            first_x, first_y = second_x, second_y
+        fill_circle_rows(self._rows()[self.count:end], x, y, radius, segments,
+                         (r / 255, g / 255, b / 255, a / 255))
         self.count = end
         self.stats['primitives'] += segments
+
+    def _rows(self):
+        """버퍼 전체를 (capacity, 12) float32 뷰로 본다. 패딩 열은 쓰지 않아 0으로 남는다."""
+        return np.frombuffer(self.data, dtype=np.float32).reshape(-1, 12)
+
+    def append_rows(self, rows):
+        """(n, 12) float32 행 블록을 입력 순서대로 붙인다. 즉시 백엔드는 행 버퍼가 없어 쓸 수 없다."""
+        if self.backend == "immediate":
+            raise ValueError("즉시 백엔드는 행 블록을 받을 수 없다.")
+        count = len(rows)
+        if not count:
+            return
+        end = self.count + count
+        if end > self.capacity:
+            self._reserve(end)
+        self._rows()[self.count:end] = rows
+        self.count = end
+        self.stats['primitives'] += count
+
+    def rgba_columns(self, color, opacities):
+        """색 하나와 불투명도 배열의 (n, 4) 정규화 색. 알파는 PicoRenderer.rgba와 같은 식이다."""
+        r, g, b, _ = self.renderer.rgba(color, 1)
+        opacities = np.asarray(opacities, dtype=np.float64)
+        columns = np.empty((len(opacities), 4), dtype=np.float64)
+        columns[:, 0], columns[:, 1], columns[:, 2] = r / 255, g / 255, b / 255
+        columns[:, 3] = np.round(np.clip(opacities, 0.0, 1.0) * 255) / 255
+        return columns
 
     def text(self, *args, **kwargs):
         self.stats['text_submits'] += 1
