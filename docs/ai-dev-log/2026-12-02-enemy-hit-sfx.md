@@ -20,6 +20,7 @@
 - **U10:** “Break Assault 연출 음 바꿔볼까” 뒤 방향 질문에 “기계·유압”을 골랐으나, 이어서 “내가 말한건 타격음이 잘 안들린다 이거임”으로 정정했다.
 - **U11:** “메탈 타격음에 high pitch detail이 좀 필요한듯”, “총에는 피융하는 소리가 필요하고”, 이후 “반영하고 커밋”.
 - **U12:** “메탈 히트소리가 팅 하고 나오긴 하는데 … 베이스가 없다고 해야하나 리버브가 없다고 해야하나, 부서지는 소리 디테일도 없어지고”, 이후 “반영하고 커밋”.
+- **U13:** “clang 소리는 있어야하긴 하겠다”, “기존의 클랭 소리 조금 약하게 넣어볼래?”, 이후 “반영하고 커밋”.
 - U1~U7의 별도 이유는 직접 밝히지 않음 [[FDLOG_MISSING_REASON:FDLOG-20261202-enemy-hit-sfx:U1-U7]].
 
 ## 2. 사용자 제안 중 AI가 수용한 것
@@ -36,6 +37,7 @@
 - U10 → 정정 수용. 유압·공압 CC0 후보(Freesound 녹음자 직접 공개 7개)를 조사·제시했으나 다운로드는 보류했다. 실제 요청인 Break Assault 타격음 존재감을 I6으로 처리했다.
 - U11 → 수용. 짧은 금속 “팅”·잔파편 반짝임 층과 사용자 제공 도탄 01·02 재사용.
 - U12 → 수용. 버전별 레벨 2 단발 비교로 원인을 I8로 확인하고 몸통·잔향·부서짐을 복원했다.
+- U13 → 수용. U1에서 뺐던 사용자 조합본 clang `user_hit_metal.ogg`를 `hit_metal`에 0.2(레벨 [0.85, 1, 1.15])로 다시 더했다. 먼저 만든 0.46초 짧은 clang 후보 `imp_clang_1~3`은 U13의 “기존 클랭” 지시에 따라 연결하지 않았다.
 
 ## 3. AI가 제안한 것
 
@@ -82,3 +84,4 @@
 - 후속 커밋: `duck` 덕킹(`effects.py`)·테스트·README. 로컬 bank 변경 전 본은 `bank_before_presence.json`·`bank_before_punch.json`. 본편 직접 청취는 U8 1회(변경 전 bank), 변경 후 확인 전.
 - 후속 커밋(I6·I7): 코드 변경 없이 로컬 bank만 바꿨으므로 README·개발 로그만 커밋. 변경 전 bank는 `bank_before_assault_presence.json`·`bank_before_high_detail.json`. 실제 청취·직접 플레이 확인 전.
 - 후속 커밋(I8): 로컬 bank만 바꿔 README·개발 로그만 커밋. 변경 전 bank는 `bank_before_body_restore.json`. 실제 청취 확인 전.
+- 후속 커밋(U13): 레벨 2 단발 미드 -6.8→-6.4 dB, 50~400 ms 1.5~8 kHz -8.7→-7.1 dB, 0.6~1.4초 꼬리 -4.3→-3.5 dB, 혼잡 장면 1~4 kHz +4.2 dB, 전체 혼합 클리핑 0, 4연타 0~4·Break Assault 11샘플. 로컬 bank만 바꿔 README·개발 로그만 커밋. 변경 전 bank는 `bank_before_clang.json`. 실제 청취 확인 전.
