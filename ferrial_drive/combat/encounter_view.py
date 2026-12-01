@@ -5,10 +5,12 @@ from contextlib import ExitStack
 from itertools import groupby
 from math import sin
 
+import numpy as np
+
 from ferrial_drive.ui.components import Rect
 from ferrial_drive.rendering.crowd_backend import resolve_crowd_backend
 from ferrial_drive.rendering.enemy_part_batch import EnemyUpscaleScratch
-from ferrial_drive.rendering.primitive_batch import PrimitiveBatch
+from ferrial_drive.rendering.primitive_batch import PrimitiveBatch, fill_circle_rows
 from .geometry import Vec2
 from .camera import LookAheadCamera
 from .attack_telegraph import cue_glint
@@ -41,6 +43,7 @@ def use_shared_frame(enemy, player_position_m, locked_id, distance_m):
 MELEE_CUE_COLOR = "#FF4A32"
 MELEE_CUE_BURST_SECONDS = .15
 MELEE_CUE_HEAD_RATIO = .9
+MELEE_CUE_CULL_MARGIN_PIXELS = 4
 
 
 class EncounterView:
@@ -489,7 +492,7 @@ class EncounterView:
         if frame is not None:
             r.stats["crowd_frame_submits"] = frame.submits
         bar_width = 66 * zoom
-        self._draw_melee_cues(encounter, zoom)
+        self._draw_melee_cues(encounter, zoom, window_size)
         if probe:
             probe.mark("body_and_effect_submit")
         for enemy, x, top, color, phase in labels:
@@ -507,10 +510,16 @@ class EncounterView:
             r.text(text, width / 2, 240, "body", "#F1DBB2", align="center")
             r.text("F5 재시작 · Esc 메뉴 · F10 종료", width / 2, 282, "small", "#CADAE4", align="center")
 
-    def _draw_melee_cues(self, encounter, zoom):
-        """카운터할 수 있는 근접 공격의 센서 섬광. 신호 직후 크게 터지고 타격까지 서서히 꺼진다."""
+    def _draw_melee_cues(self, encounter, zoom, window_size=None):
+        """카운터할 수 있는 근접 공격의 센서 섬광. 신호 직후 크게 터지고 타격까지 서서히 꺼진다.
+
+        적마다 선 10개 → 큰 원 → 작은 원 순서의 행을 numpy로 한 번에 만들어 붙인다.
+        window_size가 있으면 섬광 최대 범위가 캔버스 밖인 적은 건너뛴다."""
         r = self.primitives
-        for enemy in encounter.melee_cues() if self.show_melee_cues else ():
+        if not self.show_melee_cues:
+            return
+        cues = []
+        for enemy in encounter.melee_cues():
             profile = enemy.profile
             burst, fade = cue_glint(profile, enemy.remaining_seconds, MELEE_CUE_BURST_SECONDS)
             if fade <= 0:
@@ -519,13 +528,64 @@ class EncounterView:
             x, foot = self.point(enemy.position_m)
             y = foot + self._head_offset_pixels(profile) * zoom
             reach = (34 + 76 * burst) * size
+            big = (11 + 17 * burst) * size
+            if window_size is not None:
+                # 선 길이·원 반지름 중 큰 값에 선 굵기 오프셋(2)·끝 정사각형·반올림 여유를 더한다.
+                extent = max(reach, big) + MELEE_CUE_CULL_MARGIN_PIXELS
+                if (x + extent < 0 or x - extent > window_size[0]
+                        or y + extent < 0 or y - extent > window_size[1]):
+                    continue
+            cues.append((x, y, reach, fade, burst, big, (4 + 7 * burst) * size))
+        if not cues:
+            return
+        if r.backend == "immediate":
+            self._draw_melee_cues_immediate(cues)
+            return
+        circles = [(max(24, round(big * 2)), max(24, round(small * 2))) for *_, big, small in cues]
+        starts = np.zeros(len(cues) + 1, dtype=np.intp)
+        np.cumsum([10 + a + b for a, b in circles], out=starts[1:])
+        rows = np.zeros((starts[-1], 12), dtype=np.float32)
+        x, y, reach, fade = (np.array([cue[index] for cue in cues], dtype=np.float64) for index in (0, 1, 2, 3))
+        # 적별 10행: 오프셋 -2..2마다 가로선, 세로선 순서.
+        offsets = np.array((-2, -1, 0, 1, 2))
+        spread = np.abs(offsets)
+        opacity = ((1 - .3 * spread) * fade[:, None])
+        length = reach[:, None] * (1 - .22 * spread)
+        colors = r.rgba_columns(MELEE_CUE_COLOR, opacity.ravel()).reshape(len(cues), 5, 4)
+        lines = np.empty((len(cues), 5, 2, 9), dtype=np.float64)
+        lines[:, :, 0, 0] = np.round(x[:, None] - length) + .5
+        lines[:, :, 0, 1] = np.round(y[:, None] + offsets) + .5
+        lines[:, :, 0, 2] = np.round(x[:, None] + length) + .5
+        lines[:, :, 0, 3] = np.round(y[:, None] + offsets) + .5
+        lines[:, :, 1, 0] = np.round(x[:, None] + offsets) + .5
+        lines[:, :, 1, 1] = np.round(y[:, None] - length * .4) + .5
+        lines[:, :, 1, 2] = np.round(x[:, None] + offsets) + .5
+        lines[:, :, 1, 3] = np.round(y[:, None] + length * .4) + .5
+        lines[:, :, :, 4:8] = colors[:, :, None, :]
+        lines[:, :, :, 8] = 1
+        for index, start in enumerate(starts[:-1]):
+            rows[start:start + 10, :9] = lines[index].reshape(10, 9)
+        for index, (cue, (big_segments, small_segments)) in enumerate(zip(cues, circles)):
+            cx, cy, _, cue_fade, burst, big, small = cue
+            at = starts[index] + 10
+            big_color = r.rgba_columns(MELEE_CUE_COLOR, [(.6 + .3 * burst) * cue_fade])[0]
+            fill_circle_rows(rows[at:at + big_segments], cx, cy, big, big_segments, big_color)
+            at += big_segments
+            small_color = r.rgba_columns("#FFFFFF", [cue_fade])[0]
+            fill_circle_rows(rows[at:at + small_segments], cx, cy, small, small_segments, small_color)
+        r.append_rows(rows)
+
+    def _draw_melee_cues_immediate(self, cues):
+        """행 버퍼가 없는 즉시 백엔드용 기존 경로."""
+        r = self.primitives
+        for x, y, reach, fade, burst, big, small in cues:
             for offset in (-2, -1, 0, 1, 2):
                 opacity = (1 - .3 * abs(offset)) * fade
                 length = reach * (1 - .22 * abs(offset))
                 r.line(x - length, y + offset, x + length, y + offset, MELEE_CUE_COLOR, opacity)
                 r.line(x + offset, y - length * .4, x + offset, y + length * .4, MELEE_CUE_COLOR, opacity)
-            r.circle(x, y, (11 + 17 * burst) * size, MELEE_CUE_COLOR, (.6 + .3 * burst) * fade)
-            r.circle(x, y, (4 + 7 * burst) * size, "#FFFFFF", fade)
+            r.circle(x, y, big, MELEE_CUE_COLOR, (.6 + .3 * burst) * fade)
+            r.circle(x, y, small, "#FFFFFF", fade)
 
     def _head_offset_pixels(self, profile):
         """접지점에서 머리 부근까지의 화면 높이(확대 전, 위쪽이 음수)."""
