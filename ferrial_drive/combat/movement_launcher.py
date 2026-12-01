@@ -79,7 +79,8 @@ def launch_movement_test(*, description, application_type=None, encounter_path=N
         if args.player_hp is not None and args.player_hp < 1:
             parser.error("--player-hp는 양수 정수여야 한다.")
         encounter_options = dict(encounter_path=args.encounter, enemy_count=args.enemy_count,
-                                 enemy_spacing_m=args.enemy_spacing_m, player_hp=args.player_hp)
+                                 enemy_spacing_m=args.enemy_spacing_m, player_hp=args.player_hp,
+                                 enable_break_assault=True)
     elif tutorial_map:
         encounter_options = {"map_path": root / "game/tutorial_map.json"}
     elif application_type is None and not args.demo:
