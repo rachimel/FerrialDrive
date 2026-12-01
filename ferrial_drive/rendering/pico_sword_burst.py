@@ -9,6 +9,7 @@ from math import atan2, cos, exp, pi, sin, sqrt, tau
 import numpy as np
 
 from ferrial_drive.combat.sword_burst import HEAVY, STREAK_COLORS, SWORD_BURST_SECONDS
+from .index_buffers import sequential_index_array
 
 try:
     from numba import config, njit
@@ -300,7 +301,7 @@ class PicoSwordBurst:
         self.packed = np.ndarray((total,), dtype=VERTEX_DTYPE, buffer=self.vertices)
         # 층마다 정점 순서가 곧 삼각형 순서다.
         longest = max(LAYER_VERTICES) * self.capacity
-        self.indices = (ct.c_int * longest)(*range(longest))
+        self.indices = sequential_index_array(longest)
 
     def prepare(self, camera, bursts, now_seconds):
         """살아 있는 충격파의 정점을 만든다. draw_back과 draw_front 전에 한 번 호출한다."""

@@ -134,6 +134,46 @@ _compiled_metal_sparks = (njit(cache=True)(_fill_metal_sparks)
                           if njit is not None and not config.DISABLE_JIT else None)
 
 
+def _fill_contact_indices_numpy(indices, segments, columns, slash_count, spark_count):
+    """베임 리본과 불똥 사각형 인덱스를 numpy로 한 번에 채운다."""
+    view = np.frombuffer(indices, dtype=np.int32)
+    ribbon_vertices = (segments + 1) * columns
+    cursor = 0
+    if slash_count:
+        row = np.arange(segments, dtype=np.int32)[:, None] * columns + np.arange(columns - 1, dtype=np.int32)
+        ribbon = (row.reshape(-1, 1) + np.array((0, 1, columns + 1, 0, columns + 1, columns), dtype=np.int32)).ravel()
+        bases = np.arange(slash_count, dtype=np.int32)[:, None] * ribbon_vertices
+        filled = slash_count * ribbon.size
+        view[:filled] = (bases + ribbon).ravel()
+        cursor = filled
+    if spark_count:
+        bases = slash_count * ribbon_vertices + np.arange(spark_count, dtype=np.int32)[:, None] * 4
+        view[cursor:cursor + spark_count * len(QUAD_INDICES)] = (
+            bases + np.array(QUAD_INDICES, dtype=np.int32)).ravel()
+
+
+def _fill_contact_indices_python(indices, segments, columns, slash_count, spark_count):
+    """numpy 없이 같은 인덱스를 채우는 기준 구현이다."""
+    ribbon_vertices = (segments + 1) * columns
+    ribbon_indices = segments * (columns - 1) * 6
+    slash_vertices = slash_count * ribbon_vertices
+    vertex_count = slash_vertices + spark_count * 4
+    cursor = 0
+    if slash_count:
+        ribbon = []
+        for row in range(segments):
+            for column in range(columns - 1):
+                a = row * columns + column
+                ribbon.extend((a, a + 1, a + columns + 1, a, a + columns + 1, a + columns))
+        for slot in range(slash_count):
+            base = slot * ribbon_vertices
+            indices[cursor:cursor + ribbon_indices] = [base + i for i in ribbon]
+            cursor += ribbon_indices
+    for base in range(slash_vertices, vertex_count, 4):
+        indices[cursor:cursor + 6] = [base + i for i in QUAD_INDICES]
+        cursor += 6
+
+
 class _SwordContactBuffers:
     def __init__(self):
         self.vertices = self.indices = None
@@ -157,20 +197,10 @@ class _SwordContactBuffers:
             self.indices = (ct.c_int * max(index_count, 2 * capacity))()
         topology = segments, slash_count, spark_count
         if topology != self.topology:
-            cursor = 0
-            if slash_count:
-                ribbon = []
-                for row in range(segments):
-                    for column in range(columns - 1):
-                        a = row * columns + column
-                        ribbon.extend((a, a + 1, a + columns + 1, a, a + columns + 1, a + columns))
-                for slot in range(slash_count):
-                    base = slot * ribbon_vertices
-                    self.indices[cursor:cursor + ribbon_indices] = [base + i for i in ribbon]
-                    cursor += ribbon_indices
-            for base in range(slash_vertices, vertex_count, 4):
-                self.indices[cursor:cursor + 6] = [base + i for i in QUAD_INDICES]
-                cursor += 6
+            if np is not None:
+                _fill_contact_indices_numpy(self.indices, segments, columns, slash_count, spark_count)
+            else:
+                _fill_contact_indices_python(self.indices, segments, columns, slash_count, spark_count)
             self.topology = topology
         return vertex_count, index_count
 
