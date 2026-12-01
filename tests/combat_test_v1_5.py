@@ -58,8 +58,23 @@ def main():
     from ferrial_drive.combat.encounter_application import EncounterApplication
     from ferrial_drive.combat.movement_launcher import launch_movement_test
     from ferrial_drive.diagnostics.live_system_status import LiveSystemStatus
+    from game.practice_hud import PLAYER_HUD_PRESET, PracticeHud
 
     class CombatTestApplication(EncounterApplication):
+        hud_type = PracticeHud
+
+        def __init__(self, *args, **options):
+            super().__init__(*args, **options)
+            # 본편과 같은 플레이어·무장 구성을 쓴다.
+            self.config["hud"]["preset"] = str(PLAYER_HUD_PRESET)
+
+        def handle_event(self, event):
+            menu = self.hud.graphics_settings if self.hud else None
+            # 설정 화면의 펼친 목록은 ESC로 목록만 닫는다.
+            if menu is not None and menu.opened and menu.handle_widgets(event, self.pico):
+                return
+            super().handle_event(event)
+
         def enter(self):
             self.system_status = None
             super().enter()
