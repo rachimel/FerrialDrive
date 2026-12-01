@@ -4,11 +4,16 @@ from dataclasses import dataclass
 from math import cos, hypot, isfinite, sin, tau
 from random import Random
 
+from .metal_debris import MetalDebris
+
 
 ENERGY_PARTICLE_LIFETIME_SECONDS = (.22, .43)
 MAX_ENERGY_PARTICLES = 4096
 # 검 명중 한 번의 에너지 오브 수
 SWORD_ENERGY_PARTICLES = 48
+# 타격 형태가 먼저 보이도록 흩어지는 에너지 오브는 늦게, 조금 작게 보인다. 흡수 오브는 그대로다.
+ENERGY_PARTICLE_DELAY_SECONDS = .08
+ENERGY_PARTICLE_RADIUS_SCALE = .72
 
 
 @dataclass(frozen=True)
@@ -83,6 +88,7 @@ class HitShockwaves:
                                          thickness_pixels=sword["thickness_pixels"] * scale ** .5,
                                          forward_travel_pixels=sword["forward_travel_pixels"] * scale)
                                     for scale in (value / max_scale for value in (*scales, od_scale)))
+        self.debris = MetalDebris(settings.get("metal_debris"))
         self.particle_random = Random()
         self.reset()
 
@@ -100,6 +106,7 @@ class HitShockwaves:
         self.particles = []
         self.waves = []
         self.last_emission = {}
+        self.debris.reset()
 
     def update(self, seconds):
         if not isfinite(seconds) or seconds < 0:
@@ -108,6 +115,7 @@ class HitShockwaves:
         self.particles = [p for p in self.particles if self.time_seconds - p.birth < p.lifetime]
         self.waves = [wave for wave in self.waves
                       if self.time_seconds - wave.created_seconds < wave.lifetime_seconds]
+        self.debris.prune(self.time_seconds)
         self.last_emission = {key: time for key, time in self.last_emission.items()
                               if self.time_seconds - time < self.merge_seconds}
 
@@ -126,10 +134,14 @@ class HitShockwaves:
             distance = reach * rng.uniform(.12, 1.) ** .68
             # 굵은 오브 사이에 작은 잔광이 더 많이 남는다.
             radius = (2.4 + 6.8 * rng.random() ** 2) * (1 if sword else .85) * radius_multiplier
-            group = carriers if i in chosen else self.particles
-            group.append(EnergyParticle(origin, (cos(angle)*distance, sin(angle)*distance),
-                                                 radius, self.time_seconds,
-                                                 rng.uniform(*ENERGY_PARTICLE_LIFETIME_SECONDS), color, rgb))
+            carried = i in chosen
+            birth = self.time_seconds
+            if not carried:
+                birth += ENERGY_PARTICLE_DELAY_SECONDS
+                radius *= ENERGY_PARTICLE_RADIUS_SCALE
+            (carriers if carried else self.particles).append(EnergyParticle(
+                origin, (cos(angle)*distance, sin(angle)*distance), radius, birth,
+                rng.uniform(*ENERGY_PARTICLE_LIFETIME_SECONDS), color, rgb))
         if len(self.particles) > MAX_ENERGY_PARTICLES:
             del self.particles[:-MAX_ENERGY_PARTICLES]
         return tuple(carriers)
@@ -172,4 +184,6 @@ class HitShockwaves:
             self.last_emission[key] = self.time_seconds
         self.waves.append(HitShockwave(tuple(origin), axis, self.time_seconds, color=(self.player_color
                           if source == "player" else color), source=source, **profile))
+        if source in ("sword", "gun"):
+            self.debris.spawn(origin, axis, source, self.time_seconds)
         return True

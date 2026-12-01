@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [베임선·충격파와 금속 파편](2026-12-01-slash-debris-vfx.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-slash-debris-vfx:scope]], U1·U2의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-slash-debris-vfx:U1-U2]]. 검색 단서: “베임선과 충격파 퀄리티”, “적용 ㄱㄱ”.
 - [검·총 타격음 강화](2026-12-01-hit-sound-reinforce.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-hit-sound-reinforce:scope]], U1~U3의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-hit-sound-reinforce:U1-U3]]. 검색 단서: “연출 강화하자”, “1·2번 구현해”.
 - [카운터·Break Assault 강화 설계](2026-12-01-counter-finisher-redesign.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-counter-finisher-redesign:scope]], U1~U5의 별도 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-counter-finisher-redesign:U1-U5]], U6의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-counter-finisher-redesign:U6]]. 검색 단서: “미흡한 카운터랑 Break Assault”, “중형 적까지는 확킬”, “국소 범위 캡슐”.
 - [ADV 씬 점프](2026-12-01-adv-scene-jump.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-adv-scene-jump:scope]], U1·U2의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-adv-scene-jump:U1-U2]], 구현상 판단의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261201-adv-scene-jump:implementation]]. U3의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-adv-scene-jump:U3]]. 검색 단서: “씬은 점프 할 수 있게하자”, “벨란 텍스트”.

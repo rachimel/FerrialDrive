@@ -13,7 +13,8 @@ from ferrial_drive.combat.movement_application import MovementApplication
 from ferrial_drive.combat.ranged_combat import GunImpact
 from ferrial_drive.diagnostics.gpu_profile import Uhd630Profile
 from ferrial_drive.rendering.canvas import PicoCanvas
-from ferrial_drive.rendering.pico_hit_shockwaves import BLADE_COPIES, PicoHitShockwaves
+from ferrial_drive.rendering.pico_energy_particles import visible_orbs
+from ferrial_drive.rendering.pico_hit_shockwaves import CRESCENT_COPIES, PicoHitShockwaves
 from ferrial_drive.ui.pico_renderer import PicoRenderer
 from ferrial_drive.ui.movement_hud import MovementHud
 
@@ -155,6 +156,76 @@ class HitShockwaveTests(unittest.TestCase):
                 self.assertTrue(f.advance(f.duration + .001, hud.camera))
                 self.assertFalse(f.advance(.1, hud.camera))
             hud.collecting_orbs.clear()
+
+    def test_metal_debris_follows_accepted_sword_and_gun_hits_within_its_limit(self):
+        effects = HitShockwaves()
+        for source in ("enemy", "player", "sword_ultimate"):
+            effects.emit((0, 0), source=source)
+        self.assertFalse(effects.debris.pieces)
+        self.assertTrue(effects.emit((10, 20), source="sword", key="A"))
+        self.assertEqual(len(effects.debris.pieces), 20)
+        self.assertFalse(effects.emit((10, 20), source="sword", key="A"))
+        self.assertEqual(len(effects.debris.pieces), 20)
+        effects.emit((10, 20), source="gun")
+        self.assertIn(len(effects.debris.pieces), (22, 23))
+        for _ in range(20):
+            effects.emit((10, 20), source="sword")
+        self.assertEqual(len(effects.debris.pieces), 160)
+        effects.update(.3)
+        self.assertFalse(effects.waves)
+        self.assertEqual(len(effects.debris.pieces), 160)
+        effects.update(.7)
+        self.assertFalse(effects.debris.pieces)
+        effects.emit((10, 20), source="sword")
+        effects.reset()
+        self.assertFalse(effects.debris.pieces)
+        disabled = HitShockwaves({"metal_debris": {"enabled": False}})
+        disabled.emit((0, 0), source="sword")
+        self.assertFalse(disabled.debris.pieces)
+
+    def test_scattered_orbs_appear_after_the_impact_and_collected_orbs_do_not_wait(self):
+        effects = HitShockwaves()
+        carriers = effects.emit_energy_particles((0, 0), "#50B8F2", sword=True, collect=True)
+        self.assertTrue(all(orb.birth == 0 for orb in carriers))
+        self.assertTrue(all(abs(orb.birth - .08) < 1e-9 for orb in effects.particles))
+        self.assertEqual(list(visible_orbs(effects, (400, 400), 1, 800, 800)), [])
+        effects.update(.09)
+        self.assertEqual(len(list(visible_orbs(effects, (400, 400), 1, 800, 800))), len(effects.particles))
+
+    def test_debris_is_visible_in_one_submit_and_leaves_no_pixels_after_expiry(self):
+        with patch.dict(os.environ, SDL_VIDEODRIVER="dummy"), PicoCanvas(192, 192, "파편 표시") as canvas:
+            renderer = PicoRenderer({}, {})
+            draw = PicoHitShockwaves(renderer)
+            try:
+                p = canvas.pico
+                pixels = (c_ubyte * (192 * 192 * 4))()
+                camera = LookAheadCamera(192, 192)
+                camera.reset((96, 96))
+                effects = HitShockwaves()
+                effects.emit((96, 96), source="sword")
+                effects.update(.1)
+
+                def lit():
+                    renderer.clear("#101820")
+                    count = draw.draw_debris(camera, effects)
+                    self.assertEqual(p.SDL_RenderReadPixels(p.renderer, None, p.SDL_PIXELFORMAT_RGBA32,
+                                                            pixels, 192 * 4), 0)
+                    return count, sum(pixels[i] > 70 for i in range(0, len(pixels), 4))
+
+                with patch.object(p, "SDL_RenderGeometry", wraps=p.SDL_RenderGeometry) as submit:
+                    count, visible = lit()
+                    self.assertEqual(submit.call_count, 1)
+                self.assertEqual(count, 20)
+                self.assertGreater(visible, 100)
+                buffers = draw.debris.vertices
+                effects.update(.05)
+                lit()
+                self.assertIs(draw.debris.vertices, buffers)
+                effects.update(1)
+                self.assertEqual(lit(), (0, 0))
+            finally:
+                draw.close()
+                renderer.close()
 
     def test_merge_priority_expiry_reset_and_disabled(self):
         effects = HitShockwaves({"max_count": 3})
@@ -301,7 +372,7 @@ class ShockwaveGlTests(unittest.TestCase):
                     native = draw.sword.native
                     with patch.object(native, "glDrawArraysInstanced", wraps=native.glDrawArraysInstanced) as submit:
                         draw.draw(camera, effects)
-                        submit.assert_called_once_with(0x0004, 0, native.vertex_count, 2 * BLADE_COPIES)
+                        submit.assert_called_once_with(0x0004, 0, native.vertex_count, 2 * CRESCENT_COPIES)
                     self.assertEqual(draw.stats["upload_bytes"], 96)
                     p = canvas.pico
                     pixels = (c_ubyte * (800 * 240 * 4))()

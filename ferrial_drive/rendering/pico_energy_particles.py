@@ -59,6 +59,8 @@ class OrbInstances(PrimitiveInstances):
         pack, rows = ORB_ROW.pack_into, self.rows
         for orb in particles:
             t = (now - orb.birth) / orb.lifetime
+            if t < 0:
+                continue
             x, y = dx + orb.origin[0] * zoom, dy + orb.origin[1] * zoom
             travel_x, travel_y = orb.travel[0] * zoom, orb.travel[1] * zoom
             radius = orb.radius * zoom
@@ -92,6 +94,8 @@ def visible_orbs(effects, origin, zoom, width, height):
     dx, dy = origin
     for orb in effects.particles:
         t = (effects.time_seconds - orb.birth) / orb.lifetime
+        if t < 0:
+            continue
         spread = 1 - (1-t)**2
         x, y = dx + orb.origin[0]*zoom, dy + orb.origin[1]*zoom
         travel_x, travel_y = orb.travel[0]*zoom, orb.travel[1]*zoom

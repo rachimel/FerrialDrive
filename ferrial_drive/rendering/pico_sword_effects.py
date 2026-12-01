@@ -9,7 +9,7 @@ from ferrial_drive.rendering.motion_vectors import target_phase
 from ferrial_drive.assets.pico_opacity import texture_tint
 from .sword_trail_geometry import curved_trail_sections, ribbon_edges, sweep_runs
 from ferrial_drive.combat.geometry import Vec2
-from .slash_rim import slash_rim_color
+from .energy_tones import energy_tones
 
 try:
     import numpy as np
@@ -32,7 +32,14 @@ def body_wind_tint(settings, ground_color=None):
     return tuple(round(a * (1 - blend) + b * blend) for a, b in zip(gray, ground))
 
 
-CONTACT_BANDS = (-1., -.96, -.88, -.72, -.5, 0., .5, .72, .88, .96, 1.)
+# 베임선 단면의 위치(-1~1)와 알파 비율. 같은 단면을 층마다 다시 쓴다.
+CONTACT_BANDS = (-1., -.52, 0., .52, 1.)
+CONTACT_BAND_ALPHA = (0., 1., 1., 1., 0.)
+# 층별 반폭(기준 폭 9px에서의 px)·불투명도. 앞의 두 층은 일반 합성, 흰 중심은 가산 합성이다.
+SLASH_LAYERS = ((25., .34), (11.5, .96), (4.6, 1.))
+SLASH_BLEND_LAYERS = 2
+# 진행 방향 앞쪽의 이 지점이 가장 굵다.
+SLASH_PEAK_ALONG = .62
 QUAD_INDICES = (0, 1, 2, 0, 2, 3)
 CONTACT_VERTEX_FIELDS = Struct("=ff4B")
 if np is not None:
@@ -43,56 +50,47 @@ if np is not None:
     })
 
 
-def _fill_contact_ribbons(vertices, marks, palettes, segments, camera_x, camera_y,
-                          screen_x, screen_y, shake_x, shake_y, zoom, grow, hold,
-                          lifetime, fade_exponent, shrink_exponent, blur, samples,
-                          opacity_width, center_width_ratio, front_peak_ratio):
-    columns = len(CONTACT_BANDS)
-    for mark_index in range(len(marks)):
-        start_x, start_y, axis_x, axis_y, normal_x, normal_y, width, opacity, age = marks[mark_index]
-        fade = min(1., max(0., (age - grow - hold) / (lifetime - grow - hold)))
-        fade = (2 ** (fade_exponent * fade) - 1) / (2 ** fade_exponent - 1) if 0 < fade < 1 else fade
-        boundary = fade * (1 + blur) - blur * .5
-        for row in range(segments + 1):
-            along = row / segments
-            if along <= .5:
-                fraction = along / .5
-                half_width = .04 + (center_width_ratio - .04) * fraction
-            elif along <= front_peak_ratio:
-                fraction = (along - .5) / (front_peak_ratio - .5)
-                half_width = center_width_ratio + (1 - center_width_ratio) * fraction
+def _fill_slash_strokes(vertices, marks, palettes, layers, bands, band_alpha, segments, camera_x, camera_y,
+                        screen_x, screen_y, shake_x, shake_y, zoom):
+    """베임선마다 층 수만큼 리본을 채운다. 일반 합성 층을 모두 앞에 두고 가산 층을 뒤에 둔다."""
+    columns = len(bands)
+    count = len(marks)
+    ribbon = (segments + 1) * columns
+    for mark_index in range(count):
+        start_x, start_y = marks[mark_index, 0], marks[mark_index, 1]
+        axis_x, axis_y = marks[mark_index, 2], marks[mark_index, 3]
+        erase, width_scale = marks[mark_index, 4], marks[mark_index, 5]
+        length = hypot(axis_x, axis_y)
+        inverse = 1 / length if length > 1e-9 else 0.
+        normal_x, normal_y = -axis_y * inverse, axis_x * inverse
+        for layer in range(len(layers)):
+            if layer < SLASH_BLEND_LAYERS:
+                slot = mark_index * SLASH_BLEND_LAYERS + layer
             else:
-                fraction = (along - front_peak_ratio) / (1 - front_peak_ratio)
-                half_width = 1 + (.04 - 1) * fraction
-            if fade <= 0:
-                visibility = 1.
-            elif fade >= 1:
-                visibility = 0.
-            else:
-                visibility = 0.
-                for sample in range(samples):
-                    offset = blur * ((sample + .5) / samples - .5)
-                    edge = min(1., max(0., (along - boundary - offset) / opacity_width + .5))
-                    visibility += edge * edge * (3 - 2 * edge)
-                visibility /= samples
-            width_scale = 1 - (2 ** (shrink_exponent * (1 - visibility)) - 1) / (2 ** shrink_exponent - 1)
-            center_x, center_y = start_x + axis_x * along, start_y + axis_y * along
-            side = width * half_width * width_scale
-            vertex_offset = (mark_index * (segments + 1) + row) * columns
-            for column in range(columns):
-                band = CONTACT_BANDS[column]
-                x = center_x + normal_x * side * band
-                y = center_y + normal_y * side * band
-                vertex = vertices[vertex_offset + column]
-                vertex["x"] = (x - camera_x) * zoom + screen_x + shake_x
-                vertex["y"] = (y - camera_y) * zoom + screen_y + shake_y
-                vertex["red"] = palettes[mark_index, column, 0]
-                vertex["green"] = palettes[mark_index, column, 1]
-                vertex["blue"] = palettes[mark_index, column, 2]
-                vertex["alpha"] = round(palettes[mark_index, column, 3] * opacity * visibility * .95)
+                slot = (count * SLASH_BLEND_LAYERS + mark_index * (len(layers) - SLASH_BLEND_LAYERS)
+                        + layer - SLASH_BLEND_LAYERS)
+            for row in range(segments + 1):
+                along = row / segments
+                position = erase + (1 - erase) * along
+                center_x, center_y = start_x + axis_x * position, start_y + axis_y * position
+                if along < SLASH_PEAK_ALONG:
+                    remapped = along / SLASH_PEAK_ALONG * .5
+                else:
+                    remapped = .5 + (along - SLASH_PEAK_ALONG) / (1 - SLASH_PEAK_ALONG) * .5
+                taper = max(0., 4 * remapped * (1 - remapped)) ** .85
+                side = layers[layer, 0] * width_scale * taper
+                for column in range(columns):
+                    band = bands[column]
+                    vertex = vertices[slot * ribbon + row * columns + column]
+                    vertex["x"] = (center_x + normal_x * side * band - camera_x) * zoom + screen_x + shake_x
+                    vertex["y"] = (center_y + normal_y * side * band - camera_y) * zoom + screen_y + shake_y
+                    vertex["red"] = palettes[layer, 0]
+                    vertex["green"] = palettes[layer, 1]
+                    vertex["blue"] = palettes[layer, 2]
+                    vertex["alpha"] = round(255 * layers[layer, 1] * band_alpha[column])
 
 
-_compiled_contact_ribbons = (njit(cache=True)(_fill_contact_ribbons)
+_compiled_contact_ribbons = (njit(cache=True)(_fill_slash_strokes)
                              if njit is not None and not config.DISABLE_JIT else None)
 
 
@@ -244,9 +242,9 @@ class PicoSwordEffects:
                 self._spark_kernel = None
             else:
                 empty = np.ndarray((0,), dtype=CONTACT_VERTEX_DTYPE, buffer=(pico.SDL_Vertex * 0)())
-                self._contact_kernel(empty, np.empty((0, 9)), np.empty((0, len(CONTACT_BANDS), 4), dtype=np.uint8),
-                                     24, 0., 0., 0., 0., 0., 0., 1., .07, .03,
-                                     .4, 6., 10., .18, 8, .1, .35, .825)
+                self._contact_kernel(empty, np.empty((0, 6)), np.zeros((len(SLASH_LAYERS), 3), dtype=np.uint8),
+                                     np.array(SLASH_LAYERS), np.array(CONTACT_BANDS), np.array(CONTACT_BAND_ALPHA),
+                                     24, 0., 0., 0., 0., 0., 0., 1.)
                 self._spark_kernel(empty, np.empty((0, 8)), 0, 0., 0., 0., 0., 0., 0., 0., 1.)
         if self.trail_backend == "compute" and self.compute_unavailable is None:
             from ferrial_drive.rendering.canvas import renderer_name
@@ -365,8 +363,8 @@ class PicoSwordEffects:
             if p.SDL_RenderGeometry(p.renderer, self.flow_texture, points, len(points), triangles, len(triangles)):
                 raise RuntimeError("검 Trail 그리기 실패")
 
-    def draw_contacts(self, effects, camera):
-        """실제 Trail의 좁은 리본과 속도축을 향한 화면 평면 입자를 한 번에 그린다."""
+    def draw_contacts(self, effects, camera, color="#9DDFEA"):
+        """3층 베임선과 속도축을 향한 화면 평면 입자를 일반 합성·가산 합성 두 번으로 그린다."""
         contact = effects.contact_effects
         if contact is None or not (contact.slashes or contact.sparks):
             return
@@ -375,7 +373,8 @@ class PicoSwordEffects:
         segments = settings.get("slash_segments", 24)
         slashes = [mark for mark in contact.slashes if len(mark.points) >= 2]
         buffers = self.contact_buffers
-        vertex_count, index_count = buffers.prepare(p, segments, len(slashes), len(contact.sparks))
+        vertex_count, index_count = buffers.prepare(p, segments, len(slashes) * len(SLASH_LAYERS),
+                                                    len(contact.sparks))
         if not vertex_count:
             return
         vertices = buffers.vertices
@@ -394,56 +393,22 @@ class PicoSwordEffects:
             CONTACT_VERTEX_FIELDS.pack_into(vertices, vertex_offset, sx, sy, red, green, blue, alpha)
             vertex_offset += vertex_stride
 
-        rim_palettes = {}
-        if self._contact_kernel is not None and slashes:
-            count, rows = len(slashes), segments + 1
-            marks = np.empty((count, 9), dtype=np.float64)
-            palettes = np.empty((count, len(CONTACT_BANDS), 4), dtype=np.uint8)
+        if slashes:
+            count = len(slashes)
+            marks = np.empty((count, 6), dtype=np.float64)
             for index, mark in enumerate(slashes):
-                points, width_scale, opacity = contact.slash_visual(mark)
-                axis = points[-1] - points[0]
-                normal = Vec2(-axis.y, axis.x).normalized(Vec2(0, 1))
-                marks[index] = (points[0].x, points[0].y, axis.x, axis.y,
-                                normal.x, normal.y, settings["slash_width_pixels"] * width_scale, opacity,
-                                mark.age_seconds)
-                if mark.material not in rim_palettes:
-                    rim_palettes[mark.material] = tuple(slash_rim_color(position, mark.material,
-                        settings.get("rim_lighting", {}), 1) for position in CONTACT_BANDS)
-                palettes[index] = rim_palettes[mark.material]
+                start, end, erase, width_scale = contact.slash_stroke(mark)
+                marks[index] = (start.x, start.y, end.x - start.x, end.y - start.y, erase,
+                                width_scale * settings["slash_width_pixels"] / 9)
+            tones = energy_tones(color)
+            palettes = np.array((tones["glow"], tones["body"], tones["core"]), dtype=np.uint8)
             packed = np.ndarray((vertex_count,), dtype=CONTACT_VERTEX_DTYPE, buffer=vertices)
-            self._contact_kernel(packed, marks, palettes, segments, camera_x, camera_y,
-                                 screen_x, screen_y, shake_x, shake_y, zoom,
-                                 settings.get("slash_grow_seconds", .07), settings.get("slash_hold_seconds", .03),
-                                 settings["slash_seconds"], settings.get("slash_fade_exponent", 6),
-                                 settings.get("slash_shrink_exponent", 10), settings.get("fade_blur_ratio", .18),
-                                 settings.get("fade_blur_samples", 8), settings.get("fade_opacity_ratio", .1),
-                                 settings.get("slash_center_width_ratio", .35),
-                                 settings.get("slash_front_peak_ratio", .825))
-            vertex_offset = count * rows * len(CONTACT_BANDS) * vertex_stride
-        else:
-            for mark in slashes:
-                points, width_scale, opacity = contact.slash_visual(mark)
-                # 둥근 단면의 가상 법선에 따라 한 리본의 가장자리만 림으로 밝힌다.
-                width = settings["slash_width_pixels"]
-                fractions = (.04,settings.get("slash_center_width_ratio",.35),1,.04)
-                knots = (0,.5,settings.get("slash_front_peak_ratio",.825),1)
-                axis = points[-1]-points[0]
-                normal = Vec2(-axis.y,axis.x).normalized(Vec2(0,1))
-                if mark.material not in rim_palettes:
-                    rim_palettes[mark.material] = tuple(slash_rim_color(position,mark.material,
-                        settings.get("rim_lighting",{}),1) for position in CONTACT_BANDS)
-                palette = rim_palettes[mark.material]
-                for row in range(segments+1):
-                    along = row/segments
-                    interval = next((i for i in range(3) if along <= knots[i+1]),2)
-                    fraction = (along-knots[interval])/(knots[interval+1]-knots[interval])
-                    half_width = fractions[interval]+(fractions[interval+1]-fractions[interval])*fraction
-                    center = points[0]+axis*along
-                    visibility = contact.slash_visibility(mark,along)
-                    side = normal*(width*width_scale*half_width*contact.slash_width_scale(visibility))
-                    for position, (red, green, blue, alpha) in zip(CONTACT_BANDS, palette):
-                        vertex(center.x + side.x * position, center.y + side.y * position, red, green, blue,
-                               round(alpha * opacity * visibility * .95))
+            # 컴파일할 수 없는 환경에서는 같은 함수를 그대로 실행한다.
+            fill = self._contact_kernel or _fill_slash_strokes
+            fill(packed, marks, palettes, np.array(SLASH_LAYERS), np.array(CONTACT_BANDS),
+                 np.array(CONTACT_BAND_ALPHA), segments, camera_x, camera_y,
+                 screen_x, screen_y, shake_x, shake_y, zoom)
+            vertex_offset = count * len(SLASH_LAYERS) * (segments + 1) * len(CONTACT_BANDS) * vertex_stride
         if self._spark_kernel is not None and contact.sparks:
             count = len(contact.sparks)
             if self._spark_rows is None or len(self._spark_rows) < count:
@@ -483,12 +448,18 @@ class PicoSwordEffects:
                 vertex(cx - ty * width, cy + tx * width, *rgb, alpha)
                 vertex(cx + tx * extent * .4, cy + ty * extent * .4, *rgb, alpha)
                 vertex(cx + ty * width, cy - tx * width, *rgb, alpha)
+        blended = len(slashes) * SLASH_BLEND_LAYERS * segments * (len(CONTACT_BANDS) - 1) * 6
         previous = ct.c_int()
         p.SDL_GetRenderDrawBlendMode(p.renderer, ct.byref(previous))
-        p.SDL_SetRenderDrawBlendMode(p.renderer, p.SDL_BLENDMODE_ADD)
         try:
-            if p.SDL_RenderGeometry(p.renderer, None, vertices, vertex_count, buffers.indices, index_count):
-                raise RuntimeError("검 베임선·금속 입자 그리기 실패")
+            for mode, first, count in ((p.SDL_BLENDMODE_BLEND, 0, blended),
+                                       (p.SDL_BLENDMODE_ADD, blended, index_count - blended)):
+                if not count:
+                    continue
+                p.SDL_SetRenderDrawBlendMode(p.renderer, mode)
+                indices = (ct.c_int * count).from_buffer(buffers.indices, first * ct.sizeof(ct.c_int))
+                if p.SDL_RenderGeometry(p.renderer, None, vertices, vertex_count, indices, count):
+                    raise RuntimeError("검 베임선·금속 입자 그리기 실패")
         finally:
             p.SDL_SetRenderDrawBlendMode(p.renderer, previous.value)
 
