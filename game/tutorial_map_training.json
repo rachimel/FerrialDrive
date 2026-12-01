@@ -1,5 +1,9 @@
 {
   "version": 1,
+  "checkpoints": {
+    "training_02": {"player_start": [800, 245]},
+    "training_03": {"player_start": [820, 380]}
+  },
   "objectives": {
     "move_marker": {
       "text": {"ko": "지정된 위치로 이동", "en": "Move to the marked point"},

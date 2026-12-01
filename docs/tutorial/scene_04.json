@@ -86,7 +86,8 @@
       },
       {
         "kind": "title_card",
-        "text": "TRAINING 01\nBASIC MOVEMENT"
+        "text": "TRAINING 01\nBASIC MOVEMENT",
+        "checkpoint": "training_01"
       },
       {
         "kind": "narration",
@@ -179,7 +180,8 @@
       },
       {
         "kind": "title_card",
-        "text": "TRAINING 02\nWEAPON CONTROL"
+        "text": "TRAINING 02\nWEAPON CONTROL",
+        "checkpoint": "training_02"
       },
       {
         "kind": "narration",
@@ -279,7 +281,8 @@
       },
       {
         "kind": "title_card",
-        "text": "TRAINING 03\nDEFENSIVE CONTROL"
+        "text": "TRAINING 03\nDEFENSIVE CONTROL",
+        "checkpoint": "training_03"
       },
       {
         "kind": "narration",
@@ -554,7 +557,8 @@
       },
       {
         "kind": "title_card",
-        "text": "TRAINING 01\nBASIC MOVEMENT"
+        "text": "TRAINING 01\nBASIC MOVEMENT",
+        "checkpoint": "training_01"
       },
       {
         "kind": "narration",
@@ -647,7 +651,8 @@
       },
       {
         "kind": "title_card",
-        "text": "TRAINING 02\nWEAPON CONTROL"
+        "text": "TRAINING 02\nWEAPON CONTROL",
+        "checkpoint": "training_02"
       },
       {
         "kind": "narration",
@@ -747,7 +752,8 @@
       },
       {
         "kind": "title_card",
-        "text": "TRAINING 03\nDEFENSIVE CONTROL"
+        "text": "TRAINING 03\nDEFENSIVE CONTROL",
+        "checkpoint": "training_03"
       },
       {
         "kind": "narration",

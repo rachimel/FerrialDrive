@@ -7,6 +7,8 @@
 `objective_start`는 목표를 시작하고 바로 다음 항목으로 넘어간다. `objective_wait`는 그 목표가
 끝날 때까지 기다린다. `when` 조건은 항목에 도달한 순간의 플래그로 판정한다.
 `objective_retry`는 그 항목을 지날 때 목표가 실패로 끝났으면 목표를 다시 열고 대기 항목으로 돌아간다.
+`checkpoint` 항목에 도착하면 `pop_checkpoints()`로 알린다. `start`로 체크포인트부터 시작하면 그 앞에서
+기다린 목표는 끝난 것으로 본다.
 """
 
 from dataclasses import dataclass
@@ -37,10 +39,13 @@ class TrainingStep:
 
 
 class TrainingDirector:
-    def __init__(self, beats, *, flags=()):
+    def __init__(self, beats, *, flags=(), start=0):
         self.beats = tuple(beats)
         self.flags = set(flags)
-        self.position = 0
+        if type(start) is not int or not 0 <= start < max(1, len(self.beats)):
+            raise ValueError("훈련 시작 위치가 범위를 벗어났다.")
+        self.position = start
+        self.checkpoints = []  # 도착한 (체크포인트 이름, 항목 위치). 실행부가 pop_checkpoints()로 가져간다.
         self.started = []  # 시작 순서. 실행부가 pop_started()로 가져간다.
         self.active = {}  # 진행 중인 목표 id → 목표 문안
         self.completed = set()
@@ -49,6 +54,13 @@ class TrainingDirector:
         self._start_texts = {}
         self.auto_remaining = 0.0
         self.step = None
+        for beat in self.beats[:start]:
+            if beat.objective_start:
+                self._start_texts[beat.objective_start] = beat.text
+            if beat.objective_wait:
+                self.completed.add(beat.objective_wait)
+        # 이 위치까지의 체크포인트는 다시 알리지 않는다. 처음부터 시작하면 0번 항목도 알린다.
+        self._reported = start if start else -1
         for index, beat in enumerate(self.beats):
             if beat.objective_retry and not any(earlier.objective_wait == beat.objective_retry
                                                 for earlier in self.beats[:index]):
@@ -81,6 +93,10 @@ class TrainingDirector:
         if self.step.mode == "wait" and self.step.objective == objective:
             self.position += 1
             self._settle()
+
+    def pop_checkpoints(self):
+        checkpoints, self.checkpoints = self.checkpoints, []
+        return checkpoints
 
     def pop_started(self):
         started, self.started = self.started, []
@@ -125,6 +141,9 @@ class TrainingDirector:
             if beat.when and beat.when not in self.flags:
                 self.position += 1
                 continue
+            if beat.checkpoint and self.position > self._reported:
+                self._reported = self.position
+                self.checkpoints.append((beat.checkpoint, self.position))
             if beat.objective_start:
                 objective = beat.objective_start
                 self._start_texts[objective] = beat.text

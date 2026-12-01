@@ -6,7 +6,7 @@ import unittest
 
 from ferrial_drive.adv_scene import AdvScene
 from ferrial_drive.level.layout import load_layout
-from ferrial_drive.level.training_run import TrainingRun, load_training_objectives
+from ferrial_drive.level.training_run import TrainingRun, load_training_checkpoints, load_training_objectives
 
 ROOT = Path(__file__).resolve().parents[2]
 MAP = ROOT / "game/tutorial_map.json"
@@ -147,6 +147,27 @@ class TrainingRunTests(unittest.TestCase):
         texts = self.play_defense([True])
         self.assertIn("좋아. 공격은 제대로 읽었네.", texts)
         self.assertNotIn("다시.", texts)
+
+    def test_checkpoint_start_restores_earlier_results(self):
+        beats = SCENE.scripts["ko"]
+        start = next(index for index, beat in enumerate(beats) if beat.checkpoint == "training_03")
+        run = TrainingRun(beats, self.objectives, "ko", start=start)
+        self.assertEqual(run.start_checkpoint, "training_03")
+        self.assertEqual(set(run.restore_gates), {"gate_start", "gate_training_entry"})
+        self.assertEqual(set(run.restore_defeated), {"G1", "G2", "G3", "G4", "M1", "M2", "M3", "M4"})
+        self.assertEqual(run.director.step.beat.text.split(chr(10)), ["TRAINING 03", "DEFENSIVE CONTROL"])
+        self.assertEqual(run.pop_checkpoints(), [])
+        self.assertIn("training_03", load_training_checkpoints(MAP))
+        fresh = TrainingRun(beats, self.objectives, "ko")
+        self.assertEqual((fresh.start_checkpoint, fresh.restore_gates, fresh.restore_defeated), ("", (), ()))
+
+    def test_every_training_title_card_is_a_checkpoint(self):
+        for language in ("ko", "en"):
+            names = [beat.checkpoint for beat in SCENE.scripts[language] if beat.checkpoint]
+            self.assertEqual(names, ["training_01", "training_02", "training_03"])
+            for beat in SCENE.scripts[language]:
+                if beat.checkpoint:
+                    self.assertEqual((beat.kind, beat.when), ("title_card", ""))
 
     def test_adv_dialogue_freezes_time(self):
         self.assertEqual(self.run.director.step.mode, "adv")

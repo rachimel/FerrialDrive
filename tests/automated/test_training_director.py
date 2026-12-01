@@ -107,6 +107,31 @@ class TrainingDirectorTests(unittest.TestCase):
             TrainingDirector([beat("dialogue", "다시.", objective_retry="guard"),
                               beat("narration", "대기", objective_wait="guard")])
 
+    def test_checkpoints_are_reported_once_and_start_skips_earlier_objectives(self):
+        beats = [
+            beat("title_card", "T1", checkpoint="t1"),
+            beat("cue", "이동", objective_start="move"),
+            beat("narration", "대기", objective_wait="move"),
+            beat("title_card", "T2", checkpoint="t2"),
+            beat("cue", "사격", objective_start="shoot"),
+            beat("narration", "대기", objective_wait="shoot"),
+        ]
+        director = TrainingDirector(beats)
+        self.assertEqual(director.pop_checkpoints(), [("t1", 0)])
+        director.advance()
+        director.complete("move")
+        self.assertEqual(director.pop_checkpoints(), [("t2", 3)])
+        self.assertEqual(director.pop_checkpoints(), [])
+
+        resumed = TrainingDirector(beats, start=3)
+        self.assertEqual(resumed.pop_checkpoints(), [])
+        self.assertEqual(resumed.completed, {"move"})
+        self.assertEqual(resumed.step.beat.text, "T2")
+        resumed.advance()
+        self.assertEqual(resumed.pop_started(), ["shoot"])
+        with self.assertRaises(ValueError):
+            TrainingDirector(beats, start=len(beats))
+
     def test_invalid_time_is_rejected(self):
         director = TrainingDirector([beat("dialogue", "좋아.", display="auto")])
         for value in (-1, float("nan")):
@@ -186,6 +211,26 @@ class CampaignStageTests(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(ValueError, message):
                         AdvCampaign(path)
+
+
+class CheckpointSlotTests(unittest.TestCase):
+    def test_auto_slot_is_listed_only_for_campaign_loading(self):
+        from ferrial_drive.adv_campaign import AdvCampaign
+        from ferrial_drive.adv_scene import AdvPlayback
+        from ferrial_drive.ui.adv_application import AdvApplication
+
+        campaign = AdvCampaign(Path(__file__).resolve().parents[2] / "docs/tutorial/campaign.json")
+        scene = campaign.routes["scene_04"].scene
+        with TemporaryDirectory() as folder:
+            app = AdvApplication("ko", scene=scene, scenes=campaign.scenes, save_dir=Path(folder))
+            self.assertEqual(app._listed_slots("load"), ("1", "2", "3", "auto"))
+            self.assertEqual(app._listed_slots("save"), ("1", "2", "3"))
+            app.storage.save("auto", AdvPlayback(scene, "ko", position=32))
+            loaded = app.storage.load("auto")
+            self.assertEqual((loaded.scene.scene_id, loaded.position, loaded.current.checkpoint),
+                             ("scene_04", 32, "training_02"))
+            single = AdvApplication("ko", scene=scene, save_dir=Path(folder))
+            self.assertEqual(single._listed_slots("load"), ("1", "2", "3"))
 
 
 class TrainingBeatDataTests(unittest.TestCase):

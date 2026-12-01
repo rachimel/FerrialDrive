@@ -574,9 +574,15 @@ class AdvApplication:
         self._use_playback(saved)
         self._show_notice("불러오기 완료", "Save loaded")
 
+    def _listed_slots(self, overlay):
+        """저장·불러오기 화면의 슬롯. 자동 체크포인트 슬롯은 캠페인의 불러오기에만 보인다."""
+        if overlay == "load" and self.campaign:
+            return (*self.storage.slots, self.storage.auto_slot)
+        return self.storage.slots
+
     def _open_slots(self, overlay):
         self.slots = {}
-        for slot in self.storage.slots:
+        for slot in self._listed_slots(overlay):
             try:
                 self.slots[slot] = self.storage.load(slot)
             except (ValueError, OSError):
@@ -660,8 +666,8 @@ class AdvApplication:
                 self._set_overlay(action)
         elif action == "jump_confirm":
             self._jump_scene()
-        elif action in self.storage.slots:
-            if self.overlay == "save":
+        elif action in self.storage.slots or action == self.storage.auto_slot:
+            if self.overlay == "save" and action in self.storage.slots:
                 self._save(action)
             elif self.overlay == "load":
                 self._load(action)
@@ -757,7 +763,7 @@ class AdvApplication:
             label = self._label("닫기", "Close")
             buttons = [Button("close", "close", label, Rect(1520, FOOTER_TOP_PIXELS, 200, FOOTER_HEIGHT_PIXELS))]
             if self.overlay in ("save", "load"):
-                for index, slot in enumerate(self.storage.slots):
+                for index, slot in enumerate(self._listed_slots(self.overlay)):
                     saved = self.slots[slot]
                     if isinstance(saved, AdvPlayback):
                         progress = (f"{saved.position + 1:02d} / {len(saved.beats):02d}" if saved.current
@@ -768,7 +774,8 @@ class AdvApplication:
                     else:
                         label = saved or self._label("빈 슬롯", "Empty slot")
                     enabled = self.overlay == "save" or isinstance(saved, AdvPlayback)
-                    buttons.append(Button(slot, slot, f"{slot}      {label}", Rect(200, 240 + index * 128, 1040, 96),
+                    name = "AUTO" if slot == self.storage.auto_slot else slot
+                    buttons.append(Button(slot, slot, f"{name}      {label}", Rect(200, 240 + index * 128, 1040, 96),
                                           enabled=enabled))
             elif self.overlay == "settings":
                 for index, (field, ko, en) in enumerate(SKIP_SETTINGS):
