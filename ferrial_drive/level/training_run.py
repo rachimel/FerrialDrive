@@ -3,7 +3,8 @@
 목표 설정은 맵 옆의 `<맵 이름>_training.json`이다. 좌표는 맵과 같은 컨셉 그림 단위다.
 판정 조건은 도착 영역(`reach`), 지점을 차례로 밟는 코스(`course`: 맵의 점 목록 이름 또는 좌표, `course_radius`), 대시 뒤 부스트(`dash_then_boost`), 지정한 적 전멸(`defeat`),
 실행부가 알리는 사건(`event`: defense·counter·break·break_assault)이다. `engage_on_start`의 적은
-목표가 시작될 때 실행부가 움직이게 한다.
+목표가 시작될 때 실행부가 움직이게 한다. `gate_cycle`은 목표가 진행되는 동안 게이트를 시간차를 두고
+주기적으로 여닫는다(`gates`, `period_seconds`, `open_seconds`, `offsets_seconds`). 끝나면 `open_on_complete`로 연다.
 """
 
 from dataclasses import dataclass
@@ -12,6 +13,7 @@ from pathlib import Path
 
 from ferrial_drive.json_io import read_json
 from ferrial_drive.level.camera_tour import tour_seconds
+from ferrial_drive.level.gate_cycle import GateCycle
 from ferrial_drive.training_director import TrainingDirector
 
 
@@ -29,6 +31,10 @@ class TrainingObjective:
     enemy: str = ""  # 사건을 인정할 적 id. 비우면 어느 적이든 인정한다.
     course: tuple = ()  # 차례로 밟을 지점 (x, y) 월드 미터
     course_radius_m: float = 0.0  # 지점에 닿았다고 보는 지면 반지름
+    gate_cycle: dict | None = None  # 진행 중 주기적으로 여닫을 게이트 설정(GateCycle 인자)
+
+    def make_gate_cycle(self):
+        return GateCycle(**self.gate_cycle) if self.gate_cycle else None
 
     def distance_m(self, position_m):
         """도착 영역의 가장 가까운 지점까지의 지면 거리. 영역이 없으면 None이다."""
@@ -73,7 +79,9 @@ def load_training_objectives(map_path, gate_ids):
         if not {"ko", "en"} <= set(entry["text"]):
             raise ValueError(f"훈련 목표 문구에 한·영이 모두 필요하다: {objective_id}")
         gates = tuple(entry.get("open_on_start", ())), tuple(entry.get("open_on_complete", ()))
-        unknown = set(gates[0] + gates[1]) - set(gate_ids)
+        cycle = entry.get("gate_cycle")
+        cycle_gates = tuple(cycle["gates"]) if cycle else ()
+        unknown = set(gates[0] + gates[1] + cycle_gates) - set(gate_ids)
         if unknown:
             raise ValueError(f"맵에 없는 게이트: {sorted(unknown)}")
         reach = None
@@ -98,7 +106,8 @@ def load_training_objectives(map_path, gate_ids):
         objectives[objective_id] = TrainingObjective(
             objective_id, entry["text"], *gates, reach, bool(entry.get("dash_then_boost", False)),
             tuple(entry.get("defeat", ())), tuple(entry.get("engage_on_start", ())), event, entry.get("enemy", ""),
-            course, radius)
+            course, radius, cycle)
+        objectives[objective_id].make_gate_cycle()  # 설정 검증
     return objectives
 
 
@@ -116,6 +125,7 @@ class TrainingRun:
                                          focus_seconds=lambda objective: tour_seconds(len(objectives[objective].course)))
         self.start = start
         self.course_index = {}  # 코스 목표 id → 다음에 밟을 지점 번호
+        self.gate_cycles = {}  # 진행 중인 목표 id → 여닫는 문 주기
         self.gate_commands = []  # 실행부가 pop_gate_commands()로 가져가는 (게이트 id, 열기)
         self.engage_commands = []  # 실행부가 pop_engage_commands()로 가져가 움직이게 할 적 id
         self.dashed = set()  # 대시를 쓴 dash_then_boost 목표
@@ -129,6 +139,9 @@ class TrainingRun:
 
     def update(self, seconds, controller, alive=None):
         """매 프레임 부른다. `alive(적 id)`는 그 적이 살아 있으면 참이다."""
+        for objective_id, cycle in tuple(self.gate_cycles.items()):
+            if objective_id in self.director.active:
+                self.gate_commands += cycle.update(seconds)
         for objective_id in tuple(self.director.active):
             if self._reached(self.objectives[objective_id], objective_id, controller, alive):
                 self.complete(objective_id)
@@ -146,6 +159,7 @@ class TrainingRun:
         if objective_id in self.director.completed:
             return
         self.director.complete(objective_id, failed=failed)
+        self.gate_cycles.pop(objective_id, None)
         if not failed:
             self.gate_commands += [(gate, True) for gate in self.objectives[objective_id].open_on_complete]
         if self.latest == objective_id:
@@ -215,6 +229,9 @@ class TrainingRun:
             self.latest = objective_id
             self.gate_commands += [(gate, True) for gate in self.objectives[objective_id].open_on_start]
             self.engage_commands += list(self.objectives[objective_id].engage_on_start)
+            cycle = self.objectives[objective_id].make_gate_cycle()
+            if cycle is not None:
+                self.gate_cycles[objective_id] = cycle
 
     def _reached(self, objective, objective_id, controller, alive):
         if objective.defeat:

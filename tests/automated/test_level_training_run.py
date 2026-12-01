@@ -71,14 +71,22 @@ class TrainingRunTests(unittest.TestCase):
 
         step = self.skip_dialogue(inside)
         self.assertEqual((step.mode, step.objective), ("wait", "dash"))
-        self.assertEqual(self.run.panel(inside)[0], "대시한 뒤 부스트 기동")
-        # 부스트만 쓰면 끝나지 않고, 대시 뒤 부스트를 써야 끝난다.
-        self.run.update(1 / 60, controller(inside, boost=.5))
-        self.assertNotIn("dash", self.run.director.completed)
-        self.run.update(1 / 60, controller(inside, dash=True))
-        self.run.update(1 / 60, controller(inside, boost=.5))
+        self.assertEqual(self.run.panel(inside)[0], "닫히는 문을 대시로 통과")
+        # 대시 목표가 진행되는 동안 통로의 문 세 개가 시간차로 여닫힌다.
+        dash_gates = ("gate_dash_1", "gate_dash_2", "gate_dash_3")
+        self.run.update(0.0, controller(inside))
+        commands = self.run.pop_gate_commands()
+        self.assertEqual(commands, [("gate_dash_1", True), ("gate_dash_2", False), ("gate_dash_3", False)])
+        self.assertTrue({gate for gate, _ in commands} <= set(dash_gates))
+        self.run.update(1.5, controller(inside))
+        self.assertIn(("gate_dash_1", False), self.run.pop_gate_commands())
+        # 통로 끝에 닿으면 끝나고 문을 모두 열어 둔다. 이후로는 여닫지 않는다.
+        self.run.update(1 / 60, controller(self.objectives["dash"].course[0]))
         self.assertIn("dash", self.run.director.completed)
-        self.assertEqual(self.run.pop_gate_commands(), [("gate_training_entry", True)])
+        self.assertEqual(self.run.pop_gate_commands(),
+                         [(gate, True) for gate in (*dash_gates, "gate_training_entry")])
+        self.run.update(3.0, controller(inside))
+        self.assertEqual(self.run.pop_gate_commands(), [])
 
         # 표적 판정은 실행부가 알린다. 그 전까지 사격 훈련에서 기다린다.
         step = self.skip_dialogue(inside)
@@ -168,7 +176,8 @@ class TrainingRunTests(unittest.TestCase):
         start = next(index for index, beat in enumerate(beats) if beat.checkpoint == "training_03")
         run = TrainingRun(beats, self.objectives, "ko", start=start)
         self.assertEqual(run.start_checkpoint, "training_03")
-        self.assertEqual(set(run.restore_gates), {"gate_start", "gate_training_entry"})
+        self.assertEqual(set(run.restore_gates), {"gate_start", "gate_dash_1", "gate_dash_2", "gate_dash_3",
+                                                  "gate_training_entry"})
         self.assertEqual(run.director.unlocked, {"core", "ranged", "melee"})
         self.assertEqual(set(run.restore_defeated), {"G1", "G2", "G3", "G4", "M1", "M2", "M3", "M4"})
         self.assertEqual(run.director.step.beat.text.split(chr(10)), ["TRAINING 03", "DEFENSIVE CONTROL"])

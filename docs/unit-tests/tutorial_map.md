@@ -117,12 +117,13 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 - 표적·드론은 `game/training_encounter.json`의 `training_target`·`training_drone` 프로필이다. `passive: true`인 적은 이동 속도 0·근접·사격 거리 -1로 기록해 움직이거나 공격하지 않으며 피해·Break는 받는다. 드론은 방어 훈련이 시작될 때 `EnemyEncounter.set_passive`로 깨운다.
 - 목표는 `game/tutorial_map_training.json`이다. 조건은 도착 영역(`reach`), 지점을 차례로 밟는 코스(`course`: 맵의 점 목록 이름 또는 좌표, `course_radius`), 대시 뒤 부스트(`dash_then_boost`), 지정한 적 전멸(`defeat`), 실행부가 알리는 사건(`event`)이다. 사건은 진행 중인 목표만 인정한다.
 - 이동 코스: `move_marker`는 맵의 `move_markers` 세 지점(START 구역 안)을 순서대로 밟는다. 반지름 14단위(7m). 진행 중인 코스는 바닥 타원 고리·맥동 고리·빛기둥·번호로 표시하고(`ferrial_drive/ui/course_marker.py`), 다음 지점이 화면 밖이면 화면 가장자리에 방향 화살표를 둔다. 목표 패널 거리는 다음 지점 고리까지다. 이동 목표가 시작되면 “앞에 표시된 지점 보이지?”(`camera_focus`) 동안 교전을 멈추고 카메라가 세 지점을 비춘 뒤 돌아온다(`ferrial_drive/level/camera_tour.py`, 지점마다 이동 0.75초·머묾 0.5초, 복귀 0.7초).
+- 대시 장애물 코스: 이동 통로에 `gate_dash_1`~`3`(x 525·595·665 단위, 35m 간격, 앞에 위험 띠)을 둔다. 대시 목표가 진행되는 동안 `gate_cycle`(`ferrial_drive/level/gate_cycle.py`)이 3초 주기로 0.7초씩, 문마다 0.25초 늦게 열기 명령을 낸다. 문 움직임과 “기체 위에서는 닫지 않음”은 기존 `GateMotion`이 맡는다. 실제 창 측정(출발 위상 12개, 4초 제한)에서 대시(100m/s)는 4개 위상에서 멈춤 없이 1.25초에 통과하고, 달리기(50m/s)는 1개 위상에서만 멈춤 없이 통과했다. 닫힌 문 앞에서 기다리면 다음 주기에 지나가므로 실패 판정은 없다. 끝나면 대시 문을 모두 열어 둔다.
 - 단계별 UI·조작(`unlock`): “운용 준비 완료.” 전에는 교전 UI를 모두 숨기고 조작을 막는다. 이후 HP·에너지·대시만 보이고 이동·대시만 쓴다. 사격 훈련(`gun_targets` 시작)에서 기관단총 카드·조준점·표적 표시와 사격·록온, 근접 훈련(`melee_targets` 시작)에서 도검 카드·무기 전환 슬롯·미니맵·레이더와 전환·가드·오버드라이브·Break Assault를 연다. 훈련 내내 로드아웃은 01만 쓰고(02 전환 F와 탭 숨김), 필살기(V)와 백웨폰(원거리 카드의 보조 슬롯과 전환 시 미사일)은 빼며, F5 재시작도 막는다. 원거리 무기를 든 채 시작한다. 훈련을 마치면 HUD와 로드아웃 2세트를 되돌린다. 숨김은 `UiV2View.hidden_parts`(`HUD_PARTS`)로, 단계·조작 대응은 `game/application.py`의 `TRAINING_UNLOCK_PARTS`·`TRAINING_ACTION_UNLOCKS`다.
 
 | 목표 | 시작 시 | 완료 조건 | 완료 시 |
 | --- | --- | --- | --- |
 | `move_marker` | 카메라가 코스를 비춤 | START 구역 코스 세 지점을 순서대로 밟음 | START 출구 열기 |
-| `dash` | | 대시 뒤 부스트 | 훈련장 입구 열기 |
+| `dash` | 통로의 대시 문 세 개를 주기적으로 여닫음 | 이동 통로 끝 지점 도착 | 대시 문 세 개와 훈련장 입구 열기 |
 | `gun_targets` | | G1~G4 전멸 | |
 | `melee_targets` | | M1~M4 전멸 | |
 | `defense` | 드론 깨우기 | 드론 공격 한 번이 끝남(예고~타격 사이 HP 감소 없으면 성공) | 실패하면 꾸중 뒤 “다시.”에서 재시도, 첫 시도 성공만 칭찬 |

@@ -625,6 +625,8 @@ class GameApplication(EncounterApplication):
         for gate_id, opened in run.pop_gate_commands():
             if opened:
                 self.stage.open_gate(gate_id)
+            else:
+                self.stage.close_gate(gate_id)
         for enemy_id in run.pop_engage_commands():
             if enemy_id in self.encounter.enemies:
                 self.encounter.set_passive(enemy_id, False)
