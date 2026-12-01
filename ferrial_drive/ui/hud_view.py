@@ -25,6 +25,7 @@ from .weapon_card import draw_weapon_card
 from .pause_menu import draw_pause_menu
 from .title_menu import draw_title_menu
 from .settings import frame_pacing_selection
+from . import hud_metrics as hm
 
 
 @lru_cache(maxsize=128)
@@ -40,11 +41,13 @@ def counter_layout(old_value, value, moving, label, digit_width, comma_width):
 
 @lru_cache(maxsize=32)
 def weapon_tab_shapes(x, y, width, count):
-    ty = y - 29
+    ty = y - hm.WEAPON_TAB_RISE
     tabs = []
     for index in range(count):
-        tx = x + width - 104 + index * 54
-        shape = ((tx + 10, ty), (tx + 50, ty), (tx + 50 - 9, ty + 24), (tx, ty + 24))
+        tx = x + width - hm.WEAPON_TAB_RIGHT_INSET + index * hm.WEAPON_TAB_PITCH
+        shape = ((tx + hm.WEAPON_TAB_SKEW_TOP, ty), (tx + hm.WEAPON_TAB_WIDTH, ty),
+                 (tx + hm.WEAPON_TAB_WIDTH - hm.WEAPON_TAB_SKEW_BOTTOM, ty + hm.WEAPON_TAB_HEIGHT),
+                 (tx, ty + hm.WEAPON_TAB_HEIGHT))
         tabs.append((tx, ty, shape))
     return tuple(tabs)
 
@@ -163,7 +166,7 @@ class UiV2View(UiView):
         panel = menu.panel_rect(self.config)
         amount = opacity * menu.motion.opacity
         self.renderer.rect(Rect(0, 0, self.config.window["width"], self.config.window["height"]),
-                           self.config.colors["background"], amount * .82)
+                           self.config.colors["background"], amount * hm.SETTINGS_DIM_ALPHA)
         center = panel.x + panel.width / 2, panel.y + panel.height / 2
         with self.draw_batch(), self.renderer.scaled(menu.motion.scale, center):
             self._graphics_settings_contents(menu, amount)
@@ -176,17 +179,17 @@ class UiV2View(UiView):
         left, right = panel.x + padding, panel.x + panel.width - padding
         accent = self.ui_accent
         self.popup_panel(panel, opacity)
-        r.text(labels["title"], left, panel.y + 25, title["font_role"], c["text"], opacity)
-        r.rect(Rect(left, panel.y + 85, right - left, 1), c["line"], opacity)
-        r.rect(Rect(left, panel.y + 84, 44, 3), accent, opacity)
+        r.text(labels["title"], left, panel.y + hm.SETTINGS_TITLE_Y, title["font_role"], c["text"], opacity)
+        r.rect(Rect(left, panel.y + hm.SETTINGS_HEADER_LINE_Y, right - left, 1), c["line"], opacity)
+        r.rect(Rect(left, panel.y + hm.SETTINGS_HEADER_ACCENT_Y, *hm.SETTINGS_HEADER_ACCENT_SIZE), accent, opacity)
         label_role = "heading"
-        r.text(labels["texture_quality"], left, panel.y + layout["quality_row_y_pixels"] - 38,
+        r.text(labels["texture_quality"], left, panel.y + layout["quality_row_y_pixels"] - hm.SETTINGS_LABEL_GAP,
                label_role, c["text"], opacity)
         r.text(labels.get("screen_resolution", "화면 해상도"), left,
                panel.y + layout.get("resolution_label_y_pixels", 236), label_role, c["text"], opacity)
         width, height = menu.draft.screen_resolution or (self.config.window["width"], self.config.window["height"])
         if "upscale_aa_row_y_pixels" in layout:
-            r.text(labels["upscale_aa"], left, panel.y + layout["upscale_aa_row_y_pixels"] - 38,
+            r.text(labels["upscale_aa"], left, panel.y + layout["upscale_aa_row_y_pixels"] - hm.SETTINGS_LABEL_GAP,
                    label_role, c["text"], opacity)
         choices = {f"texture_{menu.draft.texture_quality}", f"resolution_{width}x{height}",
                    f"upscale_aa_{menu.draft.upscale_aa}", *frame_pacing_selection(menu.draft)}
@@ -194,7 +197,7 @@ class UiV2View(UiView):
         for prefix, key in (("fps_", "fps_limit"), ("vsync_", "vsync")):
             first = next((button.rect for button in buttons if button.action.startswith(prefix)), None)
             if first is not None:
-                r.text(labels[key], first.x, first.y - 38, label_role, c["text"], opacity)
+                r.text(labels[key], first.x, first.y - hm.SETTINGS_LABEL_GAP, label_role, c["text"], opacity)
         for button in buttons:
             box = button.rect
             hovered = menu.inputs.hovered_id == button.button_id
@@ -211,13 +214,15 @@ class UiV2View(UiView):
                 y = box.y + (box.height - text_height) / 2
                 track_y = box.y + box.height / 2
                 fill_width = box.width * value / 100
-                r.text(text, left + 17, y, role, c["text"], opacity)
-                r.rect(Rect(box.x, track_y - 2, box.width, 4), c["line"], opacity)
+                r.text(text, left + hm.SETTINGS_TEXT_INSET, y, role, c["text"], opacity)
+                track = hm.SETTINGS_SLIDER_TRACK_HEIGHT
+                r.rect(Rect(box.x, track_y - track / 2, box.width, track), c["line"], opacity)
                 if fill_width > 0:
-                    r.rect(Rect(box.x, track_y - 2, fill_width, 4), accent, opacity)
-                r.rect(Rect(box.x + fill_width - 5, track_y - 9, 10, 18),
+                    r.rect(Rect(box.x, track_y - track / 2, fill_width, track), accent, opacity)
+                knob_width, knob_height = hm.SETTINGS_SLIDER_KNOB_SIZE
+                r.rect(Rect(box.x + fill_width - knob_width / 2, track_y - knob_height / 2, knob_width, knob_height),
                        c["text"] if hovered or menu.inputs.pressed_id == button.button_id else accent, opacity)
-                r.text(f"{value}%", right - 18, y, role, accent, opacity, align="right")
+                r.text(f"{value}%", right - hm.SETTINGS_VALUE_INSET, y, role, accent, opacity, align="right")
                 r.rect(Rect(left, box.y + box.height - 2, right - left, 1), c["line"], opacity)
                 continue
             text = labels.get("key_hints", "사용키 표시") if hint else button.label
@@ -226,21 +231,23 @@ class UiV2View(UiView):
             if save:
                 r.rect(box, c["text"] if hovered else accent, opacity)
             elif hovered or selected:
-                r.rect(box, accent, opacity * (.24 if pressed else .15))
+                r.rect(box, accent, opacity * (hm.SETTINGS_PRESSED_ALPHA if pressed else hm.SETTINGS_HOVER_ALPHA))
             if footer:
                 if save:
-                    r.rect(Rect(left, box.y - 20, right - left, 1), c["line"], opacity)
+                    r.rect(Rect(left, box.y - hm.SETTINGS_FOOTER_LINE_GAP, right - left, 1), c["line"], opacity)
                 r.text(text, box.x + box.width / 2, y, role,
                        c["background"] if save else c["text"], opacity, align="center")
                 continue
-            r.rect(Rect(box.x, box.y + box.height - 2, box.width, 2 if selected else 1),
+            r.rect(Rect(box.x, box.y + box.height - 2, box.width,
+                        hm.SETTINGS_SELECTED_UNDERLINE_HEIGHT if selected else hm.SETTINGS_UNDERLINE_HEIGHT),
                    accent if selected or hovered else c["line"], opacity)
             if selected or hovered:
-                r.rect(Rect(box.x, box.y + 14, 3, box.height - 28), accent, opacity)
-            r.text(text, box.x + 17, y, role, c["text"] if selected or hovered or hint else c["muted"], opacity)
+                r.rect(Rect(box.x, box.y + hm.SETTINGS_MARKER_INSET_Y, hm.SETTINGS_MARKER_WIDTH,
+                            box.height - hm.SETTINGS_MARKER_INSET_Y * 2), accent, opacity)
+            r.text(text, box.x + hm.SETTINGS_TEXT_INSET, y, role, c["text"] if selected or hovered or hint else c["muted"], opacity)
             if hint:
                 value = labels["on"] if menu.draft.show_key_hints else labels["off"]
-                r.text(value, right - 18, y, role, accent, opacity, align="right")
+                r.text(value, right - hm.SETTINGS_VALUE_INSET, y, role, accent, opacity, align="right")
         if menu.requires_restart:
             back = next(button.rect for button in buttons if button.action == "settings_cancel")
             save = next(button.rect for button in buttons if button.action == "settings_save")
@@ -248,7 +255,7 @@ class UiV2View(UiView):
             _, height = r.text_size(text, "small")
             left, right = back.x + back.width, save.x
             r.text(text, (left + right) / 2, back.y + (back.height - height) / 2, "small",
-                   c["muted"], opacity, align="center", max_width=right-left-24)
+                   c["muted"], opacity, align="center", max_width=right - left - hm.SETTINGS_RESTART_SIDE_MARGIN)
         if menu.applying or menu.error:
             status = labels.get("applying", "설정 적용 중") if menu.applying else menu.error
             r.text(status, panel.x+padding, panel.y+layout.get("restart_y_pixels", 386), "small",
@@ -345,7 +352,7 @@ class UiV2View(UiView):
             for shape in shapes:
                 self.polygon(shape, self.config.colors['background'], opacity * pattern['opacity'], filled=True)
 
-    def slanted_text(self, text, x, y, role, color, opacity=1, *, scale=1, slope=0, lean=0.15, align="left"):
+    def slanted_text(self, text, x, y, role, color, opacity=1, *, scale=1, slope=0, lean=hm.SLANT_LEAN, align="left"):
         r = self.renderer
         width, height = r.text_size(text, role)
         if align == "right":
@@ -372,8 +379,9 @@ class UiV2View(UiView):
             self.panel_scanlines(PanelGeometry(points, ()), opacity, self.style["panel_scanlines"]["panels"])
         if draw_border:
             for path, corners, alpha in (
-                    ((points[3], points[0], (x + width * 0.45, y)), (1,), 0.8),
-                    (((x + width * 0.55, y + height), points[2], points[1]), (1,), 0.5)):
+                    ((points[3], points[0], (x + width * hm.PANEL_TOP_EDGE_RATIO, y)), (1,), hm.PANEL_TOP_EDGE_ALPHA),
+                    (((x + width * hm.PANEL_BOTTOM_EDGE_RATIO, y + height), points[2], points[1]), (1,),
+                     hm.PANEL_BOTTOM_EDGE_ALPHA)):
                 quads = tapered_stroke_mesh(path, corners, settings["thin_width_pixels"],
                                             settings["corner_width_pixels"], settings["reach_pixels"],
                                             settings["corner_hold_pixels"])
@@ -521,7 +529,7 @@ class UiV2View(UiView):
             self.panel_border(geometry.border_parts, opacity)
         if visual.flash_opacity > 0 or (visual.height_ratio == 0 and visual.width_ratio > 0):
             self.dialogue_shutdown_line(center, width * visual.width_ratio, opacity,
-                                        visual.flash_opacity or 0.4)
+                                        visual.flash_opacity or hm.SHUTDOWN_DOT_ALPHA)
         if visual.text_opacity <= 0:
             return
         opacity *= visual.text_opacity
@@ -543,8 +551,9 @@ class UiV2View(UiView):
         x, y = center
         width = max(self.style["dialogue_motion"]["dot_width_pixels"], width)
         thickness = self.style["dialogue_motion"]["line_thickness_pixels"]
-        for spread, alpha, color in ((5, 0.12, self.ui_accent), (2.5, 0.3, self.ui_accent),
-                                      (1, 1, self.config.colors["text"])):
+        for (spread, alpha), color in ((hm.SHUTDOWN_OUTER_GLOW, self.ui_accent),
+                                       (hm.SHUTDOWN_INNER_GLOW, self.ui_accent),
+                                       (hm.SHUTDOWN_CORE, self.config.colors["text"])):
             half = thickness * spread / 2
             points = ((x - width / 2, y - half), (x + width / 2, y - half),
                       (x + width / 2, y + half), (x - width / 2, y + half))
@@ -555,9 +564,9 @@ class UiV2View(UiView):
         """필살기 문구와 작은 사선 패널을 같은 위치·투명도로 그린다."""
         width, height = self.renderer.text_size(text, "hud_small")
         padding_x, padding_y = self.style["ultimate_label_padding_pixels"]
-        width, height = (width + 0.15 * height) * scale, height * scale
+        width, height = (width + hm.SLANT_LEAN * height) * scale, height * scale
         self.panel((right - width - padding_x, y - padding_y,
-                    width + padding_x * 2, height + padding_y * 2), opacity, fill_opacity=0.98,
+                    width + padding_x * 2, height + padding_y * 2), opacity, fill_opacity=hm.ULTIMATE_LABEL_FILL_ALPHA,
                    fill_color=self.config.colors["panel_surface"], draw_border=False,
                    slant_right=slant_right, scanlines=False)
         self.slanted_text(text, right, y, "hud_small", color, opacity, scale=scale, align="right")
@@ -569,20 +578,22 @@ class UiV2View(UiView):
             x, y, width, height = rect.x, rect.y, rect.width, rect.height
             hovered = button.enabled and input_state.hovered_id == button.button_id
             pressed = hovered and input_state.pressed_id == button.button_id
-            alpha = opacity * (1 if button.enabled else 0.3)
-            points = ((x + 16, y + 2), (x + width, y + 2),
-                      (x + width - 18, y + height - 2), (x, y + height - 2))
+            alpha = opacity * (1 if button.enabled else hm.BUTTON_DISABLED_ALPHA)
+            edge = hm.BUTTON_EDGE_INSET
+            points = ((x + hm.BUTTON_TOP_SKEW, y + edge), (x + width, y + edge),
+                      (x + width - hm.BUTTON_BOTTOM_SKEW, y + height - edge), (x, y + height - edge))
             self.panel_layer(points, c["ui_accent"] if hovered else c["panel_surface"], alpha,
-                             fill_opacity=0.6 if pressed else 0.25 if hovered else 0.12)
+                             fill_opacity=(hm.BUTTON_PRESSED_FILL_ALPHA if pressed
+                                           else hm.BUTTON_HOVER_FILL_ALPHA if hovered else hm.BUTTON_IDLE_FILL_ALPHA))
             if self._panel_layout_only:
                 continue
             self.stroke(((x + 22, y + height - 3), (x + width - 18, y + height - 3),
-                         (x + width - 5, y + 10)), self.ui_accent, alpha * (1 if hovered else 0.5))
+                         (x + width - 5, y + 10)), self.ui_accent, alpha * (1 if hovered else hm.BUTTON_IDLE_STROKE_ALPHA))
             self.stroke(((x + 5, y + height - 13), (x + 15, y + 11), (x + 25, y + 11)),
-                         c["energy"] if hovered else self.ui_accent, alpha, 2)
+                         c["energy"] if hovered else self.ui_accent, alpha, hm.BUTTON_ACCENT_STROKE_WIDTH)
             if scene == "menu":
-                r.text(f"{index + 1:02}", x + 34, y + 15, "button_index", c["muted"], alpha)
-            r.text(button.label, x + (74 if scene == "menu" else 38), y + 13,
+                r.text(f"{index + 1:02}", x + hm.BUTTON_INDEX_OFFSET[0], y + hm.BUTTON_INDEX_OFFSET[1], "button_index", c["muted"], alpha)
+            r.text(button.label, x + (hm.BUTTON_MENU_TEXT_X if scene == "menu" else hm.BUTTON_TEXT_X), y + hm.BUTTON_TEXT_Y,
                    "body", c["text"], alpha)
 
     def polygon(self, points, color, opacity=1, *, filled=False):
@@ -603,7 +614,7 @@ class UiV2View(UiView):
         """형상은 고정하고 채움만 자른다. 실제 자원 규칙은 계산하지 않는다."""
         r, c = self.renderer, self.config.colors
         x, y, width, height = self.layout[key] if rect is None else rect
-        cut = min(18, height * 0.65)
+        cut = min(hm.METER_MAX_CUT, height * hm.METER_CUT_RATIO)
         points = slanted_meter((x, y, width, height)) if shape is None else shape
         self.polygon(points, c["panel_surface"], opacity * self.style["surface_opacity"], filled=True)
         ratio = max(0.0, min(1.0, ratio))
@@ -623,12 +634,13 @@ class UiV2View(UiView):
                 else:
                     draw_quad(r, band, flash_color, flash_opacity)
         if border is not None:
-            self.stroke(border + border[:1], self.ui_accent, opacity * 0.85, self.style['resource_border_width_pixels'])
+            self.stroke(border + border[:1], self.ui_accent, opacity * hm.METER_BORDER_ALPHA,
+                        self.style['resource_border_width_pixels'])
             return
         self.stroke(((x - cut - 7, y - 4), (x + width - cut + 3, y - 4),
-                     (x + width + 7, y + height + 2)), self.ui_accent, opacity * 0.8)
-        self.stroke(((x + 5, y + height + 4), (x + width * 0.63, y + height + 4)),
-                     self.ui_accent, opacity * 0.35)
+                     (x + width + 7, y + height + 2)), self.ui_accent, opacity * hm.METER_UPPER_LINE_ALPHA)
+        self.stroke(((x + 5, y + height + 4), (x + width * hm.METER_LOWER_LINE_RATIO, y + height + 4)),
+                     self.ui_accent, opacity * hm.METER_LOWER_LINE_ALPHA)
 
     def minimap_panel(self, opacity, scanline_visual=None):
         settings = self.style["panel_scanlines"]["minimap"]
@@ -655,16 +667,18 @@ class UiV2View(UiView):
                 a, b, d, e = wall
                 r.line(px + (rect.x + a * rect.width - px) * zoom, py + (rect.y + b * rect.height - py) * zoom,
                        px + (rect.x + d * rect.width - px) * zoom, py + (rect.y + e * rect.height - py) * zoom,
-                       self.ui_accent, opacity * 0.5)
+                       self.ui_accent, opacity * hm.MINIMAP_WALL_ALPHA)
             fx, fy = player_facing or (0, -1)
             fx, fy = fx * rect.width, fy * rect.height
             length = hypot(fx, fy)
             fx, fy = (fx / length, fy / length) if length else (0, -1)
-            r.filled_triangle((px + 6 * fx, py + 6 * fy),
-                              (px - 4 * fx + 4 * fy, py - 4 * fy - 4 * fx),
-                              (px - 4 * fx - 4 * fy, py - 4 * fy + 4 * fx), c["accent"], opacity)
-            markers = ((px + contact.x * zoom * rect.width * 0.43 - 2,
-                        py - contact.y * zoom * rect.height * 0.43 - 2, 4, 4,
+            tip, back = hm.MINIMAP_ARROW_TIP, hm.MINIMAP_ARROW_BACK
+            r.filled_triangle((px + tip * fx, py + tip * fy),
+                              (px - back * fx + back * fy, py - back * fy - back * fx),
+                              (px - back * fx - back * fy, py - back * fy + back * fx), c["accent"], opacity)
+            size, reach = hm.MINIMAP_CONTACT_SIZE, hm.MINIMAP_CONTACT_RANGE_RATIO
+            markers = ((px + contact.x * zoom * rect.width * reach - size / 2,
+                        py - contact.y * zoom * rect.height * reach - size / 2, size, size,
                         c["enemy" if contact.kind == "enemy" else "accent"])
                        for contact in hud.radar_contacts
                        if abs(contact.x) <= range_scale and abs(contact.y) <= range_scale)
@@ -674,7 +688,7 @@ class UiV2View(UiView):
             else:
                 for x, y, width, height, color in markers:
                     r.rect(Rect(x, y, width, height), color, opacity)
-        r.text("MAP", rect.x, rect.y + rect.height + 6, "v2_map_label", c["muted"], opacity)
+        r.text("MAP", rect.x, rect.y + rect.height + hm.MINIMAP_LABEL_GAP, "v2_map_label", c["muted"], opacity)
 
     @themed_widget("target")
     def target(self, state, opacity, offset_x, *, draw_marker=True):
@@ -686,8 +700,9 @@ class UiV2View(UiView):
         if draw_marker:
             self.lock_marker(LockOnVisual("", body), opacity, offset_x)
         if hud.target:
-            r.text(hud.target.name, x + offset_x, y + max(ry + 7, body.height * 2), "target_name", c["text"], opacity,
-                   align="center", max_width=200)
+            name_y = y + max(ry + hm.TARGET_NAME_MIN_OFFSET, body.height * hm.TARGET_NAME_BODY_HEIGHT_RATIO)
+            r.text(hud.target.name, x + offset_x, name_y, "target_name", c["text"], opacity,
+                   align="center", max_width=hm.TARGET_NAME_MAX_WIDTH)
 
     @themed_widget("lock")
     def lock_marker(self, visual, opacity, offset_x=0, *, broken=False):
@@ -711,7 +726,7 @@ class UiV2View(UiView):
         label_color = break_color if broken else c["text"]
         outline_color = break_color if broken else self.ui_accent
         self.stroke(points + points[:1], outline_color, alpha, self.style["lock_thickness_pixels"])
-        length = self.style.get('accent_profile', {}).get('length_sides', 0.65)
+        length = self.style.get('accent_profile', {}).get('length_sides', hm.LOCK_ACCENT_LENGTH_SIDES)
         for position in (visual.border_position, visual.border_position + 2):
             self.accent_stroke(outline_segment(points, position - length / 2, length), label_color, alpha)
         if visual.label_progress <= 0:
@@ -733,11 +748,11 @@ class UiV2View(UiView):
                       clip_rect=Rect(0, 0, label_width * visual.label_progress, label_height))
         if visual.label_progress < 1:
             cursor = label_width * visual.label_progress
-            self.stroke((label_point(cursor, 0), label_point(cursor, label_height)), label_color, alpha, 2)
+            self.stroke((label_point(cursor, 0), label_point(cursor, label_height)), label_color, alpha, hm.LOCK_CURSOR_WIDTH)
 
     def target_break_meter(self, visual, hp_rect, opacity):
         x, y, width, height = hp_rect
-        points = slanted_meter((x, y + height + 6, width, 3))
+        points = slanted_meter((x, y + height + hm.BREAK_METER_GAP, width, hm.BREAK_METER_HEIGHT))
         alpha = opacity * visual.opacity
         self.polygon(points, self.config.colors["panel_surface"], alpha, filled=True)
         self.polygon(quad_fill(points, visual.ratio), self.style.get("break_color", BREAK_COLOR),
@@ -764,20 +779,20 @@ class UiV2View(UiView):
         radius = geometry.icon_radius
         key = self.config.data['v2']['labels']['ultimate_key']
         key_width, key_height = self.renderer.text_size(key, 'hud_small')
-        level_width, level_height = self.renderer.text_size('LV. 03', 'hud_small')
+        level_width, level_height = self.renderer.text_size(hm.BLUR_LEVEL_SAMPLE_TEXT, 'hud_small')
         padding_x, padding_y = self.style['ultimate_label_padding_pixels']
         gap = self.style['ultimate_label_gap_pixels']
         label_right = cx - radius / 2 - gap
-        label_left = label_right - max(key_width + 0.15 * key_height,
-                                      (level_width + 0.15 * level_height) * 0.85) - padding_x
+        label_left = label_right - max(key_width + hm.SLANT_LEAN * key_height,
+                                      (level_width + hm.SLANT_LEAN * level_height) * hm.ULTIMATE_LEVEL_SCALE) - padding_x
         value_width, value_height = self.renderer.text_size(f'{state.hud.player_health.current:,.0f}', 'v2_hp')
         hp_width, hp_height = self.renderer.text_size('HP', 'hud_small')
         hp_left, hp_top = geometry.hp_outline[0]
         left = min(cx - radius, label_left, hp_left)
-        right = max(max(x for x, _ in geometry.energy_outline), hp_left + value_width + 9 + hp_width)
+        right = max(max(x for x, _ in geometry.energy_outline), hp_left + value_width + hm.HP_UNIT_GAP + hp_width)
         top = min(cy - radius, cy - radius / 2 - key_height - gap - padding_y,
                   hp_top - max(value_height, hp_height) - self.style['resource_label_gap_pixels'])
-        bottom = max(cy + radius, cy + radius / 2 + gap + level_height * 0.85 + padding_y,
+        bottom = max(cy + radius, cy + radius / 2 + gap + level_height * hm.ULTIMATE_LEVEL_SCALE + padding_y,
                      max(y for _, y in geometry.energy_outline))
         pad = self.style['resource_hit_blur']['bounds_padding_pixels']
         return Rect(left - pad, top - pad, right - left + pad * 2, bottom - top + pad * 2)
@@ -796,7 +811,7 @@ class UiV2View(UiView):
         self.meter("hp_bar", hud.player_health.ratio, "accent", opacity, trailing_ratio,
                    shape=shape, border=border, damage_flashes=damage_flashes)
         r.text(value, x, top - value_height - gap, "v2_hp", c["text"], opacity)
-        r.text("HP", x + value_width + 9, top - hp_height - gap, "hud_small", c["muted"], opacity)
+        r.text("HP", x + value_width + hm.HP_UNIT_GAP, top - hp_height - gap, "hud_small", c["muted"], opacity)
         if guard_status:
             self.guard_icon(guard_status, geometry, (dx, dy), opacity)
 
@@ -884,19 +899,20 @@ class UiV2View(UiView):
         if self._panel_draw_phase != "content":
             self.panel_layer(geometry.energy_body, c["panel"], opacity, grain=True, effect_surface=channel)
         self.polygon(geometry.level_shape, c["panel"], opacity * self.style["surface_opacity"], filled=True)
-        self.stroke(outline + outline[:1], c["text"], opacity * 0.75, self.style['resource_border_width_pixels'])
-        self.polygon(channel, color, opacity * 0.1, filled=True)
+        self.stroke(outline + outline[:1], c["text"], opacity * hm.ENERGY_OUTLINE_ALPHA,
+                    self.style['resource_border_width_pixels'])
+        self.polygon(channel, color, opacity * hm.ENERGY_CHANNEL_ALPHA, filled=True)
         energy_alpha = opacity * breathing_opacity(self._scanline_visual.elapsed_seconds, **self.style["energy_breathing"])
         if fill_ratio > 0:
             filled = quad_fill(channel, fill_ratio)
             self.polygon(filled, fill_color, energy_alpha, filled=True)
-            self.stroke((filled[1], filled[2]), boundary_color, energy_alpha, 2)
+            self.stroke((filled[1], filled[2]), boundary_color, energy_alpha, hm.ENERGY_EDGE_WIDTH)
         if charge > 0:
             charged = quad_fill(channel, charge)
-            self.polygon(charged, color, energy_alpha * 0.45, filled=True)
-            self.stroke((charged[1], charged[2]), boundary_color, energy_alpha, 2)
+            self.polygon(charged, color, energy_alpha * hm.ENERGY_CHARGE_ALPHA, filled=True)
+            self.stroke((charged[1], charged[2]), boundary_color, energy_alpha, hm.ENERGY_EDGE_WIDTH)
         if energy_flash > 0:
-            self.polygon(channel, color, opacity * energy_flash * 0.55, filled=True)
+            self.polygon(channel, color, opacity * energy_flash * hm.ENERGY_FLASH_ALPHA, filled=True)
         self.stroke((outline[-1], geometry.level_shape[-2]),
                      color if charge > 0 else self.ui_accent, opacity, self.style['resource_border_width_pixels'])
         self.energy_boundary(channel, boundary_ratio, energy_alpha, level=state.energy_level, overdrive=state.overdrive)
@@ -913,14 +929,15 @@ class UiV2View(UiView):
         digit_width = max(r.text_size(str(d), 'v2_level')[0] for d in range(10)) * number_scale
         number_height = r.text_size('0', 'v2_level')[1] * number_scale
         number_right = level_right - settings['right_inset_pixels']
-        number_top = (geometry.level_top + self.layout['energy_bar'][1] + height + 4 - number_height) / 2
+        number_top = (geometry.level_top + self.layout['energy_bar'][1] + height + hm.ENERGY_LEVEL_BOTTOM_GAP
+                      - number_height) / 2
         label_scale = settings['label_scale']
         self.slanted_text('LV', number_right - digit_width * 2 - settings['gap_pixels'],
                           number_top + number_height - r.text_size('LV', 'hud_small')[1] * label_scale,
                           'hud_small', c['ui_accent'], opacity, scale=label_scale, align='right')
         level_visual = level_visual or CounterVisual(state.energy_level, state.energy_level, 1, 1)
         old, new = f'{level_visual.previous_value:02}', f'{level_visual.value:02}'
-        project = lambda px, py: (number_right - digit_width * 2 + px + (number_height / 2 - py) * 0.1,
+        project = lambda px, py: (number_right - digit_width * 2 + px + (number_height / 2 - py) * hm.ENERGY_LEVEL_PROJECT_LEAN,
                                   number_top + py)
         viewport = Rect(0, 0, digit_width * 2, number_height)
         for i, (before, after) in enumerate(zip(old, new)):
@@ -938,7 +955,7 @@ class UiV2View(UiView):
             self.ultimate_label(key, label_right, cy - radius / 2 - key_height - gap,
                                 c["text"], opacity)
         self.ultimate_label(level, label_right, cy + radius / 2 + gap,
-                            c["muted"], opacity, scale=0.85, slant_right=True)
+                            c["muted"], opacity, scale=hm.ULTIMATE_LEVEL_SCALE, slant_right=True)
 
     def ultimate_icon(self, state, geometry, color, opacity, visual=None):
         """텍스처 마스크를 칠하고 쿨다운 동안 아래부터 원래 밝기를 드러낸다."""
@@ -951,11 +968,11 @@ class UiV2View(UiView):
         r.filtered_polygons(panel, c['panel'], opacity * self.style['surface_opacity'])
         visual = visual or UltimateReadyVisual()
         if state.ultimate_ready and visual.flash > 0:
-            r.filtered_polygons(panel, c['text'], opacity * visual.flash * 0.45)
+            r.filtered_polygons(panel, c['text'], opacity * visual.flash * hm.ULTIMATE_FLASH_ALPHA)
 
         def face(alpha):
-            r.filtered_polygons(blades, c['energy_fill'], alpha * 0.75)
-            r.filtered_polygons(outline, c['text'], alpha * 0.9)
+            r.filtered_polygons(blades, c['energy_fill'], alpha * hm.ULTIMATE_BLADE_ALPHA)
+            r.filtered_polygons(outline, c['text'], alpha * hm.ULTIMATE_OUTLINE_ALPHA)
 
         cooling = state.ultimate_cooldown_seconds > 0
         face(opacity * (self.style['ultimate_cooldown_dim_opacity'] if cooling else 1))
@@ -970,12 +987,12 @@ class UiV2View(UiView):
             settings = self.style['lock_motion']
             position = accent_position(visual.age, settings['move_seconds'], settings['hold_seconds'],
                                        settings.get('minimum_speed_ratio', 0))
-            length = self.style.get('accent_profile', {}).get('length_sides', 0.65)
+            length = self.style.get('accent_profile', {}).get('length_sides', hm.LOCK_ACCENT_LENGTH_SIDES)
             for start in (position, position + 2):
                 self.accent_stroke(outline_segment(diamond, start - length / 2, length), color, opacity * visual.opacity)
             if visual.flash > 0:
                 self.stroke(diamond + diamond[:1], c['text'], opacity * visual.flash,
-                            border_width + 1)
+                            border_width + hm.ULTIMATE_READY_BORDER_EXTRA)
 
     def overdrive_label(self, channel, visual, opacity):
         if visual.opacity <= 0:
@@ -993,11 +1010,12 @@ class UiV2View(UiView):
         self.overdrive_entry_streak((center_x, center_y), bar_width, visual, glow_color, opacity)
         for index, (letter, (letter_width, letter_height)) in enumerate(zip(label, sizes)):
             x = center_x + (cursor + letter_width / 2) * visual.spread - letter_width / 2
-            flash = visual.flash * (0.5 + 0.5 * sin(index * 2.4 + visual.spread * 18) ** 2)
+            flash = visual.flash * (hm.OVERDRIVE_SPARKLE_BASE + hm.OVERDRIVE_SPARKLE_GAIN * sin(
+                index * hm.OVERDRIVE_SPARKLE_LETTER_PHASE + visual.spread * hm.OVERDRIVE_SPARKLE_SPREAD_PHASE) ** 2)
             bloom = dict(self.style['overdrive_bloom'])
-            bloom['glow_opacity'] *= 1 + 2 * flash
+            bloom['glow_opacity'] *= 1 + hm.OVERDRIVE_BLOOM_FLASH_GAIN * flash
             r.neon_text(letter, x, center_y - letter_height / 2, role, c['text'],
-                        opacity * visual.opacity * (1 - 0.4 * visual.flash + 0.4 * flash),
+                        opacity * visual.opacity * (1 - hm.OVERDRIVE_FLASH_DIM * visual.flash + hm.OVERDRIVE_FLASH_DIM * flash),
                         glow_color=glow_color, **bloom)
             cursor += letter_width + spacing
 
@@ -1009,12 +1027,15 @@ class UiV2View(UiView):
         if age <= 0 or age >= expand + hold + fade or visual.opacity <= 0:
             return
         progress = min(1, age / expand)
-        brightness = progress ** 0.35 if age < expand else max(0, 1 - max(0, age - expand - hold) / fade) ** 2
-        length = bar_width * settings['length_ratio'] * (0.12 + 0.88 * (1 - (1 - progress) ** 3))
+        brightness = (progress ** hm.STREAK_RISE_POWER if age < expand
+                      else max(0, 1 - max(0, age - expand - hold) / fade) ** hm.STREAK_FADE_POWER)
+        start = hm.STREAK_START_LENGTH_RATIO
+        length = bar_width * settings['length_ratio'] * (start + (1 - start) * (1 - (1 - progress) ** 3))
         alpha = opacity * visual.opacity * settings['opacity'] * brightness
         x, y = center
-        for width, ink, weight in ((settings['glow_width_pixels'], self.config.colors['text'], 0.18),
-                                   (settings['width_pixels'] * 2, color, 0.5),
+        for width, ink, weight in ((settings['glow_width_pixels'], self.config.colors['text'], hm.STREAK_GLOW_ALPHA),
+                                   (settings['width_pixels'] * hm.STREAK_COLOR_WIDTH_SCALE, color,
+                                    hm.STREAK_COLOR_ALPHA),
                                    (settings['width_pixels'], self.config.colors['text'], 1)):
             shape = ((x - length / 2, y), (x, y - width / 2),
                      (x + length / 2, y), (x, y + width / 2))
@@ -1028,9 +1049,11 @@ class UiV2View(UiView):
         settings = self.style['energy_boundary']
         color = settings['color']
         strength = settings['overdrive_intensity'] if overdrive else settings['level_intensities'][level - 1]
-        pulse = 0.65 + 0.35 * sin(time * 17 * strength) ** 2
-        for width, alpha in ((settings['glow_width_pixels'] * strength * 2, 0.12),
-                             (settings['glow_width_pixels'] * strength, 0.4), (1, 0.85)):
+        pulse = hm.BOUNDARY_PULSE_BASE + hm.BOUNDARY_PULSE_GAIN * sin(time * hm.BOUNDARY_PULSE_RATE * strength) ** 2
+        for width, alpha in ((settings['glow_width_pixels'] * strength * hm.BOUNDARY_GLOW_WIDTH_SCALE,
+                              hm.BOUNDARY_WIDE_ALPHA),
+                             (settings['glow_width_pixels'] * strength, hm.BOUNDARY_GLOW_ALPHA),
+                             (hm.BOUNDARY_CORE_WIDTH, hm.BOUNDARY_CORE_ALPHA)):
             self.renderer.soft_line(*edge, color, opacity * alpha * pulse, width)
 
     @themed_widget("dash")
@@ -1046,7 +1069,7 @@ class UiV2View(UiView):
         geometry = resource_geometry(self.layout, self.style["level_bevel_pixels"])
         top = geometry.icon_center[1] - height / 2
         y = top + height + settings["label_gap_pixels"]
-        alpha = opacity * (1 if state.dash_ready else 0.25)
+        alpha = opacity * (1 if state.dash_ready else hm.DASH_UNREADY_ALPHA)
         for index, color in enumerate((self.ui_accent, c["text"])):
             px = left + step * index
             middle, bottom = top + height / 2, top + height
@@ -1068,12 +1091,12 @@ class UiV2View(UiView):
         swapping = weapon_swap_visual is not None and weapon_swap_visual.moving
         index = hud.active_loadout_index if loadout_visual is None else loadout_visual.incoming_index
         shift, fade = 0, 1
-        motion, strength, maximum, samples = (0, 0), 0, 0, 33
+        motion, strength, maximum, samples = (0, 0), 0, 0, hm.WEAPON_BLUR_MIN_SAMPLES
         if sliding or swapping:
             settings = self.style["loadout_blur"] if sliding else self.style["weapon_swap_blur"]
             shutter, maximum = settings["shutter_seconds"], settings["max_length_pixels"]
             strength = settings["opacity"] if settings["samples"] else 0
-            samples = max(33, settings["samples"])
+            samples = max(hm.WEAPON_BLUR_MIN_SAMPLES, settings["samples"])
             shift_delta = 0
             if sliding:
                 leftmost = x - (self.style["weapon_depth_offset_pixels"] + self.style["weapon_card_cut_pixels"]
@@ -1094,13 +1117,14 @@ class UiV2View(UiView):
         tabs, index, shift, fade, ranged_weight, motion, strength, maximum, samples = layout
         r, c = self.renderer, self.config.colors
         for tab_index, (tx, ty, shape) in enumerate(tabs):
-            alpha = opacity * (1 if tab_index == hud.active_loadout_index else 0.35)
+            alpha = opacity * (1 if tab_index == hud.active_loadout_index else hm.WEAPON_TAB_INACTIVE_ALPHA)
             if self._panel_draw_phase != "content":
-                self.panel_layer(shape, c["panel_surface"], alpha, fill_opacity=0.5, grain=True)
+                self.panel_layer(shape, c["panel_surface"], alpha, fill_opacity=hm.WEAPON_TAB_FILL_ALPHA, grain=True)
             if self._panel_layout_only:
                 continue
             self.stroke(shape + shape[:1], self.ui_accent, alpha)
-            r.neon_text(f"{tab_index + 1:02}", tx + 15, ty + 3, "equipment_number",
+            r.neon_text(f"{tab_index + 1:02}", tx + hm.WEAPON_TAB_TEXT_OFFSET[0], ty + hm.WEAPON_TAB_TEXT_OFFSET[1],
+                        "equipment_number",
                         c["text"], alpha * self.style["weapon_text_opacity"], **self.style["weapon_text_neon"])
         if fade > 0:
             self.weapon_cards(hud, hud.loadouts[index], opacity * fade, offset_x + shift,
@@ -1108,7 +1132,7 @@ class UiV2View(UiView):
                               blur_max_length=maximum, blur_samples=samples)
 
     def weapon_cards(self, hud, loadout, opacity, offset_x, *, ranged_weight, blur_motion=(0, 0),
-                     blur_strength=0, blur_max_length=0, blur_samples=33):
+                     blur_strength=0, blur_max_length=0, blur_samples=hm.WEAPON_BLUR_MIN_SAMPLES):
         r, c = self.renderer, self.config.colors
         local = self._panel_draw_phase is not None and blur_strength > 0 and r.blur_available
         collect_range = local and self._panel_draw_phase == "background"
@@ -1117,21 +1141,22 @@ class UiV2View(UiView):
         x, y, width, height = self.layout["weapons"]
         x += offset_x
         for index, (kind, weapon) in enumerate((("melee", loadout.melee), ("ranged", loadout.ranged))):
-            top = y + index * (height + 8)
+            top = y + index * (height + hm.WEAPON_CARD_GAP)
             weight = ranged_weight if kind == "ranged" else 1 - ranged_weight
-            alpha = opacity * (0.5 + 0.5 * weight)
+            alpha = opacity * (hm.WEAPON_CARD_INACTIVE_ALPHA + (1 - hm.WEAPON_CARD_INACTIVE_ALPHA) * weight)
             trapezoid = self.style["weapon_card_shape"] in ("trapezoid", "concept")
             if trapezoid:
                 cut = self.style["weapon_card_cut_pixels"]
                 right = x + width - self.style["weapon_depth_offset_pixels"] * weight
                 left, amount = right - width - index * cut, 1
             else:
-                left, right = x + 22 * (1 - weight), x + width
+                left, right = x + hm.WEAPON_INACTIVE_SHIFT * (1 - weight), x + width
                 amount = self.style["inactive_weapon_scale"] + (1 - self.style["inactive_weapon_scale"]) * weight
-            depth = self.style["weapon_depth_offset_pixels"] if trapezoid else 22
+            depth = self.style["weapon_depth_offset_pixels"] if trapezoid else hm.WEAPON_INACTIVE_SHIFT
             motion_x = blur_motion[0] + depth * blur_motion[1] * (-1 if kind == "ranged" else 1)
             motion_x = max(-blur_max_length, min(blur_max_length, motion_x))
-            bounds = Rect(left - 4, top - 4, right - left + 8, height + 8)
+            padding = hm.WEAPON_BLUR_BOUNDS_PADDING
+            bounds = Rect(left - padding, top - padding, right - left + padding * 2, height + padding * 2)
             blur = (r.directional_blur(bounds, (motion_x, 0), blur_strength, blur_samples)
                     if blur_strength and not collect_range else nullcontext())
             phase = self.panel_draw_phase("range" if collect_range else None) if local else nullcontext()
@@ -1141,26 +1166,31 @@ class UiV2View(UiView):
                         draw_weapon_card(self, weapon, kind, left, top, right, height, alpha)
                         continue
                     shape = (((left + cut, top), (right, top), (right, top + height), (left, top + height))
-                             if trapezoid else ((left + 18, top), (right, top),
-                                                (right - 18, top + height), (left, top + height)))
+                             if trapezoid else ((left + hm.WEAPON_SLANT_INSET, top), (right, top),
+                                                (right - hm.WEAPON_SLANT_INSET, top + height), (left, top + height)))
                     self.panel_layer(shape, c["panel_surface"], alpha, grain=True)
                     if self._panel_layout_only:
                         continue
                     self.stroke((shape[0], shape[3], shape[2], shape[1]),
-                                 self.ui_accent, alpha * 0.85)
+                                 self.ui_accent, alpha * hm.WEAPON_EDGE_ALPHA)
                     self.stroke((shape[0], shape[3]), self.ui_accent,
-                                 alpha * 0.95, self.style["weapon_outer_edge_pixels"])
-                    self.stroke(((left + 28, top + 4), (right - 4, top + 4)),
-                                self.ui_accent, alpha * 0.3)
-                    image_width = right - left - 112 if trapezoid else width - 112
-                    self.weapon_image(weapon, kind, Rect(left + 18, top + 11, image_width, height - 39), alpha)
-                    r.neon_text("MELEE" if kind == "melee" else "RANGED", left + 17, top + height - 23,
+                                 alpha * hm.WEAPON_OUTER_EDGE_ALPHA, self.style["weapon_outer_edge_pixels"])
+                    line_y = top + hm.WEAPON_TOP_LINE_INSET
+                    self.stroke(((left + hm.WEAPON_TOP_LINE_LEFT, line_y), (right - hm.WEAPON_TOP_LINE_INSET, line_y)),
+                                self.ui_accent, alpha * hm.WEAPON_TOP_LINE_ALPHA)
+                    side_space = hm.WEAPON_IMAGE_SIDE_SPACE
+                    image_width = right - left - side_space if trapezoid else width - side_space
+                    image_x, image_y = hm.WEAPON_IMAGE_OFFSET
+                    self.weapon_image(weapon, kind, Rect(left + image_x, top + image_y, image_width,
+                                                         height - hm.WEAPON_IMAGE_VERTICAL_SPACE), alpha)
+                    r.neon_text("MELEE" if kind == "melee" else "RANGED", left + hm.WEAPON_NAME_X,
+                                top + height - hm.WEAPON_NAME_BOTTOM,
                                 "weapon_name", c["text"], alpha * self.style["weapon_text_opacity"],
                                 **self.style["weapon_text_neon"])
                     if weapon.rounds is not None:
                         text = str(weapon.rounds)
-                        r.neon_text(text, right - r.text_size(text, "v2_ammo")[0] - 16,
-                                    top + 10, "v2_ammo", c["text"], alpha * self.style["weapon_text_opacity"],
+                        r.neon_text(text, right - r.text_size(text, "v2_ammo")[0] - hm.WEAPON_AMMO_RIGHT,
+                                    top + hm.WEAPON_AMMO_Y, "v2_ammo", c["text"], alpha * self.style["weapon_text_opacity"],
                                     **self.style["weapon_text_neon"])
 
     def absorption(self, trails, opacity, particle_system=None, charge=0, *, level=1):
@@ -1181,8 +1211,9 @@ class UiV2View(UiView):
                     b = ribbon[min(len(ribbon) - 1, index + 1)][0]
                     length = max(1e-9, hypot(b[0] - a[0], b[1] - a[1]))
                     normals.append((-(b[1] - a[1]) / length, (b[0] - a[0]) / length))
-                for width, ink, alpha in ((settings["head_width_pixels"] * 2, color, 0.85),
-                                           (settings["head_width_pixels"] * 0.5, self.config.colors["text"], 0.9)):
+                for (scale, alpha), ink in ((hm.ABSORB_RIBBON_GLOW, color),
+                                            (hm.ABSORB_RIBBON_CORE, self.config.colors["text"])):
+                    width = settings["head_width_pixels"] * scale
                     sections = []
                     for (point, pressure), normal in zip(ribbon, normals):
                         dx, dy = (value * width * pressure / 2 for value in normal)
@@ -1193,9 +1224,9 @@ class UiV2View(UiView):
                         quads.append(((a[0], b[0], b[1], a[1]), (first, second, second, first), 1))
             if trail.progress <= 1:
                 x, y = trail.point(trail.progress)
-                for radius, ink, alpha in ((settings["orb_radius_pixels"] * 2.4, color, 0.1),
-                                           (settings["orb_radius_pixels"], color, 0.9),
-                                           (settings["orb_radius_pixels"] * 0.45, self.config.colors["text"], 1)):
+                for (scale, alpha), ink in ((hm.ABSORB_ORB_HALO, color), (hm.ABSORB_ORB_BODY, color),
+                                            (hm.ABSORB_ORB_CORE, self.config.colors["text"])):
+                    radius = settings["orb_radius_pixels"] * scale
                     points = ((x - radius, y - radius), (x + radius, y - radius),
                               (x + radius, y + radius), (x - radius, y + radius))
                     rgba = self.renderer.rgba(ink, opacity * alpha)
@@ -1205,7 +1236,8 @@ class UiV2View(UiView):
     def counter_base(self, project, width, ink_bottom, opacity):
         thickness = self.style["counter_plaque_height_pixels"]
         slant = self.style["counter_plaque_slant_pixels"]
-        left, right = project(-14, ink_bottom - 1), project(width + 3, ink_bottom - 1)
+        left = project(-hm.COUNTER_BASE_LEFT_OVERHANG, ink_bottom - 1)
+        right = project(width + hm.COUNTER_BASE_RIGHT_OVERHANG, ink_bottom - 1)
         color = self.config.colors["counter_plaque"]
         self.panel_layer(counter_plaque(left, right, thickness, slant), color, opacity)
         if self._panel_layout_only:
@@ -1213,8 +1245,9 @@ class UiV2View(UiView):
         distance = hypot(right[0] - left[0], right[1] - left[1])
         ux, uy = (right[0] - left[0]) / distance, (right[1] - left[1]) / distance
         cursor = left
-        for index, (length, size, alpha) in enumerate(((13, 0.85, 0.55), (10, 0.65, 0.3), (7, 0.45, 0.12))):
-            end = (cursor[0] - ux * 5, cursor[1] - uy * 5 - index * 0.8)
+        gap = hm.COUNTER_BASE_SEGMENT_GAP
+        for index, (length, size, alpha) in enumerate(hm.COUNTER_BASE_SEGMENTS):
+            end = (cursor[0] - ux * gap, cursor[1] - uy * gap - index * hm.COUNTER_BASE_SEGMENT_RISE)
             start = (end[0] - ux * length, end[1] - uy * length)
             self.polygon(counter_plaque(start, end, thickness * size, slant * size),
                          color, opacity * alpha * self.style["surface_opacity"], filled=True)
@@ -1239,7 +1272,7 @@ class UiV2View(UiView):
         width, height = span * scale, font_height * scale
         right = self.config.window["width"] - settings["right_margin_pixels"]
         reference_width = settings["perspective_width_pixels"]
-        origin = right - reference_width - height * settings["lean"] / 2 - 2
+        origin = right - reference_width - height * settings["lean"] / 2 - hm.COUNTER_ORIGIN_INSET
         plane = PerspectivePlane(origin, y, reference_width, height,
                                  settings["depth"], settings["lean"], settings["slope"])
         project = CounterProjection(plane, reference_width - width)
@@ -1249,7 +1282,7 @@ class UiV2View(UiView):
             return plane.point(reference_width - width + px, py)
         def moving_shadow(px, py):
             px, py = moving_project(px, py)
-            return px + 2, py + 3
+            return px + hm.COUNTER_SHADOW_OFFSET[0], py + hm.COUNTER_SHADOW_OFFSET[1]
 
         ink_bottom = ink_height * scale
         viewport = Rect(0, 0, width, ink_bottom)
@@ -1449,7 +1482,8 @@ class UiV2View(UiView):
                                rect=target_rect, damage_flashes=target_damage_flashes)
                     if active_break is not None:
                         self.target_break_meter(active_break, target_rect, opacity)
-                    label_y = y + bar_height + (13 if active_break is not None else 4)
+                    label_y = y + bar_height + (hm.TARGET_LABEL_GAP_WITH_BREAK if active_break is not None
+                                                else hm.TARGET_LABEL_GAP)
                     r.text("TARGET", x + bar_width, label_y, "target_heading", c["muted"], opacity, align="right")
         for visual in defeated_targets:
             if visual.target_id in break_bar_ids:
@@ -1462,7 +1496,7 @@ class UiV2View(UiView):
             with r.scaled(scale, center), widget_colors(self, "target"):
                 self.meter('target_hp', visual.current_ratio, 'enemy', opacity * visual.opacity,
                            visual.trailing_ratio, rect=rect)
-                r.text('TARGET', rect[0] + bar_width, rect[1] + bar_height + 4, 'target_heading',
+                r.text('TARGET', rect[0] + bar_width, rect[1] + bar_height + hm.TARGET_LABEL_GAP, 'target_heading',
                        c['muted'], opacity * visual.opacity, align='right')
         if lock_visuals is not None:
             for visual in lock_visuals:
@@ -1523,9 +1557,10 @@ class UiV2View(UiView):
         if cursor_position is not None:
             x, y = cursor_position
             with r.scaled(scale, (x, y)):
-                r.ring(x, y, 18, 2, c["crosshair"], opacity)
-                r.line(x - 24, y, x - 9, y, c["crosshair"], opacity)
-                r.line(x + 9, y, x + 24, y, c["crosshair"], opacity)
+                r.ring(x, y, hm.CROSSHAIR_RING_RADIUS, hm.CROSSHAIR_RING_WIDTH, c["crosshair"], opacity)
+                inner, outer = hm.CROSSHAIR_TICK_INNER, hm.CROSSHAIR_TICK_OUTER
+                r.line(x - outer, y, x - inner, y, c["crosshair"], opacity)
+                r.line(x + inner, y, x + outer, y, c["crosshair"], opacity)
 
     def combat_counters(self, hud, alpha, combo_visual, counter_visual, counter_motion_visual):
         """배치 계산과 실제 표시가 같은 카운터 폭·이동·클립을 사용한다."""
@@ -1543,10 +1578,11 @@ class UiV2View(UiView):
                     self.perspective_counter(visual, role, label, y, alpha)
                 elif motion.fraction > 0:
                     digits = max(len(format(visual.previous_value, ",")), len(format(visual.value, ",")))
-                    span = max(r.text_size("0", role)[0], r.text_size(",", role)[0]) * digits * settings["text_scale"] + 48
-                    height = r.text_size("0", role)[1] * settings["text_scale"] + 64
+                    span = max(r.text_size("0", role)[0], r.text_size(",", role)[0]) * digits * settings["text_scale"] + hm.COUNTER_CLIP_EXTRA_WIDTH
+                    height = r.text_size("0", role)[1] * settings["text_scale"] + hm.COUNTER_CLIP_EXTRA_HEIGHT
                     left = right - span
                     clip_left = right - span * motion.fraction if motion.entering else left
-                    with r.translated(motion.offset_x, 0), r.clip(Rect(clip_left, y - 12, span * motion.fraction, height)):
+                    clip = Rect(clip_left, y - hm.COUNTER_CLIP_RISE, span * motion.fraction, height)
+                    with r.translated(motion.offset_x, 0), r.clip(clip):
                         self.perspective_counter(visual, role, label, y, alpha,
                                                  label_spacing_pixels=motion.label_spacing_pixels)

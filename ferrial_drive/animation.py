@@ -5,6 +5,12 @@ from math import isfinite, sin, tau
 from typing import Callable
 
 
+# 플레이어 원본 동작의 제작 프레임률. 동작 시각(초)과 프레임 번호를 바꿀 때 쓴다.
+PLAYER_MOTION_FPS = 12
+# 적 파츠 번들의 동작별 프레임 수(part_counts)를 세는 기준 프레임률. 재생 표본 프레임률과 다르다.
+ENEMY_PART_COUNT_FPS = 12
+
+
 def linear(progress: float) -> float:
     return max(0.0, min(1.0, progress))
 
