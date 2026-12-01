@@ -165,7 +165,23 @@
   },
   {
    "frame": 8,
-   "ui_action": "swap"
+   "weapon": "ranged"
+  },
+  {
+   "frame": 16,
+   "weapon": "ranged"
+  },
+  {
+   "frame": 24,
+   "weapon": "ranged"
+  },
+  {
+   "frame": 32,
+   "weapon": "ranged"
+  },
+  {
+   "frame": 40,
+   "weapon": "ranged"
   },
   {
    "frame": 50,
@@ -211,8 +227,58 @@
    ]
   },
   {
-   "frame": 110,
+   "frame": 80,
    "keys": []
+  },
+  {
+   "frame": 84,
+   "attack_held": true
+  },
+  {
+   "frame": 140,
+   "attack_held": false
+  },
+  {
+   "frame": 200,
+   "weapon": "ranged"
+  },
+  {
+   "frame": 208,
+   "weapon": "ranged"
+  },
+  {
+   "frame": 216,
+   "weapon": "ranged"
+  },
+  {
+   "frame": 224,
+   "weapon": "ranged"
+  },
+  {
+   "frame": 232,
+   "weapon": "ranged"
+  },
+  {
+   "frame": 240,
+   "weapon": "ranged"
+  },
+  {
+   "frame": 248,
+   "weapon": "ranged"
+  },
+  {
+   "frame": 256,
+   "weapon": "ranged"
+  },
+  {
+   "frame": 265,
+   "aiming": true,
+   "attack_held": true
+  },
+  {
+   "frame": 345,
+   "attack_held": false,
+   "aiming": false
   }
  ],
  "assault": [

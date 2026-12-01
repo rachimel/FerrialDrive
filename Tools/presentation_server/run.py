@@ -90,9 +90,17 @@ class GameProcess:
         return self.process is not None and self.process.poll() is None
 
     def write_control(self):
+        """Windows에서는 게임이 읽는 중인 파일을 교체하지 못할 수 있어 잠깐씩 다시 시도한다."""
         temporary = CONTROL.with_suffix(".tmp")
-        temporary.write_text(json.dumps({"events": self.events[-KEPT_EVENTS:]}), encoding="utf-8")
-        temporary.replace(CONTROL)
+        payload = json.dumps({"events": self.events[-KEPT_EVENTS:]})
+        for attempt in range(20):
+            try:
+                temporary.write_text(payload, encoding="utf-8")
+                temporary.replace(CONTROL)
+                return True
+            except OSError:
+                time.sleep(0.01)
+        return False
 
     def add_events(self, events):
         with self.lock:
@@ -121,9 +129,12 @@ class GameProcess:
         """게임이 서버 생존을 알 수 있게 입력 파일을 주기적으로 다시 쓴다(live_stream.ORPHAN_SECONDS)."""
         while True:
             time.sleep(1)
-            with self.lock:
-                if self.running():
-                    self.write_control()
+            try:
+                with self.lock:
+                    if self.running():
+                        self.write_control()
+            except Exception as error:  # 생존 신호가 멈추면 게임이 꺼지므로 어떤 오류에도 계속한다.
+                print(f"생존 신호 오류: {error}", flush=True)
 
     def stop(self):
         with self.lock:

@@ -1704,6 +1704,9 @@ class MovementApplication:
             self.encounter_view.show_test_status = bool(entry["test_status"])
         if self.hud and "ui_action" in entry:
             self.perform_hud_action(entry["ui_action"])
+        # 원하는 무기 종류("melee"/"ranged")가 아니면 스왑한다. 공격 중이라 막혀도 반복 지정하면 다음 시도에서 바뀐다.
+        if self.hud and entry.get("weapon") in ("melee", "ranged") and self.hud.state.hud.active_weapon_kind != entry["weapon"]:
+            self.perform_hud_action("swap")
         if self.hud and "scene" in entry:
             self.hud.scene = entry["scene"]
             self.keys.clear()
