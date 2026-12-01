@@ -38,7 +38,8 @@
       "preferred_range_m": 25, "fire_range_m": 80, "shot_damage": 10,
       "projectile_speed_mps": 70, "projectile_range_m": 160,
       "windup_seconds": 0.32, "active_seconds": 0.14, "recovery_seconds": 0.65,
-      "color": "#EBB66D"
+      "color": "#EBB66D",
+      "melee_windup_seconds": 0.7, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6
     },
     "medium": {
       "name": "중형", "kind": "medium", "health": 480,
@@ -47,7 +48,8 @@
       "preferred_range_m": 36, "fire_range_m": 95, "shot_damage": 45,
       "projectile_speed_mps": 80, "projectile_range_m": 180,
       "windup_seconds": 0.5, "active_seconds": 0.1, "recovery_seconds": 0.8,
-      "color": "#C98A75"
+      "color": "#C98A75",
+      "melee_windup_seconds": 0.9, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6
     },
     "humanoid": {
       "name": "인간형", "kind": "humanoid", "health": 1200,
@@ -56,7 +58,8 @@
       "preferred_range_m": 23, "fire_range_m": 85, "shot_damage": 30,
       "projectile_speed_mps": 105, "projectile_range_m": 190,
       "windup_seconds": 0.3, "active_seconds": 0.18, "recovery_seconds": 0.5,
-      "color": "#AEADDF"
+      "color": "#AEADDF",
+      "melee_windup_seconds": 0.8, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6
     }
   },
   "spawns": [

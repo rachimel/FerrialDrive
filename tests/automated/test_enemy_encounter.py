@@ -342,7 +342,7 @@ class EnemyRulesTests(unittest.TestCase):
         encounter = world(position=(520, 500))
         encounter.advance(.2, (500, 500), (500, 500))
         self.assertLess(encounter.enemies["test"].position_m.x, 520)
-        encounter.advance(.65, (500, 500), (500, 500))
+        encounter.advance(.82, (500, 500), (500, 500))
         self.assertEqual(encounter.hits, [("test", 35)])
         hit, = encounter.hit_events
         self.assertEqual((hit.attacker_id, hit.attack_kind, hit.damage), ("test", "melee", 35))
@@ -354,6 +354,10 @@ class EnemyRulesTests(unittest.TestCase):
         facing = encounter.enemies["test"].facing
         encounter.advance(.4, (500, 500), (507, 520))
         self.assertEqual(encounter.enemies["test"].facing, facing)
+        self.assertEqual(encounter.hits, [])
+        # 타격 구간이 지날 때까지 진행해도 옆으로 피한 위치는 맞지 않는다.
+        encounter.advance(.4, (507, 520), (507, 520))
+        self.assertEqual(encounter.enemies["test"].phase, "recovery")
         self.assertEqual(encounter.hits, [])
 
     def test_medium_stays_ranged_even_when_close_and_retreats(self):

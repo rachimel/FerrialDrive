@@ -5,6 +5,7 @@ from math import atan2, degrees, hypot
 from ferrial_drive.json_io import read_json
 from ferrial_drive.settings import HUMANOID_MOTION_FPS
 from ferrial_drive.rendering.pico_runtime_mesh import PicoRuntimeMesh
+from .attack_telegraph import windup_progress
 from .enemy_storage import EnemyView
 
 
@@ -125,8 +126,11 @@ class HumanoidMesh:
             motion = "fire" if enemy.attack_kind == "ranged" else "attack"
             index = ATTACK_PHASES.index(phase)
             first, last = self.attack_cuts[motion][index:index + 2]
-            duration = getattr(enemy.profile, f"{phase}_seconds")
-            ratio = min(1., max(0., 1 - enemy.remaining_seconds / duration))
+            if phase == "windup":
+                progress = windup_progress(enemy.profile, enemy.attack_kind, enemy.remaining_seconds)
+            else:
+                progress = 1 - enemy.remaining_seconds / getattr(enemy.profile, f"{phase}_seconds")
+            ratio = min(1., max(0., progress))
             return motion, first + (last - first) * ratio, yaw
         backwards = mx * fx + my * fy < -1e-6
         if moving and not backwards:

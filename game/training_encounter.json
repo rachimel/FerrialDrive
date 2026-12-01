@@ -28,7 +28,8 @@
       "preferred_range_m": 23, "fire_range_m": 85, "shot_damage": 30,
       "projectile_speed_mps": 105, "projectile_range_m": 190,
       "windup_seconds": 0.3, "active_seconds": 0.18, "recovery_seconds": 0.5,
-      "color": "#AEADDF"
+      "color": "#AEADDF",
+      "melee_windup_seconds": 0.8, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6
     }
   },
   "spawns": [

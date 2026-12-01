@@ -12,7 +12,7 @@ from numba.extending import intrinsic, overload, register_jitable
 
 from .candidate_bits import first_set_bit as _first_set_bit
 from .enemy_steering import MELEE_ATTACK, NO_ATTACK, movement_length, pursuit, ranged_recovery
-from .enemy_storage import EnemyRecord, ACTIVE, BREAK, MELEE, MOVE, RANGED, RECOVERY
+from .enemy_storage import EnemyRecord, ACTIVE, BREAK, MELEE, MOVE, RANGED, RECOVERY, WINDUP
 from .projectile_storage import ProjectileRecord
 from .geometry import _segment_circle_fraction
 
@@ -418,6 +418,12 @@ class EnemyMovementBatch:
         bodies = self._bodies(storage)
         return np.flatnonzero((bodies["health"] <= 0) & ~bodies["defeat_deferred"].astype(bool)
                               & (bodies["death_remaining"] <= 0) & (bodies["push_remaining"] <= 0))
+
+    def melee_windup_rows(self, storage):
+        """근접 준비 중인 생존 적의 행."""
+        bodies = self._bodies(storage)
+        return np.flatnonzero((bodies["phase"] == WINDUP) & (bodies["attack_kind"] == MELEE)
+                              & (bodies["health"] > 0))
 
     def living_positions(self, storage, pixels_per_meter, y_scale):
         bodies = self._bodies(storage)

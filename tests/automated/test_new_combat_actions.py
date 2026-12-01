@@ -420,18 +420,18 @@ class NewCombatActionsTests(unittest.TestCase):
             self.assertEqual(result.energy.overdrive_amount, 80)
             self.assertEqual(UltimateCombat(rows, save_path=path).progress["rail"].failed_casts, 1)
 
-    def test_counter_requires_a_live_intersection_and_spends_cooldown_once(self):
+    def test_counter_requires_a_frontal_attack_and_spends_cooldown_once(self):
         app = MovementApplication(CONFIG, demo=True, mute=True)
         swap = SwapActions(app.swap_actions.settings)
         swap.swapped(0, sword_transition=True, back_weapon_equipped=False)
         hull = (Vec2(-2, -2), Vec2(2, -2), Vec2(2, 2), Vec2(-2, 2))
         swap.blade_swept(hull, "sword_sheath")
-        self.assertFalse(swap.counter(Vec2(-3, 5), Vec2(3, 5), 0))
-        self.assertTrue(swap.counter(Vec2(-3, 0), Vec2(3, 0), 0))
+        self.assertFalse(swap.counter(Vec2(-3, 0), Vec2(1, 0)))
+        self.assertTrue(swap.counter(Vec2(3, 0), Vec2(1, 0)))
         self.assertEqual((swap.cooldown, swap.counter_motion), (3, "counter_success_sheath"))
         swap.swapped(0, sword_transition=True, back_weapon_equipped=False)
         swap.blade_swept(hull, "sword_sheath")
-        self.assertFalse(swap.counter(Vec2(-3, 0), Vec2(3, 0), 0))
+        self.assertFalse(swap.counter(Vec2(3, 0), Vec2(1, 0)))
 
 
     def test_missiles_launch_before_the_slot_extends_then_cools_and_stows(self):

@@ -8,6 +8,7 @@ from math import hypot, isfinite
 from ferrial_drive.assets.catalog import AssetCatalog, read_document
 from ferrial_drive.assets.directional import SCREEN_DIRECTIONS
 from ferrial_drive.assets.pico_assets import PicoAssetBackend
+from .attack_telegraph import windup_progress
 from .enemy_encounter import ENEMY_KINDS
 from .enemy_storage import EnemyView
 from .locomotion import direction_name
@@ -196,8 +197,12 @@ class EnemySprite:
                 self._attack_spans[kind] = span
             motion, ranges = span
             first, length = ranges[phase_index]
-            duration = getattr(enemy.profile, ATTACK_PHASE_SECONDS[phase_index])
-            fraction = min(.999999, max(0, 1 - enemy.remaining_seconds / duration))
+            if phase_index:
+                duration = getattr(enemy.profile, ATTACK_PHASE_SECONDS[phase_index])
+                progress = 1 - enemy.remaining_seconds / duration
+            else:
+                progress = windup_progress(enemy.profile, kind, enemy.remaining_seconds)
+            fraction = min(.999999, max(0, progress))
             return motion, direction_name(facing), (first + length * fraction) / 12
         backwards = mx * facing[0] + my * facing[1] < -1e-6
         distance = -enemy.locomotion_m if backwards else enemy.locomotion_m

@@ -11,6 +11,7 @@ import numpy as np
 
 from ferrial_drive.assets.directional import SCREEN_DIRECTIONS
 from ferrial_drive.rendering.native_crowd_batch import load_module
+from .attack_telegraph import phase_duration_seconds
 from .enemy_storage import ATTACK_KINDS, EnemyRecord
 
 
@@ -54,6 +55,8 @@ class CrowdPlaybackTable:
             motion, ranges = span
             row.append(self._motion(motion))
             row.extend(value for pair in ranges for value in pair)
+        row.extend((phase_duration_seconds(profile, "windup", "melee"), getattr(profile, "cue_lead_seconds", 0),
+                    getattr(profile, "strike_seconds", 0), getattr(profile, "windup_hold_fraction", 0)))
         return row
 
     def compute(self, storage, rows, row_slots):
