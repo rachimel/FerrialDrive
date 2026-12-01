@@ -73,6 +73,10 @@ COUNTER_CONTACT_PIXELS = 120
 SWAP_TRAIL_START_FRACTION = .18
 
 
+# 4타 콤보의 마지막 동작 이름
+FINISHING_STRIKE_CLIP = "combo_04"
+
+
 class MovementApplication:
     hud_type = MovementHud
     debug_controls = True
@@ -657,9 +661,25 @@ class MovementApplication:
         self.hit_shockwaves.emit((origin.x, origin.y), source="sword", direction=direction,
                                  energy_level=self.hud.state.energy_level if self.hud else self.energy_level,
                                  overdrive=bool(self.hud and self.hud.state.overdrive),
-                                 color=color, key=("enemy", target_id))
+                                 color=color, key=("enemy", target_id),
+                                 heavy=self.is_finishing_strike(strike_id),
+                                 cut_axis=self.slash_axis(strike_id, target_id))
 
         return carriers
+
+    def is_finishing_strike(self, strike_id):
+        """콤보 마지막 타의 명중만 강한 충격파를 낸다."""
+        steps = self.combat.attack_steps if self.combat else ()
+        return any(step.strike_id == strike_id and step.clip_name.startswith(FINISHING_STRIKE_CLIP) for step in steps)
+
+    def slash_axis(self, strike_id, target_id):
+        """화면에 그리는 베임선의 방향. 없으면 충격파는 검의 이동 방향을 쓴다."""
+        contact = getattr(self.sword_effects, "contact_effects", None)
+        for mark in reversed(contact.slashes if contact else ()):
+            if mark.strike_id == strike_id and mark.target_id == target_id:
+                axis = mark.points[-1] - mark.points[0]
+                return axis.x, axis.y
+        return None
 
     def on_gun_hit(self, target_id, impact):
         """실제 총탄 명중을 교전에 전달한다. 정지 표적에는 추가 이동 반응이 없다."""
@@ -2322,8 +2342,8 @@ class MovementApplication:
                                    energy_level=self.energy_level)
         elif self.gun_renderer is not None and self.gun_contact.melee_impacts:
             self.gun_renderer.draw_contacts(self.camera, self.gun_contact, r.rgba(self.current_energy_color())[:3])
-        if self.shockwave_renderer and self.hit_shockwaves.debris.pieces:
-            self.shockwave_renderer.draw_debris(self.camera, self.hit_shockwaves)
+        if self.shockwave_renderer and (self.hit_shockwaves.debris.pieces or self.hit_shockwaves.sword_bursts.items):
+            self.shockwave_renderer.draw_overlay(self.camera, self.hit_shockwaves)
         if self.sword_effects:
             self.sword_renderer.draw_contacts(self.sword_effects, self.camera, self.shockwave_color())
     def draw(self):

@@ -690,7 +690,8 @@ class EncounterApplication(MovementApplication):
         point = hit_target.center
         self.hit_shockwaves.emit((point.x, point.y), source="gun" if shotgun else "sword",
                                  direction=direction, energy_level=3,
-                                 color=self.shockwave_color(), key=("assault", index))
+                                 color=self.shockwave_color(), key=("assault", index),
+                                 heavy=index == len(settings.hits) - 1)
         self.gun_contact.emit(point, screen_axis, "metal", seed=self.frame + index)
         self.action_effects.emit("debris", point)
         if not shotgun and self.sound_cues:
