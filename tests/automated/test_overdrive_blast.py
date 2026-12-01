@@ -143,11 +143,11 @@ class OverdriveBlastRenderTests(unittest.TestCase):
                 self.assertTrue((cursor - starts <= limits).all(), (age, blast.heavy, cursor - starts))
 
 
-class SwordSweepBufferTests(unittest.TestCase):
-    def test_sweep_bursts_fit_the_buffer_although_slash_counts_are_smaller(self):
+class SwordBurstBufferTests(unittest.TestCase):
+    def test_full_load_of_sword_bursts_fits_the_vertex_buffer(self):
         effects = HitShockwaves()
         for index in range(8):
-            effects.emit((0, 0), source="sword", sweep=index % 2 == 0, heavy=index < 3)
+            effects.emit((0, 0), source="sword", heavy=index < 3)
         burst = object.__new__(pico_sword_burst.PicoSwordBurst)
         burst.renderer = SimpleNamespace(pico=SimpleNamespace(SDL_Vertex=_Vertex))
         burst.capacity = 0

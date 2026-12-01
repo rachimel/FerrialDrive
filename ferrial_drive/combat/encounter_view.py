@@ -56,6 +56,8 @@ class EncounterView:
         self.held_enemy = None
         # 피니셔처럼 플레이어가 무적인 구간에는 근접 신호를 숨긴다.
         self.show_melee_cues = True
+        # 연출이 결정타를 보여 주는 동안에는 결과 패널을 미룬다.
+        self.show_result = True
         self.crowd_atlas = None
         self.crowd_arrays = None
         if resolve_crowd_backend()[0] == "arrays":
@@ -251,7 +253,7 @@ class EncounterView:
             r.stats.update(crowd_frame_uploads=0, crowd_frame_instances=0, crowd_frame_submits=0,
                            crowd_compute_dispatches=0, crowd_compute_input_bytes=0, crowd_layered_body_submits=0,
                            humanoid_mesh_draws=0)
-            if self.show_test_status:
+            if self.show_test_status and self.show_result:
                 self._draw_test_status(encounter, width, break_assault_hint)
             return
         if humanoids:
@@ -479,9 +481,9 @@ class EncounterView:
                    "small", color, align="center")
         for x, top in break_labels:
             r.text("Break", x, top, "small", "#FFE1B0", align="center")
-        if self.show_test_status:
+        if self.show_test_status and self.show_result:
             self._draw_test_status(encounter, width, break_assault_hint)
-        if encounter.result != "running":
+        if encounter.result != "running" and self.show_result:
             r.rect(Rect(width / 2 - 240, 215, 480, 110), "#101D2B", .95)
             text = "훈련 완료 · 적 전멸" if encounter.result == "victory" else "기체 파괴 · 훈련 종료"
             r.text(text, width / 2, 240, "body", "#F1DBB2", align="center")

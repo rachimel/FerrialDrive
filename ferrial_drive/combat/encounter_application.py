@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from functools import partial
 from dataclasses import replace
 import json
-from math import atan2, cos, isfinite, pi, radians, sin
+from math import atan2, cos, hypot, isfinite, pi, radians, sin
 from pathlib import Path
 
 import numpy as np
@@ -82,14 +82,15 @@ class MissileTargetPositions:
 
 
 ASSAULT_FLASH_OPACITY = .22
-# 화면에서 수평과 이 각도 안인 피니셔 베임은 가로 쓸기 모양으로 낸다.
-ASSAULT_SWEEP_MAX_RADIANS = radians(35)
 # 카타나 피니셔의 타격별 검 충격파: (베임선 화면 각도(도), 베임선이 밀림 방향 기준인지, 강타, 크기 배율)
-# 어깨 돌입은 밀림에 수직인 선으로 앞쪽에 파열을 내고, 올려베기는 비스듬히, 꿰뚫기는 밀림 방향,
-# 결정타 횡베기는 화면의 수평선이다. 화면 각도는 오른쪽이 0이고 아래가 양수다.
-ASSAULT_SLASHES = ((90, True, False, 1.), (-62, False, False, 1.25), (0, True, True, 1.05), (-6, False, True, 1.3))
+# 피니셔는 전용 검광(finisher_effects)을 쓰며 모두 틈과 직각 파열이 없는 쓸기 모양이다. 옆으로 벌어지는 틈이 밀고 나가는 흐름을 끊기 때문이다.
+# 어깨 돌입과 꿰뚫기는 밀림 방향, 올려베기는 비스듬히, 결정타 횡베기는 화면의 수평선을 따른다. 화면 각도는 오른쪽이 0이고 아래가 양수다.
+ASSAULT_SLASHES = ((0, True, False, 1.), (-62, False, False, 1.25), (0, True, True, 1.05), (-6, False, True, 1.3))
 # 밀려나는 동안 먼지를 남기는 간격
 ASSAULT_DUST_SPACING_M = 2.8
+# 시전할 때 직선 경로의 지형을 확인하는 간격과, 벽에 밀린 것으로 보는 어긋남
+ASSAULT_PATH_STEP_M = .5
+ASSAULT_PATH_TOLERANCE_M = .02
 MELEE_CUE_SOUND_RATE = 1.9
 MELEE_CUE_AUDIBLE_MARGIN_M = 15
 
@@ -104,7 +105,7 @@ class EncounterApplication(MovementApplication):
         # 플레이어 메시 교체 뒤 적 자원을 같은 저장 트랜잭션에서 바꾼다.
         self.settings_session.add_reloader(self._enemy_assets_reloader)
         assault_config = self.config.get("break_assault")
-        if enable_break_assault and self.debug_controls and not self.demo and assault_config:
+        if enable_break_assault and not self.demo and assault_config:
             self.break_assault_settings = BreakAssaultSettings.from_config(assault_config)
         self.enemy_stream_budget = AtlasFrameBudget()
         self.config.get("sword_effects", {})["targets"] = []
@@ -600,6 +601,8 @@ class EncounterApplication(MovementApplication):
 
     def perform_hud_action(self, action):
         if action in ("break_assault", "practice_break"):
+            if action == "practice_break" and not self.debug_controls:
+                return
             if (not self.break_assault_settings or self.break_assault or self.paused or self.hud.blocking
                     or self.encounter_finished() or self.casting_ultimate):
                 return
@@ -646,9 +649,13 @@ class EncounterApplication(MovementApplication):
         authored_dash = settings.travel(settings.launch_seconds) - settings.travel(settings.approach_end_seconds)
         dash = min(authored_dash, max(0, delta.length - contact - approach))
         direction = delta.normalized(Vec2(*self.controller.facing).normalized(Vec2(1, 0)))
+        # 대상까지의 직선이 벽이나 닫힌 문에 막혀 있으면 시전하지 않는다.
+        if self.open_distance_m(origin, direction, approach + dash, player_radius) < approach + dash - 1e-6:
+            return False
         cast = BreakAssaultCast(settings, target.enemy_id, motion, origin, direction, approach, dash, contact)
         cast.target_start_m = cast.target_ground_m = target.position_m
-        cast.push_scale = self.assault_push_scale(cast, target.profile.radius_m)
+        cast.room_m = self.assault_room_m(cast, target.profile.radius_m)
+        cast.push_scale = self.assault_push_scale(cast)
         self.shove_assault_path(cast)
         target.facing = direction * -1
         # 휩쓸기에 들어올 수 있는 제압 적은 결정타 전에 일어나지 않는다.
@@ -685,17 +692,36 @@ class EncounterApplication(MovementApplication):
         self.hud.weapon_swap.reset(kind)
         self.weapon_animation.equip(kind)
 
-    def assault_push_scale(self, cast, radius_m):
-        """주 대상이 맵 밖으로 밀리지 않는 밀림 비율. 0~1이다."""
-        total = cast.settings.victim_push_m[-1][1]
-        if total <= 0:
-            return 1.0
-        room = total
-        for start, step in zip((cast.target_start_m.x, cast.target_start_m.y), (cast.direction.x, cast.direction.y)):
+    def open_distance_m(self, start_m, direction, length_m, radius_m):
+        """벽·닫힌 문에 닿지 않고 직선으로 갈 수 있는 거리. 맵이 없으면 전체 길이다."""
+        if self.stage is None or length_m <= 0:
+            return length_m
+        reached, previous = 0.0, (start_m.x, start_m.y)
+        while reached < length_m:
+            distance = min(length_m, reached + ASSAULT_PATH_STEP_M)
+            wanted = start_m.x + direction.x * distance, start_m.y + direction.y * distance
+            moved = self.stage.constrain(previous, wanted)
+            if hypot(moved[0] - wanted[0], moved[1] - wanted[1]) > ASSAULT_PATH_TOLERANCE_M:
+                break
+            reached, previous = distance, wanted
+        return reached
+
+    def assault_room_m(self, cast, radius_m):
+        """주 대상이 밀리고 날아갈 수 있는 직선 거리. 적의 교전 구역과 지형을 함께 본다."""
+        settings = cast.settings
+        room = settings.victim_push_m[-1][1] + settings.primary_throw_m
+        low_x, low_y, high_x, high_y = self.encounter.bounds_m
+        for start, step, low, high in ((cast.target_start_m.x, cast.direction.x, low_x, high_x),
+                                       (cast.target_start_m.y, cast.direction.y, low_y, high_y)):
             if abs(step) > 1e-9:
-                limit = self.encounter.map_size_m - radius_m if step > 0 else radius_m
+                limit = high - radius_m if step > 0 else low + radius_m
                 room = min(room, max(0.0, (limit - start) / step))
-        return room / total
+        return self.open_distance_m(cast.target_start_m, cast.direction, room, radius_m)
+
+    def assault_push_scale(self, cast):
+        """여유 거리 안에서 밀어낼 수 있는 비율. 0~1이다."""
+        total = cast.settings.victim_push_m[-1][1]
+        return 1.0 if total <= 0 else min(1.0, cast.room_m / total)
 
     def carry_assault_target(self, cast, previous_seconds):
         """결정타까지는 주 대상을 밀림 경로에 두고, 이후에는 날아가는 위치를 따라 기록한다."""
@@ -762,12 +788,9 @@ class EncounterApplication(MovementApplication):
         if not along_push and screen_axis.x < 0:
             angle = pi - angle
         cut_axis = cos(angle), sin(angle)
-        self.hit_shockwaves.emit((point.x, point.y), source="gun" if shotgun else "sword",
-                                 direction=direction, energy_level=3,
-                                 color=self.shockwave_color(), key=("assault", index),
-                                 heavy=heavy, cut_axis=cut_axis, burst_scale=scale,
-                                 sweep=abs(cut_axis[1]) <= sin(ASSAULT_SWEEP_MAX_RADIANS))
-        self.gun_contact.emit(point, screen_axis, "metal", seed=self.frame + index)
+        self.finisher_effects.hit((point.x, point.y), direction, cut_axis, source="gun" if shotgun else "sword",
+                                  heavy=heavy, scale=scale)
+        self.finisher_effects.contact.emit(point, screen_axis, "metal", seed=self.frame + index)
         self.action_effects.emit("debris", point)
         if not shotgun and self.sound_cues:
             self.sound_cues.play_sword_impact(self.energy_level, metal_hit=hit_target.material == "metal")
@@ -847,7 +870,7 @@ class EncounterApplication(MovementApplication):
             return
         cast.aftermath_done = True
         ground = Vec2(*self.projection.project((cast.target_ground_m.x, cast.target_ground_m.y)))
-        self.gun_contact.emit_explosion(ground + Vec2(0, -46), (150, 110), seed=self.frame + 1)
+        self.finisher_effects.contact.emit_explosion(ground + Vec2(0, -46), (150, 110), seed=self.frame + 1)
         self.action_effects.emit("landing_dust", ground)
         self.camera_impact.trigger(("assault_aftermath", self.frame), (0, 1), amplitude_pixels=34)
         if self.sound_player:
@@ -931,7 +954,7 @@ class EncounterApplication(MovementApplication):
         cast = self.break_assault
         height = cast.victim_lift_pixels if cast else None
         view = self.encounter_view
-        view.show_melee_cues = cast is None
+        view.show_melee_cues = view.show_result = cast is None
         mesh = view.humanoid_mesh
         paired = (cast is not None and cast.motion == KATANA_MOTION and mesh is not None
                   and "assault_victim" in mesh.durations)

@@ -115,6 +115,27 @@ class DirectionalBlurTests(unittest.TestCase):
                 supports = [[y for y, value in enumerate(row) if value > 0] for row in profiles]
                 self.assertEqual(supports[0], supports[1])
 
+    def test_a_nested_blur_keeps_what_the_outer_layer_already_drew(self):
+        # 필살기 구도의 월드 블러 안에서 돌진 잔상이 블러를 한 번 더 건다.
+        with self.renderer.directional_blur(Rect(0, 0, 96, 64), (2, 0), 1, zoom_center=(48, 32)):
+            self.renderer.rect(Rect(10, 20, 20, 20), '#FFFFFF')
+            with self.renderer.directional_blur(Rect(60, 20, 20, 20), (6, 0), 1):
+                self.renderer.rect(Rect(60, 20, 20, 20), '#FFFFFF')
+        data = self.pixels()
+        for x in (20, 70):
+            self.assertGreater(data[(30 * 96 + x) * 4], 200, x)
+        self.assertEqual(self.renderer.motion_depth, 0)
+
+    def test_the_world_layer_hides_the_previous_frame_and_fills_its_edges(self):
+        self.renderer.clear('#FFFFFF')
+        with self.renderer.directional_blur(Rect(0, 0, 96, 64), (0, 0), 1, zoom_amount=.2, zoom_center=(48, 32)):
+            self.renderer.rect(Rect(0, 0, 96, 64), '#808080')
+            self.renderer.rect(Rect(40, 24, 16, 16), '#000000', 1)
+        data = self.pixels()
+        # 가장자리도 바깥의 빈 값이 섞이지 않고 그린 색 그대로이며, 이전 화면의 흰색이 비치지 않는다.
+        for x, y in ((0, 0), (95, 0), (0, 63), (95, 63), (2, 32)):
+            self.assertAlmostEqual(data[(y * 96 + x) * 4], 128, delta=2, msg=(x, y))
+
     def test_sdl_state_is_restored_on_success_and_failure(self):
         with self.renderer.scaled(0.8, (48, 32)), self.renderer.clip(Rect(2, 3, 90, 55)):
             before = self.renderer.draw_transform()

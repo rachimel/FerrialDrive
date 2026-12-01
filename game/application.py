@@ -175,7 +175,8 @@ class GameApplication(EncounterApplication):
         # SCENE 05 평가 교전은 튜토리얼 맵의 종합 평가장에서 연다.
         super().__init__(TRAINING_MOVEMENT_CONFIG,
                          encounter_path=GAME_DIRECTORY / "training_encounter.json",
-                         map_path=GAME_DIRECTORY / "tutorial_map.json", map_encounter="evaluation", **options)
+                         map_path=GAME_DIRECTORY / "tutorial_map.json", map_encounter="evaluation",
+                         enable_break_assault=True, **options)
         self.config["hud"]["preset"] = str(GAME_DIRECTORY / "player_hud.json")
         self.grid = False
         self.title_background = TitleBackground()
@@ -463,7 +464,8 @@ class GameApplication(EncounterApplication):
             return
         super().update(delta_seconds)
         if (self.encounter_route and self.hud.scene == "combat" and self.encounter_finished()
-                and not (self.paused or self.hud.blocking or getattr(self, "casting_ultimate", False))):
+                and not (self.paused or self.hud.blocking or getattr(self, "casting_ultimate", False)
+                         or self.break_assault)):
             self.result_seconds += delta_seconds
             if self.result_seconds >= ENCOUNTER_RESULT_SECONDS:
                 route = self.encounter_route

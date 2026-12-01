@@ -2,9 +2,11 @@
 
 from dataclasses import replace
 import json
+from math import pi
+import os
 from pathlib import Path
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -12,12 +14,17 @@ from ferrial_drive.combat.assault_camera import AssaultCameraRig
 from ferrial_drive.combat.break_assault import (BreakAssaultCast, BreakAssaultSettings, KATANA_MOTION,
                                                 SHOTGUN_MOTION)
 from ferrial_drive.combat.camera import LookAheadCamera
+from ferrial_drive.combat.cinematic_blur import CinematicBlur
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.combat.enemy_encounter import EnemyEncounter
+from ferrial_drive.combat.finisher_effects import FinisherEffects
 from ferrial_drive.combat.finisher_impact import FinisherImpact
 from ferrial_drive.combat.geometry import Vec2
-from ferrial_drive.combat.sword_burst import SwordBursts
+from ferrial_drive.level.combat_stage import CombatStage
+from ferrial_drive.rendering.canvas import PicoCanvas
 from ferrial_drive.rendering.pico_finisher_impact import impact_layers, letterbox_vertices
+from ferrial_drive.rendering.pico_finisher_slash import ADDITIVE_LAYERS, PicoFinisherSlash
+from ferrial_drive.ui.pico_renderer import PicoRenderer
 
 ROOT = Path(__file__).resolve().parents[2]
 ENCOUNTER = ROOT / "samples/combat_test_v1_5/encounter.json"
@@ -106,6 +113,51 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(rig.rumble_offset(.2), (0, 0))
         self.assertNotEqual(rig.rumble_offset(1.1), (0, 0))
 
+    def test_cinematic_blur_follows_camera_work_and_grows_as_the_wave_fades(self):
+        blur = CinematicBlur()
+        blur.track((0, 0), 1.0, (0, 0), active=True)
+        self.assertIsNone(blur.request((640, 360)))
+        blur.track((20, 0), 1.1, (0, 0), active=True)
+        displacement, amount, center = blur.request((640, 360))
+        self.assertTrue(displacement[0] < 0 and amount > .05 and center == (640, 360))
+        blur.track((900, 0), 2.0, (0, 0), active=True)
+        displacement, amount, _ = blur.request((640, 360))
+        self.assertAlmostEqual(-displacement[0], blur.settings.max_length_pixels)
+        self.assertAlmostEqual(amount, blur.settings.max_zoom_amount)
+        for _ in range(30):
+            blur.track((900, 0), 2.0, (0, 0), active=True)
+        self.assertIsNone(blur.request((640, 360)))
+        # 충격파는 옅어질수록 강해졌다가 사라질 때 풀리고, 중심은 충격파 자리다.
+        amounts = [blur.wave_amount(age) for age in (.05, .2, .4, .55, .8, 1.1)]
+        self.assertEqual((amounts[0], amounts[-1]), (0, 0))
+        self.assertTrue(amounts[1] < amounts[2] < amounts[3] > amounts[4] > 0)
+        self.assertEqual(blur.request((640, 360), .55, (100, 200))[2], (100, 200))
+        blur.track((900, 0), 2.0, (0, 0), active=False)
+        self.assertIsNone(blur.previous)
+
+    def test_the_finisher_slash_renderer_draws_its_own_layers_and_clears_after_expiry(self):
+        with patch.dict(os.environ, SDL_VIDEODRIVER="dummy"), PicoCanvas(512, 512, "피니셔 검광") as canvas:
+            renderer = PicoRenderer({}, {})
+            draw = PicoFinisherSlash(renderer)
+            effects = FinisherEffects()
+            view = LookAheadCamera(512, 512)
+            try:
+                effects.hit((0, 0), (1, 0), (1, 0), source="sword", heavy=True)
+                effects.update(.03)
+                renderer.clear("#000000")
+                self.assertEqual(draw.prepare(view, effects.slashes.items, effects.time_seconds), 1)
+                draw.draw_back()
+                draw.draw_front()
+                self.assertEqual(draw.stats["submits"], len(ADDITIVE_LAYERS))
+                effects.update(.7)
+                self.assertEqual(draw.prepare(view, effects.slashes.items, effects.time_seconds), 0)
+                draw.draw_back()
+                draw.draw_front()
+                self.assertEqual(draw.stats["submits"], 0)
+            finally:
+                draw.close()
+                renderer.close()
+
     def test_letterbox_is_translucent_and_fades_out_toward_the_screen_centre(self):
         vertices = letterbox_vertices((1280, 720), 108, .7, .2)
         top = vertices[vertices["y"] < 360]
@@ -128,15 +180,21 @@ class TimelineTests(unittest.TestCase):
         impact.update(1)
         self.assertFalse(impact.active)
 
-    def test_only_a_requested_sweep_drops_the_seam_and_the_perpendicular_burst(self):
-        bursts = SwordBursts()
-        bursts.spawn((0, 0), 0, 0, 1, True, 0)
-        bursts.spawn((0, 0), 0, 0, 1, True, 0, sweep=True)
-        usual, sweep = bursts.items
-        self.assertGreater(usual.strength.seam_scale, 0)
-        self.assertTrue(usual.lances and usual.lines and usual.seam_sparks)
-        self.assertEqual((sweep.strength.seam_scale, sweep.lances, sweep.lines, sweep.seam_sparks), (0, (), (), ()))
-        self.assertEqual(len(sweep.smears), 3)
+    def test_finisher_effects_keep_their_own_counts_apart_from_the_shared_sword_effects(self):
+        effects = FinisherEffects({"sparks_per_hit": 1})
+        effects.hit((0, 0), (1, 0), (0, 1), source="sword", heavy=True)
+        effects.hit((0, 0), (-1, 0), (1, 0), source="sword")
+        heavy, normal = effects.slashes.items
+        self.assertEqual((len(heavy.streaks), len(heavy.embers), len(heavy.smears)), (96, 240, 3))
+        self.assertEqual((len(normal.streaks), len(normal.embers), len(normal.smears)), (30, 60, 2))
+        # 검광은 베임선을 따라 이동 방향에 가까운 쪽으로 빠져나간다.
+        self.assertAlmostEqual(heavy.smears[0][0], pi / 2, delta=.07)
+        self.assertAlmostEqual(abs(normal.smears[0][0]), pi, delta=.07)
+        self.assertEqual(len(effects.debris.pieces), 40)
+        effects.contact.emit(Vec2(0, 0), Vec2(1, 0), "metal")
+        self.assertEqual(len(effects.contact.sparks), 10)
+        effects.update(.7)
+        self.assertFalse(effects.slashes.items)
 
     def test_invalid_timeline_is_rejected(self):
         config = settings()
@@ -242,6 +300,62 @@ class FinisherLoopTests(unittest.TestCase):
                                   app.hud.state.hud.active_weapon_kind), (KATANA_MOTION, "melee", False, "melee"))
                 if app.swap_actions:
                     self.assertFalse(app.swap_actions.pending_counter or app.swap_actions.pending_missile)
+
+    def test_walls_stop_the_push_and_the_throw_and_block_an_unreachable_target(self):
+        app = self.app
+        origin = Vec2(*app.controller.position_m)
+        direction = (self.main.position_m - origin).normalized(Vec2(1, 0))
+        wall_x = self.main.position_m.x + direction.x * 20
+        stop = lambda previous, wanted: (min(wanted[0], wall_x), wanted[1])
+        app.stage = Mock(constrain=Mock(side_effect=stop))
+        self.assertTrue(app.start_break_assault())
+        cast = app.break_assault
+        self.assertAlmostEqual(cast.room_m * direction.x, 20, delta=.5)
+        cast.throw_from_m = cast.victim_position_at(cast.settings.hits[-1][0])
+        cast.elapsed_seconds = cast.settings.duration_seconds
+        for position in (cast.victim_position_at(cast.elapsed_seconds), cast.thrown_position()):
+            self.assertLessEqual(position.x, wall_x + .05)
+        self.setUp()
+        app = self.app
+        blocked_x = app.controller.position_m[0] + 10
+        app.stage = Mock(constrain=Mock(side_effect=lambda previous, wanted: (min(wanted[0], blocked_x), wanted[1])))
+        self.assertFalse(app.start_break_assault())
+        self.assertIsNone(app.break_assault)
+
+    def test_the_real_tutorial_map_limits_how_far_the_push_path_reaches(self):
+        app = self.app
+        stage = CombatStage(ROOT / "game/tutorial_map.json", player_radius_m=2.5, textured=False)
+        placement = stage.begin_encounter("evaluation")
+        start = Vec2(*placement.spawns[0]["position_m"])
+        app.stage = stage
+        # 평가장 안의 짧은 직선은 그대로 지나고, 맵 끝을 넘는 긴 직선은 벽에서 멈춘다.
+        self.assertEqual(app.open_distance_m(start, Vec2(1, 0), 20, 2.5), 20)
+        reach = app.open_distance_m(start, Vec2(1, 0), 900, 2.5)
+        self.assertTrue(20 <= reach < 900, reach)
+        wall = start + Vec2(1, 0) * reach
+        self.assertEqual(tuple(round(v, 3) for v in stage.constrain((wall.x, wall.y), (wall.x, wall.y))),
+                         (round(wall.x, 3), round(wall.y, 3)))
+
+    def test_the_game_casts_without_debug_controls_but_cannot_force_a_break(self):
+        app = self.app
+        app.debug_controls = False
+        broken = set(app.encounter.broken_ids)
+        app.perform_hud_action("practice_break")
+        self.assertEqual(set(app.encounter.broken_ids), broken)
+        app.perform_hud_action("break_assault")
+        self.assertIsNotNone(app.break_assault)
+
+    def test_no_finisher_hit_opens_a_seam(self):
+        app = self.app
+        self.assertTrue(app.start_break_assault())
+        cast = app.break_assault
+        for index in range(3):
+            self.main.position_m = cast.victim_position_at(cast.settings.hits[index][0])
+            app.bind_hud_world()
+            app.apply_break_assault_hits(cast, (index,))
+        # 피니셔는 전용 검광만 만들고 공용 검 충격파를 쓰지 않는다.
+        self.assertEqual(len(app.finisher_effects.slashes.items), 3)
+        self.assertFalse(app.hit_shockwaves.sword_bursts.items)
 
     def test_weak_hits_never_kill_and_the_final_hit_resolves_the_sweep(self):
         app = self.app

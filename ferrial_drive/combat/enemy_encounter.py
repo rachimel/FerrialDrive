@@ -312,11 +312,12 @@ class EnemyEncounter:
             self._pending_throws = []
 
     def carry(self, enemy_id, position_m):
-        """연출이 적을 정해진 위치로 옮긴다. 맵 안으로 제한하고 간격 격자를 함께 갱신한다."""
+        """연출이 적을 정해진 위치로 옮긴다. 교전 구역 안으로 제한하고 간격 격자를 함께 갱신한다."""
         enemy = self.enemies[enemy_id]
         radius = enemy.profile.radius_m
-        maximum = self.map_size_m - radius
-        candidate = Vec2(max(radius, min(maximum, position_m.x)), max(radius, min(maximum, position_m.y)))
+        low_x, low_y, high_x, high_y = self.bounds_m
+        candidate = Vec2(max(low_x + radius, min(high_x - radius, position_m.x)),
+                         max(low_y + radius, min(high_y - radius, position_m.y)))
         enemy.position_m = candidate
         if self._spacing is not None and enemy.alive:
             self._spacing.moved(enemy, candidate)
