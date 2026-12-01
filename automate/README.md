@@ -23,6 +23,7 @@
 - Audacity 프로젝트: `python automate/run.py sound-project --source 프로젝트.aup3`로 저장된 트랙 정보를 검사한다. `--mapping 트랙별파일명.json --output 새폴더 --headroom 0.5`는 원본 샘플레이트·스테레오·타이밍·트랙 게인을 보존한 WAV를 만든다. 전체에 같은 감쇠만 적용하며 개별 정규화는 하지 않는다. 저장된 float32·트랙당 한 클립·중앙 패닝·빈 실시간 효과/엔벌로프를 지원하고 미지원 편집·미저장 작업은 거절한다. MP3 출력과 게임 bank 수정은 포함하지 않는다.
 
 - 외부 HUD 테마 편집기: `python automate/run.py hud-theme`. 팔레트·위젯 색 연결과 툴 내부의 실제 Pico2D 미리보기를 제공한다. [사용 안내](../Tools/hud_theme_editor/README.md)를 따른다.
+- ADV 배경: `python automate/run.py adv-background --scene scene.json [--until 패스id]`. 3D 좌표 패스를 실행해 레이어 PSD·미리보기·보고서를 만들고 재개방 대조한다. 검사는 `check_region_diff.py`·`check_psd_match.py`를 따로 실행한다. [코어 안내](../Tools/adv_background/README.md)와 [기본 도형 시연](../samples/adv_background/README.md)을 따른다.
 
 - 정지 HUD 아이콘: `python automate/run.py model-icon --request 제작JSON`. 원본 해시와 선택 루트·카메라·출력 크기를 고정하고 평가된 메시 복사본에서 투명 원본 렌더와 단색 아이콘을 출력한다. 원본 모델을 저장하지 않는다. 정지 UI 이미지용이며 Unreal 모션 프리렌더와 구분한다.
 

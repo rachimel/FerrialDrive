@@ -1,0 +1,168 @@
+"""ADV 배경 공통 코어(투영·선·레이어 합성·요소별 시드·실행기·구역 차이)를 검사한다."""
+
+import json
+import math
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+import numpy as np
+from PIL import Image
+
+from Tools.adv_background.camera import Camera
+from Tools.adv_background.canvas import Canvas, LineStyle
+from Tools.adv_background.layers import LayerStack, Workers
+from Tools.adv_background.seeds import element_rng
+from Tools.adv_background.check_region_diff import region_diff
+
+ROOT = Path(__file__).resolve().parents[2]
+SAMPLE = ROOT / "samples" / "adv_background" / "basic_street" / "scene.json"
+SCENE00_CAMERA = {
+    "base_size": [1672, 941], "output_width": 1920, "supersample": 3, "focal_px": 1312.0,
+    "center_px": [836.0, 520.0], "eye_m": 1.6, "yaw": {"atan": [501, 1312.0]},
+    "zoom": {"k": 1.5, "pivot": [1050.0, 435.0], "target": [940.0, 345.0]}, "near_m": 0.6,
+}
+
+try:
+    import psd_tools  # noqa: F401
+    HAS_PSD = True
+except ImportError:
+    HAS_PSD = False
+
+
+class CameraTests(unittest.TestCase):
+    def setUp(self):
+        self.camera = Camera.from_config(SCENE00_CAMERA)
+
+    def test_matches_scene00_builder_constants(self):
+        rs = 1920 / 1672
+        self.assertEqual((self.camera.width, self.camera.height), (1920, int(941 * rs)))
+        self.assertEqual(self.camera.focal, 1312.0 * 1.5 * rs)
+        self.assertEqual(self.camera.cx, (940.0 + 1.5 * (836.0 - 1050.0)) * rs)
+        self.assertEqual(self.camera.hy, (345.0 + 1.5 * (520.0 - 435.0)) * rs)
+        self.assertEqual(self.camera.yaw, math.atan(501 / 1312.0))
+
+    def test_eye_height_projects_to_horizon(self):
+        for s, l in ((10, 0), (40, -5), (120, 3)):
+            self.assertAlmostEqual(self.camera.project((s, l, self.camera.eye))[1], self.camera.hy)
+
+    def test_far_road_line_approaches_vanishing_point(self):
+        x, y = self.camera.project((1e6, 0, 0))
+        vx, vy = self.camera.vanishing_point()
+        self.assertAlmostEqual(x, vx, delta=1.0)
+        self.assertAlmostEqual(y, vy, delta=1.0)
+
+    def test_clip_near_cuts_segment_at_near_plane(self):
+        a, b = (-5.0, 0.0, 0.0), (20.0, 0.0, 0.0)
+        clipped = self.camera.clip_near([a, b], closed=False)
+        self.assertAlmostEqual(self.camera.depth(*clipped[0][:2]), self.camera.near)
+        self.assertEqual(clipped[-1], b)
+
+
+class LineAndLayerTests(unittest.TestCase):
+    def setUp(self):
+        config = dict(SCENE00_CAMERA, output_width=320)
+        self.camera = Camera.from_config(config)
+
+    def test_depth_bands(self):
+        style = LineStyle()
+        self.assertEqual([style.depth_width(z) for z in (2, 8, 23.9, 24, 500)], [4.6, 2.5, 2.5, 1.1, 1.1])
+
+    def test_stroke_tapers_and_draws(self):
+        canvas = Canvas(self.camera)
+        canvas.stroke((6, -2, 0), (30, -2, 0))
+        alpha = np.asarray(canvas.done())[..., 3]
+        self.assertGreater(int((alpha > 0).sum()), 0)
+
+    def test_blend_modes_and_threads_match(self):
+        w, h = 16, 12
+        base = Image.new("RGBA", (w, h), (200, 100, 50, 255))
+        mult = Image.new("RGBA", (w, h), (128, 128, 128, 128))
+        scr = Image.new("RGBA", (w, h), (64, 64, 64, 255))
+        results = []
+        for threads in (1, 4):
+            stack = LayerStack(w, h, Workers(threads))
+            stack.add("a", "base", base)
+            stack.add("a", "mult", mult, "multiply")
+            stack.add("a", "screen", scr, "screen")
+            results.append(np.asarray(stack.composite()))
+            stack.workers.close()
+        np.testing.assert_array_equal(results[0], results[1])
+        b = np.array([200, 100, 50]) / 255
+        gray, alpha = 128 / 255, 128 / 255
+        multiplied = b * (1 - alpha) + (b * gray) * alpha      # 곱하기, 알파 반
+        expected = 1 - (1 - multiplied) * (1 - 64 / 255)        # 스크린, 불투명
+        np.testing.assert_allclose(results[0][0, 0] / 255, expected, atol=1 / 255)
+
+    def test_rejects_unknown_blend(self):
+        stack = LayerStack(4, 4)
+        with self.assertRaises(ValueError):
+            stack.add("a", "x", Image.new("RGBA", (4, 4)), "overlay")
+
+
+class SeedTests(unittest.TestCase):
+    def test_element_streams_are_stable_and_independent(self):
+        first = [element_rng("scene", "wall_01").random() for _ in range(2)]
+        self.assertEqual(first[0], first[1])
+        a = element_rng("scene", "wall_01")
+        b = element_rng("scene", "wall_02")
+        before = b.random()
+        b2 = element_rng("scene", "wall_02")
+        for _ in range(50):
+            a.random()                                   # 다른 요소의 소비량은 영향이 없다
+        self.assertEqual(before, b2.random())
+        self.assertNotEqual(element_rng("scene", "wall_01").random(), element_rng("scene", "wall_01", 1).random())
+
+    def test_empty_id_rejected(self):
+        with self.assertRaises(ValueError):
+            element_rng("scene", "")
+
+
+class RegionDiffTests(unittest.TestCase):
+    def test_reports_change_outside_allowed_box(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a.png", Path(tmp) / "b.png"
+            img = np.zeros((20, 30, 3), np.uint8)
+            Image.fromarray(img).save(a)
+            img[2:4, 2:4] = 200                           # 허용 구역 안
+            img[15, 25] = 200                             # 허용 구역 밖
+            Image.fromarray(img).save(b)
+            report, _, _ = region_diff(a, b, [(0, 0, 10, 10)])
+            self.assertEqual(report["changed_pixels"], 5)
+            self.assertEqual(report["outside_pixels"], 1)
+            self.assertEqual(report["outside_bbox"], [25, 15, 26, 16])
+
+
+@unittest.skipUnless(HAS_PSD, "psd-tools가 없다: Tools/adv_background/requirements.txt")
+class BuildTests(unittest.TestCase):
+    def test_sample_builds_and_round_trips(self):
+        from Tools.adv_background.build import run
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(run(SAMPLE, width=240, threads=2, out_dir=tmp), 0)
+            report = json.loads((Path(tmp) / "basic_street_v01_report.json").read_text(encoding="utf-8"))
+            self.assertTrue(report["check"]["ok"])
+            self.assertEqual([p["id"] for p in report["passes"]], ["sky", "ground", "buildings", "light", "guide"])
+            with self.assertRaises(SystemExit):              # 같은 판은 덮어쓰지 않는다
+                run(SAMPLE, width=240, out_dir=tmp)
+
+    def test_until_writes_preview_only(self):
+        from Tools.adv_background.build import run
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(run(SAMPLE, until="ground", width=240, out_dir=tmp), 0)
+            names = sorted(p.name for p in Path(tmp).iterdir())
+            self.assertEqual(names, ["basic_street_v01_until_ground.png"])
+
+    def test_sky_is_independent_layer(self):
+        from Tools.adv_background.build import run
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "scene"
+            shutil.copytree(SAMPLE.parent, src)
+            config = json.loads((src / "scene.json").read_text(encoding="utf-8"))
+            config["passes"] = [p for p in config["passes"] if p["id"] != "sky"]
+            (src / "scene.json").write_text(json.dumps(config), encoding="utf-8")
+            self.assertEqual(run(src / "scene.json", width=240, out_dir=Path(tmp) / "out"), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

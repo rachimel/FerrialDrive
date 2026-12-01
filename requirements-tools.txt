@@ -5,6 +5,7 @@
 -r Tools/portrait_editor/requirements.txt
 -r Tools/font_variant/requirements.txt
 -r Tools/blender_pipeline/requirements.txt
+-r Tools/adv_background/requirements.txt
 
 # 효과음 도구의 OGG(Vorbis) 출력. 게임 실행은 요구하지 않는다.
 soundfile==0.14.0

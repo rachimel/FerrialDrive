@@ -1,0 +1,35 @@
+{
+  "scene_id": "basic_street",
+  "version": 1,
+  "output": {"dir": "../../../output/adv_background/basic_street", "name": "{scene_id}_v{version:02d}"},
+  "camera": {
+    "base_size": [1920, 1080],
+    "output_width": 1920,
+    "supersample": 3,
+    "focal_px": 1500.0,
+    "center_px": [700.0, 560.0],
+    "eye_m": 1.6,
+    "yaw": {"atan": [400, 1500.0]},
+    "near_m": 0.6
+  },
+  "line": {"ink": [42, 36, 44], "depth_bands": [[8, 4.6], [24, 2.5]], "far_width": 1.1},
+  "threads": 4,
+  "data": {
+    "road": {"left_m": -4.0, "right_m": 4.0, "walk_m": 2.6, "length_m": 120.0},
+    "buildings": {"plane_l_m": -6.6, "count": 6, "start_s_m": 2.0, "width_m": [6.0, 9.0], "height_m": [8.0, 15.0]},
+    "sun": {"lit_wall": "right"},
+    "colors": {
+      "sky_top": [118, 140, 176], "sky_bottom": [214, 206, 196],
+      "road": [112, 110, 118], "walk": [168, 162, 156],
+      "walls": [[204, 196, 184], [188, 176, 162], [176, 182, 188], [210, 190, 168]],
+      "glass": [58, 70, 90], "shade": [142, 147, 186], "light": [255, 214, 160]
+    }
+  },
+  "passes": [
+    {"id": "sky", "module": "passes.py", "function": "build_sky"},
+    {"id": "ground", "module": "passes.py", "function": "build_ground"},
+    {"id": "buildings", "module": "passes.py", "function": "build_buildings"},
+    {"id": "light", "module": "passes.py", "function": "build_light"},
+    {"id": "guide", "module": "passes.py", "function": "build_guide"}
+  ]
+}
