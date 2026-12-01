@@ -4,6 +4,7 @@
 """
 
 import ctypes as ct
+from itertools import chain
 from math import cos, exp, sin, sqrt, tau
 import warnings
 
@@ -138,7 +139,15 @@ SPIKE_AT = 11
 RICOCHET_AT = SPIKE_AT + MAX_SPIKES * 3
 POP_AT = RICOCHET_AT + MAX_RICOCHETS * 5
 SHOWER_AT = POP_AT + MAX_POPS * 5
-ROW_VALUES = SHOWER_AT + MAX_SHOWER * 5
+# 먼지 덩어리(오프셋 x·y, 각, 속도, 반경, 회전, 회전 속도). 플립북 커널도 같은 행에서 읽는다.
+MAX_PUFFS, PUFF_STRIDE = 8, 7
+PUFF_COUNT_AT = SHOWER_AT + MAX_SHOWER * 5
+PUFF_AT = PUFF_COUNT_AT + 1
+ROW_VALUES = PUFF_AT + MAX_PUFFS * PUFF_STRIDE
+# 플립북 층 번호와 피격 하나가 층마다 쓸 수 있는 최대 정점 수(한 사각형 = 이웃 2프레임 x 정점 6개)
+SMOKE, JET, FIRE, GLOW = 0, 1, 2, 3
+FLIPBOOK_NAMES = ("smoke", "jet", "fire", "glow")
+FLIPBOOK_VERTICES = (MAX_PUFFS * 12, 12, 24, 24)
 # 피격 하나가 층마다 쓸 수 있는 최대 정점 수
 GROUND_VERTICES = GROUND_SEGMENTS * 3
 SOLID_VERTICES = MAX_SPIKES * SPIKE_VERTICES + MAX_RICOCHETS * 6
@@ -373,62 +382,127 @@ def _mix(a, b, t):
     return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
 
 
+def _mix_channel(a, b, t):
+    return round(a + (b - a) * t)
+
+
 def pack_hit(row, hit, age_seconds):
+    if len(hit.puffs) > MAX_PUFFS:
+        raise ValueError(f"먼지 덩어리는 {MAX_PUFFS}개까지 지원한다.")
     row[:SPIKE_AT] = (*hit.center, hit.back_angle, age_seconds, hit.size, hit.accent, hit.turn,
                       len(hit.spikes), len(hit.ricochets), len(hit.pops), len(hit.shower))
+    row[PUFF_COUNT_AT] = len(hit.puffs)
     for start, stride, values in ((SPIKE_AT, 3, hit.spikes), (RICOCHET_AT, 5, hit.ricochets),
-                                  (POP_AT, 5, hit.pops), (SHOWER_AT, 5, hit.shower)):
+                                  (POP_AT, 5, hit.pops), (SHOWER_AT, 5, hit.shower),
+                                  (PUFF_AT, PUFF_STRIDE, hit.puffs)):
         if values:
-            row[start:start + stride * len(values)] = [value for item in values for value in item]
+            row[start:start + stride * len(values)] = list(chain.from_iterable(values))
+
+
+def _flip_add(vertices, cursor, book, view, x, y, size, turn, origin_u, variant, progress,
+              red, green, blue, alpha, mirror):
+    """분출 원점(origin_u)을 (x, y)에 맞춘 사각형을 book 층에 더한다. 이웃 프레임은 알파로 이어 붙인다.
+
+    view는 (카메라 x, y, 확대, 화면 중심 x, y, 충격 오프셋 x, y)이며 LookAheadCamera.world_to_screen과
+    같은 순서로 계산해 결과를 보존한다.
+    """
+    position = min(.999, max(0., progress)) * (FRAME_COUNT - 1)
+    first = int(position)
+    inset = .5 / CELL_PIXELS
+    cosine, sine = cos(turn), sin(turn)
+    for step in range(2):
+        frame = first if step == 0 else min(FRAME_COUNT - 1, first + 1)
+        weight = 1. if step == 0 else position - first
+        if weight <= .02:
+            continue
+        opacity = round(255 * min(1., max(0., alpha * weight)))
+        for corner in (0, 1, 2, 0, 2, 3):
+            u = 1 if corner == 1 or corner == 2 else 0
+            v = 1 if corner >= 2 else 0
+            local_x, local_y = (u - origin_u) * size, (v - .5) * size
+            if mirror:
+                local_y = -local_y
+            world_x = x + local_x * cosine - local_y * sine
+            world_y = y + local_x * sine + local_y * cosine
+            index = cursor[book]
+            vertex = vertices[index]
+            vertex["x"] = (world_x - view[0]) * view[2] + view[3] + view[5]
+            vertex["y"] = (world_y - view[1]) * view[2] + view[4] + view[6]
+            vertex["u"] = (frame + min(1 - inset, max(inset, u))) / FRAME_COUNT
+            vertex["v"] = (variant + min(1 - inset, max(inset, v))) / VARIANT_COUNT
+            vertex["red"] = red
+            vertex["green"] = green
+            vertex["blue"] = blue
+            vertex["alpha"] = opacity
+            cursor[book] = index + 1
+
+
+def _fill_flipbooks(vertices, cursor, rows, view):
+    """피격 행마다 강타의 연기·화염·발광, 평타의 먼지 사각형을 층별 정점 버퍼에 채운다."""
+    for h in range(len(rows)):
+        row = rows[h]
+        x, y, back, age, size = row[0], row[1], row[2], row[3], row[4]
+        turn = row[6]
+        kind = int(turn * 997) % VARIANT_COUNT
+        puff_count = int(row[PUFF_COUNT_AT])
+        if row[5] > 0:
+            t = age / GUN_HIT_SECONDS
+            lit = 1 - _smooth((age - SMOKE_LIT_DELAY_SECONDS) / SMOKE_LIT_FADE_SECONDS)
+            smoke_alpha = SMOKE_ALPHA * _smooth(age / SMOKE_FADE_IN_SECONDS)
+            for index in range(puff_count):
+                at = PUFF_AT + index * PUFF_STRIDE
+                ox, oy, angle, speed = row[at], row[at + 1], row[at + 2], row[at + 3]
+                radius, puff_turn = row[at + 4], row[at + 5]
+                travel = speed * SMOKE_TRAVEL_SPEED_RATIO * (1 - exp(-SMOKE_DRAG * age)) / SMOKE_DRAG
+                # 명암이 위쪽 광원이라 크게 돌리지 않고 작은 기울기로 변주한다.
+                _flip_add(vertices, cursor, SMOKE, view,
+                          x + ox + cos(angle) * travel + cos(back) * SMOKE_BACK_OFFSET,
+                          y + oy + sin(angle) * travel + sin(back) * SMOKE_BACK_OFFSET - SMOKE_RISE_SPEED * age,
+                          radius * SMOKE_RADIUS_SCALE, sin(puff_turn) * SMOKE_TILT_RADIANS, SMOKE_ORIGIN_U,
+                          (kind + index) % VARIANT_COUNT, t,
+                          _mix_channel(SMOKE_COLOR[0], SMOKE_LIT_COLOR[0], lit),
+                          _mix_channel(SMOKE_COLOR[1], SMOKE_LIT_COLOR[1], lit),
+                          _mix_channel(SMOKE_COLOR[2], SMOKE_LIT_COLOR[2], lit), smoke_alpha, False)
+            if age < FIRE_SECONDS:
+                side = back + (1 if kind % 2 else -1) * (FIRE_SIDE_ANGLE + FIRE_SIDE_ANGLE_SWING * sin(turn))
+                for part in range(2):
+                    angle = back if part == 0 else side
+                    flame_size = FIRE_MAIN_SIZE if part == 0 else FIRE_SIDE_SIZE
+                    variant = kind if part == 0 else (kind + 1) % VARIANT_COUNT
+                    delay = 0. if part == 0 else FIRE_SIDE_DELAY_SECONDS
+                    local = (age - delay) / (FIRE_SECONDS - delay)
+                    if local < 0:
+                        continue
+                    progress = FIRE_PROGRESS_START + FIRE_PROGRESS_SPAN * local
+                    mirror = cos(angle) < 0
+                    _flip_add(vertices, cursor, FIRE, view, x, y, flame_size * size, angle, JET_ORIGIN_U, variant,
+                              progress, 255, 255, 255, 1., mirror)
+                    _flip_add(vertices, cursor, GLOW, view, x, y, flame_size * size, angle, JET_ORIGIN_U, variant,
+                              progress, FIRE_GLOW_COLOR[0], FIRE_GLOW_COLOR[1], FIRE_GLOW_COLOR[2],
+                              FIRE_GLOW_ALPHA * (1 - age / FIRE_SECONDS), mirror)
+        elif age < NORMAL_DUST_SECONDS and puff_count > 0:
+            t = age / NORMAL_DUST_SECONDS
+            angle, speed, radius = row[PUFF_AT + 2], row[PUFF_AT + 3], row[PUFF_AT + 4]
+            travel = speed * DUST_TRAVEL_SPEED_RATIO * (1 - exp(-DUST_DRAG * age)) / DUST_DRAG
+            _flip_add(vertices, cursor, JET, view, x + cos(angle) * travel,
+                      y + sin(angle) * travel - DUST_RISE_SPEED * age, radius * DUST_RADIUS_SCALE, angle,
+                      JET_ORIGIN_U, kind, t * DUST_PROGRESS_SPAN,
+                      _mix_channel(DUST_COLOR[0], DUST_END_COLOR[0], t),
+                      _mix_channel(DUST_COLOR[1], DUST_END_COLOR[1], t),
+                      _mix_channel(DUST_COLOR[2], DUST_END_COLOR[2], t), DUST_ALPHA, cos(angle) < 0)
+
+
+if njit is not None and not config.DISABLE_JIT:
+    _mix_channel = njit(cache=True)(_mix_channel)
+    _flip_add = njit(cache=True)(_flip_add)
+    _fill_flipbooks = njit(cache=True)(_fill_flipbooks)
 
 
 class _Flipbook:
-    """플립북 한 장의 사각형을 모아 한 번에 제출한다. 정점 저장소는 재사용한다."""
+    """플립북 한 층이 정점 버퍼에서 차지하는 구간. 이번 프레임의 정점 수를 담는다."""
 
-    def __init__(self, pico):
-        self.pico = pico
-        self.vertices = self.indices = None
-        self.capacity = self.count = 0
-
-    def add(self, camera, x, y, size, turn, origin_u, variant, progress, rgb, alpha, *, mirror=False):
-        """분출 원점(origin_u)을 (x, y)에 맞춘다. 이웃 프레임은 알파로 이어 붙인다."""
-        position = min(.999, max(0., progress)) * (FRAME_COUNT - 1)
-        first = int(position)
-        inset = .5 / CELL_PIXELS
-        cosine, sine = cos(turn), sin(turn)
-        for frame, weight in ((first, 1.), (min(FRAME_COUNT - 1, first + 1), position - first)):
-            if weight <= .02:
-                continue
-            self._reserve(self.count + 6)
-            corners = []
-            for u, v in ((0, 0), (1, 0), (1, 1), (0, 1)):
-                local_x, local_y = (u - origin_u) * size, (v - .5) * size
-                if mirror:
-                    local_y = -local_y
-                screen = camera.world_to_screen((x + local_x * cosine - local_y * sine,
-                                                 y + local_x * sine + local_y * cosine))
-                uv = ((frame + min(1 - inset, max(inset, u))) / FRAME_COUNT,
-                      (variant + min(1 - inset, max(inset, v))) / VARIANT_COUNT)
-                corners.append((screen, uv))
-            opacity = round(255 * min(1., max(0., alpha * weight)))
-            for corner in (0, 1, 2, 0, 2, 3):
-                (screen_x, screen_y), (u, v) = corners[corner]
-                vertex = self.vertices[self.count]
-                vertex.position.x, vertex.position.y = screen_x, screen_y
-                vertex.tex_coord.x, vertex.tex_coord.y = u, v
-                vertex.color.r, vertex.color.g, vertex.color.b = rgb
-                vertex.color.a = opacity
-                self.count += 1
-
-    def _reserve(self, required):
-        if required <= self.capacity:
-            return
-        capacity = max(required, 96, self.capacity * 2)
-        vertices = (self.pico.SDL_Vertex * capacity)()
-        if self.count:
-            ct.memmove(vertices, self.vertices, self.count * ct.sizeof(self.pico.SDL_Vertex))
-        self.vertices, self.capacity = vertices, capacity
-        self.indices = (ct.c_int * capacity)(*range(capacity))
+    def __init__(self):
+        self.count = 0
 
 
 class PicoGunHitEffects:
@@ -441,11 +515,17 @@ class PicoGunHitEffects:
                 or pico.SDL_Vertex.color.offset != 8 or pico.SDL_Vertex.tex_coord.offset != 12):
             raise RuntimeError("총 피격 효과의 정점 배치가 SDL_Vertex와 다르다.")
         self.textures = {}
-        self.books = {name: _Flipbook(pico) for name in ("smoke", "jet", "fire", "glow")}
+        self.books = {name: _Flipbook() for name in FLIPBOOK_NAMES}
         self.capacity = 0
-        self.vertices = self.indices = None
+        self.vertices = self.indices = self.packed = None
+        self.flip_vertices = self.flip_packed = self.index_values = None
         self.rows = np.empty((0, ROW_VALUES))
         self.cursor = np.zeros(3, dtype=np.int64)
+        self.flip_cursor = np.zeros(len(FLIPBOOK_NAMES), dtype=np.int64)
+        self.view = np.zeros(3)
+        self.flip_view = np.zeros(7)
+        self.tone_cache = {}
+        self.packed_hits = {}
         self.stats = dict(hits=0, submits=0)
         try:
             self._load_atlases(atlas_directory or HIT_ATLAS_DIRECTORY)
@@ -454,6 +534,8 @@ class PicoGunHitEffects:
             self.cursor[:] = self._layer_starts()
             _fill_hits(self.packed, self.cursor, np.zeros((1, ROW_VALUES)),
                        np.zeros((3, 3), dtype=np.uint8), np.array((0., 0., 1.)))
+            self.flip_cursor[:] = self._flip_starts()
+            _fill_flipbooks(self.flip_packed, self.flip_cursor, np.zeros((1, ROW_VALUES)), np.zeros(7))
         except BaseException:
             self.close()
             raise
@@ -477,6 +559,13 @@ class PicoGunHitEffects:
     def _layer_starts(self):
         return 0, self.capacity * GROUND_VERTICES, self.capacity * (GROUND_VERTICES + SOLID_VERTICES)
 
+    def _flip_starts(self):
+        starts, total = [], 0
+        for count in FLIPBOOK_VERTICES:
+            starts.append(total)
+            total += self.capacity * count
+        return starts
+
     def _reserve(self, count):
         if count <= self.capacity:
             return
@@ -485,48 +574,40 @@ class PicoGunHitEffects:
         total = self.capacity * (GROUND_VERTICES + SOLID_VERTICES + LIGHT_VERTICES)
         self.vertices = (pico.SDL_Vertex * total)()
         self.packed = np.ndarray((total,), dtype=VERTEX_DTYPE, buffer=self.vertices)
-        # 층마다 정점 순서가 곧 삼각형 순서다.
-        self.indices = (ct.c_int * (self.capacity * LIGHT_VERTICES))(*range(self.capacity * LIGHT_VERTICES))
+        flip_total = self.capacity * sum(FLIPBOOK_VERTICES)
+        self.flip_vertices = (pico.SDL_Vertex * flip_total)()
+        self.flip_packed = np.ndarray((flip_total,), dtype=VERTEX_DTYPE, buffer=self.flip_vertices)
+        # 층마다 정점 순서가 곧 삼각형 순서다. 모든 층이 같은 순번 인덱스를 공유한다.
+        index_count = self.capacity * max(LIGHT_VERTICES, *FLIPBOOK_VERTICES)
+        self.index_values = np.arange(index_count, dtype=np.int32)
+        self.indices = (ct.c_int * index_count).from_buffer(self.index_values)
         self.rows = np.zeros((self.capacity, ROW_VALUES))
+        self.packed_hits.clear()
 
-    def _collect_flipbooks(self, camera, hit, age):
-        smoke, jet, fire, glow = (self.books[name] for name in ("smoke", "jet", "fire", "glow"))
-        x, y = hit.center
-        kind = int(hit.turn * 997) % VARIANT_COUNT
-        if hit.accent:
-            t = age / GUN_HIT_SECONDS
-            for index, (ox, oy, angle, speed, radius, turn, _spin) in enumerate(hit.puffs):
-                travel = speed * SMOKE_TRAVEL_SPEED_RATIO * (1 - exp(-SMOKE_DRAG * age)) / SMOKE_DRAG
-                lit = 1 - _smooth((age - SMOKE_LIT_DELAY_SECONDS) / SMOKE_LIT_FADE_SECONDS)
-                # 명암이 위쪽 광원이라 크게 돌리지 않고 작은 기울기로 변주한다.
-                smoke.add(camera, x + ox + cos(angle) * travel + cos(hit.back_angle) * SMOKE_BACK_OFFSET,
-                          y + oy + sin(angle) * travel + sin(hit.back_angle) * SMOKE_BACK_OFFSET
-                          - SMOKE_RISE_SPEED * age,
-                          radius * SMOKE_RADIUS_SCALE, sin(turn) * SMOKE_TILT_RADIANS, SMOKE_ORIGIN_U,
-                          (kind + index) % VARIANT_COUNT, t, _mix(SMOKE_COLOR, SMOKE_LIT_COLOR, lit),
-                          SMOKE_ALPHA * _smooth(age / SMOKE_FADE_IN_SECONDS))
-            if age < FIRE_SECONDS:
-                side = (hit.back_angle
-                        + (1 if kind % 2 else -1) * (FIRE_SIDE_ANGLE + FIRE_SIDE_ANGLE_SWING * sin(hit.turn)))
-                for angle, size, variant, delay in (
-                        (hit.back_angle, FIRE_MAIN_SIZE, kind, 0.),
-                        (side, FIRE_SIDE_SIZE, (kind + 1) % VARIANT_COUNT, FIRE_SIDE_DELAY_SECONDS)):
-                    local = (age - delay) / (FIRE_SECONDS - delay)
-                    if local < 0:
-                        continue
-                    arguments = (camera, x, y, size * hit.size, angle, JET_ORIGIN_U, variant,
-                                 FIRE_PROGRESS_START + FIRE_PROGRESS_SPAN * local)
-                    fire.add(*arguments, (255, 255, 255), 1., mirror=cos(angle) < 0)
-                    glow.add(*arguments, FIRE_GLOW_COLOR, FIRE_GLOW_ALPHA * (1 - age / FIRE_SECONDS),
-                             mirror=cos(angle) < 0)
-        elif age < NORMAL_DUST_SECONDS:
-            t = age / NORMAL_DUST_SECONDS
-            _ox, _oy, angle, speed, radius, _turn, _spin = hit.puffs[0]
-            travel = speed * DUST_TRAVEL_SPEED_RATIO * (1 - exp(-DUST_DRAG * age)) / DUST_DRAG
-            jet.add(camera, x + cos(angle) * travel, y + sin(angle) * travel - DUST_RISE_SPEED * age,
-                    radius * DUST_RADIUS_SCALE, angle,
-                    JET_ORIGIN_U, kind, t * DUST_PROGRESS_SPAN, _mix(DUST_COLOR, DUST_END_COLOR, t), DUST_ALPHA,
-                    mirror=cos(angle) < 0)
+    def _pack_rows(self, hits, now):
+        """정적 행(모양·상태)은 피격마다 한 번만 만들고 프레임마다 복사한 뒤 나이만 갱신한다."""
+        previous, self.packed_hits = self.packed_hits, {}
+        rows = self.rows
+        for index, hit in enumerate(hits):
+            entry = previous.get(id(hit))
+            if entry is None or entry[0] is not hit:
+                static = np.zeros(ROW_VALUES)
+                pack_hit(static, hit, 0.)
+                entry = hit, static
+            self.packed_hits[id(hit)] = entry
+            rows[index] = entry[1]
+            rows[index, 3] = now - hit.created_seconds
+
+    def _energy_tones(self, energy_rgb):
+        key = tuple(energy_rgb)
+        tones = self.tone_cache.get(key)
+        if tones is None:
+            if len(self.tone_cache) >= 64:
+                self.tone_cache.clear()
+            named = energy_tones("#%02X%02X%02X" % key)
+            tones = np.array((named["glow"], named["body"], named["pale"]), dtype=np.uint8)
+            self.tone_cache[key] = tones
+        return tones
 
     def _submit(self, vertices, vertex_count, indices, texture, additive):
         pico = self.renderer.pico
@@ -546,20 +627,20 @@ class PicoGunHitEffects:
         if not hits:
             return
         self._reserve(len(hits))
-        for book in self.books.values():
-            book.count = 0
-        for index, hit in enumerate(hits):
-            age = now - hit.created_seconds
-            pack_hit(self.rows[index], hit, age)
-            if self.textures:
-                self._collect_flipbooks(camera, hit, age)
-        tones = energy_tones("#%02X%02X%02X" % tuple(energy_rgb))
+        self._pack_rows(hits, now)
         starts = self._layer_starts()
         self.cursor[:] = starts
         screen_x, screen_y = camera.world_to_screen((0, 0))
-        _fill_hits(self.packed, self.cursor, self.rows[:len(hits)],
-                   np.array((tones["glow"], tones["body"], tones["pale"]), dtype=np.uint8),
-                   np.array((screen_x, screen_y, camera.zoom), dtype=np.float64))
+        self.view[:] = screen_x, screen_y, camera.zoom
+        _fill_hits(self.packed, self.cursor, self.rows[:len(hits)], self._energy_tones(energy_rgb), self.view)
+        flip_starts = self._flip_starts()
+        if self.textures:
+            self.flip_cursor[:] = flip_starts
+            offset_x, offset_y = camera.feedback_offset_pixels
+            self.flip_view[:] = (*camera.position, camera.zoom, *camera.screen_center, offset_x, offset_y)
+            _fill_flipbooks(self.flip_packed, self.flip_cursor, self.rows[:len(hits)], self.flip_view)
+            for number, name in enumerate(FLIPBOOK_NAMES):
+                self.books[name].count = int(self.flip_cursor[number]) - flip_starts[number]
         pico = self.renderer.pico
         self.renderer.flush_batch()
         previous = ct.c_int()
@@ -568,13 +649,19 @@ class PicoGunHitEffects:
             self._submit_shapes(GROUND, starts, True)
             for book, name, additive in (("smoke", "hit_smoke", False), ("jet", "hit_dust_jet", False),
                                          ("fire", "hit_fire", False), ("glow", "hit_fire", True)):
-                batch = self.books[book]
-                if batch.count:
-                    self._submit(batch.vertices, batch.count, batch.indices, self.textures[name], additive)
+                count = self.books[book].count
+                if count:
+                    self._submit(self._flip_pointer(FLIPBOOK_NAMES.index(book), flip_starts), count, self.indices,
+                                 self.textures[name], additive)
             self._submit_shapes(SOLID, starts, False)
             self._submit_shapes(LIGHT, starts, True)
         finally:
             pico.SDL_SetRenderDrawBlendMode(pico.renderer, previous.value)
+
+    def _flip_pointer(self, number, starts):
+        pico = self.renderer.pico
+        return ct.cast(ct.byref(self.flip_vertices, starts[number] * ct.sizeof(pico.SDL_Vertex)),
+                       ct.POINTER(pico.SDL_Vertex))
 
     def _submit_shapes(self, layer, starts, additive):
         count = int(self.cursor[layer]) - starts[layer]
@@ -589,8 +676,9 @@ class PicoGunHitEffects:
             self.renderer.pico.SDL_DestroyTexture(texture)
         self.textures.clear()
         self.vertices = self.indices = self.packed = None
+        self.flip_vertices = self.flip_packed = self.index_values = None
         self.rows = np.empty((0, ROW_VALUES))
         self.capacity = 0
+        self.packed_hits.clear()
         for book in self.books.values():
-            book.vertices = book.indices = None
-            book.capacity = book.count = 0
+            book.count = 0

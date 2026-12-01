@@ -8,6 +8,7 @@ from random import Random
 from ferrial_drive.combat.geometry import Vec2
 from .canvas import renderer_name
 from .gun_contact_instances import GunContactInstances
+from .index_buffers import quad_index_array
 from .pico_gun_hit_effects import PicoGunHitEffects
 
 
@@ -227,8 +228,7 @@ class PicoGunEffects:
                 memmove(mesh, self.tracer_vertices, tracer_count * 4 * sizeof(p.SDL_Vertex))
             self.tracer_vertices = mesh
             self.tracer_views = [(v.position, v.color) for v in mesh]
-            self.tracer_indices = (c_int * (capacity * 6))(
-                *(index * 4 + corner for index in range(capacity) for corner in (0, 1, 2, 0, 2, 3)))
+            self.tracer_indices = quad_index_array(capacity)
             for index, vertex in enumerate(mesh):
                 vertex.tex_coord.x, vertex.tex_coord.y = ((0, 0), (1, 0), (1, 1), (0, 1))[index % 4]
             self.tracer_capacity = capacity
