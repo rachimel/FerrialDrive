@@ -7,8 +7,9 @@
   "objectives": {
     "move_marker": {
       "text": {"ko": "지정된 위치로 이동", "en": "Move to the marked point"},
-      "open_on_start": ["gate_start"],
-      "reach": [[640, 195], [680, 295]]
+      "course": "move_markers",
+      "course_radius": 14,
+      "open_on_complete": ["gate_start"]
     },
     "dash": {
       "text": {"ko": "대시한 뒤 부스트 기동", "en": "Dash, then boost"},

@@ -1,7 +1,7 @@
 """맵 훈련 한 번의 진행. 씬 진행기, 목표 판정, 문 명령을 묶는다. 창·입력·그리기는 실행부가 맡는다.
 
 목표 설정은 맵 옆의 `<맵 이름>_training.json`이다. 좌표는 맵과 같은 컨셉 그림 단위다.
-판정 조건은 도착 영역(`reach`), 대시 뒤 부스트(`dash_then_boost`), 지정한 적 전멸(`defeat`),
+판정 조건은 도착 영역(`reach`), 지점을 차례로 밟는 코스(`course`: 맵의 점 목록 이름 또는 좌표, `course_radius`), 대시 뒤 부스트(`dash_then_boost`), 지정한 적 전멸(`defeat`),
 실행부가 알리는 사건(`event`: defense·counter·break·break_assault)이다. `engage_on_start`의 적은
 목표가 시작될 때 실행부가 움직이게 한다.
 """
@@ -11,6 +11,7 @@ from math import hypot, isfinite
 from pathlib import Path
 
 from ferrial_drive.json_io import read_json
+from ferrial_drive.level.camera_tour import tour_seconds
 from ferrial_drive.training_director import TrainingDirector
 
 
@@ -26,6 +27,8 @@ class TrainingObjective:
     engage_on_start: tuple = ()  # 시작할 때 움직이게 할 적 id
     event: str = ""  # 실행부가 notify()로 알리는 사건
     enemy: str = ""  # 사건을 인정할 적 id. 비우면 어느 적이든 인정한다.
+    course: tuple = ()  # 차례로 밟을 지점 (x, y) 월드 미터
+    course_radius_m: float = 0.0  # 지점에 닿았다고 보는 지면 반지름
 
     def distance_m(self, position_m):
         """도착 영역의 가장 가까운 지점까지의 지면 거리. 영역이 없으면 None이다."""
@@ -80,12 +83,22 @@ def load_training_objectives(map_path, gate_ids):
                 raise ValueError(f"훈련 목표 영역이 유효하지 않다: {objective_id}")
             reach = tuple((value - origin[index % 2]) * scale
                           for index, value in enumerate((left, top, right, bottom)))
+        course, radius = (), 0.0
+        if "course" in entry:
+            points = source[entry["course"]] if isinstance(entry["course"], str) else entry["course"]
+            radius = entry.get("course_radius", 0) * scale
+            if not points or not isfinite(radius) or radius <= 0 or reach is not None:
+                raise ValueError(f"훈련 코스가 유효하지 않다: {objective_id}")
+            course = tuple(((x - origin[0]) * scale, (y - origin[1]) * scale) for x, y in points)
+            if not all(isfinite(value) for point in course for value in point):
+                raise ValueError(f"훈련 코스 지점이 유효하지 않다: {objective_id}")
         event = entry.get("event", "")
         if event not in TRAINING_EVENTS:
             raise ValueError(f"알 수 없는 훈련 사건: {event}")
         objectives[objective_id] = TrainingObjective(
             objective_id, entry["text"], *gates, reach, bool(entry.get("dash_then_boost", False)),
-            tuple(entry.get("defeat", ())), tuple(entry.get("engage_on_start", ())), event, entry.get("enemy", ""))
+            tuple(entry.get("defeat", ())), tuple(entry.get("engage_on_start", ())), event, entry.get("enemy", ""),
+            course, radius)
     return objectives
 
 
@@ -93,11 +106,16 @@ class TrainingRun:
     def __init__(self, beats, objectives, language, *, start=0):
         self.objectives = objectives
         self.language = language
-        self.director = TrainingDirector(beats, start=start)
-        self.start = start
-        missing = {beat.objective_start or beat.objective_wait for beat in self.director.beats} - {""} - set(objectives)
+        missing = ({value for beat in beats for value in (beat.objective_start, beat.objective_wait, beat.camera_focus)}
+                   - {""} - set(objectives))
         if missing:
             raise ValueError(f"훈련 설정에 없는 목표: {sorted(missing)}")
+        if any(beat.camera_focus and not objectives[beat.camera_focus].course for beat in beats):
+            raise ValueError("카메라로 비출 목표에는 코스가 필요하다.")
+        self.director = TrainingDirector(beats, start=start,
+                                         focus_seconds=lambda objective: tour_seconds(len(objectives[objective].course)))
+        self.start = start
+        self.course_index = {}  # 코스 목표 id → 다음에 밟을 지점 번호
         self.gate_commands = []  # 실행부가 pop_gate_commands()로 가져가는 (게이트 id, 열기)
         self.engage_commands = []  # 실행부가 pop_engage_commands()로 가져가 움직이게 할 적 id
         self.dashed = set()  # 대시를 쓴 dash_then_boost 목표
@@ -175,7 +193,22 @@ class TrainingRun:
         if self.latest is None:
             return None
         objective = self.objectives[self.latest]
+        if objective.course:
+            x, y = objective.course[self.course_index.get(self.latest, 0)]
+            return objective.text[self.language], max(0.0, hypot(x - position_m[0], y - position_m[1])
+                                                     - objective.course_radius_m)
         return objective.text[self.language], objective.distance_m(position_m)
+
+    def course_markers(self):
+        """진행 중인 코스 목표마다 (지점들, 다음 지점 번호, 반지름 m). 실행부가 마커를 그린다."""
+        return [(objective.course, self.course_index.get(objective_id, 0), objective.course_radius_m)
+                for objective_id in self.director.active
+                for objective in (self.objectives[objective_id],) if objective.course]
+
+    def focus_points(self):
+        """카메라 비춤 중이면 비출 지점들, 아니면 빈 튜플."""
+        step = self.director.step
+        return self.objectives[step.objective].course if step.mode == "focus" else ()
 
     def _take_started(self):
         for objective_id in self.director.pop_started():
@@ -186,6 +219,13 @@ class TrainingRun:
     def _reached(self, objective, objective_id, controller, alive):
         if objective.defeat:
             return alive is not None and not any(alive(enemy_id) for enemy_id in objective.defeat)
+        if objective.course:
+            index = self.course_index.get(objective_id, 0)
+            x, y = objective.course[index]
+            px, py = controller.position_m
+            if hypot(x - px, y - py) <= objective.course_radius_m:
+                index = self.course_index[objective_id] = index + 1
+            return index >= len(objective.course)
         if objective.reach is not None:
             return objective.distance_m(controller.position_m) == 0
         if objective.dash_then_boost:

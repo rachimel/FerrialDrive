@@ -132,6 +132,36 @@ class TrainingDirectorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             TrainingDirector(beats, start=len(beats))
 
+    def test_focus_line_freezes_combat_for_the_longer_of_line_and_tour(self):
+        director = TrainingDirector([
+            beat("cue", "목표", objective_start="move"),
+            beat("dialogue", "보이지?", display="auto", camera_focus="move"),
+            beat("dialogue", "가.", display="auto"),
+        ], focus_seconds=lambda objective: 10.0)
+        self.assertEqual((director.step.mode, director.step.objective), ("focus", "move"))
+        self.assertTrue(director.frozen)
+        self.assertFalse(director.blocking)
+        director.update(9.9)
+        self.assertEqual(director.step.mode, "focus")
+        director.update(.2)
+        self.assertEqual((director.step.mode, director.step.beat.text), ("auto", "가."))
+        self.assertFalse(director.frozen)
+
+    def test_unlocks_accumulate_and_scenes_without_unlocks_open_everything(self):
+        beats = [beat("dialogue", "부팅", display="auto"),
+                 beat("dialogue", "준비 완료.", display="auto", unlock=("core",)),
+                 beat("title_card", "T1", checkpoint="t1"),
+                 beat("narration", "표적", unlock=("ranged",)),
+                 beat("dialogue", "쏴.")]
+        director = TrainingDirector(beats)
+        self.assertEqual(director.unlocked, set())
+        director.update(60)
+        self.assertEqual(director.unlocked, {"core"})
+        director.advance()
+        self.assertEqual(director.unlocked, {"core", "ranged"})
+        self.assertEqual(TrainingDirector(beats, start=2).unlocked, {"core"})
+        self.assertEqual(TrainingDirector([beat("dialogue", "좋아.")]).unlocked, {"core", "ranged", "melee"})
+
     def test_invalid_time_is_rejected(self):
         director = TrainingDirector([beat("dialogue", "좋아.", display="auto")])
         for value in (-1, float("nan")):
@@ -154,7 +184,7 @@ class Scene04TrainingTests(unittest.TestCase):
             if step.mode == "adv":
                 shown.append(step.beat.text)
                 director.advance()
-            elif step.mode == "auto":
+            elif step.mode in ("auto", "focus"):
                 shown.append(step.beat.text)
                 director.update(60)
             else:
@@ -244,7 +274,11 @@ class TrainingBeatDataTests(unittest.TestCase):
     def test_training_fields_are_validated(self):
         valid = self.load({"kind": "cue", "text": "목표", "objective_start": "move", "display": "auto"})
         self.assertEqual(valid.scripts["ko"][0].objective_start, "move")
+        unlocked = self.load({"kind": "cue", "text": "목표", "unlock": ["core", "ranged"]})
+        self.assertEqual(unlocked.scripts["ko"][0].unlock, ("core", "ranged"))
         for row in ({"kind": "cue", "text": "x", "display": "popup"},
+                    {"kind": "cue", "text": "x", "unlock": ["ultimate"]},
+                    {"kind": "cue", "text": "x", "camera_focus": "move"},
                     {"kind": "cue", "text": "x", "objective_start": "Move"},
                     {"kind": "cue", "text": "x", "objective_start": "a", "objective_wait": "a"}):
             with self.subTest(row=row), self.assertRaises(ValueError):
