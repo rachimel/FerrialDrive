@@ -10,6 +10,7 @@ from .canvas import renderer_name
 from .gun_contact_instances import GunContactInstances
 from .index_buffers import quad_index_array
 from .pico_gun_hit_effects import PicoGunHitEffects
+from .pico_overdrive_blast import PicoOverdriveBlast
 
 
 CONTACT_CIRCLE = tuple((cos(tau * step / 24), sin(tau * step / 24)) for step in range(24))
@@ -100,6 +101,7 @@ class PicoGunEffects:
         self.flash_size_scale = 1
         self.texture = self.flash_texture = self.slash_texture = None
         self.hit_effects = None
+        self.overdrive_blasts = None
         self.contact_vertices = None
         self.contact_vertex_views = []
         self.contact_instances = None
@@ -122,6 +124,9 @@ class PicoGunEffects:
                 self.contact_instances = GunContactInstances(p)
             atlas = settings.get("hit_atlas_directory")
             self.hit_effects = PicoGunHitEffects(renderer, atlas_directory=Path(atlas) if atlas else None)
+            blast_atlas = settings.get("overdrive_blast_atlas_directory")
+            self.overdrive_blasts = PicoOverdriveBlast(
+                renderer, atlas_directory=Path(blast_atlas) if blast_atlas else None)
             if p.SDL_UpdateTexture(self.texture, None, pixels, 64 * 4) != 0:
                 raise RuntimeError("총탄 텍스처 전송 실패")
             if p.SDL_SetTextureBlendMode(self.texture, p.SDL_BLENDMODE_BLEND) != 0:
@@ -153,6 +158,9 @@ class PicoGunEffects:
         if self.hit_effects is not None:
             self.hit_effects.close()
             self.hit_effects = None
+        if self.overdrive_blasts is not None:
+            self.overdrive_blasts.close()
+            self.overdrive_blasts = None
         if self.contact_instances is not None:
             self.contact_instances.close()
             self.contact_instances = None
@@ -292,6 +300,8 @@ class PicoGunEffects:
         else:
             self._draw_contacts_sdl(camera, contact, energy_rgb)
         self.hit_effects.draw(camera, contact, energy_rgb)
+        # Overdrive 폭발은 직격 효과 위에 얹는다.
+        self.overdrive_blasts.draw(camera, contact)
 
     def _draw_contacts_sdl(self, camera, contact, energy_rgb):
         """명중점의 에너지 섬광과 금속 불똥을 한 묶음으로 가산 합성한다."""

@@ -12,7 +12,11 @@ from time import perf_counter
 from ferrial_drive.animation import PLAYER_MOTION_FPS
 from ferrial_drive.assets.directional import SCREEN_DIRECTIONS
 from ferrial_drive.combat.camera import LookAheadCamera
+from ferrial_drive.combat.assault_camera import AssaultCameraRig
 from ferrial_drive.combat.camera_impact import CameraImpact
+from ferrial_drive.combat.cinematic_blur import CinematicBlur, CinematicBlurSettings
+from ferrial_drive.combat.finisher_effects import FinisherEffects
+from ferrial_drive.combat.finisher_impact import FinisherImpact
 from ferrial_drive.combat.combat_clock import CombatClock
 from ferrial_drive.combat.counter_feedback import CounterFeedback, CounterFeedbackSettings
 from ferrial_drive.combat.alternate_loadout import TONFA_HIT_PHASE, TonfaCombo, step_progress
@@ -85,7 +89,7 @@ class MovementApplication:
                  record_directory=None, record_step=2, settings_file=None, mute=False, theme_file=None,
                  preview_frame=None, preview_control=None, preview_hidden=False,
                  mesh_catalog=None, mesh_texture_size=None, balance_overrides=None, ultimate_save=None,
-                 map_path=None):
+                 map_path=None, stream_frame=None, stream_control=None):
         self.config_path = Path(config_path).resolve()
         self.config = read_json(self.config_path)
         balance_overrides = balance_overrides or {}
@@ -109,6 +113,13 @@ class MovementApplication:
         self.ultimate_effects = None
         self.break_assault = None
         self.break_assault_settings = None
+        self.assault_rig = None
+        self.cinematic_blur = CinematicBlur(CinematicBlurSettings.from_config(
+            self.config.get("cinematic_motion_blur")))
+        self.finisher_impact = FinisherImpact()
+        self.finisher_effects = FinisherEffects(self.config.get("weapons", {}).get("contact_effects"))
+        self.finisher_slash_renderer = self.finisher_debris_renderer = None
+        self.finisher_impact_renderer = None
         self.swap_actions = SwapActions(self.config["swap_actions"]) if "swap_actions" in self.config else None
         self.sword_swap_trajectory = None
         self.akimbo_muzzle_tracks = None
@@ -151,6 +162,9 @@ class MovementApplication:
         self.preview_frame_path = Path(preview_frame) if preview_frame else None
         self.preview_control_path = Path(preview_control) if preview_control else None
         self.preview_hidden = preview_hidden
+        # 발표 페이지 실시간 화면·입력(live_stream.py). 지정하지 않으면 만들지 않는다.
+        self.stream_paths = (stream_frame, stream_control) if stream_frame or stream_control else None
+        self.live_stream = None
         self.preview_control_signature = None
         self.next_preview_frame = 0
         self.window_size = (self.config["window"]["width"], self.config["window"]["height"])
@@ -518,6 +532,10 @@ class MovementApplication:
         if self.ultimate:
             self.ultimate.reset_cast()
         self.action_effects.reset()
+        self.finisher_impact.reset()
+        self.finisher_effects.reset()
+        self.cinematic_blur.reset()
+        self.assault_rig = None
         if self.ultimate_effects:
             self.ultimate_effects.reset()
         self.ultimate_impact_frame = None
@@ -621,7 +639,10 @@ class MovementApplication:
         hit_x, hit_y = self.camera_impact.offset_pixels
         recoil_x, recoil_y = self.gun_recoil.offset_pixels
         dash_x, dash_y = self.dash_camera_kick.offset_pixels
-        self.camera.feedback_offset_pixels = hit_x + recoil_x + dash_x, hit_y + recoil_y + dash_y
+        assault_x, assault_y = (self.assault_rig.offset_pixels(self.break_assault.elapsed_seconds)
+                              if self.break_assault and self.assault_rig else (0, 0))
+        self.camera.feedback_offset_pixels = (hit_x + recoil_x + dash_x + assault_x,
+                                              hit_y + recoil_y + dash_y + assault_y)
 
     def trigger_camera_hit(self, strike_id, target_id):
         """표적 가까이의 실제 검끝 이동 방향을 화면 충격으로 전달한다."""
@@ -1106,7 +1127,8 @@ class MovementApplication:
         return flight.update(seconds, self.missile_targets(), Vec2(*self.controller.position_m),
                              Vec2(*self.controller.facing).normalized(Vec2(1, 0)), locked_target_id=locked,
                              energy_level=self.energy_level, overdrive=self.hud.state.overdrive,
-                             hit=self.apply_missile_hit)
+                             hit=self.apply_missile_hit,
+                             sound=self.sound_player.play if self.sound_player else None)
 
     def apply_missile_hit(self, target_id, damage):
         """폭발 한 번의 피해를 생존 적에게만 적용한다. 폭발 피해는 여러 틱으로 나눠 Break에 반영한다."""
@@ -1390,7 +1412,8 @@ class MovementApplication:
                     continue
                 self.mark_target_hit(target_id)
                 target = self.find_sword_target(target_id)
-                self.gun_contact.emit(impact.position, impact.direction, target.material, seed=shot_id)
+                self.gun_contact.emit(impact.position, impact.direction, target.material, seed=shot_id,
+                                      overdrive=overdrive or impact.explosion_damage > 0)
                 if self.sound_player and not impact.explosion_damage:
                     self.sound_player.play("gun_hit")
                     if target.material in ("metal", "steel"):
@@ -1403,8 +1426,6 @@ class MovementApplication:
                     self.hud.damage_target(target_id, impact.damage, carriers=carriers)
                     self.apply_break_impact(target_id, impact_kind)
                 if impact.explosion_damage:
-                    self.gun_contact.emit_explosion(impact.position,
-                        self.projection.project((impact.explosion_radius_m, impact.explosion_radius_m)), seed=shot_id)
                     if self.sound_player:
                         self.sound_player.play("gun_explosion")
                     for nearby in explosion_targets(impact, target, targets, self.projection):
@@ -1574,7 +1595,9 @@ class MovementApplication:
                 self.keys.clear()
                 self.release_attack()
                 return
-        if event.type == p.SDL_WINDOWEVENT and event.window_event == p.SDL_WINDOWEVENT_FOCUS_LOST:
+        # 실시간 발표 화면은 숨긴 창이라 포커스가 없어도 일시정지하지 않는다.
+        if (event.type == p.SDL_WINDOWEVENT and event.window_event == p.SDL_WINDOWEVENT_FOCUS_LOST
+                and not getattr(self, "stream_paths", None)):
             self.keys.clear()
             self.release_attack()
             self.paused = True
@@ -1604,7 +1627,9 @@ class MovementApplication:
                                     p.SDLK_F8: "absorb", p.SDLK_F9: "dash",
                                     p.SDLK_t: "toggle_target", p.SDLK_b: "dialogue", p.SDLK_4: "level"})
                     if self.break_assault_settings:
-                        actions.update({p.SDLK_c: "break_assault", p.SDLK_F11: "practice_break"})
+                        actions[p.SDLK_F11] = "practice_break"
+                if self.break_assault_settings:
+                    actions[p.SDLK_c] = "break_assault"
                 if event.key in actions:
                     self.perform_hud_action(actions[event.key])
                     self.energy_level = self.hud.state.energy_level
@@ -1656,58 +1681,80 @@ class MovementApplication:
             self.attack_held = True
             self.request_primary_attack()
 
+    def apply_input_entry(self, entry):
+        """사전 지정 입력 한 항목을 적용한다. 스크립트와 발표 실시간 연출이 함께 쓴다."""
+        if entry.get("reset"):
+            self.reset()
+        if "keys" in entry:
+            self.keys = set(entry["keys"])
+        if "mouse" in entry:
+            self.mouse = tuple(entry["mouse"])
+        if "paused" in entry:
+            self.paused = entry["paused"]
+            self.keys.clear()
+            self.release_attack()
+        if "interpolation" in entry:
+            self.interpolation_enabled = entry["interpolation"]
+        if "part_renderer" in entry:
+            self.part_step_directions = not bool(entry["part_renderer"])
+        if "player_mesh_groups" in entry:
+            self.player_mesh_groups.update(entry["player_mesh_groups"])
+        # 화면 캡처용: 교전 테스트 상단의 남은 적·단축키 띠를 끄거나 켠다.
+        if "test_status" in entry and getattr(self, "encounter_view", None) is not None:
+            self.encounter_view.show_test_status = bool(entry["test_status"])
+        if self.hud and "ui_action" in entry:
+            self.perform_hud_action(entry["ui_action"])
+        # 원하는 무기 종류("melee"/"ranged")가 아니면 스왑한다. 공격 중이라 막혀도 반복 지정하면 다음 시도에서 바뀐다.
+        if self.hud and entry.get("weapon") in ("melee", "ranged") and self.hud.state.hud.active_weapon_kind != entry["weapon"]:
+            self.perform_hud_action("swap")
+        if self.hud and "scene" in entry:
+            self.hud.scene = entry["scene"]
+            self.keys.clear()
+            self.release_attack()
+        if "energy_level" in entry:
+            self.set_energy_level(entry["energy_level"])
+        if self.hud and "aiming" in entry:
+            self.hud.aiming = bool(entry["aiming"])
+        if entry.get("capture"):
+            name = entry["capture"]
+            if not self.report_path or Path(name).name != name:
+                raise ValueError("검토 캡처에는 --report와 파일 이름이 필요하다.")
+            self.pending_capture = self.report_path.parent / "frames" / name
+        if "attack_held" in entry:
+            self.attack_held = entry["attack_held"]
+            if not self.attack_held:
+                self.release_attack()
+        if entry.get("boost") and not self.paused and not self.casting_ultimate and not self.break_assault:
+            (self.combat or self.controller).request_boost(self.movement(), self.aim())
+        if entry.get("attack") and not self.paused and not (self.hud and self.hud.blocking) and self.combat:
+            self.request_primary_attack()
+
     def update(self, delta_seconds):
         self.apply_preview_control()
+        if getattr(self, "stream_paths", None) and self.live_stream is None:
+            from ferrial_drive.combat.live_stream import LiveStream
+            self.live_stream = LiveStream(self.pico, *self.stream_paths)
         self.sync_damage_display()
         self.frame += 1
         scripted = (self._script_frames.get(self.frame, ()) if self.script is self._script_source
                     else (entry for entry in self.script if entry["frame"] == self.frame))
         for entry in scripted:
-            if entry.get("reset"):
-                self.reset()
-            if "keys" in entry:
-                self.keys = set(entry["keys"])
-            if "mouse" in entry:
-                self.mouse = tuple(entry["mouse"])
-            if "paused" in entry:
-                self.paused = entry["paused"]
-                self.keys.clear()
-                self.release_attack()
-            if "interpolation" in entry:
-                self.interpolation_enabled = entry["interpolation"]
-            if "part_renderer" in entry:
-                self.part_step_directions = not bool(entry["part_renderer"])
-            if "player_mesh_groups" in entry:
-                self.player_mesh_groups.update(entry["player_mesh_groups"])
-            if self.hud and "ui_action" in entry:
-                self.perform_hud_action(entry["ui_action"])
-            if self.hud and "scene" in entry:
-                self.hud.scene = entry["scene"]
-                self.keys.clear()
-                self.release_attack()
-            if "energy_level" in entry:
-                self.set_energy_level(entry["energy_level"])
-            if self.hud and "aiming" in entry:
-                self.hud.aiming = bool(entry["aiming"])
-            if entry.get("capture"):
-                name = entry["capture"]
-                if not self.report_path or Path(name).name != name:
-                    raise ValueError("검토 캡처에는 --report와 파일 이름이 필요하다.")
-                self.pending_capture = self.report_path.parent / "frames" / name
-            if "attack_held" in entry:
-                self.attack_held = entry["attack_held"]
-                if not self.attack_held:
-                    self.release_attack()
-            if entry.get("boost") and not self.paused and not self.casting_ultimate and not self.break_assault:
-                (self.combat or self.controller).request_boost(self.movement(), self.aim())
-            if entry.get("attack") and not self.paused and not (self.hud and self.hud.blocking) and self.combat:
-                self.request_primary_attack()
+            self.apply_input_entry(entry)
+        if getattr(self, "live_stream", None):
+            self.live_stream.poll_input(self.frame)
+            if self.live_stream.orphaned():
+                self.running = False
+                return
+            for entry in self.live_stream.due_entries(self.frame):
+                self.apply_input_entry(entry)
         # 사전 지정 입력 검증은 렌더 속도와 독립된 60Hz다. 일반 조작은 실제 경과 시간을 쓴다.
         dt = 1 / 60 if self.script else min(delta_seconds, 0.1)
         if not self.paused and not (self.hud and self.hud.blocking):
             self.gun_contact.update(dt)
             self.hit_shockwaves.update(dt)
             self.action_effects.update(dt)
+            self.finisher_impact.update(dt)
+            self.finisher_effects.update(dt)
             if self.ultimate_effects:
                 self.ultimate_effects.update(dt)
         casting = self.casting_ultimate
@@ -1751,7 +1798,9 @@ class MovementApplication:
         if casting:
             ultimate_hits = self.move_ultimate(dt)
         elif assault:
+            previous_assault_seconds = assault.elapsed_seconds
             assault_hits = assault.advance(dt)
+            self.carry_assault_target(assault, previous_assault_seconds)
             position = assault.position_at(assault.elapsed_seconds)
             self.controller.move_action((position.x, position.y), dt)
             self.controller.facing = (assault.direction.x, assault.direction.y)
@@ -1809,7 +1858,7 @@ class MovementApplication:
         elif self.counter_feedback.framing and not (casting or assault):
             self.frame_counter(real_dt, zoom)
         elif assault:
-            self.frame_assault(assault, dt)
+            self.frame_assault(assault, real_dt)
         elif cast and cast.sheath_progress is not None:
             left, top, width, height = self.player_world_bounds()
             center = left + width / 2, top + height / 2
@@ -1842,6 +1891,7 @@ class MovementApplication:
             amplitude = self.dash_camera_kick.amplitude_pixels * (0.65 if movement_state == "run" else 1)
             self.dash_camera_kick.trigger(self.frame, (-dx, -dy), amplitude_pixels=amplitude)
         self.sync_camera_feedback()
+        self.track_cinematic_blur()
         if self.sword_effects:
             steps = self.combat.attack_steps if self.combat else []
             # 공격 위상은 가속된 steps를 따르고, 효과의 생성 시각·수명은 실제 초를 쓴다.
@@ -1936,6 +1986,9 @@ class MovementApplication:
         if assault and (self.controller.health.current <= 0 or assault.elapsed_seconds >= assault.settings.duration_seconds):
             self.break_assault = None
             self.release_attack()
+
+    def carry_assault_target(self, cast, previous_seconds):
+        """피니셔가 주 대상을 옮기는 연결점. 정지 표적 훈련장에는 없다."""
 
     def finish_assault_effects(self, cast):
         """피니셔 여운 연출의 연결점. 정지 표적 훈련장에는 없다."""
@@ -2089,12 +2142,82 @@ class MovementApplication:
                            focus_world=focus, quick_frame=True)
 
     def frame_assault(self, assault, real_seconds):
-        """피니셔는 플레이어와 주 대상 사이를 단계별로 확대하고, 결정타 뒤에는 대상 자리를 남긴다."""
-        focus = assault.target_ground_m
-        self.camera.update(self.projection.project(self.controller.position_m), None, real_seconds,
-                           target_zoom=assault.settings.zoom_at(assault.elapsed_seconds),
-                           focus_world=None if focus is None else self.projection.project((focus.x, focus.y)),
-                           quick_frame=True)
+        """피니셔 전용 시간표로 잡는다. 결정타 뒤에는 날아가는 대상을 따라간다."""
+        rig = self.assault_rig
+        if rig is None:
+            return
+        rig.advance(real_seconds)
+        player = self.projection.project(self.controller.position_m)
+        ground = assault.target_ground_m
+        target = player if ground is None else self.projection.project((ground.x, ground.y))
+        lead = self.projection.project((assault.direction.x, assault.direction.y))
+        rig.frame(self.camera, player, target, lead, assault.elapsed_seconds, real_seconds)
+
+    def draw_finisher_effects(self):
+        """피니셔 전용 접촉 불꽃, 검광 뒤층, 금속 파편, 검광 앞층. 그리기 코드만 공용 렌더러를 쓴다."""
+        effects = self.finisher_effects
+        if self.gun_renderer is not None and effects.contact_active:
+            self.gun_renderer.draw_contacts(self.camera, effects.contact,
+                                            self.renderer.rgba(self.current_energy_color())[:3])
+        if not (effects.slashes.items or effects.debris.pieces):
+            return
+        if self.finisher_slash_renderer is None:
+            from ferrial_drive.rendering.pico_finisher_slash import PicoFinisherSlash
+            from ferrial_drive.rendering.pico_metal_debris import PicoMetalDebris
+            self.finisher_slash_renderer = PicoFinisherSlash(self.renderer)
+            self.finisher_debris_renderer = PicoMetalDebris(self.renderer)
+        slashes = self.finisher_slash_renderer
+        slashes.prepare(self.camera, effects.slashes.items, effects.time_seconds)
+        slashes.draw_back()
+        self.finisher_debris_renderer.draw(self.camera, effects.debris, effects.time_seconds)
+        slashes.draw_front()
+
+    def track_cinematic_blur(self):
+        self.cinematic_blur.track(self.camera.position, self.camera.zoom, self.camera.feedback_offset_pixels,
+                                  active=bool(self.break_assault or self.casting_ultimate))
+
+    def world_blur_filter(self):
+        """연출 중에는 카메라 워킹과 충격파의 블러를, 그 밖에는 이동 블러를 월드에만 건다."""
+        if not self.hud:
+            return nullcontext()
+        view = self.hud.view
+        enabled = not self.paused and self.hud.scene == "combat"
+        if enabled and view.config.data["v2"].get("camera_motion_blur", {}).get("enabled", False):
+            burst = self.finisher_impact.burst
+            request = self.cinematic_blur.request(
+                (self.window_size[0] / 2, self.window_size[1] / 2),
+                None if burst is None else self.finisher_impact.age_seconds,
+                None if burst is None else self.camera.world_to_screen(burst.ground))
+            if request is not None:
+                displacement, zoom_amount, center = request
+                return view.renderer.directional_blur(
+                    Rect(0, 0, *self.window_size), displacement, 1.0, self.cinematic_blur.settings.samples,
+                    zoom_amount=zoom_amount, zoom_center=center)
+        return view.world_motion_blur(self.camera.velocity_pixels_per_second,
+                                      enabled=enabled and self.ultimate_impact_frame is None)
+
+    def finisher_renderer(self):
+        if self.finisher_impact_renderer is None:
+            from ferrial_drive.rendering.pico_finisher_impact import PicoFinisherImpact
+            self.finisher_impact_renderer = PicoFinisherImpact(self.renderer)
+        return self.finisher_impact_renderer
+
+    def draw_finisher_impact(self):
+        """결정타 강조선은 월드의 모션 블러 밖, HUD 아래에 그린다."""
+        if not self.finisher_impact.active or (self.hud and self.hud.scene != "combat"):
+            return
+        self.finisher_renderer().draw(self.camera, self.finisher_impact)
+
+    def draw_assault_letterbox(self):
+        """HUD 아래, 전투 화면 위의 반투명 영화식 띠."""
+        cast = self.break_assault
+        if cast is None or self.assault_rig is None:
+            return
+        settings = self.assault_rig.settings
+        band = self.window_size[1] * settings.letterbox_at(cast.elapsed_seconds, cast.settings.duration_seconds)
+        if band >= 1:
+            self.finisher_renderer().draw_letterbox(self.window_size, band, settings.letterbox_opacity,
+                                                    settings.letterbox_solid_ratio)
 
     def update_stopped_frame(self, real_seconds):
         """타격 정지 프레임. 전투는 그대로 두고 카메라와 화면 충격만 진행한다."""
@@ -2106,6 +2229,7 @@ class MovementApplication:
             self.frame_counter(real_seconds, zoom)
         self.camera_impact.update(real_seconds)
         self.sync_camera_feedback()
+        self.track_cinematic_blur()
         self.update_hud(0)
 
     def start_counter_feedback(self, hit):
@@ -2344,6 +2468,7 @@ class MovementApplication:
             self.gun_renderer.draw_contacts(self.camera, self.gun_contact, r.rgba(self.current_energy_color())[:3])
         if self.shockwave_renderer and (self.hit_shockwaves.debris.pieces or self.hit_shockwaves.sword_bursts.items):
             self.shockwave_renderer.draw_overlay(self.camera, self.hit_shockwaves)
+        self.draw_finisher_effects()
         if self.sword_effects:
             self.sword_renderer.draw_contacts(self.sword_effects, self.camera, self.shockwave_color())
     def draw(self):
@@ -2372,16 +2497,15 @@ class MovementApplication:
     def draw_scene(self, *, preview_due=False):
         width, height = self.window_size
         preview_renderer = None
-        world_filter = (self.hud.view.world_motion_blur(self.camera.velocity_pixels_per_second,
-                                                       enabled=not self.paused and self.hud.scene == "combat"
-                                                       and self.ultimate_impact_frame is None)
-                        if self.hud else nullcontext())
+        world_filter = self.world_blur_filter()
         world_aa = (self.world_smaa.frame(self.renderer)
                     if self.world_smaa is not None and self.game_settings.upscale_aa == "smaa" else nullcontext())
         with world_aa, world_filter:
             x, y = self.draw_world()
         if not self.paused and (self.hud is None or self.hud.scene == "combat"):
             self.movement_vignette.draw(self.renderer)
+        self.draw_finisher_impact()
+        self.draw_assault_letterbox()
         if self.hud:
             if self.shockwave_renderer and self.hud.collecting_orbs and self.hud.scene == "combat":
                 self.shockwave_renderer.energy_particles.draw_collecting(self.camera, self.hud.collecting_orbs)
@@ -2426,6 +2550,8 @@ class MovementApplication:
                 metadata_temporary.replace(metadata_path)
             except PermissionError:
                 pass
+        if getattr(self, "live_stream", None):
+            self.live_stream.submit(self.window_size)
         if self.record_directory and self.frame % self.record_step == 0:
             area = self.pico.SDL_Rect(max(0, min(width - 440, round(x) - 220)),
                                       max(0, min(height - 340, round(y) - 260)), 440, 340)
@@ -2496,6 +2622,8 @@ class MovementApplication:
                      self.overdrive_screen, self.world_smaa, self.sound_player, self.gun_renderer, self.sword_renderer,
                      self.ground_effect_renderer, self.ground, self.hud or self.renderer)
         with ExitStack() as cleanup:
+            if getattr(self, "live_stream", None):
+                cleanup.callback(self.live_stream.close)
             if self.profile_path:
                 cleanup.callback(self.timings.write_json, self.profile_path)
             for resource in reversed(resources):

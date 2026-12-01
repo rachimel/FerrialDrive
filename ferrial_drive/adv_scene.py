@@ -13,6 +13,11 @@ DEFAULT_ADV_AUTO_SPEED = "normal"
 ADV_DIALOGUE_FONTS = {"suite": "SUITE", "s_core_dream": "S-Core Dream"}
 ADV_DIALOGUE_FONT_SIZE_RANGE = (18, 64)
 ADV_OPENING_EFFECTS = (None, "tv_news")
+# 맵 훈련에서 항목을 띄울 곳. 빈 값은 종류별 기본값이다. 일반 ADV 재생은 이 값을 쓰지 않는다.
+ADV_BEAT_DISPLAYS = ("", "adv", "auto", "none")
+# 맵 훈련에서 단계별로 여는 교전 기능: 기본(HP·에너지·대시 표시와 이동), 원거리 무기, 근접 무기,
+# 가드(X로 켜고 끔, 켜 두면 자동 방어), 카운터(안내만), Break Assault, Overdrive(R)
+TRAINING_UNLOCKS = ("core", "ranged", "melee", "guard", "counter", "assault", "overdrive")
 
 
 @dataclass(frozen=True)
@@ -21,6 +26,17 @@ class AdvBeat:
     text: str
     speaker: str = ""
     when: str = ""
+    # 아래 필드는 맵 훈련(TrainingDirector)에서만 쓴다.
+    display: str = ""
+    objective_start: str = ""
+    objective_wait: str = ""
+    objective_retry: str = ""
+    # 맵 훈련이 이 항목에 오면 자동 저장하고, 불러오면 이 항목부터 시작한다.
+    checkpoint: str = ""
+    # 맵 훈련이 이 항목에 오면 여는 교전 기능(TRAINING_UNLOCKS). 씬에 하나라도 있으면 열기 전까지 숨기고 막는다.
+    unlock: tuple = ()
+    # 이 자동 진행 항목을 띄우는 동안 교전을 멈추고 카메라가 이 목표의 위치를 차례로 비춘다.
+    camera_focus: str = ""
 
 
 @dataclass(frozen=True)
@@ -91,13 +107,21 @@ class AdvScene:
         document = json.loads(path.read_text(encoding="utf-8"))
         scripts = {}
         for language, rows in document["scripts"].items():
-            beats = tuple(AdvBeat(**row) for row in rows)
+            beats = tuple(AdvBeat(**{**row, "unlock": tuple(row["unlock"])} if isinstance(row.get("unlock"), list)
+                                  else row) for row in rows)
             if not beats or any(
                 beat.kind not in {"cue", "title_card", "narration", "quote", "dialogue"}
                 or not isinstance(beat.text, str) or not beat.text.strip()
                 or not isinstance(beat.speaker, str)
                 or not isinstance(beat.when, str)
                 or (beat.when and not re.fullmatch(r"[a-z0-9_]+", beat.when))
+                or beat.display not in ADV_BEAT_DISPLAYS
+                or any(not isinstance(value, str) or (value and not re.fullmatch(r"[a-z0-9_]+", value))
+                       for value in (beat.objective_start, beat.objective_wait, beat.objective_retry,
+                                     beat.checkpoint, beat.camera_focus))
+                or type(beat.unlock) is not tuple or not set(beat.unlock) <= set(TRAINING_UNLOCKS)
+                or (beat.camera_focus and beat.display != "auto")
+                or sum(map(bool, (beat.objective_start, beat.objective_wait, beat.objective_retry))) > 1
                 or (beat.kind == "dialogue" and not beat.speaker.strip())
                 # 제목 카드는 줄바꿈으로 나눈 각 줄이 비어 있으면 안 된다.
                 or (beat.kind == "title_card" and not all(line.strip() for line in beat.text.split("\n")))

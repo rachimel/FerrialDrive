@@ -1,6 +1,7 @@
 """총탄 직격 한 번의 섬광·화염·먼지·불꽃 모양을 정한다. 판정·렌더링과 독립이다.
 
 평타와 강타를 구분한다. 강타만 화염·지면 빛·2차 섬광·파면과 둥근 먼지를 낸다.
+Overdrive는 에너지 폭발이 주역이라 2차 섬광을 빼고 불꽃 소나기와 도탄을 덜어낸다.
 길이·속도의 단위는 월드 픽셀, 각도는 라디안, 시간은 초다.
 """
 
@@ -16,6 +17,9 @@ ACCENT_MAX_HITS = 5
 ACCENT_CHANCE = .45
 # 샷건처럼 한 순간에 여러 발이 맞아도 화염이 몰리지 않게 하는 간격
 ACCENT_MIN_SECONDS = .12
+# Overdrive 직격에 남기는 불꽃 소나기(강타, 평타)와 도탄 수
+OVERDRIVE_ACCENT_SHOWER, OVERDRIVE_NORMAL_SHOWER = 10, 3
+OVERDRIVE_RICOCHETS = 2
 
 
 @dataclass(frozen=True)
@@ -32,6 +36,7 @@ class GunHit:
     puffs: tuple            # (오프셋 x, y, 각, 속도, 반경, 시작 회전, 회전 속도)
     pops: tuple             # (지연, x, y, 회전, 크기)
     shower: tuple           # (각, 속도, 초기 상승, 수명, 폭)
+    overdrive: bool = False  # 화염·먼지를 Overdrive 색으로 그린다.
 
 
 class GunHitSpawner:
@@ -55,7 +60,7 @@ class GunHitSpawner:
         self.last_accent_seconds = now_seconds
         return True
 
-    def spawn(self, position, direction, now_seconds):
+    def spawn(self, position, direction, now_seconds, *, overdrive=False):
         """direction은 정규화한 탄 진행 방향이다."""
         rng = self.random
         back = atan2(-direction.y, -direction.x)
@@ -86,5 +91,9 @@ class GunHitSpawner:
             shower.append((angle, rng.uniform(260, 900), rng.uniform(-240, 60), rng.uniform(.16, .42),
                            rng.uniform(1.1, 2.4)))
         size = rng.uniform(.82, 1.18) * (1.34 if accent else 1)
+        if overdrive:
+            # 난수 순서를 평상시와 같게 두려고 모두 뽑은 뒤 덜어낸다.
+            shower = shower[:OVERDRIVE_ACCENT_SHOWER if accent else OVERDRIVE_NORMAL_SHOWER]
+            ricochets, pops = ricochets[:OVERDRIVE_RICOCHETS], ()
         return GunHit((position.x, position.y), (x, y), back, now_seconds, size, accent, rng.uniform(0, tau),
-                      tuple(spikes), tuple(ricochets), puffs, pops, tuple(shower))
+                      tuple(spikes), tuple(ricochets), puffs, pops, tuple(shower), overdrive)

@@ -1,0 +1,210 @@
+"""튜토리얼 맵 훈련 진행의 목표 판정·문 명령·패널 문구를 확인한다."""
+
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+
+from ferrial_drive.adv_scene import AdvScene
+from ferrial_drive.level.layout import load_layout
+from ferrial_drive.level.training_run import TrainingRun, load_training_checkpoints, load_training_objectives
+
+ROOT = Path(__file__).resolve().parents[2]
+MAP = ROOT / "game/tutorial_map.json"
+SCENE = AdvScene.load(ROOT / "docs/tutorial/scene_04.json")
+
+
+def controller(position, *, dash=False, boost=0.0):
+    return SimpleNamespace(position_m=position, strong_dash=dash, state="dash" if dash else "idle",
+                           boost_remaining_seconds=boost)
+
+
+class TrainingRunTests(unittest.TestCase):
+    def setUp(self):
+        layout = load_layout(MAP)
+        self.objectives = load_training_objectives(MAP, [gate.gate_id for gate in layout.gates])
+        self.start = layout.player_start
+        self.run = TrainingRun(SCENE.scripts["ko"], self.objectives, "ko")
+
+    def skip_dialogue(self, position, **state):
+        """ADV 대화는 넘기고 자동 대사는 시간을 흘려, 목표 대기나 끝에서 멈춘다."""
+        for _ in range(200):
+            step = self.run.director.step
+            if step.mode == "adv":
+                self.run.advance()
+            elif step.mode in ("auto", "brief", "focus"):
+                self.run.update(30, controller(position, **state))
+            else:
+                return step
+
+    def test_every_scene_objective_has_settings_in_both_languages(self):
+        used = {beat.objective_start or beat.objective_wait for beat in SCENE.scripts["ko"]} - {""}
+        self.assertLessEqual(used, set(self.objectives))
+        for objective in self.objectives.values():
+            self.assertTrue(objective.text["ko"] and objective.text["en"])
+
+    def test_training01_shows_the_course_then_completes_it_in_order(self):
+        # 이동 목표를 시작하면 카메라가 코스를 비추는 동안 교전을 멈춘다.
+        for _ in range(50):
+            if self.run.director.step.mode == "focus":
+                break
+            self.run.advance() if self.run.director.step.mode == "adv" else self.run.update(30, controller(self.start))
+        course = self.objectives["move_marker"].course
+        self.assertEqual(len(course), 3)
+        self.assertEqual(self.run.focus_points(), course)
+        self.assertEqual(self.run.course_markers()[0][:2], (course, 0))
+        step = self.skip_dialogue(self.start)
+        self.assertEqual((step.mode, step.objective), ("wait", "move_marker"))
+        self.assertEqual(self.run.focus_points(), ())
+        self.assertEqual(self.run.pop_gate_commands(), [])
+        text, distance = self.run.panel(self.start)
+        self.assertEqual(text, "지정된 위치로 이동")
+        self.assertGreater(distance, 10)
+        # 순서를 건너뛴 지점은 인정하지 않는다.
+        self.run.update(1 / 60, controller(course[1]))
+        self.assertEqual(self.run.course_markers()[0][1], 0)
+        for index, point in enumerate(course):
+            self.assertNotIn("move_marker", self.run.director.completed)
+            self.run.update(1 / 60, controller(point))
+        self.assertIn("move_marker", self.run.director.completed)
+        self.assertEqual(self.run.pop_gate_commands(), [("gate_start", True)])
+        inside = course[-1]
+
+        step = self.skip_dialogue(inside)
+        self.assertEqual((step.mode, step.objective), ("wait", "dash"))
+        self.assertEqual(self.run.panel(inside)[0], "닫히는 문을 대시로 통과")
+        # 대시 목표가 진행되는 동안 통로의 문 세 개가 시간차로 여닫힌다.
+        dash_gates = ("gate_dash_1", "gate_dash_2", "gate_dash_3")
+        self.run.update(0.0, controller(inside))
+        commands = self.run.pop_gate_commands()
+        self.assertEqual(commands, [("gate_dash_1", True), ("gate_dash_2", False), ("gate_dash_3", False)])
+        self.assertTrue({gate for gate, _ in commands} <= set(dash_gates))
+        self.run.update(1.5, controller(inside))
+        self.assertIn(("gate_dash_1", False), self.run.pop_gate_commands())
+        # 통로 끝에 닿으면 끝나고 문을 모두 열어 둔다. 이후로는 여닫지 않는다.
+        self.run.update(1 / 60, controller(self.objectives["dash"].course[0]))
+        self.assertIn("dash", self.run.director.completed)
+        self.assertEqual(self.run.pop_gate_commands(),
+                         [(gate, True) for gate in (*dash_gates, "gate_training_entry")])
+        self.run.update(3.0, controller(inside))
+        self.assertEqual(self.run.pop_gate_commands(), [])
+
+        # 표적 판정은 실행부가 알린다. 그 전까지 사격 훈련에서 기다린다.
+        step = self.skip_dialogue(inside)
+        self.assertEqual((step.mode, step.objective), ("wait", "gun_targets"))
+        self.run.complete("gun_targets")
+        self.assertNotEqual(self.run.director.step.objective, "gun_targets")
+
+    def reach_wait(self, objective, alive=lambda enemy_id: True):
+        """앞선 목표를 모두 끝내고 `objective` 대기까지 간다."""
+        position = self.start
+        for _ in range(50):
+            step = self.skip_dialogue(position)
+            if step.objective == objective:
+                return step
+            self.run.complete(step.objective)
+        self.fail(f"{objective} 대기에 도달하지 못했다.")
+
+    def test_targets_complete_when_all_are_down(self):
+        self.reach_wait("gun_targets")
+        down = {"G1", "G2", "G3"}
+        self.run.update(1 / 60, controller(self.start), lambda enemy_id: enemy_id not in down)
+        self.assertNotIn("gun_targets", self.run.director.completed)
+        down.add("G4")
+        self.run.update(1 / 60, controller(self.start), lambda enemy_id: enemy_id not in down)
+        self.assertIn("gun_targets", self.run.director.completed)
+
+    def test_drone_engages_at_defense_and_events_count_only_while_active(self):
+        self.reach_wait("melee_targets")
+        self.run.pop_engage_commands()
+        self.run.notify("counter", "D1")  # 카운터 훈련 전의 반격은 인정하지 않는다.
+        self.run.complete("melee_targets")
+        step = self.skip_dialogue(self.start)
+        self.assertEqual(step.objective, "defense")
+        self.assertEqual(self.run.pop_engage_commands(), ["D1"])
+        self.assertTrue(self.run.wants("defense"))
+        self.run.notify("defense", "G1")  # 다른 적의 사건은 인정하지 않는다.
+        self.assertNotIn("defense", self.run.director.completed)
+        self.run.notify("defense", "D1", success=False)
+        self.assertIn("defense", self.run.director.completed)
+        self.assertNotIn("counter", self.run.director.completed)
+        texts = []
+        for _ in range(20):
+            step = self.run.director.step
+            if step.mode != "adv":
+                break
+            texts.append(step.beat.text)
+            self.run.advance()
+        self.assertIn("봤는데 왜 맞아?", texts)
+        self.assertNotIn("좋아. 공격은 제대로 읽었네.", texts)
+
+    def play_defense(self, results):
+        """방어 결과를 차례로 알리고, 방어 단계를 벗어날 때까지 본 ADV 대사를 반환한다."""
+        self.reach_wait("defense")
+        results, texts = list(results), []
+        for _ in range(300):
+            step = self.run.director.step
+            if step.mode == "adv":
+                texts.append(step.beat.text)
+                self.run.advance()
+            elif step.mode in ("auto", "brief"):
+                self.run.update(30, controller(self.start))
+            elif step.objective == "defense":
+                self.assertTrue(self.run.wants("defense"))
+                self.run.notify("defense", "D1", success=results.pop(0))
+            else:
+                break
+        self.assertEqual(results, [])
+        self.assertEqual(self.run.director.step.objective, "break")
+        return texts
+
+    def test_failed_defense_repeats_until_success(self):
+        texts = self.play_defense([False, False, True])
+        self.assertEqual(texts.count("봤는데 왜 맞아?"), 2)
+        self.assertEqual(texts.count("다시."), 2)
+        # 다시 해서 성공하면 첫 시도 칭찬은 하지 않는다.
+        self.assertNotIn("좋아. 공격은 제대로 읽었네.", texts)
+        self.assertIn("defense", self.run.director.retried)
+        self.assertEqual(self.run.panel(self.start)[0], "드론의 자세 무너뜨리기")
+
+    def test_first_try_defense_is_praised_without_retry(self):
+        texts = self.play_defense([True])
+        self.assertIn("좋아. 공격은 제대로 읽었네.", texts)
+        self.assertNotIn("다시.", texts)
+
+    def test_checkpoint_start_restores_earlier_results(self):
+        beats = SCENE.scripts["ko"]
+        start = next(index for index, beat in enumerate(beats) if beat.checkpoint == "training_03")
+        run = TrainingRun(beats, self.objectives, "ko", start=start)
+        self.assertEqual(run.start_checkpoint, "training_03")
+        self.assertEqual(set(run.restore_gates), {"gate_start", "gate_dash_1", "gate_dash_2", "gate_dash_3",
+                                                  "gate_training_entry"})
+        self.assertEqual(run.director.unlocked, {"core", "ranged", "melee"})
+        self.assertEqual(set(run.restore_defeated), {"G1", "G2", "G3", "G4", "M1", "M2", "M3", "M4"})
+        self.assertEqual(run.director.step.beat.text.split(chr(10)), ["TRAINING 03", "DEFENSIVE CONTROL"])
+        self.assertEqual(run.pop_checkpoints(), [])
+        self.assertIn("training_03", load_training_checkpoints(MAP))
+        fresh = TrainingRun(beats, self.objectives, "ko")
+        self.assertEqual((fresh.start_checkpoint, fresh.restore_gates, fresh.restore_defeated), ("", (), ()))
+
+    def test_every_training_title_card_is_a_checkpoint(self):
+        for language in ("ko", "en"):
+            names = [beat.checkpoint for beat in SCENE.scripts[language] if beat.checkpoint]
+            self.assertEqual(names, ["training_01", "training_02", "training_03"])
+            for beat in SCENE.scripts[language]:
+                if beat.checkpoint:
+                    self.assertEqual((beat.kind, beat.when), ("title_card", ""))
+
+    def test_adv_dialogue_freezes_time(self):
+        self.assertEqual(self.run.director.step.mode, "adv")
+        beat = self.run.director.step.beat
+        self.run.update(100, controller(self.start))
+        self.assertIs(self.run.director.step.beat, beat)
+
+    def test_english_panel_text(self):
+        self.run = TrainingRun(SCENE.scripts["en"], self.objectives, "en")
+        self.skip_dialogue(self.start)
+        self.assertEqual(self.run.panel(self.start)[0], "Move to the marked point")
+
+
+if __name__ == "__main__":
+    unittest.main()

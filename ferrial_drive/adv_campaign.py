@@ -14,6 +14,8 @@ class AdvRoute:
     next_scene: str | None = None
     encounter: str | None = None
     on_defeat: str | None = None
+    # "map_training"이면 ADV 대신 튜토리얼 맵에서 씬을 플레이한다.
+    stage: str | None = None
 
 
 class AdvCampaign:
@@ -33,7 +35,7 @@ class AdvCampaign:
             if set(scene.scripts) != {"ko", "en"} or type(scene.revision) is not int or scene.revision < 1:
                 raise ValueError(f"ADV 씬 언어 또는 판본 오류: {scene.scene_id}")
             self.routes[scene.scene_id] = AdvRoute(scene, entry.get("next"), entry.get("encounter"),
-                                                    entry.get("on_defeat"))
+                                                    entry.get("on_defeat"), entry.get("stage"))
         if self.start not in self.routes:
             raise ValueError("ADV 시작 씬이 없다.")
         for route in self.routes.values():
@@ -41,7 +43,9 @@ class AdvCampaign:
                 raise ValueError(f"ADV 연결 대상이 없다: {route.scene.scene_id}")
             if route.encounter not in (None, "training") or (route.encounter and not route.next_scene):
                 raise ValueError(f"ADV 전투 연결 오류: {route.scene.scene_id}")
-            if route.on_defeat and not route.encounter:
+            if route.stage not in (None, "map_training") or (route.stage and route.encounter):
+                raise ValueError(f"ADV 맵 훈련 연결 오류: {route.scene.scene_id}")
+            if route.on_defeat and not (route.encounter or route.stage):
                 raise ValueError(f"ADV 패배 연결에 전투가 없다: {route.scene.scene_id}")
 
     @property

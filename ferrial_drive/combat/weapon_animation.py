@@ -75,6 +75,17 @@ class WeaponAnimation:
         self.aim_transition = None
         return True
 
+    def equip(self, kind):
+        """전환 동작 없이 바로 장착한다. 진행 중인 전환도 대체한다."""
+        if kind not in ("melee", "ranged"):
+            raise ValueError("근접·원거리 무기만 지원한다.")
+        self.kind = self.target_kind = kind
+        self.queue = []
+        self.queue_speed = None
+        self.elapsed_seconds = 0.0
+        self.aiming = False
+        self.aim_transition = None
+
     def update(self, seconds, durations, *, aiming=False, state="idle", animation_speed=1):
         if not isfinite(seconds) or seconds < 0 or not isfinite(animation_speed) or animation_speed <= 0:
             raise ValueError("갱신 시간은 0 이상 초, 재생 배율은 양수다.")

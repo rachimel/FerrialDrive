@@ -1,6 +1,7 @@
 """Combat Test v1.5 · 소형·중형·인간형 교전
 기존 이동·검·기관단총·록온·HUD에 소형 22기·중형 6기·인간형 2기의 전투를 연결한다.
 WASD 이동, Shift 대시, Space 부스트, 좌클릭 공격, E/F 무기/로드아웃, V 필살기, F5 재시작.
+F11 제압 연습, C Break Assault.
 하드웨어 벤치마크를 선택하면 상세 함수·메모리 보고서를 저장한다. 추가 옵션 --no-instrumentation은 계측을 끈다.
 """
 
@@ -15,6 +16,8 @@ UNIT_TEST_PRESETS = (
     {"id": "standard", "label": "기본 교전 · 30기", "args": []},
     {"id": "combat_180", "label": "180기 · HP 10만",
      "args": ["--enemy-count", "180", "--player-hp", "100000"]},
+    {"id": "combat_500", "label": "500기 · HP 10만",
+     "args": ["--enemy-count", "500", "--player-hp", "100000"]},
     {"id": "crowd_1000", "label": "1,000기 · 24m · HP 10만",
      "args": ["--enemy-count", "1000", "--enemy-spacing-m", "24", "--player-hp", "100000"]},
 )
@@ -55,8 +58,23 @@ def main():
     from ferrial_drive.combat.encounter_application import EncounterApplication
     from ferrial_drive.combat.movement_launcher import launch_movement_test
     from ferrial_drive.diagnostics.live_system_status import LiveSystemStatus
+    from game.practice_hud import PLAYER_HUD_PRESET, PracticeHud
 
     class CombatTestApplication(EncounterApplication):
+        hud_type = PracticeHud
+
+        def __init__(self, *args, **options):
+            super().__init__(*args, **options)
+            # 본편과 같은 플레이어·무장 구성을 쓴다.
+            self.config["hud"]["preset"] = str(PLAYER_HUD_PRESET)
+
+        def handle_event(self, event):
+            menu = self.hud.graphics_settings if self.hud else None
+            # 설정 화면의 펼친 목록은 ESC로 목록만 닫는다.
+            if menu is not None and menu.opened and menu.handle_widgets(event, self.pico):
+                return
+            super().handle_event(event)
+
         def enter(self):
             self.system_status = None
             super().enter()

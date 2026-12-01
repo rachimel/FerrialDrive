@@ -158,5 +158,24 @@ class TutorialMapTest(unittest.TestCase):
         self.assertAlmostEqual((far[0] - origin[0]) * 240, (far[1] - origin[1]) * 160)
 
 
+class MinimapContactTests(unittest.TestCase):
+    def test_enemy_contacts_land_on_the_floor_plan_position(self):
+        from ferrial_drive.combat.training_ground import GroundProjection
+        from ferrial_drive.level.minimap import MinimapFit, contact_scale
+
+        fit = MinimapFit((900, 600), (300, 220))
+        projection = GroundProjection(25.6, 0.32)
+        limit = 1200
+        player_m, enemy_m = (200.0, 150.0), (340.0, 95.0)
+        player_px, enemy_px = projection.project(player_m), projection.project(enemy_m)
+        contact = ((enemy_px[0] - player_px[0]) / limit, (player_px[1] - enemy_px[1]) / limit)
+        sx, sy = contact_scale(fit, projection, limit)
+        # 미니맵 위치 = 플레이어 위치 + 접촉 좌표 × 배율(세로는 화면 아래가 +)
+        px, py = (value * size for value, size in zip(fit.point(player_m), fit.panel_size))
+        ex, ey = (value * size for value, size in zip(fit.point(enemy_m), fit.panel_size))
+        self.assertAlmostEqual(px + contact[0] * sx, ex)
+        self.assertAlmostEqual(py - contact[1] * sy, ey)
+
+
 if __name__ == "__main__":
     unittest.main()

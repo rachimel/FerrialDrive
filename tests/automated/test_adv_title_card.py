@@ -67,7 +67,7 @@ class AdvTitleCardTests(unittest.TestCase):
 
     def test_title_cards_match_between_languages(self):
         expected = {"00": [16], "01": [0], "02": [0], "03": [0], "04": [0, 14, 32, 51],
-                    "05": [0, 11], "05_result": [], "06": [0, 32, 33]}
+                    "05": [0, 20], "05_result": [], "06": [0, 32, 33]}
         for number, positions in expected.items():
             scene = AdvScene.load(TUTORIAL / f"scene_{number}.json")
             for language, beats in scene.scripts.items():

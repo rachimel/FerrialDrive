@@ -88,11 +88,14 @@ class MetalDebris:
         settings = settings or {}
         self.enabled = settings.get("enabled", True)
         self.max_count = settings.get("max_count", MAX_PIECES)
-        self.sword_count = settings.get("sword_count", 20)
-        self.sword_plate_count = settings.get("sword_plate_count", 4)
+        self.sword_count = settings.get("sword_count", 9)
+        self.sword_plate_count = settings.get("sword_plate_count", 3)
         self.gun_count_range = tuple(settings.get("gun_count_range", (2, 3)))
+        # Overdrive 연사에서는 이 횟수에 한 번만 총 파편을 만든다.
+        self.gun_overdrive_stride = settings.get("gun_overdrive_stride", 3)
         self.lifetime_range_seconds = tuple(settings.get("lifetime_range_seconds", (.55, .9)))
         if (type(self.enabled) is not bool or type(self.max_count) is not int or self.max_count < 1
+                or type(self.gun_overdrive_stride) is not int or self.gun_overdrive_stride < 1
                 or type(self.sword_count) is not int or self.sword_count < 0
                 or type(self.sword_plate_count) is not int or not 0 <= self.sword_plate_count <= self.sword_count
                 or len(self.gun_count_range) != 2 or not 0 <= self.gun_count_range[0] <= self.gun_count_range[1]
@@ -106,14 +109,19 @@ class MetalDebris:
     def reset(self):
         self.random = Random(self.seed)
         self.pieces = DebrisStore(self.max_count + max(self.sword_count, self.gun_count_range[1]))
+        self.gun_overdrive_hits = 0
 
     def prune(self, now_seconds):
         self.pieces.prune(now_seconds)
 
-    def spawn(self, origin, direction, source, now_seconds):
+    def spawn(self, origin, direction, source, now_seconds, *, overdrive=False):
         """검은 절반을 베는 방향으로, 나머지를 사방으로 흩는다. 총은 탄이 온 쪽으로 튄다."""
         if not self.enabled:
             return
+        if overdrive and source == "gun":
+            self.gun_overdrive_hits += 1
+            if self.gun_overdrive_hits % self.gun_overdrive_stride:
+                return
         rng = self.random
         sword = source == "sword"
         count = self.sword_count if sword else rng.randint(*self.gun_count_range)

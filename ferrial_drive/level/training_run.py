@@ -1,0 +1,284 @@
+"""맵 훈련 한 번의 진행. 씬 진행기, 목표 판정, 문 명령을 묶는다. 창·입력·그리기는 실행부가 맡는다.
+
+목표 설정은 맵 옆의 `<맵 이름>_training.json`이다. 좌표는 맵과 같은 컨셉 그림 단위다.
+판정 조건은 도착 영역(`reach`), 지점을 차례로 밟는 코스(`course`: 맵의 점 목록 이름 또는 좌표, `course_radius`), 대시 뒤 부스트(`dash_then_boost`), 지정한 적 전멸(`defeat`),
+실행부가 알리는 사건(`event`: defense·counter·break·break_assault)이다. `engage_on_start`의 적은
+목표가 시작될 때 실행부가 움직이게 한다. `drop_wave`는 목표가 시작될 때 실행부가 투입할 맵 배치의
+웨이브 이름이다(하늘에서 떨어져 등장). `gate_cycle`은 목표가 진행되는 동안 게이트를 시간차를 두고
+주기적으로 여닫는다(`gates`, `period_seconds`, `open_seconds`, `offsets_seconds`). 끝나면 `open_on_complete`로 연다.
+"""
+
+from dataclasses import dataclass
+from math import hypot, isfinite
+from pathlib import Path
+
+from ferrial_drive.json_io import read_json
+from ferrial_drive.level.camera_tour import tour_seconds
+from ferrial_drive.level.gate_cycle import GateCycle
+from ferrial_drive.training_director import TrainingDirector
+
+
+@dataclass(frozen=True)
+class TrainingObjective:
+    objective_id: str
+    text: dict
+    open_on_start: tuple = ()
+    open_on_complete: tuple = ()
+    reach: tuple | None = None  # (왼쪽, 위, 오른쪽, 아래) 월드 미터
+    dash_then_boost: bool = False
+    defeat: tuple = ()  # 모두 쓰러지면 끝나는 적 id
+    engage_on_start: tuple = ()  # 시작할 때 움직이게 할 적 id
+    event: str = ""  # 실행부가 notify()로 알리는 사건
+    enemy: str = ""  # 사건을 인정할 적 id. 비우면 어느 적이든 인정한다.
+    course: tuple = ()  # 차례로 밟을 지점 (x, y) 월드 미터
+    course_radius_m: float = 0.0  # 지점에 닿았다고 보는 지면 반지름
+    gate_cycle: dict | None = None  # 진행 중 주기적으로 여닫을 게이트 설정(GateCycle 인자)
+    drop_wave: str = ""  # 시작할 때 투입할 맵 배치의 웨이브 이름
+
+    def make_gate_cycle(self):
+        return GateCycle(**self.gate_cycle) if self.gate_cycle else None
+
+    def distance_m(self, position_m):
+        """도착 영역의 가장 가까운 지점까지의 지면 거리. 영역이 없으면 None이다."""
+        if self.reach is None:
+            return None
+        left, top, right, bottom = self.reach
+        x, y = position_m
+        return hypot(max(left - x, 0, x - right), max(top - y, 0, y - bottom))
+
+
+# 실행부가 알리는 사건. 빈 문자열은 사건 조건이 없다는 뜻이다.
+TRAINING_EVENTS = ("", "defense", "counter", "break", "break_assault")
+# 방어 결과에 따라 갈리는 대사의 조건 이름(씬 데이터의 when)
+DEFENSE_FLAGS = {True: "defense_first_try", False: "defense_failed"}
+
+
+def training_path(map_path):
+    map_path = Path(map_path)
+    return map_path.with_name(f"{map_path.stem}_training.json")
+
+
+def load_training_checkpoints(map_path):
+    """체크포인트 이름 → 그 체크포인트부터 시작할 때의 기체 위치(미터). 없으면 맵 훈련 배치의 시작점을 쓴다."""
+    data, source = read_json(training_path(map_path)), read_json(map_path)
+    scale, origin = source["meters_per_unit"], source["origin_units"]
+    checkpoints = {}
+    for name, entry in data.get("checkpoints", {}).items():
+        x, y = entry["player_start"]
+        if not (isfinite(x) and isfinite(y)):
+            raise ValueError(f"체크포인트 시작점이 유효하지 않다: {name}")
+        checkpoints[name] = ((x - origin[0]) * scale, (y - origin[1]) * scale)
+    return checkpoints
+
+
+def load_training_placements(map_path):
+    """씬 ID → 그 씬을 맵에서 플레이할 때 쓰는 맵 교전 배치 이름. 없는 씬은 `training`이다."""
+    return dict(read_json(training_path(map_path)).get("scene_placements", {}))
+
+
+def load_training_key_hints(map_path, language):
+    """기능 단계 이름 → (팝업 제목, ((키, ...), 설명) 목록). 설정이 없으면 빈 사전이다."""
+    hints = read_json(training_path(map_path)).get("key_hints", {})
+    title = hints.get("title", {}).get(language, "")
+    result = {}
+    for name, rows in hints.items():
+        if name == "title":
+            continue
+        if not rows or any(not row["keys"] or language not in row["text"] for row in rows):
+            raise ValueError(f"조작 안내에 키와 문구가 필요하다: {name}")
+        result[name] = (title, tuple((tuple(row["keys"]), row["text"][language]) for row in rows))
+    return result
+
+
+def load_training_objectives(map_path, gate_ids):
+    data, source = read_json(training_path(map_path)), read_json(map_path)
+    if data.get("version") != 1 or not data.get("objectives"):
+        raise ValueError("훈련 목표 판본이 다르거나 목표가 없다.")
+    scale, origin = source["meters_per_unit"], source["origin_units"]
+    objectives = {}
+    for objective_id, entry in data["objectives"].items():
+        if not {"ko", "en"} <= set(entry["text"]):
+            raise ValueError(f"훈련 목표 문구에 한·영이 모두 필요하다: {objective_id}")
+        gates = tuple(entry.get("open_on_start", ())), tuple(entry.get("open_on_complete", ()))
+        cycle = entry.get("gate_cycle")
+        cycle_gates = tuple(cycle["gates"]) if cycle else ()
+        unknown = set(gates[0] + gates[1] + cycle_gates) - set(gate_ids)
+        if unknown:
+            raise ValueError(f"맵에 없는 게이트: {sorted(unknown)}")
+        reach = None
+        if "reach" in entry:
+            (left, top), (right, bottom) = entry["reach"]
+            if not all(isfinite(v) for v in (left, top, right, bottom)) or left >= right or top >= bottom:
+                raise ValueError(f"훈련 목표 영역이 유효하지 않다: {objective_id}")
+            reach = tuple((value - origin[index % 2]) * scale
+                          for index, value in enumerate((left, top, right, bottom)))
+        course, radius = (), 0.0
+        if "course" in entry:
+            points = source[entry["course"]] if isinstance(entry["course"], str) else entry["course"]
+            radius = entry.get("course_radius", 0) * scale
+            if not points or not isfinite(radius) or radius <= 0 or reach is not None:
+                raise ValueError(f"훈련 코스가 유효하지 않다: {objective_id}")
+            course = tuple(((x - origin[0]) * scale, (y - origin[1]) * scale) for x, y in points)
+            if not all(isfinite(value) for point in course for value in point):
+                raise ValueError(f"훈련 코스 지점이 유효하지 않다: {objective_id}")
+        event = entry.get("event", "")
+        if event not in TRAINING_EVENTS:
+            raise ValueError(f"알 수 없는 훈련 사건: {event}")
+        objectives[objective_id] = TrainingObjective(
+            objective_id, entry["text"], *gates, reach, bool(entry.get("dash_then_boost", False)),
+            tuple(entry.get("defeat", ())), tuple(entry.get("engage_on_start", ())), event, entry.get("enemy", ""),
+            course, radius, cycle, entry.get("drop_wave", ""))
+        objectives[objective_id].make_gate_cycle()  # 설정 검증
+    return objectives
+
+
+class TrainingRun:
+    def __init__(self, beats, objectives, language, *, start=0, flags=()):
+        self.objectives = objectives
+        self.language = language
+        missing = ({value for beat in beats for value in (beat.objective_start, beat.objective_wait, beat.camera_focus)}
+                   - {""} - set(objectives))
+        if missing:
+            raise ValueError(f"훈련 설정에 없는 목표: {sorted(missing)}")
+        if any(beat.camera_focus and not objectives[beat.camera_focus].course for beat in beats):
+            raise ValueError("카메라로 비출 목표에는 코스가 필요하다.")
+        self.director = TrainingDirector(beats, start=start, flags=flags,
+                                         focus_seconds=lambda objective: tour_seconds(len(objectives[objective].course)))
+        self.start = start
+        self.course_index = {}  # 코스 목표 id → 다음에 밟을 지점 번호
+        self.gate_cycles = {}  # 진행 중인 목표 id → 여닫는 문 주기
+        self.gate_commands = []  # 실행부가 pop_gate_commands()로 가져가는 (게이트 id, 열기)
+        self.engage_commands = []  # 실행부가 pop_engage_commands()로 가져가 움직이게 할 적 id
+        self.wave_commands = []  # 실행부가 pop_wave_commands()로 가져가 투입할 웨이브 이름
+        self.dropped_waves = set()  # 이미 투입을 요청한 웨이브
+        self.dashed = set()  # 대시를 쓴 dash_then_boost 목표
+        self.latest = None  # 패널에 보여 줄 가장 최근에 시작한 진행 중 목표
+        # 체크포인트부터 시작할 때 이미 끝난 목표의 결과: 바로 열어 둘 문과 쓰러뜨려 둘 적
+        done = [objectives[objective_id] for objective_id in sorted(self.director.completed)]
+        self.restore_gates = tuple(dict.fromkeys(gate for objective in done
+                                                 for gate in (*objective.open_on_start, *objective.open_on_complete)))
+        self.restore_defeated = tuple(dict.fromkeys(enemy_id for objective in done for enemy_id in objective.defeat))
+        self._take_started()
+
+    def update(self, seconds, controller, alive=None):
+        """매 프레임 부른다. `alive(적 id)`는 그 적이 살아 있으면 참이다."""
+        for objective_id, cycle in tuple(self.gate_cycles.items()):
+            if objective_id in self.director.active:
+                self.gate_commands += cycle.update(seconds)
+        for objective_id in tuple(self.director.active):
+            if self._reached(self.objectives[objective_id], objective_id, controller, alive):
+                self.complete(objective_id)
+        if not self.director.blocking:
+            self.director.update(seconds)
+        self._take_started()
+
+    def advance(self):
+        """ADV 대화창을 넘겼을 때 부른다."""
+        self.director.advance()
+        self._take_started()
+
+    def complete(self, objective_id, *, failed=False):
+        """실행부가 목표의 끝을 알린다. 실패한 목표는 재시도 항목에서 다시 열리며 완료 시 문을 열지 않는다."""
+        if objective_id in self.director.completed:
+            return
+        self.director.complete(objective_id, failed=failed)
+        self.gate_cycles.pop(objective_id, None)
+        if not failed:
+            self.gate_commands += [(gate, True) for gate in self.objectives[objective_id].open_on_complete]
+        if self.latest == objective_id:
+            self.latest = next(reversed(self.director.active), None)
+        self._take_started()
+
+    def notify(self, event, enemy_id, *, success=True):
+        """실행부가 사건을 알린다. 진행 중인 목표만 인정한다. 방어는 결과로 대사 조건을 정한다."""
+        for objective_id in tuple(self.director.active):
+            objective = self.objectives[objective_id]
+            if objective.event != event or (objective.enemy and objective.enemy != enemy_id):
+                continue
+            if event == "defense":
+                # 실패하면 꾸중 대사 뒤 objective_retry 항목에서 다시 연다. 첫 시도 성공만 칭찬한다.
+                self.director.clear_flag(DEFENSE_FLAGS[False])
+                if not success:
+                    self.director.set_flag(DEFENSE_FLAGS[False])
+                elif objective_id not in self.director.retried:
+                    self.director.set_flag(DEFENSE_FLAGS[True])
+            self.complete(objective_id, failed=not success)
+
+    def wants(self, event):
+        """진행 중인 목표가 이 사건을 기다리면 참이다."""
+        return any(self.objectives[objective_id].event == event for objective_id in self.director.active)
+
+    def pop_checkpoints(self):
+        """도착한 (체크포인트 이름, 항목 위치). 실행부가 자동 저장한다."""
+        return self.director.pop_checkpoints()
+
+    @property
+    def start_checkpoint(self):
+        """시작 항목이 체크포인트면 그 이름. 처음부터 시작하면 빈 문자열이다."""
+        return self.director.beats[self.start].checkpoint if self.director.beats else ""
+
+    def pop_engage_commands(self):
+        commands, self.engage_commands = self.engage_commands, []
+        return commands
+
+    def pop_wave_commands(self):
+        commands, self.wave_commands = self.wave_commands, []
+        return commands
+
+    def pop_gate_commands(self):
+        commands, self.gate_commands = self.gate_commands, []
+        return commands
+
+    def panel(self, position_m):
+        """목표 패널의 (문구, 남은 거리 m 또는 None). 진행 중 목표가 없으면 None."""
+        if self.latest is None:
+            return None
+        objective = self.objectives[self.latest]
+        if objective.course:
+            x, y = objective.course[self.course_index.get(self.latest, 0)]
+            return objective.text[self.language], max(0.0, hypot(x - position_m[0], y - position_m[1])
+                                                     - objective.course_radius_m)
+        return objective.text[self.language], objective.distance_m(position_m)
+
+    def course_markers(self):
+        """진행 중인 코스 목표마다 (지점들, 다음 지점 번호, 반지름 m). 실행부가 마커를 그린다."""
+        return [(objective.course, self.course_index.get(objective_id, 0), objective.course_radius_m)
+                for objective_id in self.director.active
+                for objective in (self.objectives[objective_id],) if objective.course]
+
+    def focus_points(self):
+        """카메라 비춤 중이면 비출 지점들, 아니면 빈 튜플."""
+        step = self.director.step
+        return self.objectives[step.objective].course if step.mode == "focus" else ()
+
+    def _take_started(self):
+        for objective_id in self.director.pop_started():
+            self.latest = objective_id
+            self.gate_commands += [(gate, True) for gate in self.objectives[objective_id].open_on_start]
+            self.engage_commands += list(self.objectives[objective_id].engage_on_start)
+            wave = self.objectives[objective_id].drop_wave
+            # 재시도로 목표를 다시 열어도 웨이브는 한 번만 투입한다.
+            if wave and wave not in self.dropped_waves:
+                self.dropped_waves.add(wave)
+                self.wave_commands.append(wave)
+            cycle = self.objectives[objective_id].make_gate_cycle()
+            if cycle is not None:
+                self.gate_cycles[objective_id] = cycle
+
+    def _reached(self, objective, objective_id, controller, alive):
+        if objective.defeat:
+            return alive is not None and not any(alive(enemy_id) for enemy_id in objective.defeat)
+        if objective.course:
+            index = self.course_index.get(objective_id, 0)
+            x, y = objective.course[index]
+            px, py = controller.position_m
+            if hypot(x - px, y - py) <= objective.course_radius_m:
+                index = self.course_index[objective_id] = index + 1
+            return index >= len(objective.course)
+        if objective.reach is not None:
+            return objective.distance_m(controller.position_m) == 0
+        if objective.dash_then_boost:
+            if controller.strong_dash and controller.state == "dash":
+                self.dashed.add(objective_id)
+            return objective_id in self.dashed and controller.boost_remaining_seconds > 0
+        return False

@@ -28,6 +28,8 @@ def launch_movement_test(*, description, application_type=None, encounter_path=N
         parser.add_argument("--break-assault-shotgun", action="store_true", help="아킴보 샷건을 든 상태로 훈련 시작")
         parser.add_argument("--tutorial-map", action="store_true",
                             help="적 없이 튜토리얼 맵을 걷는다. 6~0 키로 게이트 1~5를 여닫는다.")
+        parser.add_argument("--training-encounter", type=Path, default=root / "game/training_encounter.json",
+                            help="훈련장 적 종류·출현·전투 수치 JSON")
     if encounter_path is not None:
         parser.add_argument("--encounter", type=Path, default=encounter_path, help="적 종류·출현·전투 수치 JSON")
         parser.add_argument("--enemy-count", type=int, help="기본 출현 배치를 대체할 적 수")
@@ -48,6 +50,8 @@ def launch_movement_test(*, description, application_type=None, encounter_path=N
     parser.add_argument("--preview-frame", type=Path, help="외부 도구의 축소 미리보기 출력")
     parser.add_argument("--preview-control", type=Path, help="외부 도구의 시연 상태 요청")
     parser.add_argument("--preview-hidden", action="store_true", help="별도 창 대신 외부 도구에 화면 전달")
+    parser.add_argument("--stream-frame", type=Path, help="발표 페이지용 실시간 화면 JPEG 출력")
+    parser.add_argument("--stream-control", type=Path, help="발표 페이지의 키·마우스 입력 JSON")
     parser.add_argument("--record-directory", type=Path, help="기체 주변의 연속 검토 이미지")
     parser.add_argument("--record-step", type=int, default=2)
     parser.add_argument("--mesh-catalog", type=Path, default=mesh_catalog, help="비교할 플레이어 메시 카탈로그")
@@ -75,14 +79,15 @@ def launch_movement_test(*, description, application_type=None, encounter_path=N
         if args.player_hp is not None and args.player_hp < 1:
             parser.error("--player-hp는 양수 정수여야 한다.")
         encounter_options = dict(encounter_path=args.encounter, enemy_count=args.enemy_count,
-                                 enemy_spacing_m=args.enemy_spacing_m, player_hp=args.player_hp)
+                                 enemy_spacing_m=args.enemy_spacing_m, player_hp=args.player_hp,
+                                 enable_break_assault=True)
     elif tutorial_map:
         encounter_options = {"map_path": root / "game/tutorial_map.json"}
     elif application_type is None and not args.demo:
         from ferrial_drive.combat.encounter_application import EncounterApplication
 
         program_type = EncounterApplication
-        encounter_options = {"encounter_path": root / "game/training_encounter.json",
+        encounter_options = {"encounter_path": args.training_encounter,
                              "enable_break_assault": True, "practice_shotgun": practice_shotgun}
     create_program = partial(
         program_type, args.config, demo=args.demo, capture=args.capture, capture_frame=args.capture_frame,
@@ -93,6 +98,7 @@ def launch_movement_test(*, description, application_type=None, encounter_path=N
         ultimate_save=ultimate_save,
         mute=args.mute, theme_file=args.theme_file, preview_frame=args.preview_frame,
         preview_control=args.preview_control, preview_hidden=args.preview_hidden,
+        stream_frame=args.stream_frame, stream_control=args.stream_control,
         mesh_catalog=args.mesh_catalog, mesh_texture_size=args.mesh_texture_size, **encounter_options)
     title = window_title or "Ferrial Drive | 이동·전투·UI V2"
     if args.hang_log is None:

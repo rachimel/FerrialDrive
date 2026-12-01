@@ -169,7 +169,7 @@ class GunFeedbackTests(unittest.TestCase):
                         effects.draw(camera, (), active_gun=gun, muzzle=muzzle)
                         draw.assert_not_called()
             finally:
-                owned = 3 + len(effects.hit_effects.textures)
+                owned = 3 + len(effects.hit_effects.textures) + bool(effects.overdrive_blasts.texture)
                 with patch.object(pico, 'SDL_DestroyTexture', wraps=pico.SDL_DestroyTexture) as destroy:
                     effects.close()
                     effects.close()

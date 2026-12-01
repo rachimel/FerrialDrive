@@ -127,6 +127,11 @@ FIRE_PROGRESS_START, FIRE_PROGRESS_SPAN = .05, .82
 FIRE_GLOW_COLOR = 255, 214, 150
 FIRE_GLOW_ALPHA = .34
 
+# Overdrive 피격의 플립북 색. 화염과 발광은 진홍색으로 바꾸고 먼지·연기는 아래 비율로 붉게 낮춘다.
+OVERDRIVE_FIRE_COLOR = 255, 92, 96
+OVERDRIVE_GLOW_COLOR = 255, 20, 52
+OVERDRIVE_DUST_RATIOS = .72, .34, .38
+
 # 평타 먼지
 DUST_TRAVEL_SPEED_RATIO, DUST_DRAG = .25, 8
 DUST_RISE_SPEED = 14
@@ -143,7 +148,8 @@ SHOWER_AT = POP_AT + MAX_POPS * 5
 MAX_PUFFS, PUFF_STRIDE = 8, 7
 PUFF_COUNT_AT = SHOWER_AT + MAX_SHOWER * 5
 PUFF_AT = PUFF_COUNT_AT + 1
-ROW_VALUES = PUFF_AT + MAX_PUFFS * PUFF_STRIDE
+OVERDRIVE_AT = PUFF_AT + MAX_PUFFS * PUFF_STRIDE
+ROW_VALUES = OVERDRIVE_AT + 1
 # 플립북 층 번호와 피격 하나가 층마다 쓸 수 있는 최대 정점 수(한 사각형 = 이웃 2프레임 x 정점 6개)
 SMOKE, JET, FIRE, GLOW = 0, 1, 2, 3
 FLIPBOOK_NAMES = ("smoke", "jet", "fire", "glow")
@@ -392,6 +398,7 @@ def pack_hit(row, hit, age_seconds):
     row[:SPIKE_AT] = (*hit.center, hit.back_angle, age_seconds, hit.size, hit.accent, hit.turn,
                       len(hit.spikes), len(hit.ricochets), len(hit.pops), len(hit.shower))
     row[PUFF_COUNT_AT] = len(hit.puffs)
+    row[OVERDRIVE_AT] = hit.overdrive
     for start, stride, values in ((SPIKE_AT, 3, hit.spikes), (RICOCHET_AT, 5, hit.ricochets),
                                   (POP_AT, 5, hit.pops), (SHOWER_AT, 5, hit.shower),
                                   (PUFF_AT, PUFF_STRIDE, hit.puffs)):
@@ -437,6 +444,12 @@ def _flip_add(vertices, cursor, book, view, x, y, size, turn, origin_u, variant,
             cursor[book] = index + 1
 
 
+def _dust_channel(start, end, ratio, overdrive, channel):
+    """먼지·연기 한 채널. Overdrive는 섞은 값에 채널 비율을 곱해 버림한다."""
+    value = _mix_channel(start, end, ratio)
+    return int(value * OVERDRIVE_DUST_RATIOS[channel]) if overdrive else value
+
+
 def _fill_flipbooks(vertices, cursor, rows, view):
     """피격 행마다 강타의 연기·화염·발광, 평타의 먼지 사각형을 층별 정점 버퍼에 채운다."""
     for h in range(len(rows)):
@@ -445,6 +458,9 @@ def _fill_flipbooks(vertices, cursor, rows, view):
         turn = row[6]
         kind = int(turn * 997) % VARIANT_COUNT
         puff_count = int(row[PUFF_COUNT_AT])
+        overdrive = row[OVERDRIVE_AT] > 0
+        fire_red, fire_green, fire_blue = OVERDRIVE_FIRE_COLOR if overdrive else (255, 255, 255)
+        glow_red, glow_green, glow_blue = OVERDRIVE_GLOW_COLOR if overdrive else FIRE_GLOW_COLOR
         if row[5] > 0:
             t = age / GUN_HIT_SECONDS
             lit = 1 - _smooth((age - SMOKE_LIT_DELAY_SECONDS) / SMOKE_LIT_FADE_SECONDS)
@@ -460,9 +476,10 @@ def _fill_flipbooks(vertices, cursor, rows, view):
                           y + oy + sin(angle) * travel + sin(back) * SMOKE_BACK_OFFSET - SMOKE_RISE_SPEED * age,
                           radius * SMOKE_RADIUS_SCALE, sin(puff_turn) * SMOKE_TILT_RADIANS, SMOKE_ORIGIN_U,
                           (kind + index) % VARIANT_COUNT, t,
-                          _mix_channel(SMOKE_COLOR[0], SMOKE_LIT_COLOR[0], lit),
-                          _mix_channel(SMOKE_COLOR[1], SMOKE_LIT_COLOR[1], lit),
-                          _mix_channel(SMOKE_COLOR[2], SMOKE_LIT_COLOR[2], lit), smoke_alpha, False)
+                          _dust_channel(SMOKE_COLOR[0], SMOKE_LIT_COLOR[0], lit, overdrive, 0),
+                          _dust_channel(SMOKE_COLOR[1], SMOKE_LIT_COLOR[1], lit, overdrive, 1),
+                          _dust_channel(SMOKE_COLOR[2], SMOKE_LIT_COLOR[2], lit, overdrive, 2),
+                          smoke_alpha, False)
             if age < FIRE_SECONDS:
                 side = back + (1 if kind % 2 else -1) * (FIRE_SIDE_ANGLE + FIRE_SIDE_ANGLE_SWING * sin(turn))
                 for part in range(2):
@@ -476,9 +493,9 @@ def _fill_flipbooks(vertices, cursor, rows, view):
                     progress = FIRE_PROGRESS_START + FIRE_PROGRESS_SPAN * local
                     mirror = cos(angle) < 0
                     _flip_add(vertices, cursor, FIRE, view, x, y, flame_size * size, angle, JET_ORIGIN_U, variant,
-                              progress, 255, 255, 255, 1., mirror)
+                              progress, fire_red, fire_green, fire_blue, 1., mirror)
                     _flip_add(vertices, cursor, GLOW, view, x, y, flame_size * size, angle, JET_ORIGIN_U, variant,
-                              progress, FIRE_GLOW_COLOR[0], FIRE_GLOW_COLOR[1], FIRE_GLOW_COLOR[2],
+                              progress, glow_red, glow_green, glow_blue,
                               FIRE_GLOW_ALPHA * (1 - age / FIRE_SECONDS), mirror)
         elif age < NORMAL_DUST_SECONDS and puff_count > 0:
             t = age / NORMAL_DUST_SECONDS
@@ -487,13 +504,15 @@ def _fill_flipbooks(vertices, cursor, rows, view):
             _flip_add(vertices, cursor, JET, view, x + cos(angle) * travel,
                       y + sin(angle) * travel - DUST_RISE_SPEED * age, radius * DUST_RADIUS_SCALE, angle,
                       JET_ORIGIN_U, kind, t * DUST_PROGRESS_SPAN,
-                      _mix_channel(DUST_COLOR[0], DUST_END_COLOR[0], t),
-                      _mix_channel(DUST_COLOR[1], DUST_END_COLOR[1], t),
-                      _mix_channel(DUST_COLOR[2], DUST_END_COLOR[2], t), DUST_ALPHA, cos(angle) < 0)
+                      _dust_channel(DUST_COLOR[0], DUST_END_COLOR[0], t, overdrive, 0),
+                      _dust_channel(DUST_COLOR[1], DUST_END_COLOR[1], t, overdrive, 1),
+                      _dust_channel(DUST_COLOR[2], DUST_END_COLOR[2], t, overdrive, 2),
+                      DUST_ALPHA, cos(angle) < 0)
 
 
 if njit is not None and not config.DISABLE_JIT:
     _mix_channel = njit(cache=True)(_mix_channel)
+    _dust_channel = njit(cache=True)(_dust_channel)
     _flip_add = njit(cache=True)(_flip_add)
     _fill_flipbooks = njit(cache=True)(_fill_flipbooks)
 

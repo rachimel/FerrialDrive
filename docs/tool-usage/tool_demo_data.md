@@ -20,9 +20,11 @@
 | Unreal 새 리깅·동작·출력 | 게임과 독립된 리그 없는 형상·새 골격·짧은 동작·부품 매핑 | Unreal 새 리깅/재생/직접 수정→형식 결정(FBX 직접/`.blend` 변환)→기존 파츠·레이어 분리/출력. 최소 도형의 골격·웨이트·제어점 선택과 전체 경로 완료를 구분 |
 | 스프라이트 시트 도구 | 작은 도형 스프라이트 시트와 프레임 정보 | 시트 불러오기·프레임 지정·저장 |
 | 이동·UI 훈련장 | 공개 도형·훈련 표적·HUD 설정 | 이동·검 공격·UI 반응·장면 전환 |
+| ADV 배경 코어 | 기본 도형 거리(`samples/adv_background/basic_street`) | 패스 실행·중간 화면·PSD 저장/재개방 대조·하늘 층 분리 |
 
 위 목록은 샘플 구성안이다. 후속 툴의 아직 없는 기능을 구현 완료로 표시하지 않는다.
 공통 테스트 실행기는 [두 화면 샘플](../../samples/unit_test_runner/README.md)을 구현했고 자동·dummy·격리 실행을 확인했다. 실제 창 조작은 미검증이다. UI 메뉴·전투 HUD 샘플과는 구분한다.
+ADV 배경 코어는 [basic_street 샘플](../../samples/adv_background/README.md)을 구현했고 `automate/run.py adv-background` 실행·PSD 재개방 대조·자동 검사(`tests/automated/test_adv_background.py`)를 확인했다. 샘플은 코어 동작 시연이며 그림체 기준 충족을 뜻하지 않는다.
 
 ## 샘플별 안내
 

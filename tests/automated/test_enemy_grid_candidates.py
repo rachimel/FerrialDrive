@@ -73,7 +73,7 @@ class GridCandidatesTests(unittest.TestCase):
                     y = max(radius, min(100. - radius, row["y"] + my))
                     x, y = reference(bodies, index, x, y)
                     expected = (max(radius, min(100. - radius, x)), max(radius, min(100. - radius, y)))
-                    move(bodies, heads, links, index, mx, my, 100., cell_size, candidates)
+                    move(bodies, heads, links, index, mx, my, (0., 0., 100., 100.), cell_size, candidates)
                     self.assertEqual((row["x"], row["y"]), expected, (count, turn, index))
 
     def test_batch_reserves_sixteen_buckets_per_body(self):
@@ -98,5 +98,5 @@ class GridHashCapacityTests(unittest.TestCase):
                     continue
                 mx, my = rng.uniform(-40, 40, 2)
                 for state, (heads, links, candidates), cell_size in zip(states, grids, cell_sizes):
-                    move(state, heads, links, index, mx, my, 100., cell_size, candidates)
+                    move(state, heads, links, index, mx, my, (0., 0., 100., 100.), cell_size, candidates)
             self.assertTrue(np.array_equal(states[0], states[1]), turn)

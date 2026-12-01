@@ -12,7 +12,7 @@ ART_PATH = OPENING_ART_DIR / "street_unicorn_preview.jpg"
 
 class AdvSceneBackdropRenderTests(unittest.TestCase):
     @unittest.skipUnless(ART_PATH.is_file(), "로컬 거리 배경이 없다.")
-    def test_news_to_street_background(self):
+    def _check_news_to_street_background(self, driver):
         pixels = []
 
         class ProbeAdv(AdvApplication):
@@ -33,9 +33,16 @@ class AdvSceneBackdropRenderTests(unittest.TestCase):
                         raise RuntimeError("ADV 배경 픽셀 읽기 실패")
                     pixels.append(tuple(sample))
 
-        run_application(lambda: ProbeAdv("ko", mute=True), title="ADV 거리 배경 검사", frame_limit=1)
+        run_application(lambda: ProbeAdv("ko", mute=True), title="ADV 거리 배경 검사", frame_limit=1,
+                        render_driver=driver)
         self.assertNotEqual(pixels[0], pixels[1])
         self.assertGreater(sum(pixels[1][:3]), sum(pixels[0][:3]))
+
+    def test_news_to_street_background(self):
+        # 본편 ADV는 native_gl, 독립 ADV 실행은 SDL opengl을 쓸 수 있어 두 렌더러를 모두 확인한다.
+        for driver in ("native_gl", "opengl"):
+            with self.subTest(driver=driver):
+                self._check_news_to_street_background(driver)
 
 
 if __name__ == "__main__":

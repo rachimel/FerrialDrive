@@ -9,7 +9,7 @@ from game.application import GameApplication, GameRenderSession
 
 
 class GameAdvPauseRenderTests(unittest.TestCase):
-    def test_pause_dims_adv_and_resume_releases_playback(self):
+    def _check_pause_dims_adv_and_resume_releases_playback(self, driver):
         pixels = []
         states = []
 
@@ -41,11 +41,17 @@ class GameAdvPauseRenderTests(unittest.TestCase):
                 pixels.append(tuple(sample))
 
         run_application(lambda: ProbeGame(demo=True, mute=True,
-                                          render_session=GameRenderSession("opengl")),
+                                          render_session=GameRenderSession(driver)),
                         title="ADV 일시 정지 화면 검사", frame_limit=1)
         self.assertEqual(states, [(True, True), (False, False)])
         self.assertNotEqual(pixels[0], pixels[1])
         self.assertLess(sum(pixels[1][:3]), sum(pixels[0][:3]))
+
+    def test_pause_dims_adv_and_resume_releases_playback(self):
+        # 본편 ADV는 native_gl, 독립 ADV 실행은 SDL opengl을 쓸 수 있어 두 렌더러를 모두 확인한다.
+        for driver in ("native_gl", "opengl"):
+            with self.subTest(driver=driver):
+                self._check_pause_dims_adv_and_resume_releases_playback(driver)
 
 
 if __name__ == "__main__":

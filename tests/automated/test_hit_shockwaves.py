@@ -141,10 +141,10 @@ class HitShockwaveTests(unittest.TestCase):
                           ROOT / "samples/ui_unit_test_v2/hud_sample.json")
         fx = HitShockwaves()
         fx.particle_random.seed(17)
-        for sword, count, total in ((False, 2, 24), (True, 4, 48)):
+        for sword, count, scattered in ((False, 2, 22), (True, 4, 22)):
             fx.reset()
             selected = fx.emit_energy_particles((100, 180), "#50B8F2", sword=sword, collect=True)
-            self.assertEqual((len(selected), len(fx.particles)), (count, total-count))
+            self.assertEqual((len(selected), len(fx.particles)), (count, scattered))
             hud.absorb(carriers=selected)
             flights = list(hud.collecting_orbs)
             budget = hud.config.data["v2"]["energy_absorption"]["gain_ratio"]
@@ -165,11 +165,11 @@ class HitShockwaveTests(unittest.TestCase):
             effects.emit((0, 0), source=source)
         self.assertFalse(effects.debris.pieces)
         self.assertTrue(effects.emit((10, 20), source="sword", key="A"))
-        self.assertEqual(len(effects.debris.pieces), 20)
+        self.assertEqual(len(effects.debris.pieces), 9)
         self.assertFalse(effects.emit((10, 20), source="sword", key="A"))
-        self.assertEqual(len(effects.debris.pieces), 20)
+        self.assertEqual(len(effects.debris.pieces), 9)
         effects.emit((10, 20), source="gun")
-        self.assertIn(len(effects.debris.pieces), (22, 23))
+        self.assertIn(len(effects.debris.pieces), (11, 12))
         for _ in range(20):
             effects.emit((10, 20), source="sword")
         self.assertEqual(len(effects.debris.pieces), 160)
@@ -217,7 +217,7 @@ class HitShockwaveTests(unittest.TestCase):
                 with patch.object(p, "SDL_RenderGeometry", wraps=p.SDL_RenderGeometry) as submit:
                     count, visible = lit()
                     self.assertEqual(submit.call_count, 1)
-                self.assertEqual(count, 20)
+                self.assertEqual(count, 9)
                 self.assertGreater(visible, 100)
                 buffers = draw.debris.vertices
                 effects.update(.05)
@@ -257,8 +257,8 @@ class HitShockwaveTests(unittest.TestCase):
         self.assertAlmostEqual(normal.along, -pi / 2)
         self.assertAlmostEqual(normal.cut, pi / 4)
         self.assertEqual(heavy.cut, heavy.along)
-        for name, counts in (("streaks", (30, 96)), ("embers", (60, 240)), ("smears", (1, 4)),
-                             ("lances", (6, 10)), ("lines", (6, 16)), ("seam_sparks", (12, 30))):
+        for name, counts in (("embers", (12, 44)), ("lances", (4, 5)), ("lines", (2, 5)),
+                             ("seam_sparks", (3, 8))):
             self.assertEqual((len(getattr(normal, name)), len(getattr(heavy, name))), counts, name)
         # 강타 상한을 넘으면 평타 강도로 낮추고, 전체 상한을 넘으면 오래된 것부터 지운다.
         for _ in range(12):
@@ -304,7 +304,7 @@ class HitShockwaveTests(unittest.TestCase):
                     effects.update(.06)
                     renderer.clear("#101820")
                     draw.draw_overlay(camera, effects)
-                    self.assertLessEqual(draw.bursts.stats["submits"], 8)
+                    self.assertLessEqual(draw.bursts.stats["submits"], 5)
                     self.assertIs(draw.bursts.vertices, vertices)
                     self.assertEqual(p.SDL_RenderReadPixels(p.renderer, None, p.SDL_PIXELFORMAT_RGBA32,
                                                            pixels, 512 * 4), 0)
@@ -451,7 +451,7 @@ class ShockwaveGlTests(unittest.TestCase):
                     effects.update(.045)
                     renderer.clear("#101820")
                     draw.draw_overlay(camera, effects)
-                    self.assertEqual(draw.bursts.stats, dict(bursts=1, submits=8))
+                    self.assertEqual(draw.bursts.stats, dict(bursts=1, submits=5))
                     p = canvas.pico
                     pixels = (c_ubyte * (800 * 240 * 4))()
                     self.assertEqual(p.SDL_RenderReadPixels(p.renderer, None, p.SDL_PIXELFORMAT_RGBA32,

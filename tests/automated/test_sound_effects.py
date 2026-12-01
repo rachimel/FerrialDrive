@@ -195,6 +195,64 @@ class SoundPlayerTests(unittest.TestCase):
         self.assertLess(reduced, round(player.voices[older]["current_volume"]))
         self.assertLess(round(player.voices[older]["current_volume"]), original)
 
+    def test_event_tail_budget_groups_different_variation_files(self):
+        player = self.player
+        first, second = sorted(player.sounds)[:2]
+        player.bank["variation_test"] = {"layers": [{"files": [first, second], "volume": .5}]}
+        player.tail_mix_budgets["variation_test"] = .6
+        player.set_volume(1.0)
+        self.assertTrue(player.play("variation_test"))
+        self.assertTrue(player.play("variation_test"))
+        older, newest = tuple(player.voices)
+        self.assertEqual(player.voices[older]["tail_sample"], "variation_test")
+        self.assertEqual(player.voices[newest]["tail_sample"], "variation_test")
+        player.update(.03)
+        self.assertLess(round(player.voices[older]["current_volume"]), round(128 * .5))
+        self.assertEqual(round(player.voices[newest]["current_volume"]), round(128 * .5))
+
+    def test_duck_lowers_target_loop_then_restores_after_release(self):
+        player = self.player
+        loop_sample, hit_sample = sorted(player.sounds)[:2]
+        player.bank["duck_loop"] = {"layers": [{"files": [loop_sample], "volume": .5}]}
+        player.bank["duck_hit"] = {"duck": {"events": ["duck_loop"], "gain": .4, "attack_seconds": .01,
+                                            "hold_seconds": .1, "release_seconds": .1},
+                                   "layers": [{"files": [hit_sample], "volume": .5}]}
+        player.set_volume(1.0)
+        player.set_loop("duck_loop", True)
+        loop_voice = next(voice for voice in player.voices.values() if voice["event"] == "duck_loop")
+        base = loop_voice["volume"]
+        with patch.object(player.mixer.lib, "fd_volume", wraps=player.mixer.lib.fd_volume) as volume:
+            self.assertTrue(player.play("duck_hit"))
+            player.update(.05)
+            self.assertAlmostEqual(loop_voice["duck_applied"], .4)
+            volume.assert_called_with(loop_voice["handle"], round(base * .4) / 128)
+            # 유지 중에도 지속음 음량 갱신은 덕킹 배율을 유지한다.
+            player.set_loop("duck_loop", True)
+            volume.assert_called_with(loop_voice["handle"], round(base * .4) / 128)
+            player.update(.1)
+            self.assertGreater(loop_voice["duck_applied"], .4)
+            player.update(.2)
+            self.assertNotIn("duck_applied", loop_voice)
+            volume.assert_called_with(loop_voice["handle"], base / 128)
+        self.assertEqual(player.ducks, [])
+        self.assertEqual(player.duck_scale("duck_hit"), 1.0)
+
+    def test_event_tail_budget_keeps_all_layers_of_newest_play(self):
+        player = self.player
+        first, second = sorted(player.sounds)[:2]
+        player.bank["layered_test"] = {"layers": [{"files": [first], "volume": .4}, {"files": [second], "volume": .4}]}
+        player.tail_mix_budgets["layered_test"] = 1.0
+        player.set_volume(1.0)
+        self.assertTrue(player.play("layered_test"))
+        player.update(.03)
+        # 같은 호출의 두 레이어는 서로를 이전 꼬리로 보지 않는다.
+        self.assertTrue(all(round(voice["current_volume"]) == round(128 * .4) for voice in player.voices.values()))
+        self.assertTrue(player.play("layered_test"))
+        player.update(.03)
+        volumes = [round(voice["current_volume"]) for voice in player.voices.values()]
+        self.assertTrue(all(value < round(128 * .4) for value in volumes[:2]))
+        self.assertEqual(volumes[2:], [round(128 * .4)] * 2)
+
     def test_volume_change_stops_in_progress_fade_and_applies_to_next_playback(self):
         player = self.player
         sample = next(iter(player.sounds))
@@ -520,6 +578,32 @@ class SoundProcessingTests(unittest.TestCase):
         self.assertGreater(energy(.3, .45), 0)
         self.assertLess(energy(.3, .45), energy(.03, .18))
         self.assertEqual(result, layered_burst([source], SAMPLE_RATE, recipe))
+
+    def test_layered_burst_drive_raises_average_level_at_same_peak_and_skips_null_filters(self):
+        random = Random(58)
+        source = [random.uniform(-.6, .6) * (1 if index % 400 < 20 else .2) for index in range(SAMPLE_RATE // 2)]
+        recipe = {"duration_seconds": .3, "peak": .8, "layers": [
+            {"source_index": 0, "source_start_seconds": 0, "source_end_seconds": .3,
+             "duration_seconds": .3, "gain": 1, "attack_seconds": .002, "hold_seconds": .2, "decay_seconds": .1,
+             "highpass_hz": None, "lowpass_hz": None}]}
+        plain = layered_burst([source], SAMPLE_RATE, recipe)
+        driven = layered_burst([source], SAMPLE_RATE, recipe | {"drive": 3.0})
+        self.assertAlmostEqual(max(map(abs, plain)), .8)
+        self.assertAlmostEqual(max(map(abs, driven)), .8)
+        self.assertGreater(sum(v * v for v in driven), sum(v * v for v in plain) * 1.5)
+        with self.assertRaises(ValueError):
+            layered_burst([source], SAMPLE_RATE, recipe | {"drive": 0})
+
+    def test_diffuse_tail_dry_zero_keeps_only_the_delayed_reflections(self):
+        impulse = [1.0] + [0.0] * 999
+        recipe = {"duration_seconds": .05, "pre_delay_seconds": .01, "taps": 8, "wet": 1, "damping_hz": 6000}
+        mixed = diffuse_tail(impulse, SAMPLE_RATE, recipe)
+        tail = diffuse_tail(impulse, SAMPLE_RATE, recipe | {"dry": 0})
+        self.assertAlmostEqual(mixed[0] - tail[0], 1.0)
+        self.assertTrue(all(abs(value) < 1e-9 for value in tail[:round(.009 * SAMPLE_RATE)]))
+        self.assertGreater(sum(value * value for value in tail), 0)
+        with self.assertRaises(ValueError):
+            diffuse_tail(impulse, SAMPLE_RATE, recipe | {"dry": 1.5})
 
     def test_layered_burst_checks_layer_bounds_and_rejects_silent_sources(self):
         source = [.1, -.1] * 500

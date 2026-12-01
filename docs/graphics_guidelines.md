@@ -6,6 +6,7 @@ Ferrial Drive의 렌더링, 셰이더, GPU 자원, 아틀라스, 화면 합성 �
 
 - 명중 섬광처럼 같은 아틀라스 영역을 여러 위치에 가산 합성하는 효과는 `FlashQuadInstances`를 재사용한다. 효과 소유자가 아틀라스와 패스를 한 번 만들고 종료 시 해제한다. 같은 타일·수명·시작/종료 반경을 쓰는 연속 효과를 묶고 각 섬광의 월드 위치, 각도(라디안), 경과 시간(초), RGB, 강도를 전달한다. 지연 중인 섬광은 음수 경과 시간으로 표현한다. 호출 전 기존 렌더 배치를 비우며 타일 UV는 반 텍셀 안쪽을 사용한다. [공유 구현](../ferrial_drive/rendering/flash_quad_instances.py) · [필살기 연결 예](../ferrial_drive/rendering/pico_ultimate_effects.py)
 - 큰 광선·고리·원반 효과는 `PicoRenderer.effect_shape`로 도형 하나를 한 번에 그린다. `filled_triangle`·`ring`은 가로줄마다, `circle`은 둘레만큼의 선분마다 Python에서 그리기를 호출하므로 수명 동안 커지는 효과에 쓰지 않는다. 도형 원본은 [effect_shapes.py](../ferrial_drive/rendering/effect_shapes.py)이고 로딩에서 준비한다.
+- `directional_blur`는 중첩될 수 있다. 중첩 깊이마다 별도 대상을 쓰며, 하나를 함께 쓰면 안쪽 블러가 바깥에 먼저 그린 월드를 지운다. 화면을 꽉 채우는 월드 레이어는 `zoom_center`를 넘겨 불투명하게 합성한다. 레이어의 알파를 그대로 합성하면 덜 채워진 곳에 이전 프레임이 비쳐 겹겹이 쌓인다. 회귀 검사는 `tests/rendering/test_directional_blur.py`다.
 - 쿼드 네 꼭짓점과 회전·팽창·감쇠는 셰이더에서 계산한다. 효과 수가 배치 한도를 넘으면 표시 순서를 유지해 나누어 제출한다. 새 효과에 다른 수명 곡선이 필요하면 공통 패스에 표현 파라미터를 추가한다. 호환 경로와 비교할 때 화면과 중간 타깃에서 지연·겹침·방향·색·알파를 확인한다.
 
 - GL 상태는 같은 렌더러와 컨텍스트 안에서 관리한다. SDL↔GL 경계에서 SDL 큐를 비우고, GL이 수정하는 상태를 확보한다. GL 구간 중에는 상태 소유자를 하나로 두고, 프로그램·타깃·뷰포트·블렌드·텍스처는 그 구간의 기록으로 접근한다. SDL 또는 별도 코드에 제어권을 넘길 때 수정한 상태를 복원하고 기록을 무효화한다. 예외 경로에도 같은 규칙을 적용한다. [SDL_RenderFlush](https://wiki.libsdl.org/SDL2/SDL_RenderFlush)
@@ -30,7 +31,7 @@ Ferrial Drive의 렌더링, 셰이더, GPU 자원, 아틀라스, 화면 합성 �
 
 ## Core 프로필 규칙
 
-`native_gl`은 OpenGL 4.3 Core 프로필 컨텍스트를 만든다. ADV와 `--render-driver opengl`은 SDL의 호환 프로필 렌더러를 쓰며, 공통 렌더 코드는 두 컨텍스트에서 동작해야 한다.
+`native_gl`은 OpenGL 4.3 Core 프로필 컨텍스트를 만든다. 본편 ADV도 `native_gl`에서 실행한다. 독립 ADV와 `--render-driver opengl`은 SDL의 호환 프로필 렌더러를 쓰며, 공통 렌더 코드는 두 컨텍스트에서 동작해야 한다.
 
 - 즉시 모드, 고정 행렬·고정 배열, `GL_QUADS`, 속성 스택을 `native_gl` 경로에 추가하지 않는다. `glPushAttrib`와 `GL_TEXTURE_2D` 활성화 전환은 `fdrive_native_gl`이 없는 SDL 경로에서만 쓴다.
 - `native_gl`의 셰이더 패스는 `NativeGlRenderer.shader_pass`로 감싼다(`SdlOpenGLPass.batch`와 `EnemyGlSheet.frame`이 사용한다). 패스 경계에서는 상태를 조회하지 않고 [고정 계약과 렌더러 값](world_render_restructure.md#0단계-감사-결과)으로 되돌린다. 서로 다른 객체의 패스 중첩은 오류다. 패스 종료가 되돌리는 항목은 프로그램, 유닛 0의 2D 바인딩, 블렌드 식, 색 마스크, 깊이·컬링 끔, 뷰포트, 시저다. 그 밖의 계약 상태(VAO·버퍼·SSBO·다른 텍스처 유닛·깊이 함수 등)와 직접 바꾼 FBO는 **바꾼 코드가 패스 안에서 되돌린다.** 블렌드 사용·계수와 clear 색은 이전 값에 기대지 말고 쓰기 전에 설정한다.

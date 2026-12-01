@@ -16,6 +16,8 @@ from .adv_scene import (
 class AdvStorage:
     slots = ("1", "2", "3")
     quick_slot = "quick"
+    # 맵 훈련 체크포인트가 자동으로 쓰는 슬롯. 불러오기 화면에만 보인다.
+    auto_slot = "auto"
 
     def __init__(self, directory: Path, scene: AdvScene, *, scenes=None):
         self.directory = directory
@@ -48,7 +50,7 @@ class AdvStorage:
                 temporary.unlink(missing_ok=True)
 
     def _slot_name(self, slot):
-        if slot not in (*self.slots, self.quick_slot):
+        if slot not in (*self.slots, self.quick_slot, self.auto_slot):
             raise ValueError("ADV 저장 슬롯 번호 오류")
         return f"slot_{slot}"
 

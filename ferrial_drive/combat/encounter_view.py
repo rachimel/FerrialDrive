@@ -52,10 +52,15 @@ class EncounterView:
         self.melee_strokes = []
         self.sprites = {}
         self.humanoid_mesh = None
+        # 적 ID → 바닥에서 띄워 그릴 높이(확대 1 기준 화면 픽셀). 낙하 등장 연출이 채운다. 그림자는 바닥에 남는다.
+        # 개별 그리기 경로에서만 적용한다(대량 배열 경로는 적이 많은 교전용이라 쓰지 않는다).
+        self.lift_pixels = {}
         # 피니셔에 붙잡혀 떠 있는 적과 확대 전 높이(픽셀). (적 ID, 높이) 또는 None
         self.held_enemy = None
         # 피니셔처럼 플레이어가 무적인 구간에는 근접 신호를 숨긴다.
         self.show_melee_cues = True
+        # 연출이 결정타를 보여 주는 동안에는 결과 패널을 미룬다.
+        self.show_result = True
         self.crowd_atlas = None
         self.crowd_arrays = None
         if resolve_crowd_backend()[0] == "arrays":
@@ -225,8 +230,10 @@ class EncounterView:
             # 개별 렌더 적만 행으로 만들었다. 이미 그리기 순서다.
             placed, humanoids = selection.individual, selection.humanoids
         else:
+            lifts = self.lift_pixels
             for enemy, x, foot in self.visible_enemies(encounter.enemies.values(), window_size, encounter=encounter,
                                                        candidate_margin=1 if compute else 0):
+                lift = lifts.get(enemy.enemy_id, 0) if lifts else 0
                 kind = enemy.profile.kind
                 if kind == "humanoid" and mesh is not None:
                     sprite, playback, shared = None, None, HUMANOID_MESH
@@ -235,7 +242,10 @@ class EncounterView:
                     playback = sprite.playback(enemy) if sprite else None
                     shared = bool(sprite and sprite.part_counts and
                                   use_shared_frame(enemy, player_position_m, locked_id, shared_radius))
-                    if shared and self.crowd_atlas and self.crowd_atlas.supports(kind, playback):
+                    if lift and sprite and sprite.part_counts:
+                        # 떠 있는 적은 위치를 그대로 받는 공유 프레임으로 그린다(바닥 위치 기준 아틀라스·몸체 묶음 제외).
+                        shared = True
+                    elif shared and self.crowd_atlas and self.crowd_atlas.supports(kind, playback):
                         shared = CROWD_ATLAS
                 if compute and (shared != CROWD_ATLAS or self.show_enemy_labels or enemy.phase == "active"):
                     if not (bounds[0] <= x <= bounds[2] and bounds[1] <= foot <= bounds[3]):
@@ -251,7 +261,7 @@ class EncounterView:
             r.stats.update(crowd_frame_uploads=0, crowd_frame_instances=0, crowd_frame_submits=0,
                            crowd_compute_dispatches=0, crowd_compute_input_bytes=0, crowd_layered_body_submits=0,
                            humanoid_mesh_draws=0)
-            if self.show_test_status:
+            if self.show_test_status and self.show_result:
                 self._draw_test_status(encounter, width, break_assault_hint)
             return
         if humanoids:
@@ -280,7 +290,10 @@ class EncounterView:
             probe.mark("near_pose_requests")
         for index, (foot, x, enemy, sprite, playback, shared) in enumerate(placed):
             if sprite is not None and sprite.part_counts and shared not in (CROWD_ATLAS, HUMANOID_MESH):
-                has_atlas = self.crowd_atlas is not None and self.crowd_atlas.supports(enemy.profile.kind, playback)
+                # 떠 있는 적은 바닥 위치로 그리는 공유 아틀라스로 넘기지 않고 대체 자세로라도 띄워 그린다.
+                lifted = bool(self.lift_pixels) and enemy.enemy_id in self.lift_pixels
+                has_atlas = (not lifted and self.crowd_atlas is not None
+                             and self.crowd_atlas.supports(enemy.profile.kind, playback))
                 display = sprite.display_playback(playback, allow_fallback=not has_atlas)
                 r.stats["fallback_poses"] += display != playback
                 if display is None and has_atlas:
@@ -380,6 +393,13 @@ class EncounterView:
             r.stats["shadow_groups"] = len(shadow_groups)
         if probe:
             probe.mark("shadow_submit")
+        if self.lift_pixels:
+            # 낙하 등장 중인 적은 그림자를 바닥에 그린 뒤 본체만 띄운다. 몸체 묶음 준비보다 먼저 옮긴다.
+            # 발끝까지 화면 위쪽 밖에 있는 몸체는 보이지 않으므로 그리지 않는다(화면 밖 좌표가 몸체 묶음 준비를 깨뜨린다).
+            lifts = self.lift_pixels
+            placed = [(row[0] - lifts[enemy_id] * zoom, *row[1:])
+                      if (enemy_id := getattr(row[2], "enemy_id", None)) in lifts else row for row in placed]
+            placed = [row for row in placed if row[0] >= 0 or getattr(row[2], "enemy_id", None) not in lifts]
         self._select_shared_bodies(placed)
         body_requests = {}
         for foot, x, enemy, sprite, playback, shared in placed:
@@ -479,9 +499,9 @@ class EncounterView:
                    "small", color, align="center")
         for x, top in break_labels:
             r.text("Break", x, top, "small", "#FFE1B0", align="center")
-        if self.show_test_status:
+        if self.show_test_status and self.show_result:
             self._draw_test_status(encounter, width, break_assault_hint)
-        if encounter.result != "running":
+        if encounter.result != "running" and self.show_result:
             r.rect(Rect(width / 2 - 240, 215, 480, 110), "#101D2B", .95)
             text = "훈련 완료 · 적 전멸" if encounter.result == "victory" else "기체 파괴 · 훈련 종료"
             r.text(text, width / 2, 240, "body", "#F1DBB2", align="center")

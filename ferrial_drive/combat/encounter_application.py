@@ -4,11 +4,12 @@ from contextlib import contextmanager
 from functools import partial
 from dataclasses import replace
 import json
-from math import isfinite
+from math import atan2, cos, hypot, isfinite, pi, radians, sin
 from pathlib import Path
 
 import numpy as np
 
+from .assault_camera import AssaultCameraRig
 from .break_assault import BreakAssaultCast, BreakAssaultSettings, KATANA_MOTION, SHOTGUN_MOTION
 from .enemy_encounter import BreakSettings, EnemyEncounter, crowd_spawns
 from .enemy_sprites import load_enemy_part_sprites, load_enemy_sprites
@@ -81,25 +82,46 @@ class MissileTargetPositions:
 
 
 ASSAULT_FLASH_OPACITY = .22
+# Break Assault 약타 전용 타격층 음량: 첫 타 0.65에서 타마다 0.15씩 키운다.
+ASSAULT_HIT_GAIN_START = .65
+ASSAULT_HIT_GAIN_STEP = .15
+# Break Assault 중 기본 검 피격음 음량(약타, 결정타). 전용 타격층과 합쳐 클리핑을 막는다.
+ASSAULT_BASE_IMPACT_GAIN = (.8, .6)
+# 카타나 피니셔의 타격별 검 충격파: (베임선 화면 각도(도), 베임선이 밀림 방향 기준인지, 강타, 크기 배율)
+# 피니셔는 전용 검광(finisher_effects)을 쓰며 모두 틈과 직각 파열이 없는 쓸기 모양이다. 옆으로 벌어지는 틈이 밀고 나가는 흐름을 끊기 때문이다.
+# 어깨 돌입과 꿰뚫기는 밀림 방향, 올려베기는 비스듬히, 결정타 횡베기는 화면의 수평선을 따른다. 화면 각도는 오른쪽이 0이고 아래가 양수다.
+ASSAULT_SLASHES = ((0, True, False, 1.), (-62, False, False, 1.25), (0, True, True, 1.05), (-6, False, True, 1.3))
+# 밀려나는 동안 먼지를 남기는 간격
+ASSAULT_DUST_SPACING_M = 2.8
+# 시전할 때 직선 경로의 지형을 확인하는 간격과, 벽에 밀린 것으로 보는 어긋남
+ASSAULT_PATH_STEP_M = .5
+ASSAULT_PATH_TOLERANCE_M = .02
 MELEE_CUE_SOUND_RATE = 1.9
 MELEE_CUE_AUDIBLE_MARGIN_M = 15
 
 
 class EncounterApplication(MovementApplication):
     def __init__(self, config_path, *, encounter_path, enemy_count=None, enemy_spacing_m=12,
-                 crowd_atlas_enabled=True, player_hp=None, enable_break_assault=False, practice_shotgun=False, **options):
+                 crowd_atlas_enabled=True, player_hp=None, enable_break_assault=False, practice_shotgun=False,
+                 map_encounter=None, **options):
         self.initial_player_health = Health(player_hp, player_hp) if player_hp is not None else None
         self.practice_shotgun = practice_shotgun
         super().__init__(config_path, **options)
         # 플레이어 메시 교체 뒤 적 자원을 같은 저장 트랜잭션에서 바꾼다.
         self.settings_session.add_reloader(self._enemy_assets_reloader)
         assault_config = self.config.get("break_assault")
-        if enable_break_assault and self.debug_controls and not self.demo and assault_config:
+        if enable_break_assault and not self.demo and assault_config:
             self.break_assault_settings = BreakAssaultSettings.from_config(assault_config)
         self.enemy_stream_budget = AtlasFrameBudget()
         self.config.get("sword_effects", {})["targets"] = []
         self.encounter_path = Path(encounter_path).resolve()
         settings = read_json(self.encounter_path)
+        enemy_bounds_m = placement = None
+        if map_encounter is not None:
+            # 맵이 정한 위치에 교전 JSON의 적 능력치를 놓는다. 적과 적 탄환은 지정 구역 안에 머문다.
+            placement = self._map_placement(map_encounter)
+            settings["spawns"] = [dict(row) for row in placement.spawns]
+            enemy_bounds_m = placement.enemy_bounds_m
         if enemy_count is not None:
             settings["spawns"] = crowd_spawns(settings["spawns"], enemy_count, enemy_spacing_m,
                                                self.controller.position_m, self.controller.settings.map_size_m)
@@ -118,7 +140,9 @@ class EncounterApplication(MovementApplication):
         self.encounter = EnemyEncounter(settings, map_size_m=self.controller.settings.map_size_m,
                                         player_radius_m=self.controller.settings.radius_m, registry=self.entities,
                                         projectiles=self.projectile_storage,
-                                        break_settings=BreakSettings(**break_values))
+                                        break_settings=BreakSettings(**break_values), bounds_m=enemy_bounds_m)
+        if placement is not None:
+            self.encounter.clear_wins = placement.clear_wins
         self.encounter_view = None
         self.enemy_sprite_bounds = {}
         self.crowd_atlas_enabled = crowd_atlas_enabled
@@ -364,6 +388,21 @@ class EncounterApplication(MovementApplication):
         if self.practice_shotgun:
             self.equip_practice_shotgun()
 
+    def _map_placement(self, name):
+        if self.stage is None:
+            raise ValueError("맵 교전 배치에는 map_path가 필요하다.")
+        placement = self.stage.begin_encounter(name)
+        self.controller.spawn_m = placement.player_start
+        self.controller.reset()
+        return placement
+
+    def use_map_encounter(self, name):
+        """같은 맵의 다른 교전 배치로 바꾼다. 적·플레이어 위치는 이어지는 reset()에서 반영된다."""
+        placement = self._map_placement(name)
+        self.encounter.settings["spawns"] = [dict(row) for row in placement.spawns]
+        self.encounter.bounds_m = placement.enemy_bounds_m
+        self.encounter.clear_wins = placement.clear_wins
+
     def equip_practice_shotgun(self):
         self.hud.set_hud(active_loadout_index=1, active_weapon_kind="ranged")
         self.hud.loadout_slide.reset(1)
@@ -541,9 +580,22 @@ class EncounterApplication(MovementApplication):
                 self.primary_landing_id = None
                 self.camera_impact.trigger(("counter_landing", self.frame), (0, 1),
                                            amplitude_pixels=self.counter_feedback.settings.landing_shake_pixels)
-                if self.sound_player:
-                    self.sound_player.play("step", rate=.7)
+                self.play_sound("enemy_landing", fallback=("step", .7))
         self.counter_landings = waiting
+
+    def play_sound(self, name, *, fallback=None, gain=1):
+        """bank에 사건이 없으면 종전 대체음을 재생한다. 효과음이 꺼져 있으면 아무것도 하지 않는다.
+
+        사건을 재생했으면 True를 돌려준다.
+        """
+        if not self.sound_player:
+            return False
+        if name in self.sound_player.bank:
+            self.sound_player.play(name, gain=gain)
+            return True
+        if fallback is not None:
+            self.sound_player.play(fallback[0], rate=fallback[1])
+        return False
 
     def announce_melee_cues(self):
         """새로 신호 구간에 들어선 공격이 가까우면 경고음을 한 번 낸다."""
@@ -580,6 +632,8 @@ class EncounterApplication(MovementApplication):
 
     def perform_hud_action(self, action):
         if action in ("break_assault", "practice_break"):
+            if action == "practice_break" and not self.debug_controls:
+                return
             if (not self.break_assault_settings or self.break_assault or self.paused or self.hud.blocking
                     or self.encounter_finished() or self.casting_ultimate):
                 return
@@ -602,14 +656,14 @@ class EncounterApplication(MovementApplication):
 
     def start_break_assault(self):
         if (not self.break_assault_settings or self.break_assault or not self.weapons_enabled
-                or not self.player_mesh or self.weapon_animation.switching
+                or not self.player_mesh
                 or self.loadout_fade_seconds or (self.swap_actions and self.swap_actions.success_seconds > 0)):
             return False
-        kind = self.weapon_animation.kind
-        if not self.second_loadout and kind == "melee":
-            motion = KATANA_MOTION
-        elif self.second_loadout and kind == "ranged" and self.shotgun:
-            motion = SHOTGUN_MOTION
+        # 든 무기와 상관없이 현재 로드아웃의 피니셔 무기로 바꿔 시전한다.
+        if not self.second_loadout:
+            motion, kind = KATANA_MOTION, "melee"
+        elif self.shotgun:
+            motion, kind = SHOTGUN_MOTION, "ranged"
         else:
             return False
         if not self.player_mesh.has_body_motion(motion):
@@ -626,18 +680,27 @@ class EncounterApplication(MovementApplication):
         authored_dash = settings.travel(settings.launch_seconds) - settings.travel(settings.approach_end_seconds)
         dash = min(authored_dash, max(0, delta.length - contact - approach))
         direction = delta.normalized(Vec2(*self.controller.facing).normalized(Vec2(1, 0)))
+        # 대상까지의 직선이 벽이나 닫힌 문에 막혀 있으면 시전하지 않는다.
+        if self.open_distance_m(origin, direction, approach + dash, player_radius) < approach + dash - 1e-6:
+            return False
         cast = BreakAssaultCast(settings, target.enemy_id, motion, origin, direction, approach, dash, contact)
+        cast.target_start_m = cast.target_ground_m = target.position_m
+        cast.room_m = self.assault_room_m(cast, target.profile.radius_m)
+        cast.push_scale = self.assault_push_scale(cast)
         self.shove_assault_path(cast)
-        cast.target_ground_m = target.position_m
         target.facing = direction * -1
         # 휩쓸기에 들어올 수 있는 제압 적은 결정타 전에 일어나지 않는다.
         reach = settings.sweep_radius_m + target.profile.radius_m
+        sweep_center = cast.victim_position_at(settings.hits[-1][0])
         self.encounter.hold_breaks([enemy_id for enemy_id in tuple(self.encounter.broken_ids)
-            if (self.encounter.enemies[enemy_id].position_m - target.position_m).length
+            if enemy_id == cast.target_id
+            or (self.encounter.enemies[enemy_id].position_m - sweep_center).length
             <= reach + self.encounter.enemies[enemy_id].profile.radius_m])
+        self.equip_assault_weapon(kind)
         self.combat_clock.reset()
         self.counter_feedback.reset()
         self.break_assault = cast
+        self.assault_rig = AssaultCameraRig(settings.camera, self.camera.zoom)
         self.controller.cancel_motion()
         self.controller.facing = direction.x, direction.y
         self.hud.aiming = False
@@ -650,11 +713,75 @@ class EncounterApplication(MovementApplication):
             self.tonfa.reset()
         if self.sound_player:
             self.sound_player.play("boost")
+        self.play_sound("assault_charge")
         return True
+
+    def equip_assault_weapon(self, kind):
+        """전환 동작·카운터·등 무장 예약 없이 피니셔 무기를 든다."""
+        if self.weapon_animation.kind == kind and not self.weapon_animation.switching:
+            return
+        self.hud.set_hud(active_weapon_kind=kind)
+        self.hud.weapon_swap.reset(kind)
+        self.weapon_animation.equip(kind)
+
+    def open_distance_m(self, start_m, direction, length_m, radius_m):
+        """벽·닫힌 문에 닿지 않고 직선으로 갈 수 있는 거리. 맵이 없으면 전체 길이다."""
+        if self.stage is None or length_m <= 0:
+            return length_m
+        reached, previous = 0.0, (start_m.x, start_m.y)
+        while reached < length_m:
+            distance = min(length_m, reached + ASSAULT_PATH_STEP_M)
+            wanted = start_m.x + direction.x * distance, start_m.y + direction.y * distance
+            moved = self.stage.constrain(previous, wanted)
+            if hypot(moved[0] - wanted[0], moved[1] - wanted[1]) > ASSAULT_PATH_TOLERANCE_M:
+                break
+            reached, previous = distance, wanted
+        return reached
+
+    def assault_room_m(self, cast, radius_m):
+        """주 대상이 밀리고 날아갈 수 있는 직선 거리. 적의 교전 구역과 지형을 함께 본다."""
+        settings = cast.settings
+        room = settings.victim_push_m[-1][1] + settings.primary_throw_m
+        low_x, low_y, high_x, high_y = self.encounter.bounds_m
+        for start, step, low, high in ((cast.target_start_m.x, cast.direction.x, low_x, high_x),
+                                       (cast.target_start_m.y, cast.direction.y, low_y, high_y)):
+            if abs(step) > 1e-9:
+                limit = high - radius_m if step > 0 else low + radius_m
+                room = min(room, max(0.0, (limit - start) / step))
+        return self.open_distance_m(cast.target_start_m, cast.direction, room, radius_m)
+
+    def assault_push_scale(self, cast):
+        """여유 거리 안에서 밀어낼 수 있는 비율. 0~1이다."""
+        total = cast.settings.victim_push_m[-1][1]
+        return 1.0 if total <= 0 else min(1.0, cast.room_m / total)
+
+    def carry_assault_target(self, cast, previous_seconds):
+        """결정타까지는 주 대상을 밀림 경로에 두고, 이후에는 날아가는 위치를 따라 기록한다."""
+        target = self.encounter.enemies.get(cast.target_id)
+        if target is None:
+            return
+        if previous_seconds < cast.settings.hits[-1][0]:
+            if target.alive:
+                self.encounter.carry(cast.target_id, cast.victim_position_at(cast.elapsed_seconds))
+                self.emit_push_dust(cast, target)
+        elif cast.throw_from_m is not None:
+            self.encounter.carry(cast.target_id, cast.thrown_position())
+            self.emit_push_dust(cast, target)
+        cast.target_ground_m = target.position_m
+
+    def emit_push_dust(self, cast, target):
+        """밀려나는 발밑에 일정 거리마다 먼지를 남긴다."""
+        pushed = (target.position_m - cast.target_start_m).length
+        if pushed - cast.dust_distance_m < ASSAULT_DUST_SPACING_M:
+            return
+        cast.dust_distance_m = pushed
+        self.action_effects.emit("landing_dust", Vec2(*self.projection.project(
+            (target.position_m.x, target.position_m.y))))
 
     def shove_assault_path(self, cast):
         """돌진 경로의 다른 적은 발동을 막지 않고 옆으로 밀쳐낸다."""
-        endpoint = cast.position_at(cast.settings.launch_seconds)
+        # 주 대상이 밀려나는 구간까지 길을 낸다.
+        endpoint = cast.victim_position_at(cast.settings.hits[-1][0])
         radius = self.controller.settings.radius_m
         side = Vec2(-cast.direction.y, cast.direction.x)
         for other in tuple(self.encounter.enemies.values()):
@@ -688,26 +815,41 @@ class EncounterApplication(MovementApplication):
         screen_axis = Vec2(*direction).normalized(Vec2(1, 0))
         shotgun = cast.motion == SHOTGUN_MOTION
         point = hit_target.center
-        self.hit_shockwaves.emit((point.x, point.y), source="gun" if shotgun else "sword",
-                                 direction=direction, energy_level=3,
-                                 color=self.shockwave_color(), key=("assault", index),
-                                 heavy=index == len(settings.hits) - 1)
-        self.gun_contact.emit(point, screen_axis, "metal", seed=self.frame + index)
+        degrees_, along_push, heavy, scale = ASSAULT_SLASHES[index]
+        angle = radians(degrees_) + (atan2(screen_axis.y, screen_axis.x) if along_push else 0)
+        if not along_push and screen_axis.x < 0:
+            angle = pi - angle
+        cut_axis = cos(angle), sin(angle)
+        self.finisher_effects.hit((point.x, point.y), direction, cut_axis, source="gun" if shotgun else "sword",
+                                  heavy=heavy, scale=scale)
+        self.finisher_effects.contact.emit(point, screen_axis, "metal", seed=self.frame + index)
         self.action_effects.emit("debris", point)
+        self.play_sound("debris")
         if not shotgun and self.sound_cues:
-            self.sound_cues.play_sword_impact(self.energy_level, metal_hit=hit_target.material == "metal")
-        self.camera_impact.trigger(("break_assault", self.frame, index), direction,
-                                   amplitude_pixels=settings.hit_shake_pixels[index])
+            # 전용 타격층(assault_hit·assault_final)이 겹치므로 기본 피격음을 낮춰 합이 넘치지 않게 한다.
+            final = index == len(settings.hits) - 1
+            gain = (ASSAULT_BASE_IMPACT_GAIN[final] if self.sound_player and "assault_hit" in self.sound_player.bank
+                    else 1)
+            self.sound_cues.play_sword_impact(self.energy_level, metal_hit=hit_target.material == "metal", gain=gain)
         self.combat_clock.hold(settings.hit_stops_seconds[index])
+        if self.assault_rig:
+            self.assault_rig.punch(index)
+            self.assault_rig.kick(direction, settings.hit_shake_pixels[index])
+        return atan2(cut_axis[1], cut_axis[0])
 
     def apply_assault_weak_hit(self, cast, index):
         if self.sound_player:
             self.sound_player.play("gun_fire" if cast.motion == SHOTGUN_MOTION else f"swing_{index + 1}",
                                    energy_level=self.energy_level)
+        # 마지막 약타에서 결정타 직전까지 차오르는 상승음을 건다. 파일 앞 무음으로 결정타에 정점을 맞춘다.
+        if index == len(cast.settings.hits) - 2:
+            self.play_sound("assault_windup")
         hit_target = self.assault_target_in_reach(cast, index)
         if hit_target is None:
             return
         self.assault_impact(cast, index, hit_target)
+        # 약타가 이어질수록 전용 타격층을 키운다.
+        self.play_sound("assault_hit", gain=min(1.0, ASSAULT_HIT_GAIN_START + ASSAULT_HIT_GAIN_STEP * index))
         # 결정타 전에는 죽지 않는다.
         damage = min(cast.settings.hits[index][1], self.encounter.enemies[cast.target_id].health - 1)
         if damage > 0:
@@ -724,19 +866,21 @@ class EncounterApplication(MovementApplication):
         settings = cast.settings
         target = self.encounter.enemies[cast.target_id]
         center_m = cast.target_ground_m = target.position_m
-        self.assault_impact(cast, index, hit_target)
+        cut_angle = self.assault_impact(cast, index, hit_target)
         results = self.encounter.finisher_sweep(
             cast.target_id, radius_m=settings.sweep_radius_m, splash_damage=settings.splash_damage,
             cripple_health_ratio=settings.cripple_health_ratio)
         self.encounter.release_held_breaks()
         ground = Vec2(*self.projection.project((center_m.x, center_m.y)))
         edge = Vec2(*self.projection.project((settings.sweep_radius_m, settings.sweep_radius_m)))
-        self.action_effects.emit_finisher_sweep(ground, edge.x, edge.y)
+        self.finisher_impact.trigger((hit_target.center.x, hit_target.center.y), (ground.x, ground.y),
+                                     (edge.x, edge.y), cut_angle, slash=cast.motion == KATANA_MOTION)
         # 결정타 자세가 보이도록 카운터보다 약한 섬광을 쓴다.
         self.counter_feedback.start(center_m, flash_opacity=ASSAULT_FLASH_OPACITY)
         if self.sound_player:
             self.sound_player.play("hit_metal", energy_level=self.energy_level)
             self.sound_player.play("counter")
+        self.play_sound("assault_final")
         for enemy_id, outcome, damage in results:
             self.apply_finisher_result(cast, enemy_id, outcome, damage, center_m)
 
@@ -745,13 +889,17 @@ class EncounterApplication(MovementApplication):
         if enemy is None or not enemy.alive:
             return
         primary = enemy_id == cast.target_id
-        # 주 대상은 베어 낸 방향으로, 휩쓸린 적은 주 대상에서 바깥으로 날린다.
-        away = cast.direction if primary else (enemy.position_m - center_m).normalized(cast.direction)
-        self.encounter.knock_back(enemy_id, away, throw=(cast.settings.splash_throw_m, .3))
+        # 주 대상은 연출이 베어 낸 방향으로 날리고, 휩쓸린 적은 주 대상에서 바깥으로 밀린다.
+        if primary:
+            cast.throw_from_m = enemy.position_m
+        else:
+            away = (enemy.position_m - center_m).normalized(cast.direction)
+            self.encounter.knock_back(enemy_id, away, throw=(cast.settings.splash_throw_m, .3))
         if not primary:
             body = self.find_sword_target(enemy_id)
             if body is not None and outcome != "splash":
                 self.action_effects.emit("debris", body.center)
+                self.play_sound("debris")
         if damage > 0:
             self.apply_action_hit(enemy_id, damage)
         if outcome == "cripple":
@@ -766,16 +914,19 @@ class EncounterApplication(MovementApplication):
             return
         cast.aftermath_done = True
         ground = Vec2(*self.projection.project((cast.target_ground_m.x, cast.target_ground_m.y)))
-        self.gun_contact.emit_explosion(ground + Vec2(0, -46), (150, 110), seed=self.frame + 1)
+        self.finisher_effects.contact.emit_explosion(ground + Vec2(0, -46), (150, 110), seed=self.frame + 1)
         self.action_effects.emit("landing_dust", ground)
-        self.camera_impact.trigger(("assault_aftermath", self.frame), (0, 1), amplitude_pixels=20)
-        if self.sound_player:
-            self.sound_player.play("step", rate=.6)
+        self.camera_impact.trigger(("assault_aftermath", self.frame), (0, 1), amplitude_pixels=34)
+        # 화면의 두 번째 폭발에 맞춘 전용 폭발음. 없으면 종전 착지·파편음을 쓴다.
+        if not self.play_sound("assault_aftermath"):
+            self.play_sound("enemy_landing", fallback=("step", .6))
+            self.play_sound("debris")
 
     def emit_break(self, target_id):
         target = self.targets_by_id.get(target_id)
         if target is not None:
             self.action_effects.emit_break(target.center, self.hud.break_color)
+            self.play_sound("break")
 
     def resolve_ultimate_defeats(self, target_ids):
         self.encounter.resolve_deferred_defeats(target_ids)
@@ -850,7 +1001,7 @@ class EncounterApplication(MovementApplication):
         cast = self.break_assault
         height = cast.victim_lift_pixels if cast else None
         view = self.encounter_view
-        view.show_melee_cues = cast is None
+        view.show_melee_cues = view.show_result = cast is None
         mesh = view.humanoid_mesh
         paired = (cast is not None and cast.motion == KATANA_MOTION and mesh is not None
                   and "assault_victim" in mesh.durations)

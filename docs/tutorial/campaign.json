@@ -19,13 +19,14 @@
     },
     {
       "source": "scene_04.json",
-      "next": "scene_05"
+      "next": "scene_05",
+      "stage": "map_training"
     },
     {
       "source": "scene_05.json",
       "next": "scene_05_result",
-      "encounter": "training",
-      "on_defeat": "scene_05_defeat"
+      "on_defeat": "scene_05_defeat",
+      "stage": "map_training"
     },
     {
       "source": "scene_05_result.json",
