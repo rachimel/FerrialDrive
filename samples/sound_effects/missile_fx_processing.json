@@ -1,0 +1,669 @@
+{
+ "missile_launch": {
+  "processor": "layered_burst",
+  "duration_seconds": 0.775,
+  "peak": 0.72,
+  "sources": [
+   "charge_cannon/440147_3667999-hq.mp3",
+   "jet_turbine/205581_71257-hq.mp3",
+   "meteor_flyby/329029_4361321-hq.mp3",
+   "mechanical/clank1.wav"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.05,
+    "duration_seconds": 0.225,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0025,
+    "hold_seconds": 0.025,
+    "decay_seconds": 0.0625,
+    "gain": 0.7
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 2.0,
+    "source_end_seconds": 2.6,
+    "duration_seconds": 0.625,
+    "offset_seconds": 0.025,
+    "rate_start": 0.7,
+    "rate_end": 1.4,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0125,
+    "hold_seconds": 0.1,
+    "decay_seconds": 0.1875,
+    "gain": 0.8
+   },
+   {
+    "source_index": 2,
+    "source_start_seconds": 5.4,
+    "source_end_seconds": 6.6,
+    "duration_seconds": 0.5625,
+    "offset_seconds": 0.0375,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0375,
+    "hold_seconds": 0.125,
+    "decay_seconds": 0.15,
+    "gain": 0.6
+   },
+   {
+    "source_index": 3,
+    "source_start_seconds": 0.05,
+    "source_end_seconds": 0.35,
+    "duration_seconds": 0.375,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0025,
+    "hold_seconds": 0.0125,
+    "decay_seconds": 0.075,
+    "gain": 0.35
+   }
+  ]
+ },
+ "missile_flight_loop_a": {
+  "source": "rocket_loop/146770_71257-hq.mp3",
+  "window_seconds": 3.0,
+  "duration_seconds": 2.5,
+  "highpass_hz": null,
+  "lowpass_hz": null,
+  "loop": true
+ },
+ "missile_flight_loop_b": {
+  "source": "jet_turbine/205581_71257-hq.mp3",
+  "window_seconds": 3.0,
+  "duration_seconds": 1.875,
+  "highpass_hz": null,
+  "lowpass_hz": null,
+  "loop": true
+ },
+ "missile_blast_a": {
+  "processor": "layered_burst",
+  "duration_seconds": 2.0,
+  "peak": 0.78,
+  "sources": [
+   "charge_cannon/440147_3667999-hq.mp3",
+   "jet_turbine/205581_71257-hq.mp3",
+   "mechanical/rattle1.wav"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.15,
+    "duration_seconds": 0.375,
+    "rate_start": 1.0,
+    "rate_end": 0.8,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0013,
+    "hold_seconds": 0.0375,
+    "decay_seconds": 0.1,
+    "gain": 0.9
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.6,
+    "duration_seconds": 1.75,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.005,
+    "hold_seconds": 0.0625,
+    "decay_seconds": 0.4375,
+    "gain": 1.0
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 1.0,
+    "source_end_seconds": 2.0,
+    "duration_seconds": 1.875,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0125,
+    "hold_seconds": 0.125,
+    "decay_seconds": 0.5625,
+    "gain": 0.7
+   },
+   {
+    "source_index": 2,
+    "source_start_seconds": 0.0,
+    "source_end_seconds": 0.7,
+    "duration_seconds": 0.75,
+    "offset_seconds": 0.15,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0063,
+    "hold_seconds": 0.0625,
+    "decay_seconds": 0.1875,
+    "gain": 0.25
+   }
+  ]
+ },
+ "missile_blast_b": {
+  "processor": "layered_burst",
+  "duration_seconds": 1.125,
+  "peak": 0.72,
+  "sources": [
+   "charge_cannon/440147_3667999-hq.mp3",
+   "metal_pipe/406556_5923045-hq.mp3"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.15,
+    "duration_seconds": 0.3125,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0013,
+    "hold_seconds": 0.025,
+    "decay_seconds": 0.075,
+    "gain": 0.9
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.4,
+    "duration_seconds": 1.0625,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0037,
+    "hold_seconds": 0.0375,
+    "decay_seconds": 0.25,
+    "gain": 0.9
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 0.0,
+    "source_end_seconds": 0.5,
+    "duration_seconds": 0.875,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0013,
+    "hold_seconds": 0.0125,
+    "decay_seconds": 0.15,
+    "gain": 0.3
+   }
+  ]
+ },
+ "shotgun_fire": {
+  "processor": "layered_burst",
+  "duration_seconds": 0.75,
+  "peak": 0.75,
+  "sources": [
+   "charge_cannon/440147_3667999-hq.mp3",
+   "mechanical/clank1.wav"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.1,
+    "duration_seconds": 0.3125,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0013,
+    "hold_seconds": 0.0187,
+    "decay_seconds": 0.0875,
+    "gain": 1.0
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.25,
+    "duration_seconds": 0.625,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0025,
+    "hold_seconds": 0.025,
+    "decay_seconds": 0.15,
+    "gain": 0.8
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 0.05,
+    "source_end_seconds": 0.3,
+    "duration_seconds": 0.3125,
+    "offset_seconds": 0.0625,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0025,
+    "hold_seconds": 0.0125,
+    "decay_seconds": 0.0625,
+    "gain": 0.3
+   }
+  ]
+ },
+ "break_shatter": {
+  "processor": "layered_burst",
+  "duration_seconds": 1.125,
+  "peak": 0.72,
+  "sources": [
+   "metal_pipe/406556_5923045-hq.mp3",
+   "charge_cannon/440147_3667999-hq.mp3",
+   "mechanical/rattle1.wav"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.0,
+    "source_end_seconds": 0.6,
+    "duration_seconds": 0.75,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0013,
+    "hold_seconds": 0.025,
+    "decay_seconds": 0.3125,
+    "gain": 0.8
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.0,
+    "source_end_seconds": 0.4,
+    "duration_seconds": 0.3125,
+    "offset_seconds": 0.025,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0013,
+    "hold_seconds": 0.0125,
+    "decay_seconds": 0.125,
+    "gain": 0.5
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 1.0,
+    "source_end_seconds": 2.0,
+    "duration_seconds": 0.625,
+    "rate_start": 1.5,
+    "rate_end": 0.6,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0063,
+    "hold_seconds": 0.0625,
+    "decay_seconds": 0.25,
+    "gain": 0.5
+   },
+   {
+    "source_index": 2,
+    "source_start_seconds": 0.0,
+    "source_end_seconds": 0.75,
+    "duration_seconds": 0.875,
+    "offset_seconds": 0.1,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0063,
+    "hold_seconds": 0.0625,
+    "decay_seconds": 0.25,
+    "gain": 0.35
+   }
+  ]
+ },
+ "heavy_landing": {
+  "processor": "layered_burst",
+  "duration_seconds": 0.875,
+  "peak": 0.75,
+  "sources": [
+   "mechanical/clank1.wav",
+   "charge_cannon/440147_3667999-hq.mp3",
+   "mechanical/rattle1.wav"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.05,
+    "source_end_seconds": 0.4,
+    "duration_seconds": 0.6875,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0025,
+    "hold_seconds": 0.025,
+    "decay_seconds": 0.15,
+    "gain": 1.0
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.3,
+    "duration_seconds": 0.875,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0037,
+    "hold_seconds": 0.0375,
+    "decay_seconds": 0.1875,
+    "gain": 0.8
+   },
+   {
+    "source_index": 2,
+    "source_start_seconds": 0.0,
+    "source_end_seconds": 0.7,
+    "duration_seconds": 0.75,
+    "offset_seconds": 0.075,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0063,
+    "hold_seconds": 0.05,
+    "decay_seconds": 0.15,
+    "gain": 0.3
+   }
+  ]
+ },
+ "debris_scatter": {
+  "processor": "layered_burst",
+  "duration_seconds": 0.625,
+  "peak": 0.65,
+  "sources": [
+   "mechanical/rattle1.wav",
+   "mechanical/clank1.wav"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.0,
+    "source_end_seconds": 0.75,
+    "duration_seconds": 0.5625,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0037,
+    "hold_seconds": 0.05,
+    "decay_seconds": 0.15,
+    "gain": 0.8
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 0.05,
+    "source_end_seconds": 0.3,
+    "duration_seconds": 0.225,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0013,
+    "hold_seconds": 0.0125,
+    "decay_seconds": 0.05,
+    "gain": 0.5
+   }
+  ]
+ },
+ "missile_blast_heavy_a": {
+  "processor": "layered_burst",
+  "duration_seconds": 2.4,
+  "peak": 0.8,
+  "sources": [
+   "charge_cannon/440147_3667999-hq.mp3",
+   "jet_turbine/205581_71257-hq.mp3",
+   "mechanical/rattle1.wav"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.125,
+    "duration_seconds": 0.3,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.001,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.08,
+    "gain": 0.5
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.475,
+    "duration_seconds": 1.2,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.004,
+    "hold_seconds": 0.08,
+    "decay_seconds": 0.45,
+    "gain": 1.0
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.275,
+    "duration_seconds": 1.33,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.006,
+    "hold_seconds": 0.1,
+    "decay_seconds": 0.6,
+    "gain": 0.9
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 1.0,
+    "source_end_seconds": 2.0,
+    "duration_seconds": 2.2,
+    "offset_seconds": 0.05,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.03,
+    "hold_seconds": 0.2,
+    "decay_seconds": 0.9,
+    "gain": 0.8
+   },
+   {
+    "source_index": 2,
+    "source_start_seconds": 0.0,
+    "source_end_seconds": 0.75,
+    "duration_seconds": 0.9,
+    "offset_seconds": 0.2,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.005,
+    "hold_seconds": 0.06,
+    "decay_seconds": 0.2,
+    "gain": 0.2
+   }
+  ]
+ },
+ "missile_blast_heavy_a_lp": {
+  "processor": "layered_burst",
+  "duration_seconds": 2.4,
+  "peak": 0.8,
+  "sources": [
+   "charge_cannon/440147_3667999-hq.mp3",
+   "jet_turbine/205581_71257-hq.mp3",
+   "mechanical/rattle1.wav"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.125,
+    "duration_seconds": 0.3,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.001,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.08,
+    "gain": 0.5
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.475,
+    "duration_seconds": 1.2,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": 900,
+    "attack_seconds": 0.004,
+    "hold_seconds": 0.08,
+    "decay_seconds": 0.45,
+    "gain": 1.0
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.275,
+    "duration_seconds": 1.33,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": 250,
+    "attack_seconds": 0.006,
+    "hold_seconds": 0.1,
+    "decay_seconds": 0.6,
+    "gain": 0.9
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 1.0,
+    "source_end_seconds": 2.0,
+    "duration_seconds": 2.2,
+    "offset_seconds": 0.05,
+    "highpass_hz": null,
+    "lowpass_hz": 400,
+    "attack_seconds": 0.03,
+    "hold_seconds": 0.2,
+    "decay_seconds": 0.9,
+    "gain": 0.8
+   },
+   {
+    "source_index": 2,
+    "source_start_seconds": 0.0,
+    "source_end_seconds": 0.75,
+    "duration_seconds": 0.9,
+    "offset_seconds": 0.2,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.005,
+    "hold_seconds": 0.06,
+    "decay_seconds": 0.2,
+    "gain": 0.2
+   }
+  ]
+ },
+ "missile_blast_heavy_b": {
+  "processor": "layered_burst",
+  "duration_seconds": 1.5,
+  "peak": 0.78,
+  "sources": [
+   "charge_cannon/440147_3667999-hq.mp3",
+   "jet_turbine/205581_71257-hq.mp3"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.125,
+    "duration_seconds": 0.28,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.001,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.07,
+    "gain": 0.5
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.375,
+    "duration_seconds": 1.0,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.004,
+    "hold_seconds": 0.06,
+    "decay_seconds": 0.3,
+    "gain": 1.0
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.175,
+    "duration_seconds": 1.0,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.005,
+    "hold_seconds": 0.06,
+    "decay_seconds": 0.4,
+    "gain": 0.8
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 1.0,
+    "source_end_seconds": 1.6,
+    "duration_seconds": 1.4,
+    "offset_seconds": 0.04,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.02,
+    "hold_seconds": 0.1,
+    "decay_seconds": 0.5,
+    "gain": 0.6
+   }
+  ]
+ },
+ "missile_blast_heavy_b_lp": {
+  "processor": "layered_burst",
+  "duration_seconds": 1.5,
+  "peak": 0.78,
+  "sources": [
+   "charge_cannon/440147_3667999-hq.mp3",
+   "jet_turbine/205581_71257-hq.mp3"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.125,
+    "duration_seconds": 0.28,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.001,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.07,
+    "gain": 0.5
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.375,
+    "duration_seconds": 1.0,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": 1000,
+    "attack_seconds": 0.004,
+    "hold_seconds": 0.06,
+    "decay_seconds": 0.3,
+    "gain": 1.0
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 4.875,
+    "source_end_seconds": 5.175,
+    "duration_seconds": 1.0,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": 250,
+    "attack_seconds": 0.005,
+    "hold_seconds": 0.06,
+    "decay_seconds": 0.4,
+    "gain": 0.8
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 1.0,
+    "source_end_seconds": 1.6,
+    "duration_seconds": 1.4,
+    "offset_seconds": 0.04,
+    "highpass_hz": null,
+    "lowpass_hz": 400,
+    "attack_seconds": 0.02,
+    "hold_seconds": 0.1,
+    "decay_seconds": 0.5,
+    "gain": 0.6
+   }
+  ]
+ }
+}

@@ -1,0 +1,15 @@
+[
+  {"id":"red_library_explosions", "author":"Craig Smith (Red Library, USC Optical Sound Effects Library)",
+   "page":"https://archive.org/details/Red_Library_Explosions", "license":"CC0-1.0", "file_suffix":".wav",
+   "purpose":"MLRS 탄착 폭발 실녹음 재료. 1930~40년대 광학 녹음",
+   "download_urls":[
+     "https://archive.org/download/Red_Library_Explosions/R28-38-Eleven%20Large%20Explosions.wav",
+     "https://archive.org/download/Red_Library_Explosions/R29-59-Three%20Large%20Explosions%20or%20Shells.wav",
+     "https://archive.org/download/Red_Library_Explosions/R09-52-Huge%20Explosion%20with%20Long%20Decay.wav",
+     "https://archive.org/download/Red_Library_Explosions/R30-01-Large%20Explosions%20with%20Debris.wav",
+     "https://archive.org/download/Red_Library_Explosions/R30-12-Large%20Gun%20Shells%20Fly%20By%20and%20Explode.wav"]},
+  {"id":"firework_rocket", "author":"Kinoton", "page":"https://freesound.org/people/Kinoton/sounds/347163/", "license":"CC0-1.0",
+   "file_suffix":".mp3", "representation":"public_hq_preview", "purpose":"로켓 발사음 재료"},
+  {"id":"fireworks_close", "author":"markedit", "page":"https://freesound.org/people/markedit/sounds/158727/", "license":"CC0-1.0",
+   "file_suffix":".mp3", "representation":"public_hq_preview", "purpose":"근거리 로켓 발사 구간 재료"}
+]
