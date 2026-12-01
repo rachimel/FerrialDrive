@@ -92,7 +92,7 @@ python automate/run.py mcp -- --help
 
 ## 새 애니메이션 키와 표면 정보
 
-`unreal-rig`는 `operation=rig_workspace`와 기존 `rig_workspace` 연산을 전용 Unreal 프로세스에서 실행한다. `import_static_geometry`는 리그 없는 FBX를 새 `FreshRig` 후보에 가져오고 명시한 단색 PBR 재질을 만든다. `geometry_root`와 `expected_geometry_count`는 저장된 Static Mesh를 먼저 확인한 뒤 재사용하는 복구 경로다. `build_rigid_rig`의 부품은 읽기만 하며 기존 `MechLab` 재질·형상을 보존한다. 새 본·웨이트는 Unreal에서 작성한다.
+`unreal-rig`는 `operation=rig_workspace`와 기존 `rig_workspace` 연산을 전용 Unreal 프로세스에서 실행한다. `import_static_geometry`는 리그 없는 FBX를 새 `FreshRig` 후보에 가져오고 명시한 단색 PBR 재질을 만든다. `geometry_root`와 `expected_geometry_count`는 저장된 Static Mesh를 먼저 확인한 뒤 재사용하는 복구 경로다. `build_rigid_rig`의 부품은 읽기만 하며 기존 `MechLab` 재질·형상을 보존한다. 새 본·웨이트는 Unreal에서 작성한다. `build_rigid_rig`의 seed는 복제해도 Skeleton 에셋을 원본과 공유하므로 다른 리그에 쓴 seed를 재사용하지 않는다. 최종 메시 본이 계획과 다르면 실패한다.
 
 부품의 선택 `axis_binding`은 `axis`와 `knots: [[좌표_cm, {본명: 웨이트}]]`를 받는다. 구간별로 보간하고 끝에서는 끝값을 유지한다. 망원부 끝단·모서리를 보존하는 승강/확장에 사용하며 각 구간의 웨이트 합은 1이다. 강체 부품의 기본 바인딩은 유지한다. `material_override`는 새 부품의 단색 재질 지정에 사용한다.
 
