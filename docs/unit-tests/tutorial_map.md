@@ -87,6 +87,18 @@ WASD 이동, Shift 가속(100m/s), Space 부스트(250m/s), 1~5 게이트 개폐
 
 미니맵은 본편 `UiV2View.minimap`에 맵 외곽선·게이트와 플레이어 위치를 전달해 그린다. 이 맵은 패널의 가로·세로를 맵 JSON의 `minimap_scale`(1.25)배로 키운다(1920×1080에서 약 270×180px). 본편 UI 설정의 크기는 바꾸지 않는다. 훈련 지점의 색 점은 테스트 프로그램이 따로 그린다.
 
+## 튜토리얼만 플레이
+
+```powershell
+.venv/Scripts/python.exe tests/tutorial_training_test.py
+```
+
+- 본편 `GameApplication`의 SCENE 04 맵 훈련을 타이틀·앞선 ADV 없이 연다. 훈련 로직은 복제하지 않아 본편 변경이 그대로 반영된다. Unit Test Runner에서는 처음부터·TRAINING 02·TRAINING 03을 고른다(명령줄은 `--checkpoint training_01`~`training_03`).
+- 훈련을 마치면 SCENE 05로 넘어가지 않고 종료한다. 일시정지에서 메뉴로 나가도 종료한다. 다시 하려면 테스트를 다시 실행한다.
+- 체크포인트 자동 저장은 임시 폴더에 쓰고 종료할 때 지워 실제 캠페인 저장을 바꾸지 않는다. 언어·음량 등 게임 설정은 본편 설정을 읽으며, 일시정지의 설정 화면에서 저장하면 본편에도 반영된다.
+- `--mute`, 제작 에셋 없는 `--demo`, `--frames N`을 지원한다.
+- 확인(2026-12-02, native_gl, 다른 작업의 미커밋 변경이 있는 작업 폴더 기준): 실제 창에서 처음부터·TRAINING 02·TRAINING 03의 시작 항목과 위치, 목표를 대신 완료시킨 처음부터·TRAINING 03의 완주 후 종료, 메뉴 이탈 시 종료, `--demo --frames 30` 실행, Runner의 진입점 판별을 확인했다. 직접 조작, Runner 선택창 조작은 미검증이다.
+
 ## 실제 기체 연결
 
 ```powershell
