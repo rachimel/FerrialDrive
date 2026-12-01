@@ -1,6 +1,6 @@
 # 튜토리얼 맵
 
-컨셉 평면도(`concept/training-map-conceptpng.png`)의 배치를 옮긴 훈련장이다. 현재 범위는 바닥·입체 벽·게이트·이동 충돌·훈련 지점·미니맵이다. 본편 실행 코드를 쓰는 훈련장에서 적 없이 실제 기체로 걸을 수 있으며, 본편 교전·캠페인에는 연결하지 않았다.
+컨셉 평면도(`concept/training-map-conceptpng.png`)의 배치를 옮긴 훈련장이다. 현재 범위는 바닥·입체 벽·게이트·이동 충돌·훈련 지점·미니맵이다. 본편 실행 코드를 쓰는 훈련장에서 적 없이 실제 기체로 걸을 수 있다. 본편 캠페인은 SCENE 05 교전을 이 맵의 종합 평가장에서 연다(아래 **본편 평가 교전**).
 
 ## 구성
 
@@ -13,6 +13,7 @@
 | `ferrial_drive/level/border.py` | 바닥 외곽 경계, 화면 두께 테두리·문턱·게이트 칸 형상 |
 | `ferrial_drive/level/combat_stage.py` | 바닥·벽·문·충돌·미니맵·지면색을 이동·전투 실행부에 연결 |
 | `ferrial_drive/level/lighting.py` | 라이트맵 크기·UV, 문짝의 바닥 그림자 형상 |
+| `encounters`(맵 JSON) | 이름별 교전 배치: 플레이어 시작점, 적 제한 구역, 적 출현 위치 |
 | `game/tutorial_map_objectives.json` | 순차 목표의 문구와 완료 영역 |
 | `ferrial_drive/level/objectives.py` | 목표 진행과 남은 거리 |
 | `ferrial_drive/ui/objective_panel.py` | 미니맵 아래의 목표 패널 |
@@ -99,6 +100,13 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 - 미니맵은 `MovementHud.map_fit`과 맵 외곽선을 쓴다. 바닥 효과의 지면색은 흙 텍스처 대신 구역 재질의 대표색이다. 먼지 입자의 종류(`soil`)는 바꾸지 않았다.
 - 적·투사체의 벽 충돌은 없다.
 
+## 본편 평가 교전
+
+- `GameApplication`은 `map_path=game/tutorial_map.json`, `map_encounter="evaluation"`으로 SCENE 05 교전을 연다. 맵 JSON의 `encounters.evaluation`이 플레이어 시작점(평가장 입구 안쪽, [1340, 245])·적 제한 구역(`arena`)·적 배치(H1 [1420, 290])를 정한다. 좌표는 컨셉 그림 단위다. 적 능력치는 `game/training_encounter.json`을 그대로 쓰며 그 파일의 `spawns`는 본편에서 무시된다.
+- 적 몸체와 적 탄환은 `EnemyEncounter(bounds_m=...)`의 직사각형(평가장 구역의 외접 직사각형)에 머문다. Python 경로와 numba 일괄 이동·탄환 커널이 같은 경계를 쓴다. 지정하지 않으면 기존처럼 `(0, 0, map_size_m, map_size_m)`이다. 적의 벽·문 충돌은 여전히 없으며, 평가장이 직사각형이라 경계가 벽과 같다.
+- 게이트는 모두 닫힌 채 시작하므로 플레이어도 평가장 안에 머문다. 평가 교전에서는 START부터 시작하는 목표 패널을 표시하지 않는다.
+- 확인(2026-12-01): `tests/automated/test_level_encounter.py` 9개(배치·경계·Python/numba 추격·탄환 소멸) 통과. 실제 창(native_gl, 1920×1080)에서 평가장 철판·입구 문·미니맵, H1의 접근·사격을 캡처로 확인했다. 사람의 직접 플레이, 승리·패배 뒤 ADV 전환의 실제 입력, SDL `opengl` 렌더러, 프레임 시간은 미검증이다.
+
 ## 검증 범위 (2026-11-30)
 
 - 자동 검사 `tests/automated/test_level_map.py` 18개 통과: 출구 게이트와 문턱의 접촉·벽 격자 정렬, 문턱의 격자 정렬과 기존 테두리 비중첩, 대각선 벽의 화면 45도, 게이트 칸의 같은 길이, 타일 면적·UV, 바깥 띠 확장, 테두리의 화면 두께·면적, 출입구 선 제거, 닫힌 외곽 하나, 게이트 양 끝의 벽 접촉, 훈련 지점의 바닥 포함, 구역 연결, 훈련장 좌우 대칭, 미니맵 좌표 범위·비율, 정사각 패널, 투영값 일치.
@@ -120,4 +128,4 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 
 - 훈련 진행에 따른 게이트 개폐 조건
 - 방향이 고정된 prop. 방호벽 후보는 `data/candidates/tutorial_props/barrier_v1/`에 있으며 미적용이다.
-- 본편 교전 연결: SCENE 05 평가장의 적 배치, 적·적 탄환의 평가장 직사각형 경계(Python과 컴파일 경로), 이후 SCENE 04 훈련 진행·대사·캠페인. 플레이어 탄환의 벽·문 충돌도 필요하다.
+- 본편 연결의 다음 단계: 이벤트(게이트 개폐 조건·훈련 진행), SCENE 04 훈련 진행·대사·캠페인. 플레이어 탄환의 벽·문 충돌도 필요하다.
