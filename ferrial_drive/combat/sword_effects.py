@@ -4,6 +4,8 @@ from bisect import bisect_right
 from dataclasses import dataclass
 from math import ceil, cos, isfinite, pi, sin, sqrt
 
+import numpy as np
+
 from ferrial_drive.rendering.motion_vectors import target_phase
 from ferrial_drive.rendering.part_metadata import PackedTrackRows
 from ferrial_drive.rendering.part_metadata_archive import read_track_metadata
@@ -166,6 +168,47 @@ def body_wind_sector(center, direction, settings, energy_level):
     return BodyWind(center, arc, energy_level, radius, band_width)
 
 
+# 표적이 이 수 이상일 때만 AABB 사전 필터를 numpy로 벡터화한다. 그보다 적으면 배열 생성과 numpy 호출의
+# 고정 비용이 파이썬 루프보다 커질 수 있어 기존 루프를 쓴다. 값은 추정이며 실측하지 않았다.
+VECTOR_FILTER_MIN_TARGETS = 32
+
+
+class TargetBoundsFilter:
+    """한 번의 update 안에서 표적 좌표·반경 배열을 늦게 한 번만 만들어 AABB 후보를 고른다.
+
+    update 호출 중에는 표적이 움직이지 않으므로 서브스텝마다 다시 만들지 않는다.
+    후보는 원래 targets 순서를 유지하며, 기존 루프의 AABB 제외 식과 같은 float64 비교를 쓴다.
+    """
+
+    def __init__(self, targets):
+        self.targets = targets
+        self.vectorized = isinstance(targets, (list, tuple)) and len(targets) >= VECTOR_FILTER_MIN_TARGETS
+        self._arrays = None
+
+    def _xy_radius(self):
+        if self._arrays is None:
+            targets = self.targets
+            xy = np.array([t.center_xy for t in targets], dtype=np.float64).reshape(-1, 2)
+            radii = np.array([t.radius_pixels for t in targets], dtype=np.float64)
+            self._arrays = xy[:, 0], xy[:, 1], radii
+        return self._arrays
+
+    def _outside(self, bounds):
+        xs, ys, radii = self._xy_radius()
+        return ((xs + radii < bounds[0]) | (ys + radii < bounds[1])
+                | (xs - radii > bounds[2]) | (ys - radii > bounds[3]))
+
+    def candidates(self, bounds_list):
+        """주어진 경계 중 하나라도 통과하는 표적을 원래 순서로 돌려준다. 소규모면 표적 전체를 돌려준다."""
+        if not self.vectorized:
+            return self.targets
+        passed = ~self._outside(bounds_list[0])
+        for bounds in bounds_list[1:]:
+            passed |= ~self._outside(bounds)
+        targets = self.targets
+        return [targets[i] for i in np.flatnonzero(passed).tolist()]
+
+
 class SwordEffects:
     def __init__(self, trajectory, settings, *, scale, project, easing="accelerate", y_pixels_per_meter=1,
                  hitbox_type="polygon"):
@@ -258,6 +301,7 @@ class SwordEffects:
         self.hit_contacts.clear()
         self.body_winds = []
         cursor = 0
+        bounds_filter = TargetBoundsFilter(targets)
         for step in steps:
             window_start, window_end = self._window(step)
             low, high = max(step.start_seconds, window_start), min(step.end_seconds, window_end)
@@ -323,7 +367,7 @@ class SwordEffects:
                     else:
                         bounds = (min(point.x for point in hit_vertices), min(point.y for point in hit_vertices),
                                   max(point.x for point in hit_vertices), max(point.y for point in hit_vertices))
-                    for target in targets:
+                    for target in bounds_filter.candidates((bounds,)):
                         if target.target_id in self._hit_targets:
                             continue
                         x, y = target.center_xy
@@ -383,7 +427,7 @@ class SwordEffects:
                     else:
                         swept_bounds.append((min(point.x for point in volume), min(point.y for point in volume),
                                              max(point.x for point in volume), max(point.y for point in volume)))
-                for target in targets:
+                for target in bounds_filter.candidates(swept_bounds) if swept_bounds else ():
                     if target.target_id in self._hit_targets:
                         continue
                     x, y = target.center_xy
