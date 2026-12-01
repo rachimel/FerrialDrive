@@ -50,6 +50,8 @@ TRAINING_AUTO_SHADE = 0.45
 CHECKPOINT_NOTICE_SECONDS = 2.5
 # Break 훈련을 마친 적을 일으켜 세우기까지 Break 모습을 보여 주는 시간(초)
 BREAK_RECOVER_DELAY_SECONDS = 0.8
+# Ctrl을 누르고 있을 때 지시 대사를 한 줄씩 넘기는 간격(초)
+BRIEF_SKIP_INTERVAL_SECONDS = 0.1
 # 맵 훈련에서 단계별로 드러내는 HUD 부분. 필살기와 로드아웃 전환 표시는 훈련 내내 숨긴다.
 TRAINING_UNLOCK_PARTS = {
     "core": {"resources"},
@@ -255,6 +257,9 @@ class GameApplication(EncounterApplication):
         # 대사 동안 붙잡아 둔(passive로 바꾼) 적 ID, Break에서 일으킬 (시각, 적 ID)
         self._dialogue_hold = set()
         self._break_recoveries = []
+        # 누르고 있는 Ctrl 키와 지시 대사 빨리 넘기기 누적 시간(초). 대화창 건너뛰기는 클릭 대화에만 넘긴다.
+        self._ctrl_held = set()
+        self._brief_skip_seconds = 0.0
         # 하늘에서 떨어지는 중인 적과, 착지하면 되돌릴 멈춤(passive) 상태
         self.enemy_drops = EnemyDrops()
         self._drop_passive = {}
@@ -690,6 +695,19 @@ class GameApplication(EncounterApplication):
             super().update(delta_seconds)
         if not self.paused:
             mode = run.director.step.mode
+            # 대화창의 Ctrl 건너뛰기는 클릭 대화에서만 켠다. 다른 줄에서 켜 두면 한 줄 장면을 스스로 지나가
+            # '장면 완료'를 그린다. 지시 대사는 Ctrl을 누르는 동안 일정 간격으로 넘긴다.
+            self.training_adv.ctrl_keys = set(self._ctrl_held) if mode == "adv" else set()
+            if mode == "brief" and self._ctrl_held:
+                self._brief_skip_seconds += delta_seconds
+                if self._brief_skip_seconds >= BRIEF_SKIP_INTERVAL_SECONDS:
+                    self._brief_skip_seconds = 0.0
+                    run.advance()
+                    self._show_training_step()
+                    mode = run.director.step.mode
+                    self.training_adv.ctrl_keys = set(self._ctrl_held) if mode == "adv" else set()
+            else:
+                self._brief_skip_seconds = 0.0
             if mode == "focus":
                 self._update_camera_tour(delta_seconds)
             if mode in ("adv", "auto", "brief", "focus"):
@@ -892,6 +910,7 @@ class GameApplication(EncounterApplication):
         self._course_flashes, self._course_seen = [], {}
         self._dialogue_hold.clear()
         self._break_recoveries = []
+        self._ctrl_held.clear()
         self.key_prompts.clear()
         self._restore_full_loadout()
         if self.hud:
@@ -1087,6 +1106,12 @@ class GameApplication(EncounterApplication):
                 return
             self.adv.handle_event(event)
             return
+        if self.training is not None and event.type in (self.pico.SDL_KEYDOWN, self.pico.SDL_KEYUP):
+            if event.key in (self.pico.SDLK_LCTRL, self.pico.SDLK_RCTRL):
+                (self._ctrl_held.add if event.type == self.pico.SDL_KEYDOWN else self._ctrl_held.discard)(event.key)
+        if (self.training is not None and event.type == self.pico.SDL_WINDOWEVENT
+                and event.window_event == self.pico.SDL_WINDOWEVENT_FOCUS_LOST):
+            self._ctrl_held.clear()
         if (self.training is not None and self.training.director.blocking and not self.paused
                 and not (event.type == self.pico.SDL_KEYDOWN and event.key == self.pico.SDLK_ESCAPE)):
             # 교전 위 ADV 창이 떠 있으면 넘기기 입력만 받는다. ESC는 교전 일시정지로 보낸다.
