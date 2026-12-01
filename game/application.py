@@ -415,6 +415,11 @@ class GameApplication(EncounterApplication):
             return
         self.hud.pause_hover_phases.clear()
         self.adv.update(delta_seconds)
+        route = self.campaign.routes.get(self.adv.playback.scene.scene_id) if self.adv.playback else None
+        if route is not None and route.stage == "map_training" and not self.adv.leave_requested:
+            # 불러오기로 맵 훈련 씬에 들어오면 저장 위치와 상관없이 맵 훈련을 처음부터 연다.
+            self._start_training(route)
+            return
         if self.adv.leave_requested:
             self._return_to_title()
         elif self.adv.finished:

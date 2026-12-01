@@ -109,7 +109,7 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 
 ## 맵 훈련 (SCENE 04)
 
-- 캠페인에서 SCENE 03이 끝나면 `campaign.json`의 `"stage": "map_training"`에 따라 SCENE 04를 ADV 대신 이 맵에서 플레이한다. 진입은 `GameApplication._start_training`, 진행은 `ferrial_drive/level/training_run.py`(`TrainingRun`)와 `ferrial_drive/training_director.py`다. 끝나면 SCENE 05 ADV로 넘어간다. ADV의 불러오기·Jump로 SCENE 04에 들어가면 지금은 ADV로 재생한다.
+- 캠페인에서 SCENE 03이 끝나면 `campaign.json`의 `"stage": "map_training"`에 따라 SCENE 04를 ADV 대신 이 맵에서 플레이한다. 진입은 `GameApplication._start_training`, 진행은 `ferrial_drive/level/training_run.py`(`TrainingRun`)와 `ferrial_drive/training_director.py`다. 끝나면 SCENE 05 ADV로 넘어간다. SCENE 03에서 Jump하거나 ADV에서 SCENE 04 저장을 불러와도 맵 훈련으로 열며, 맵 훈련은 중간부터 이어 가지 않고 처음부터 시작한다. 확인 검사는 `tests/rendering/test_game_training_entry.py`다.
 - 대사는 모두 교전 위 ADV 대화창이다. 대화(`adv`)는 교전을 멈추고 클릭·Enter·Space로 넘긴다. 조작 중 지시(`auto`)는 배경을 옅게(`TRAINING_AUTO_SHADE`) 띄우고 교전을 멈추지 않으며 시간으로 넘긴다. 클릭은 공격 입력이라 `auto`를 넘기지 않는다. 표시 규칙은 [본편 ADV 스크립트](../tutorial/README.md)를 따른다.
 - 배치는 맵 JSON의 `encounters.training`이다. START에서 시작하고, 무장·방어 훈련장에 사격 표적 G1~G4, 근접 표적 M1~M4, 훈련 드론 D1을 둔다. 외형은 기존 Shock Bot이다. `clear_wins: false`라 표적을 모두 쓰러뜨려도 교전이 승리로 끝나지 않는다.
 - 표적·드론은 `game/training_encounter.json`의 `training_target`·`training_drone` 프로필이다. `passive: true`인 적은 이동 속도 0·근접·사격 거리 -1로 기록해 움직이거나 공격하지 않으며 피해·Break는 받는다. 드론은 방어 훈련이 시작될 때 `EnemyEncounter.set_passive`로 깨운다.
@@ -149,4 +149,4 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 ## 남은 작업
 
 - 방향이 고정된 prop. 방호벽 후보는 `data/candidates/tutorial_props/barrier_v1/`에 있으며 미적용이다.
-- 맵 훈련 이후: 평가장 진입 흐름(SCENE 05를 훈련 맵에서 이어 가기), 불러오기·Jump로 SCENE 04에 들어갈 때의 맵 훈련, 홀로그램 표적·드론 외형. 플레이어 탄환의 벽·문 충돌도 필요하다.
+- 맵 훈련 이후: 평가장 진입 흐름(SCENE 05를 훈련 맵에서 이어 가기), 맵 훈련 중 저장, 홀로그램 표적·드론 외형. 플레이어 탄환의 벽·문 충돌도 필요하다.
