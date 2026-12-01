@@ -48,6 +48,17 @@ class LookAheadCamera:
         return tuple((value - center - shift) / zoom + camera
                      for value, camera, center, shift in zip(point, self.position, self.screen_center, offset))
 
+    def drive(self, position_world, zoom, delta_seconds):
+        """연출 카메라가 위치와 확대를 직접 정한다. 끝나면 update가 이 상태에서 이어받는다."""
+        if (not all(map(isfinite, position_world)) or not isfinite(zoom) or zoom <= 0
+                or not isfinite(delta_seconds) or delta_seconds < 0):
+            raise ValueError("연출 카메라 좌표·확대·시간은 유효해야 한다.")
+        previous = self.position
+        self.position = tuple(position_world)
+        self.zoom_animation = ScalarAnimation(zoom, zoom, 0)
+        self.velocity_pixels_per_second = (tuple((b - a) * zoom / delta_seconds for a, b in zip(previous, self.position))
+                                           if delta_seconds > 0 else (0, 0))
+
     def update(self, player_world, mouse_screen, delta_seconds, *, target_zoom=1, focus_world=None, quick_frame=False):
         if (not isfinite(delta_seconds) or delta_seconds < 0
                 or not all(map(isfinite, player_world))

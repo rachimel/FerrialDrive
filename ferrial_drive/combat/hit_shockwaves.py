@@ -155,7 +155,7 @@ class HitShockwaves:
         return tuple(carriers)
 
     def emit(self, origin, *, source="enemy", color="#9DDFEA", key=None, direction=(1, 0),
-             energy_level=1, overdrive=False, heavy=False, cut_axis=None):
+             energy_level=1, overdrive=False, heavy=False, cut_axis=None, burst_scale=1., sweep=False):
         if source not in self.profiles:
             raise ValueError(f"지원하지 않는 충격파 종류다. {source!r}")
         profile = self.profiles[source]
@@ -197,7 +197,13 @@ class HitShockwaves:
         if source == "sword":
             # 베인 틈과 직각 파열은 화면의 베임선을, 속도선과 불티는 베어 나가는 방향을 따른다.
             cut_x, cut_y = cut_axis if cut_axis is not None and hypot(*cut_axis) > 1e-9 else axis
-            self.sword_bursts.spawn(origin, atan2(axis[1], axis[0]), atan2(cut_y, cut_x),
-                                    profile["radius_pixels"] / SWORD_BURST_REFERENCE_RADIUS_PIXELS,
-                                    heavy, self.time_seconds)
+            if sweep:
+                # 가로 쓸기는 베임선을 따라, 이동 방향에 가까운 쪽으로 빠져나간다.
+                side = 1 if cut_x * axis[0] + cut_y * axis[1] >= 0 else -1
+                along = atan2(cut_y * side, cut_x * side)
+            else:
+                along = atan2(axis[1], axis[0])
+            self.sword_bursts.spawn(origin, along, atan2(cut_y, cut_x),
+                                    profile["radius_pixels"] / SWORD_BURST_REFERENCE_RADIUS_PIXELS * burst_scale,
+                                    heavy, self.time_seconds, sweep=sweep)
         return True

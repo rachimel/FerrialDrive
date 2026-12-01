@@ -71,17 +71,6 @@ DUST_RADIUS, DUST_GROWTH = 9, 13
 DUST_FADE_POWER = 1.5
 DUST_COLOR, DUST_ALPHA = "#BFA88A", .34
 
-# 피니셔 휩쓸기. 고리는 (크기 비율, 색, 알파)
-SWEEP_FADE_POWER = 1.4
-SWEEP_RINGS = ((1., "#FFFFFF", .6), (.9, "#FFB347", .5), (.74, "#FF6A2A", .32))
-SWEEP_SLASHES = 12
-SWEEP_SLASH_ANGLE_OFFSET = .13
-SWEEP_SLASH_RADIUS_RATIO = .82
-SWEEP_SLASH_LENGTH, SWEEP_SLASH_LENGTH_STEP = 60, 40
-SWEEP_SLASH_SHRINK = .5
-SWEEP_SLASH_WIDTH = 7
-SWEEP_SLASH_COLOR = "#FFE7A3"
-
 # 장갑 파편. 속도는 픽셀/초, 중력은 픽셀/초²의 절반값(위치 식의 t² 계수)
 DEBRIS_PIECES = 14
 DEBRIS_FADE_RATE = 2.5
@@ -151,7 +140,7 @@ class ActionEffect:
 class CombatActionEffects:
     DURATIONS = {"shotgun": .14, "tonfa": .18, "rail_ultimate": .36,
                  "counter": .45, "counter_wave": .42, "landing_dust": .5, "landing_dust_small": .4,
-                 "finisher_sweep": .45, "debris": .7, "break": .36, "missile_launch": .15}
+                 "debris": .7, "break": .36, "missile_launch": .15}
 
     def __init__(self):
         self.effects = []
@@ -173,11 +162,6 @@ class CombatActionEffects:
     def emit_counter_wave(self, origin, end, side):
         """범위 카운터의 충격파. side는 캡슐 반경만큼 옆으로 간 화면 벡터다."""
         self.effects.append(ActionEffect("counter_wave", origin, end, self.DURATIONS["counter_wave"], edge=(side,)))
-
-    def emit_finisher_sweep(self, ground, radius_x, radius_y):
-        """결정타가 바닥을 따라 휩쓰는 고리. 반지름은 화면 축별 월드 픽셀이다."""
-        self.effects.append(ActionEffect("finisher_sweep", ground, ground, self.DURATIONS["finisher_sweep"],
-                                         edge=(Vec2(radius_x, radius_y),)))
 
     def emit_break(self, origin, color):
         self.effects.append(ActionEffect("break", origin, origin, self.DURATIONS["break"], color=color))
@@ -318,26 +302,6 @@ class CombatActionEffects:
             renderer.effect_shape("disc", x, y, 2 * radius, 2 * radius, DUST_COLOR, opacity * DUST_ALPHA)
 
     @staticmethod
-    def draw_finisher_sweep(renderer, center, radius, phase, zoom):
-        """주 대상에서 휩쓰는 범위까지 퍼지는 바닥 고리와 바깥으로 긋는 베임선."""
-        spread = 1 - (1 - phase) ** 4
-        opacity = (1 - phase) ** SWEEP_FADE_POWER
-        width, height = radius.x * zoom * spread, radius.y * zoom * spread
-        # 범위만 읽히게 옅게 그려 두 기체의 자세를 가리지 않는다.
-        for scale, color, strength in SWEEP_RINGS:
-            renderer.effect_shape("ring", center.x, center.y, 2 * width * scale, 2 * height * scale, color,
-                                  opacity * strength)
-        for index in range(SWEEP_SLASHES):
-            angle = index * tau / SWEEP_SLASHES + SWEEP_SLASH_ANGLE_OFFSET
-            x = center.x + cos(angle) * width * SWEEP_SLASH_RADIUS_RATIO
-            y = center.y + sin(angle) * height * SWEEP_SLASH_RADIUS_RATIO
-            heading = degrees(atan2(sin(angle) * height, cos(angle) * width))
-            length = ((SWEEP_SLASH_LENGTH + SWEEP_SLASH_LENGTH_STEP * (index % 3)) * zoom
-                      * (1 - phase * SWEEP_SLASH_SHRINK))
-            renderer.effect_shape("streak", x, y, length, SWEEP_SLASH_WIDTH * zoom * opacity,
-                                  SWEEP_SLASH_COLOR, opacity, heading)
-
-    @staticmethod
     def draw_debris(renderer, origin, elapsed_seconds, phase, zoom):
         """부서져 튀는 장갑 조각. 위로 던져진 뒤 떨어지며 방향과 속도는 번호로 정한다."""
         opacity = min(1., (1 - phase) * DEBRIS_FADE_RATE)
@@ -393,8 +357,6 @@ class CombatActionEffects:
             elif effect.kind in ("landing_dust", "landing_dust_small"):
                 puffs = LANDING_PUFFS if effect.kind == "landing_dust" else LANDING_SMALL_PUFFS
                 self.draw_landing_dust(renderer, start, phase, zoom, puffs)
-            elif effect.kind == "finisher_sweep":
-                self.draw_finisher_sweep(renderer, start, effect.edge[0], phase, zoom)
             elif effect.kind == "debris":
                 self.draw_debris(renderer, start, effect.elapsed_seconds, phase, zoom)
             elif effect.kind == "break":
