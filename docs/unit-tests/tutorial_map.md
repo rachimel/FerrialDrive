@@ -36,7 +36,7 @@
 - 열리는 중의 충돌은 남은 문짝을 따른다. 틈이 몸체 지름(5m)보다 좁으면 닫힌 문으로 막아 옆으로 밀려나지 않게 한다. 닫히는 중에 몸체가 문 자리에 들어오면 다시 연다.
 - 가로 문의 앞면은 가운데 이음새 칸(`door_lead_pixels`)을 문짝마다 한 번만 두어 함께 움직이고, 바깥은 몸통 칸(`door_body_pixels`)을 반복한다. 왼쪽 문짝은 좌우를 뒤집는다. 기본 앞면은 GPT-Image로 만든 **A(깔끔한 자동문)**다. 원본·프롬프트·해시는 `data/source/textures/generated/tutorial_door/`에 두며 Git에서 제외한다. 원본이 없으면 굽기 도구가 알리고 절차 생성 문을 대신 쓴다(칸 길이가 A에 맞춰져 있어 모양은 달라진다). 문 윗면은 A 원본의 평평한 판으로 만든 몸통과, 가운데에 한 번만 놓는 맞물림 판·청백색 표시등(`door_top_lead`)이다. 윗면의 이음새도 문짝과 함께 움직인다. 좁은 세로 문의 끝면에는 몸통 칸만 보이므로 표시등은 윗면에서 보인다. 후보 B는 `data/candidates/tutorial_door/`에 보관한다.
 - 바닥의 문 자리는 주황 선 없는 레일 홈이다. 미니맵의 문 선은 열기 시작할 때 사라진다.
-- 게이트의 개폐 조건(훈련 진행)은 아직 없다. 테스트에서 숫자 키로 바꾼다.
+- 본편 맵 훈련에서는 훈련 목표가 게이트를 연다(아래 **맵 훈련**). 독립 테스트에서는 숫자 키로 바꾼다.
 
 ## 바닥 재질
 
@@ -107,6 +107,28 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 - 게이트는 모두 닫힌 채 시작하므로 플레이어도 평가장 안에 머문다. 평가 교전에서는 START부터 시작하는 목표 패널을 표시하지 않는다.
 - 확인(2026-12-01): `tests/automated/test_level_encounter.py` 9개(배치·경계·Python/numba 추격·탄환 소멸) 통과. 실제 창(native_gl, 1920×1080)에서 평가장 철판·입구 문·미니맵, H1의 접근·사격을 캡처로 확인했다. 사람의 직접 플레이, 승리·패배 뒤 ADV 전환의 실제 입력, SDL `opengl` 렌더러, 프레임 시간은 미검증이다.
 
+## 맵 훈련 (SCENE 04)
+
+- 캠페인에서 SCENE 03이 끝나면 `campaign.json`의 `"stage": "map_training"`에 따라 SCENE 04를 ADV 대신 이 맵에서 플레이한다. 진입은 `GameApplication._start_training`, 진행은 `ferrial_drive/level/training_run.py`(`TrainingRun`)와 `ferrial_drive/training_director.py`다. 끝나면 SCENE 05 ADV로 넘어간다. ADV의 불러오기·Jump로 SCENE 04에 들어가면 지금은 ADV로 재생한다.
+- 대사는 모두 교전 위 ADV 대화창이다. 대화(`adv`)는 교전을 멈추고 클릭·Enter·Space로 넘긴다. 조작 중 지시(`auto`)는 배경을 옅게(`TRAINING_AUTO_SHADE`) 띄우고 교전을 멈추지 않으며 시간으로 넘긴다. 클릭은 공격 입력이라 `auto`를 넘기지 않는다. 표시 규칙은 [본편 ADV 스크립트](../tutorial/README.md)를 따른다.
+- 배치는 맵 JSON의 `encounters.training`이다. START에서 시작하고, 무장·방어 훈련장에 사격 표적 G1~G4, 근접 표적 M1~M4, 훈련 드론 D1을 둔다. 외형은 기존 Shock Bot이다. `clear_wins: false`라 표적을 모두 쓰러뜨려도 교전이 승리로 끝나지 않는다.
+- 표적·드론은 `game/training_encounter.json`의 `training_target`·`training_drone` 프로필이다. `passive: true`인 적은 이동 속도 0·근접·사격 거리 -1로 기록해 움직이거나 공격하지 않으며 피해·Break는 받는다. 드론은 방어 훈련이 시작될 때 `EnemyEncounter.set_passive`로 깨운다.
+- 목표는 `game/tutorial_map_training.json`이다. 조건은 도착 영역(`reach`), 대시 뒤 부스트(`dash_then_boost`), 지정한 적 전멸(`defeat`), 실행부가 알리는 사건(`event`)이다. 사건은 진행 중인 목표만 인정한다.
+
+| 목표 | 시작 시 | 완료 조건 | 완료 시 |
+| --- | --- | --- | --- |
+| `move_marker` | START 출구 열기 | 이동 통로 끝 영역 도착 | |
+| `dash` | | 대시 뒤 부스트 | 훈련장 입구 열기 |
+| `gun_targets` | | G1~G4 전멸 | |
+| `melee_targets` | | M1~M4 전멸 | |
+| `defense` | 드론 깨우기 | 드론 공격 한 번이 끝남(예고~타격 사이 HP 감소 없으면 성공) | 성공·실패로 대사 분기 |
+| `counter` | | 드론에 범위 카운터 | |
+| `break` | | 드론 Break | |
+| `break_assault` | | 드론 대상 Break Assault 종료 | |
+
+- 방어는 첫 공격의 결과로 끝난다. 실패 대사의 “다시.” 뒤 재시도는 없다. 표적은 처음부터 서 있으며 근접 표적을 앞 단계에서 쓰러뜨리면 근접 목표가 시작되자마자 끝난다. 표적의 무기 제한은 없다.
+- 확인(2026-12-01): 진행기·훈련 진행·캠페인 검사(`test_training_director.py` 11개, `test_level_training_run.py` 6개, `test_level_encounter.py`의 passive 검사)를 통과했다. 실제 창(native_gl)에서 흉내 낸 키·클릭으로 TRAINING 01(이동·대시·부스트, 문 두 개)을 진행했다. SCENE 04 전체는 이동·대시·표적 처치·카운터 성공을 대신 처리하고, 드론의 실제 공격(방어 실패 판정), Break 수치 누적, 실제 Break Assault 시전, SCENE 05 전환을 본편 경로로 확인했다. 같은 앱에서 두 번, 타이틀 복귀 뒤 새 앱에서 다시 진행해도 끝까지 갔다. 다섯 번 중 한 번은 방어 단계에서 드론이 Break 상태로 남아 멈췄고 같은 순서로 재현하지 못했다(원인 미확인). 사람의 직접 플레이, 실제 사격·근접·가드·회피·카운터 입력, 프레임 시간은 미검증이다.
+
 ## 검증 범위 (2026-11-30)
 
 - 자동 검사 `tests/automated/test_level_map.py` 18개 통과: 출구 게이트와 문턱의 접촉·벽 격자 정렬, 문턱의 격자 정렬과 기존 테두리 비중첩, 대각선 벽의 화면 45도, 게이트 칸의 같은 길이, 타일 면적·UV, 바깥 띠 확장, 테두리의 화면 두께·면적, 출입구 선 제거, 닫힌 외곽 하나, 게이트 양 끝의 벽 접촉, 훈련 지점의 바닥 포함, 구역 연결, 훈련장 좌우 대칭, 미니맵 좌표 범위·비율, 정사각 패널, 투영값 일치.
@@ -126,6 +148,5 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 
 ## 남은 작업
 
-- 훈련 진행에 따른 게이트 개폐 조건
 - 방향이 고정된 prop. 방호벽 후보는 `data/candidates/tutorial_props/barrier_v1/`에 있으며 미적용이다.
-- 본편 연결의 다음 단계: 이벤트(게이트 개폐 조건·훈련 진행), SCENE 04 훈련 진행·대사·캠페인. 플레이어 탄환의 벽·문 충돌도 필요하다.
+- 맵 훈련 이후: 평가장 진입 흐름(SCENE 05를 훈련 맵에서 이어 가기), 불러오기·Jump로 SCENE 04에 들어갈 때의 맵 훈련, 방어 실패 재시도, 홀로그램 표적·드론 외형. 플레이어 탄환의 벽·문 충돌도 필요하다.

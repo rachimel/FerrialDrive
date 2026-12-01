@@ -45,6 +45,8 @@ SCENE 01은 숙소를 잡는 대사(항목 번호 5)부터 로컬 숙소 배경�
 
 판본을 올릴 때 양쪽 언어의 같은 선두 항목만 삭제했다면 `removed_leading_beats`에 삭제 수를 적는다. 바로 앞 판본의 저장 위치와 읽은 수에서 이 값을 빼고, 삭제된 구간은 첫 대사 위치로 옮긴다.
 
+목록에서 `stage: "map_training"`을 지정하면 ADV 흐름에서 그 씬에 도착했을 때 ADV 대신 튜토리얼 맵에서 플레이하고, 끝나면 `next`로 넘어간다. 현재 SCENE 04에 쓴다. 불러오기·Jump로 들어가면 ADV로 재생한다. `encounter`와 함께 쓰지 않는다. 진행·목표는 [튜토리얼 맵 명세](../unit-tests/tutorial_map.md)의 맵 훈련 절을 따른다.
+
 목록에서 `encounter: "training"`을 지정하면 씬 마지막에 훈련 교전으로 진입한다. `next`는 승리 후 씬, `on_defeat`는 패배 후 씬이다. 현재 이동·무기·방어 훈련 판정, 전투 중 웨이브와 피격 횟수별 대사는 데이터에 보존하며 해당 게임 조건을 연결하면 재생한다. Live2D와 전투 중 팝업 명령은 연동 예정이다.
 
 다른 목록을 시험할 때 `python main.py --demo --adv-script 경로/campaign.json`을 사용한다. 목록의 씬 파일 경로는 목록 파일이 있는 폴더 기준이다. 본편 ADV 저장은 `data/local/adv/campaign/`에 생성된다. 다른 목록으로 실행한 슬롯은 같은 폴더의 `scripts/` 하위에 목록 경로별로 저장한다. 독립 Unit Test는 `data/local/adv/scene_00/`을 사용한다.

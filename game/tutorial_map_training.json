@@ -11,11 +11,12 @@
       "dash_then_boost": true,
       "open_on_complete": ["gate_training_entry"]
     },
-    "gun_targets": {"text": {"ko": "사격 표적 파괴", "en": "Destroy the shooting targets"}},
-    "melee_targets": {"text": {"ko": "근접 표적 파괴", "en": "Destroy the melee targets"}},
-    "defense": {"text": {"ko": "드론의 공격을 막거나 피하기", "en": "Guard or evade the drone's attack"}},
-    "counter": {"text": {"ko": "드론에 반격", "en": "Counter the drone"}},
-    "break": {"text": {"ko": "드론의 자세 무너뜨리기", "en": "Break the drone's posture"}},
-    "break_assault": {"text": {"ko": "Break Assault", "en": "Break Assault"}}
+    "gun_targets": {"text": {"ko": "사격 표적 파괴", "en": "Destroy the shooting targets"}, "defeat": ["G1", "G2", "G3", "G4"]},
+    "melee_targets": {"text": {"ko": "근접 표적 파괴", "en": "Destroy the melee targets"}, "defeat": ["M1", "M2", "M3", "M4"]},
+    "defense": {"text": {"ko": "드론의 공격을 막거나 피하기", "en": "Guard or evade the drone's attack"},
+                "engage_on_start": ["D1"], "event": "defense", "enemy": "D1"},
+    "counter": {"text": {"ko": "드론에 반격", "en": "Counter the drone"}, "event": "counter", "enemy": "D1"},
+    "break": {"text": {"ko": "드론의 자세 무너뜨리기", "en": "Break the drone's posture"}, "event": "break", "enemy": "D1"},
+    "break_assault": {"text": {"ko": "Break Assault", "en": "Break Assault"}, "event": "break_assault", "enemy": "D1"}
   }
 }

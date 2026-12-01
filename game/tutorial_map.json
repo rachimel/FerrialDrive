@@ -67,7 +67,17 @@
       "player_start": [140, 245],
       "enemy_zone": "training_room",
       "clear_wins": false,
-      "spawns": []
+      "spawns": [
+        {"id": "G1", "profile": "training_target", "position": [847, 152]},
+        {"id": "G2", "profile": "training_target", "position": [950, 160]},
+        {"id": "G3", "profile": "training_target", "position": [795, 207]},
+        {"id": "G4", "profile": "training_target", "position": [905, 213]},
+        {"id": "M1", "profile": "training_target", "position": [812, 430]},
+        {"id": "M2", "profile": "training_target", "position": [925, 580]},
+        {"id": "M3", "profile": "training_target", "position": [830, 760]},
+        {"id": "M4", "profile": "training_target", "position": [925, 930]},
+        {"id": "D1", "profile": "training_drone", "position": [862, 298]}
+      ]
     },
     "evaluation": {
       "player_start": [1340, 245],

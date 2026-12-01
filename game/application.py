@@ -217,6 +217,8 @@ class GameApplication(EncounterApplication):
         # 맵 훈련(SCENE 04): 진행, 교전 위 ADV 대화창, 마지막으로 띄운 항목
         self.training = self.training_adv = self.training_route = None
         self._training_adv_beat = None
+        # 방어 판정: 드론 공격이 시작될 때의 플레이어 HP. Break Assault 판정: 진행 중인 대상
+        self._defense_health = self._assault_target = None
 
     @property
     def accept_text(self):
@@ -351,7 +353,12 @@ class GameApplication(EncounterApplication):
             self.loading = None
 
     def _play_adv(self, scene_id):
-        scene = self.campaign.routes[scene_id].scene
+        route = self.campaign.routes[scene_id]
+        if route.stage == "map_training":
+            # ADV 흐름에서 이 씬에 도착하면 맵 훈련으로 플레이한다.
+            self._start_training(route)
+            return
+        scene = route.scene
         if self.adv is not None:
             self.adv.set_scene(scene, self.adv.playback.language)
             return
@@ -485,10 +492,14 @@ class GameApplication(EncounterApplication):
             if not self.paused:
                 if run.director.step.mode == "auto":
                     self.training_adv.update(delta_seconds)
-                run.update(min(delta_seconds, .1), self.controller)
+                self._watch_training_events()
+                run.update(min(delta_seconds, .1), self.controller, self._training_enemy_alive)
         for gate_id, opened in run.pop_gate_commands():
             if opened:
                 self.stage.open_gate(gate_id)
+        for enemy_id in run.pop_engage_commands():
+            if enemy_id in self.encounter.enemies:
+                self.encounter.set_passive(enemy_id, False)
         if run.director.finished:
             route = self.training_route
             self._close_training()
@@ -498,6 +509,46 @@ class GameApplication(EncounterApplication):
                 self._return_to_title()
             return
         self._show_training_step()
+
+    def _training_enemy_alive(self, enemy_id):
+        enemy = self.encounter.enemies.get(enemy_id)
+        return enemy is not None and enemy.alive
+
+    def _watch_training_events(self):
+        """방어와 Break Assault의 결과를 훈련 진행에 알린다. 카운터·Break는 발생 지점에서 알린다."""
+        run = self.training
+        cast = self.break_assault
+        if cast:
+            self._assault_target = cast.target_id
+        elif self._assault_target is not None:
+            run.notify("break_assault", self._assault_target)
+            self._assault_target = None
+        if not run.wants("defense"):
+            self._defense_health = None
+            return
+        drone_id = next(run.objectives[objective_id].enemy for objective_id in run.director.active
+                        if run.objectives[objective_id].event == "defense")
+        drone = self.encounter.enemies.get(drone_id)
+        if drone is None:
+            return
+        health = self.controller.health.current
+        if drone.phase == "windup" and self._defense_health is None:
+            self._defense_health = health
+        elif self._defense_health is not None and drone.phase not in ("windup", "active"):
+            # 예고부터 타격이 끝날 때까지 피해가 없으면 막았거나 피한 것이다.
+            run.notify("defense", drone_id, success=health >= self._defense_health)
+            self._defense_health = None
+
+    def apply_counter_events(self):
+        if self.training is not None:
+            for enemy_id, _ in self.encounter.counter_events:
+                self.training.notify("counter", enemy_id)
+        super().apply_counter_events()
+
+    def emit_break(self, target_id):
+        if self.training is not None:
+            self.training.notify("break", target_id)
+        super().emit_break(target_id)
 
     def _draw_training_panel(self, view, opacity):
         panel = self.training.panel(self.controller.position_m) if self.training else None
@@ -509,6 +560,7 @@ class GameApplication(EncounterApplication):
             self.training_adv.exit()
         self.training = self.training_adv = self.training_route = None
         self._training_adv_beat = None
+        self._defense_health = self._assault_target = None
         if self.hud:
             self.hud.combat_overlay = None
 

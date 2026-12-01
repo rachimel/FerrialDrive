@@ -129,6 +129,38 @@ class Scene04TrainingTests(unittest.TestCase):
         self.assertNotIn("플레이어가 이동을 완료한다.", clean)
 
 
+class CampaignStageTests(unittest.TestCase):
+    def test_scene04_is_played_on_the_map(self):
+        from ferrial_drive.adv_campaign import AdvCampaign
+
+        campaign = AdvCampaign(Path(__file__).resolve().parents[2] / "docs/tutorial/campaign.json")
+        self.assertEqual(campaign.routes["scene_04"].stage, "map_training")
+        self.assertEqual(campaign.routes["scene_04"].next_scene, "scene_05")
+        self.assertTrue(all(route.stage is None for key, route in campaign.routes.items() if key != "scene_04"))
+
+    def test_stage_must_be_known_and_not_an_encounter(self):
+        from ferrial_drive.adv_campaign import AdvCampaign
+
+        scene = (Path(__file__).resolve().parents[2] / "docs/tutorial/scene_04.json").read_bytes()
+        cases = ((None, None), ("arena", "맵 훈련 연결 오류"), ("map_training", "맵 훈련 연결 오류"))
+        for stage, message in cases:
+            with self.subTest(stage=stage), TemporaryDirectory() as folder:
+                Path(folder, "scene_04.json").write_bytes(scene)
+                entry = {"source": "scene_04.json"}
+                if stage:
+                    entry["stage"] = stage
+                if stage == "map_training":
+                    # 맵 훈련과 교전 진입을 한 씬에 함께 둘 수 없다.
+                    entry.update(encounter="training", next="scene_04")
+                path = Path(folder, "campaign.json")
+                path.write_text(json.dumps({"start": "scene_04", "scenes": [entry]}), encoding="utf-8")
+                if message is None:
+                    AdvCampaign(path)
+                else:
+                    with self.assertRaisesRegex(ValueError, message):
+                        AdvCampaign(path)
+
+
 class TrainingBeatDataTests(unittest.TestCase):
     def load(self, row):
         document = {"id": "x", "revision": 1, "scripts": {"ko": [row]}}

@@ -30,6 +30,27 @@
       "windup_seconds": 0.3, "active_seconds": 0.18, "recovery_seconds": 0.5,
       "color": "#AEADDF",
       "melee_windup_seconds": 0.8, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6
+    },
+    "training_target": {
+      "name": "Training Target", "kind": "humanoid", "health": 240, "passive": true,
+      "radius_m": 2.5, "height_pixels": 48, "hit_radius_pixels": 34,
+      "speed_mps": 1, "melee_reach_m": 11, "melee_damage": 1,
+      "preferred_range_m": 23, "fire_range_m": 85, "shot_damage": 1,
+      "projectile_speed_mps": 105, "projectile_range_m": 190,
+      "windup_seconds": 0.3, "active_seconds": 0.18, "recovery_seconds": 0.5,
+      "color": "#7FD3E8",
+      "melee_windup_seconds": 0.8, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6
+    },
+    "training_drone": {
+      "name": "Training Drone", "kind": "humanoid", "health": 4000, "passive": true,
+      "radius_m": 2.5, "height_pixels": 48, "hit_radius_pixels": 34,
+      "speed_mps": 24, "melee_reach_m": 11, "melee_damage": 40,
+      "preferred_range_m": 9, "fire_range_m": 10, "shot_damage": 10,
+      "projectile_speed_mps": 105, "projectile_range_m": 190,
+      "windup_seconds": 0.3, "active_seconds": 0.18, "recovery_seconds": 1.2,
+      "color": "#E8C27F",
+      "melee_windup_seconds": 0.8, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6,
+      "finisher_result": "cripple"
     }
   },
   "spawns": [

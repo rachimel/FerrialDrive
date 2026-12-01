@@ -1,7 +1,9 @@
 """맵 훈련 한 번의 진행. 씬 진행기, 목표 판정, 문 명령을 묶는다. 창·입력·그리기는 실행부가 맡는다.
 
 목표 설정은 맵 옆의 `<맵 이름>_training.json`이다. 좌표는 맵과 같은 컨셉 그림 단위다.
-판정을 정하지 않은 목표는 실행부가 `complete()`를 부를 때까지 끝나지 않는다.
+판정 조건은 도착 영역(`reach`), 대시 뒤 부스트(`dash_then_boost`), 지정한 적 전멸(`defeat`),
+실행부가 알리는 사건(`event`: defense·counter·break·break_assault)이다. `engage_on_start`의 적은
+목표가 시작될 때 실행부가 움직이게 한다.
 """
 
 from dataclasses import dataclass
@@ -20,6 +22,10 @@ class TrainingObjective:
     open_on_complete: tuple = ()
     reach: tuple | None = None  # (왼쪽, 위, 오른쪽, 아래) 월드 미터
     dash_then_boost: bool = False
+    defeat: tuple = ()  # 모두 쓰러지면 끝나는 적 id
+    engage_on_start: tuple = ()  # 시작할 때 움직이게 할 적 id
+    event: str = ""  # 실행부가 notify()로 알리는 사건
+    enemy: str = ""  # 사건을 인정할 적 id. 비우면 어느 적이든 인정한다.
 
     def distance_m(self, position_m):
         """도착 영역의 가장 가까운 지점까지의 지면 거리. 영역이 없으면 None이다."""
@@ -28,6 +34,12 @@ class TrainingObjective:
         left, top, right, bottom = self.reach
         x, y = position_m
         return hypot(max(left - x, 0, x - right), max(top - y, 0, y - bottom))
+
+
+# 실행부가 알리는 사건. 빈 문자열은 사건 조건이 없다는 뜻이다.
+TRAINING_EVENTS = ("", "defense", "counter", "break", "break_assault")
+# 방어 결과에 따라 갈리는 대사의 조건 이름(씬 데이터의 when)
+DEFENSE_FLAGS = {True: "defense_first_try", False: "defense_failed"}
 
 
 def training_path(map_path):
@@ -55,8 +67,12 @@ def load_training_objectives(map_path, gate_ids):
                 raise ValueError(f"훈련 목표 영역이 유효하지 않다: {objective_id}")
             reach = tuple((value - origin[index % 2]) * scale
                           for index, value in enumerate((left, top, right, bottom)))
-        objectives[objective_id] = TrainingObjective(objective_id, entry["text"], *gates, reach,
-                                                     bool(entry.get("dash_then_boost", False)))
+        event = entry.get("event", "")
+        if event not in TRAINING_EVENTS:
+            raise ValueError(f"알 수 없는 훈련 사건: {event}")
+        objectives[objective_id] = TrainingObjective(
+            objective_id, entry["text"], *gates, reach, bool(entry.get("dash_then_boost", False)),
+            tuple(entry.get("defeat", ())), tuple(entry.get("engage_on_start", ())), event, entry.get("enemy", ""))
     return objectives
 
 
@@ -69,14 +85,15 @@ class TrainingRun:
         if missing:
             raise ValueError(f"훈련 설정에 없는 목표: {sorted(missing)}")
         self.gate_commands = []  # 실행부가 pop_gate_commands()로 가져가는 (게이트 id, 열기)
+        self.engage_commands = []  # 실행부가 pop_engage_commands()로 가져가 움직이게 할 적 id
         self.dashed = set()  # 대시를 쓴 dash_then_boost 목표
         self.latest = None  # 패널에 보여 줄 가장 최근에 시작한 진행 중 목표
         self._take_started()
 
-    def update(self, seconds, controller):
-        """매 프레임 부른다. ADV 대화창을 띄우는 동안은 시간이 흐르지 않는다."""
+    def update(self, seconds, controller, alive=None):
+        """매 프레임 부른다. `alive(적 id)`는 그 적이 살아 있으면 참이다."""
         for objective_id in tuple(self.director.active):
-            if self._reached(self.objectives[objective_id], objective_id, controller):
+            if self._reached(self.objectives[objective_id], objective_id, controller, alive):
                 self.complete(objective_id)
         if not self.director.blocking:
             self.director.update(seconds)
@@ -97,6 +114,24 @@ class TrainingRun:
             self.latest = next(reversed(self.director.active), None)
         self._take_started()
 
+    def notify(self, event, enemy_id, *, success=True):
+        """실행부가 사건을 알린다. 진행 중인 목표만 인정한다. 방어는 결과로 대사 조건을 정한다."""
+        for objective_id in tuple(self.director.active):
+            objective = self.objectives[objective_id]
+            if objective.event != event or (objective.enemy and objective.enemy != enemy_id):
+                continue
+            if event == "defense":
+                self.director.set_flag(DEFENSE_FLAGS[bool(success)])
+            self.complete(objective_id)
+
+    def wants(self, event):
+        """진행 중인 목표가 이 사건을 기다리면 참이다."""
+        return any(self.objectives[objective_id].event == event for objective_id in self.director.active)
+
+    def pop_engage_commands(self):
+        commands, self.engage_commands = self.engage_commands, []
+        return commands
+
     def pop_gate_commands(self):
         commands, self.gate_commands = self.gate_commands, []
         return commands
@@ -112,8 +147,11 @@ class TrainingRun:
         for objective_id in self.director.pop_started():
             self.latest = objective_id
             self.gate_commands += [(gate, True) for gate in self.objectives[objective_id].open_on_start]
+            self.engage_commands += list(self.objectives[objective_id].engage_on_start)
 
-    def _reached(self, objective, objective_id, controller):
+    def _reached(self, objective, objective_id, controller, alive):
+        if objective.defeat:
+            return alive is not None and not any(alive(enemy_id) for enemy_id in objective.defeat)
         if objective.reach is not None:
             return objective.distance_m(controller.position_m) == 0
         if objective.dash_then_boost:
