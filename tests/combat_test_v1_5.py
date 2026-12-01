@@ -15,6 +15,8 @@ UNIT_TEST_PRESETS = (
     {"id": "standard", "label": "기본 교전 · 30기", "args": []},
     {"id": "combat_180", "label": "180기 · HP 10만",
      "args": ["--enemy-count", "180", "--player-hp", "100000"]},
+    {"id": "combat_500", "label": "500기 · HP 10만",
+     "args": ["--enemy-count", "500", "--player-hp", "100000"]},
     {"id": "crowd_1000", "label": "1,000기 · 24m · HP 10만",
      "args": ["--enemy-count", "1000", "--enemy-spacing-m", "24", "--player-hp", "100000"]},
 )
