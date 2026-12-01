@@ -210,6 +210,33 @@ class SoundPlayerTests(unittest.TestCase):
         self.assertLess(round(player.voices[older]["current_volume"]), round(128 * .5))
         self.assertEqual(round(player.voices[newest]["current_volume"]), round(128 * .5))
 
+    def test_duck_lowers_target_loop_then_restores_after_release(self):
+        player = self.player
+        loop_sample, hit_sample = sorted(player.sounds)[:2]
+        player.bank["duck_loop"] = {"layers": [{"files": [loop_sample], "volume": .5}]}
+        player.bank["duck_hit"] = {"duck": {"events": ["duck_loop"], "gain": .4, "attack_seconds": .01,
+                                            "hold_seconds": .1, "release_seconds": .1},
+                                   "layers": [{"files": [hit_sample], "volume": .5}]}
+        player.set_volume(1.0)
+        player.set_loop("duck_loop", True)
+        loop_voice = next(voice for voice in player.voices.values() if voice["event"] == "duck_loop")
+        base = loop_voice["volume"]
+        with patch.object(player.mixer.lib, "fd_volume", wraps=player.mixer.lib.fd_volume) as volume:
+            self.assertTrue(player.play("duck_hit"))
+            player.update(.05)
+            self.assertAlmostEqual(loop_voice["duck_applied"], .4)
+            volume.assert_called_with(loop_voice["handle"], round(base * .4) / 128)
+            # 유지 중에도 지속음 음량 갱신은 덕킹 배율을 유지한다.
+            player.set_loop("duck_loop", True)
+            volume.assert_called_with(loop_voice["handle"], round(base * .4) / 128)
+            player.update(.1)
+            self.assertGreater(loop_voice["duck_applied"], .4)
+            player.update(.2)
+            self.assertNotIn("duck_applied", loop_voice)
+            volume.assert_called_with(loop_voice["handle"], base / 128)
+        self.assertEqual(player.ducks, [])
+        self.assertEqual(player.duck_scale("duck_hit"), 1.0)
+
     def test_event_tail_budget_keeps_all_layers_of_newest_play(self):
         player = self.player
         first, second = sorted(player.sounds)[:2]
