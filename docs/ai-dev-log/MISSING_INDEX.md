@@ -1,6 +1,7 @@
 # 대화 기록의 누락 인덱스
 
 - [총 피격 섬광·화염·먼지](2026-12-01-gun-hit-vfx.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-gun-hit-vfx:scope]], U1~U5의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-gun-hit-vfx:U1-U5]]. 검색 단서: “조금 더 화려하게”, “화염 색깔만 연하게”.
+- [검 필살기 너프](2026-12-01-ultimate-balance.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-ultimate-balance:scope]], U3의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-ultimate-balance:U3]]. 검색 단서: “필살기가 너무 사기”, “에너지 환급은 줄이거나”.
 - [베임선·충격파와 금속 파편](2026-12-01-slash-debris-vfx.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-slash-debris-vfx:scope]], U1·U2의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-slash-debris-vfx:U1-U2]]. 검색 단서: “베임선과 충격파 퀄리티”, “적용 ㄱㄱ”.
 - [검·총 타격음 강화](2026-12-01-hit-sound-reinforce.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-hit-sound-reinforce:scope]], U1~U3의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-hit-sound-reinforce:U1-U3]]. 검색 단서: “연출 강화하자”, “1·2번 구현해”.
 - [카운터·Break Assault 강화 설계](2026-12-01-counter-finisher-redesign.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-counter-finisher-redesign:scope]], U1~U5의 별도 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-counter-finisher-redesign:U1-U5]], U6의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261201-counter-finisher-redesign:U6]]. 검색 단서: “미흡한 카운터랑 Break Assault”, “중형 적까지는 확킬”, “국소 범위 캡슐”.
