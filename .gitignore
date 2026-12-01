@@ -20,6 +20,7 @@ dist/
 .idea/
 .vscode/
 /.codex/
+/.claude/
 *.lnk
 Thumbs.db
 Desktop.ini
