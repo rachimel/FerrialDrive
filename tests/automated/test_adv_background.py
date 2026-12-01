@@ -134,6 +134,85 @@ class RegionDiffTests(unittest.TestCase):
             self.assertEqual(report["outside_bbox"], [25, 15, 26, 16])
 
 
+class PlanTests(unittest.TestCase):
+    def setUp(self):
+        from Tools.adv_background.scene import load_scene
+        self.config = load_scene(SAMPLE)
+
+    def test_sample_plan_passes(self):
+        from Tools.adv_background.plan import validate
+        self.assertEqual(validate(self.config), [])
+
+    def test_detects_missing_reason_and_broken_links(self):
+        from Tools.adv_background.plan import validate
+        plan = self.config["plan"]
+        plan["elements"][0]["reason"] = ""
+        plan["elements"][0]["connects"] = ["ghost"]
+        plan["focus"] = "nowhere"
+        plan["pass_plan"] = [p for p in plan["pass_plan"] if p["pass"] != "buildings"]
+        plan["budget_versions"] = 12
+        problems = " / ".join(validate(self.config))
+        for needle in ("reason", "ghost", "focus nowhere", "buildings의 pass_plan", "left_row를 그리는 패스", "budget"):
+            self.assertIn(needle, problems)
+
+    def test_checklist_reads_common_and_selected_conditions(self):
+        from Tools.adv_background.plan import required_checklist
+        common = {i for i, _, scope in required_checklist([]) }
+        with_damage = {i for i, _, _ in required_checklist(["파손"])}
+        self.assertIn("P1", common)
+        self.assertNotIn("F5", common)
+        self.assertTrue({"F5", "F9", "F12"} <= with_damage)
+        self.assertNotIn("V1", with_damage)                         # SCENE 00 고유는 자동으로 넣지 않는다
+
+    def test_render_lists_checklist(self):
+        from Tools.adv_background.plan import render
+        text = render(self.config, [])
+        self.assertIn("- [ ] P1", text)
+        self.assertIn("- [ ] X1", text)
+        self.assertNotIn("검사 미통과", text)
+
+
+class SketchTests(unittest.TestCase):
+    def test_shadow_falls_away_from_sun(self):
+        from Tools.adv_background.sketch import ground_shadow
+        box = [10, 12, 0, 2, 0, 6]
+        hull = ground_shadow(box, {"azimuth_deg": 90, "elevation_deg": 45})   # 해가 +l(오른쪽)
+        self.assertLess(min(l for _, l in hull), 0 - 5.9)                        # 그림자는 -l로 높이만큼
+
+    def test_roof_visibility_follows_eye_height(self):
+        from Tools.adv_background.sketch import visible_faces
+        camera = Camera.from_config(SCENE00_CAMERA)
+        self.assertNotIn("top", visible_faces([20, 30, -9, -6, 0, 12], camera))
+        self.assertIn("top", visible_faces([20, 30, -9, -6, 0, 1.0], camera))
+
+    def test_adv_constants_match_game_source(self):
+        import ast
+        from Tools.adv_background import sketch
+        tree = ast.parse((ROOT / "ferrial_drive" / "ui" / "adv_application.py").read_text(encoding="utf-8"))
+        values = {}
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+                values[node.targets[0].id] = node.value
+        bottom = ast.literal_eval(values["DIALOGUE_BOTTOM_PIXELS"])
+        self.assertEqual(ast.literal_eval(values["GRADIENT_TOP_PIXELS"]), sketch.ADV_GRADIENT_TOP_PIXELS)
+        area = values["TEXT_AREA"]
+        x, y, w = (ast.literal_eval(a) for a in area.args[:3])
+        self.assertEqual((x, y, w, bottom - y), sketch.ADV_TEXT_AREA)
+        self.assertIn("1.35", ast.unparse(tree))                    # 그러데이션 지수
+
+    def test_sketch_writes_gate_material(self):
+        from Tools.adv_background.sketch import run
+        with tempfile.TemporaryDirectory() as tmp:
+            data = run(SAMPLE, tmp, width=480)
+            names = sorted(p.name for p in Path(tmp).iterdir())
+            self.assertEqual(names, ["basic_street_sketch_composition.png", "basic_street_sketch_game_mock.png",
+                                     "basic_street_sketch_report.json", "basic_street_sketch_sheet.png",
+                                     "basic_street_sketch_values.png"])
+            row = next(e for e in data["elements"] if e["id"] == "left_row")
+            self.assertFalse(row["top_visible"])
+            self.assertEqual(data["focus"]["id"], "left_row")
+
+
 @unittest.skipUnless(HAS_PSD, "psd-tools가 없다: Tools/adv_background/requirements.txt")
 class BuildTests(unittest.TestCase):
     def test_sample_builds_and_round_trips(self):
