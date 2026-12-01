@@ -161,7 +161,27 @@ class TrainingDirectorTests(unittest.TestCase):
         self.assertEqual(director.unlocked, {"core", "ranged"})
         self.assertEqual(TrainingDirector(beats, start=2).unlocked, {"core"})
         self.assertEqual(TrainingDirector([beat("dialogue", "좋아.")]).unlocked,
-                         {"core", "ranged", "melee", "guard", "counter", "assault"})
+                         {"core", "ranged", "melee", "guard", "counter", "assault", "overdrive"})
+
+    def test_instructions_for_an_objective_finished_early_are_skipped(self):
+        beats = [
+            beat("cue", "목표", objective_start="move"),
+            beat("dialogue", "저기 보이지?", display="auto"),
+            beat("dialogue", "거기까지 가.", display="auto"),
+            beat("narration", "대기", objective_wait="move"),
+            beat("dialogue", "좋아. 다음.", display="auto"),
+        ]
+        director = TrainingDirector(beats)
+        self.assertEqual(director.step.beat.text, "저기 보이지?")
+        # 지시 도중에 끝내면 남은 지시를 건너뛰고 바로 다음 반응으로 간다.
+        director.complete("move")
+        self.assertEqual(director.step.beat.text, "좋아. 다음.")
+        # 클릭 대화가 사이에 있으면 그 대화는 건너뛰지 않는다.
+        talk = TrainingDirector([beat("cue", "목표", objective_start="move"),
+                                 beat("dialogue", "설명", display="auto"), beat("dialogue", "잘 들어."),
+                                 beat("narration", "대기", objective_wait="move")])
+        talk.complete("move")
+        self.assertEqual(talk.step.beat.text, "설명")
 
     def test_invalid_time_is_rejected(self):
         director = TrainingDirector([beat("dialogue", "좋아.", display="auto")])
@@ -171,7 +191,7 @@ class TrainingDirectorTests(unittest.TestCase):
 
 
 class Scene04TrainingTests(unittest.TestCase):
-    ORDER = ["move_marker", "dash", "gun_targets", "melee_targets", "defense", "counter", "break", "break_assault"]
+    ORDER = ["move_marker", "dash", "gun_targets", "melee_targets", "defense", "break", "counter", "break_assault"]
 
     def play(self, language, defense_flag):
         scene = AdvScene.load(Path(__file__).resolve().parents[2] / "docs/tutorial/scene_04.json")

@@ -22,8 +22,8 @@ from ferrial_drive.adv_scene import TRAINING_UNLOCKS
 # 종류별 기본 표시. 내레이션·지시문은 플레이 장면을 설명하므로 맵에서는 띄우지 않는다.
 DEFAULT_DISPLAYS = {"dialogue": "adv", "title_card": "adv", "quote": "adv", "narration": "none", "cue": "none"}
 # 자동 진행 대사 한 줄의 표시 시간 = 기본 + 글자당 시간(초)
-AUTO_LINE_BASE_SECONDS = 1.4
-AUTO_SECONDS_PER_CHARACTER = 0.07
+AUTO_LINE_BASE_SECONDS = 1.0
+AUTO_SECONDS_PER_CHARACTER = 0.05
 
 
 def beat_display(beat):
@@ -108,6 +108,10 @@ class TrainingDirector:
         if self.step.mode == "wait" and self.step.objective == objective:
             self.position += 1
             self._settle()
+        elif self.step.mode == "auto" and self._upcoming_wait(self.position) == objective:
+            # 목표를 먼저 끝내면 그 목표의 남은 지시 대사는 건너뛴다.
+            self.position += 1
+            self._settle()
 
     def pop_checkpoints(self):
         checkpoints, self.checkpoints = self.checkpoints, []
@@ -149,6 +153,17 @@ class TrainingDirector:
             self.position += 1
         self._settle()
 
+    def _upcoming_wait(self, position):
+        """`position`부터 자동 진행 대사만 지나 닿는 대기 목표. 사이에 클릭 대화·제목 등이 있으면 빈 문자열이다."""
+        for beat in self.beats[position:]:
+            if beat.when and beat.when not in self.flags:
+                continue
+            if beat.objective_wait:
+                return beat.objective_wait
+            if beat.objective_retry or beat.camera_focus or beat_display(beat) not in ("auto", "none"):
+                return ""
+        return ""
+
     def _settle(self):
         """표시하지 않는 항목과 목표 시작을 처리하고 다음으로 보여 줄 항목에서 멈춘다."""
         while self.position < len(self.beats):
@@ -179,6 +194,10 @@ class TrainingDirector:
             if display == "adv":
                 self.step = TrainingStep("adv", beat)
                 return
+            if display == "auto" and not beat.camera_focus and self._upcoming_wait(self.position) in self.completed:
+                # 이미 끝낸 목표를 설명하는 지시 대사다.
+                self.position += 1
+                continue
             if display == "auto":
                 self.auto_remaining = auto_seconds(beat.text)
                 if beat.camera_focus:

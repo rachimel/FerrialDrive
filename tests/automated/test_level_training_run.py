@@ -154,7 +154,7 @@ class TrainingRunTests(unittest.TestCase):
             else:
                 break
         self.assertEqual(results, [])
-        self.assertEqual(self.run.director.step.objective, "counter")
+        self.assertEqual(self.run.director.step.objective, "break")
         return texts
 
     def test_failed_defense_repeats_until_success(self):
@@ -164,7 +164,7 @@ class TrainingRunTests(unittest.TestCase):
         # 다시 해서 성공하면 첫 시도 칭찬은 하지 않는다.
         self.assertNotIn("좋아. 공격은 제대로 읽었네.", texts)
         self.assertIn("defense", self.run.director.retried)
-        self.assertEqual(self.run.panel(self.start)[0], "드론에 반격")
+        self.assertEqual(self.run.panel(self.start)[0], "드론의 자세 무너뜨리기")
 
     def test_first_try_defense_is_praised_without_retry(self):
         texts = self.play_defense([True])

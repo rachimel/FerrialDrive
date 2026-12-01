@@ -15,7 +15,15 @@
     "ko": [
       {
         "kind": "title_card",
-        "text": "종합 모의전"
+        "text": "종합 모의전",
+        "unlock": [
+          "core",
+          "ranged",
+          "melee",
+          "guard",
+          "counter",
+          "assault"
+        ]
       },
       {
         "kind": "narration",
@@ -76,6 +84,51 @@
         "text": "플레이어가 평가장에 들어선다.",
         "when": "scripted_waves",
         "objective_wait": "arena_entry"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "시작하기 전에 하나만 더. 화면 아래 에너지 게이지 보이지?",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "적을 맞히면 에너지가 차고, 레벨이 오를수록 공격이 강해진다.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "가만히 있으면 서서히 빠지고, 가드로 막을 때도 깎인다. 계속 몰아붙여야 유지돼.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "레벨 3에서 게이지를 끝까지 채우면 Overdrive 게이지가 따로 차오른다.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "그것까지 다 차면 STANDBY가 뜬다. 3초 안에 R을 눌러.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "Overdrive 동안은 기체가 빨라지고 공격도 훨씬 세진다. 대신 끝나면 에너지는 바닥부터 다시 쌓아야 해.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "아껴 두지 말고, 뜨면 바로 써.",
+        "when": "scripted_waves",
+        "unlock": [
+          "overdrive"
+        ]
       },
       {
         "kind": "title_card",
@@ -183,7 +236,15 @@
     "en": [
       {
         "kind": "title_card",
-        "text": "Comprehensive Combat Simulation"
+        "text": "Comprehensive Combat Simulation",
+        "unlock": [
+          "core",
+          "ranged",
+          "melee",
+          "guard",
+          "counter",
+          "assault"
+        ]
       },
       {
         "kind": "narration",
@@ -244,6 +305,51 @@
         "text": "The player enters the arena.",
         "when": "scripted_waves",
         "objective_wait": "arena_entry"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "One more thing before we start. See the energy gauge at the bottom of your screen?",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Landing hits fills your energy, and every level up makes your attacks stronger.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "It drains if you sit still, and guarding costs energy too. Keep pressing to hold it.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Fill the gauge at level 3 and a separate Overdrive gauge starts charging.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "When that fills, STANDBY lights up. Hit R within three seconds.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "In Overdrive your frame moves faster and hits much harder. But when it ends, your energy starts over from zero.",
+        "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Don't save it. Use it the moment it's up.",
+        "when": "scripted_waves",
+        "unlock": [
+          "overdrive"
+        ]
       },
       {
         "kind": "title_card",

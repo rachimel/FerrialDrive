@@ -26,6 +26,9 @@
     "counter": [
       {"keys": ["E"], "text": {"ko": "공격이 닿는 순간 무기 전환 → 반격", "en": "Swap as an attack lands to counter"}}
     ],
+    "overdrive": [
+      {"keys": ["R"], "text": {"ko": "STANDBY일 때 Overdrive 발동", "en": "Activate Overdrive during STANDBY"}}
+    ],
     "assault": [
       {"keys": ["C"], "text": {"ko": "Break 상태의 적에게 Break Assault", "en": "Break Assault a broken enemy"}}
     ]
