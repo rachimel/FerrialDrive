@@ -111,16 +111,12 @@ class EncounterApplication(MovementApplication):
         self.config.get("sword_effects", {})["targets"] = []
         self.encounter_path = Path(encounter_path).resolve()
         settings = read_json(self.encounter_path)
-        enemy_bounds_m = None
+        enemy_bounds_m = placement = None
         if map_encounter is not None:
             # 맵이 정한 위치에 교전 JSON의 적 능력치를 놓는다. 적과 적 탄환은 지정 구역 안에 머문다.
-            if self.stage is None:
-                raise ValueError("맵 교전 배치에는 map_path가 필요하다.")
-            placement = self.stage.begin_encounter(map_encounter)
+            placement = self._map_placement(map_encounter)
             settings["spawns"] = [dict(row) for row in placement.spawns]
             enemy_bounds_m = placement.enemy_bounds_m
-            self.controller.spawn_m = placement.player_start
-            self.controller.reset()
         if enemy_count is not None:
             settings["spawns"] = crowd_spawns(settings["spawns"], enemy_count, enemy_spacing_m,
                                                self.controller.position_m, self.controller.settings.map_size_m)
@@ -140,6 +136,8 @@ class EncounterApplication(MovementApplication):
                                         player_radius_m=self.controller.settings.radius_m, registry=self.entities,
                                         projectiles=self.projectile_storage,
                                         break_settings=BreakSettings(**break_values), bounds_m=enemy_bounds_m)
+        if placement is not None:
+            self.encounter.clear_wins = placement.clear_wins
         self.encounter_view = None
         self.enemy_sprite_bounds = {}
         self.crowd_atlas_enabled = crowd_atlas_enabled
@@ -384,6 +382,21 @@ class EncounterApplication(MovementApplication):
         super().reset()
         if self.practice_shotgun:
             self.equip_practice_shotgun()
+
+    def _map_placement(self, name):
+        if self.stage is None:
+            raise ValueError("맵 교전 배치에는 map_path가 필요하다.")
+        placement = self.stage.begin_encounter(name)
+        self.controller.spawn_m = placement.player_start
+        self.controller.reset()
+        return placement
+
+    def use_map_encounter(self, name):
+        """같은 맵의 다른 교전 배치로 바꾼다. 적·플레이어 위치는 이어지는 reset()에서 반영된다."""
+        placement = self._map_placement(name)
+        self.encounter.settings["spawns"] = [dict(row) for row in placement.spawns]
+        self.encounter.bounds_m = placement.enemy_bounds_m
+        self.encounter.clear_wins = placement.clear_wins
 
     def equip_practice_shotgun(self):
         self.hud.set_hud(active_loadout_index=1, active_weapon_kind="ranged")

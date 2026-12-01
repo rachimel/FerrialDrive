@@ -1,0 +1,87 @@
+"""튜토리얼 맵 훈련 진행의 목표 판정·문 명령·패널 문구를 확인한다."""
+
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+
+from ferrial_drive.adv_scene import AdvScene
+from ferrial_drive.level.layout import load_layout
+from ferrial_drive.level.training_run import TrainingRun, load_training_objectives
+
+ROOT = Path(__file__).resolve().parents[2]
+MAP = ROOT / "game/tutorial_map.json"
+SCENE = AdvScene.load(ROOT / "docs/tutorial/scene_04.json")
+
+
+def controller(position, *, dash=False, boost=0.0):
+    return SimpleNamespace(position_m=position, strong_dash=dash, state="dash" if dash else "idle",
+                           boost_remaining_seconds=boost)
+
+
+class TrainingRunTests(unittest.TestCase):
+    def setUp(self):
+        layout = load_layout(MAP)
+        self.objectives = load_training_objectives(MAP, [gate.gate_id for gate in layout.gates])
+        self.start = layout.player_start
+        self.run = TrainingRun(SCENE.scripts["ko"], self.objectives, "ko")
+
+    def skip_dialogue(self, position, **state):
+        """ADV 대화는 넘기고 자동 대사는 시간을 흘려, 목표 대기나 끝에서 멈춘다."""
+        for _ in range(200):
+            step = self.run.director.step
+            if step.mode == "adv":
+                self.run.advance()
+            elif step.mode == "auto":
+                self.run.update(30, controller(position, **state))
+            else:
+                return step
+
+    def test_every_scene_objective_has_settings_in_both_languages(self):
+        used = {beat.objective_start or beat.objective_wait for beat in SCENE.scripts["ko"]} - {""}
+        self.assertLessEqual(used, set(self.objectives))
+        for objective in self.objectives.values():
+            self.assertTrue(objective.text["ko"] and objective.text["en"])
+
+    def test_training01_opens_gates_and_completes_by_moving_dashing_and_boosting(self):
+        step = self.skip_dialogue(self.start)
+        self.assertEqual((step.mode, step.objective), ("wait", "move_marker"))
+        self.assertEqual(self.run.pop_gate_commands(), [("gate_start", True)])
+        text, distance = self.run.panel(self.start)
+        self.assertEqual(text, "지정된 위치로 이동")
+        self.assertGreater(distance, 100)
+        left, top, right, bottom = self.objectives["move_marker"].reach
+        inside = ((left + right) / 2, (top + bottom) / 2)
+        self.run.update(1 / 60, controller(inside))
+        self.assertIn("move_marker", self.run.director.completed)
+
+        step = self.skip_dialogue(inside)
+        self.assertEqual((step.mode, step.objective), ("wait", "dash"))
+        self.assertEqual(self.run.panel(inside)[0], "대시한 뒤 부스트 기동")
+        # 부스트만 쓰면 끝나지 않고, 대시 뒤 부스트를 써야 끝난다.
+        self.run.update(1 / 60, controller(inside, boost=.5))
+        self.assertNotIn("dash", self.run.director.completed)
+        self.run.update(1 / 60, controller(inside, dash=True))
+        self.run.update(1 / 60, controller(inside, boost=.5))
+        self.assertIn("dash", self.run.director.completed)
+        self.assertEqual(self.run.pop_gate_commands(), [("gate_training_entry", True)])
+
+        # 표적 판정은 실행부가 알린다. 그 전까지 사격 훈련에서 기다린다.
+        step = self.skip_dialogue(inside)
+        self.assertEqual((step.mode, step.objective), ("wait", "gun_targets"))
+        self.run.complete("gun_targets")
+        self.assertNotEqual(self.run.director.step.objective, "gun_targets")
+
+    def test_adv_dialogue_freezes_time(self):
+        self.assertEqual(self.run.director.step.mode, "adv")
+        beat = self.run.director.step.beat
+        self.run.update(100, controller(self.start))
+        self.assertIs(self.run.director.step.beat, beat)
+
+    def test_english_panel_text(self):
+        self.run = TrainingRun(SCENE.scripts["en"], self.objectives, "en")
+        self.skip_dialogue(self.start)
+        self.assertEqual(self.run.panel(self.start)[0], "Move to the marked point")
+
+
+if __name__ == "__main__":
+    unittest.main()

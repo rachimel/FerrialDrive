@@ -144,6 +144,8 @@ class EnemyEncounter:
         if not (len(bounds) == 4 and all(isfinite(v) for v in bounds)
                 and bounds[0] < bounds[2] and bounds[1] < bounds[3]):
             raise ValueError("적 이동 경계는 최소가 최대보다 작은 유한한 직사각형이다.")
+        # 끄면 적이 모두 쓰러져도(또는 처음부터 없어도) 승리로 끝내지 않는다. 맵 훈련에서 쓴다.
+        self.clear_wins = True
         self.profiles = {key: EnemyProfile(**value) for key, value in settings["profiles"].items()}
         reaction = settings.get("knockback", {})
         self.knockback_seconds = reaction.get("duration_seconds", .12)
@@ -201,7 +203,7 @@ class EnemyEncounter:
                     or not (isfinite(position.y) and low_y + radius <= position.y <= high_y - radius)):
                 raise ValueError("적 ID 중복 또는 출현 위치 범위 오류")
             spawns[row["id"]] = EncounterEnemy(row["id"], profile, position, profile.health)
-        if not spawns:
+        if not spawns and self.clear_wins:
             raise ValueError("교전에는 적이 한 기 이상 필요하다.")
         self.enemies.clear()
         self.enemies.update(spawns)
@@ -305,7 +307,8 @@ class EnemyEncounter:
     def update_result(self, player_health=None):
         if player_health is not None and player_health <= 0:
             self.result = "defeat"
-        elif self.result == "running" and not any(enemy.alive for enemy in self.enemies.values()):
+        elif (self.result == "running" and self.clear_wins
+              and not any(enemy.alive for enemy in self.enemies.values())):
             self.result = "victory"
         if self.result != "running":
             self.projectiles.clear()

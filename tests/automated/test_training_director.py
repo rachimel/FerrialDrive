@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from ferrial_drive.adv_scene import AdvBeat, AdvScene
-from ferrial_drive.training_director import TrainingDirector, hud_seconds
+from ferrial_drive.training_director import TrainingDirector, auto_seconds
 
 
 def beat(kind, text, **options):
@@ -26,30 +26,30 @@ class TrainingDirectorTests(unittest.TestCase):
         director.advance()
         self.assertTrue(director.finished)
 
-    def test_hud_lines_advance_by_time_without_blocking(self):
+    def test_auto_lines_advance_by_time_without_blocking(self):
         lines = ["앞에 표시된 지점 보이지?", "거기까지 이동해."]
-        director = TrainingDirector([beat("dialogue", text, display="hud") for text in lines])
-        self.assertEqual(director.step.mode, "hud")
+        director = TrainingDirector([beat("dialogue", text, display="auto") for text in lines])
+        self.assertEqual(director.step.mode, "auto")
         self.assertFalse(director.blocking)
         director.advance()
         self.assertEqual(director.step.beat.text, lines[0])
-        director.update(hud_seconds(lines[0]) - .01)
+        director.update(auto_seconds(lines[0]) - .01)
         self.assertEqual(director.step.beat.text, lines[0])
         # 한 번의 긴 갱신으로 여러 줄을 지나간다.
-        director.update(.01 + hud_seconds(lines[1]))
+        director.update(.01 + auto_seconds(lines[1]))
         self.assertTrue(director.finished)
 
     def test_objective_starts_without_waiting_and_waits_until_complete(self):
         director = TrainingDirector([
             beat("cue", "목표: 지정된 위치로 이동", objective_start="move"),
-            beat("dialogue", "거기까지 이동해.", display="hud"),
+            beat("dialogue", "거기까지 이동해.", display="auto"),
             beat("narration", "플레이어가 이동을 완료한다.", objective_wait="move"),
             beat("dialogue", "좋아."),
         ])
         self.assertEqual(director.pop_started(), ["move"])
         self.assertEqual(director.pop_started(), [])
         self.assertEqual(director.active, {"move": "목표: 지정된 위치로 이동"})
-        self.assertEqual(director.step.mode, "hud")
+        self.assertEqual(director.step.mode, "auto")
         director.update(60)
         self.assertEqual((director.step.mode, director.step.objective), ("wait", "move"))
         self.assertFalse(director.blocking)
@@ -62,7 +62,7 @@ class TrainingDirectorTests(unittest.TestCase):
     def test_objective_completed_early_does_not_wait(self):
         director = TrainingDirector([
             beat("cue", "목표", objective_start="move"),
-            beat("dialogue", "기다려.", display="hud"),
+            beat("dialogue", "기다려.", display="auto"),
             beat("narration", "완료", objective_wait="move"),
             beat("dialogue", "벌써?"),
         ])
@@ -81,7 +81,7 @@ class TrainingDirectorTests(unittest.TestCase):
         self.assertEqual(director.step.beat.text, "잘 읽었네.")
 
     def test_invalid_time_is_rejected(self):
-        director = TrainingDirector([beat("dialogue", "좋아.", display="hud")])
+        director = TrainingDirector([beat("dialogue", "좋아.", display="auto")])
         for value in (-1, float("nan")):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 director.update(value)
@@ -102,7 +102,7 @@ class Scene04TrainingTests(unittest.TestCase):
             if step.mode == "adv":
                 shown.append(step.beat.text)
                 director.advance()
-            elif step.mode == "hud":
+            elif step.mode == "auto":
                 shown.append(step.beat.text)
                 director.update(60)
             else:
@@ -138,7 +138,7 @@ class TrainingBeatDataTests(unittest.TestCase):
             return AdvScene.load(path)
 
     def test_training_fields_are_validated(self):
-        valid = self.load({"kind": "cue", "text": "목표", "objective_start": "move", "display": "hud"})
+        valid = self.load({"kind": "cue", "text": "목표", "objective_start": "move", "display": "auto"})
         self.assertEqual(valid.scripts["ko"][0].objective_start, "move")
         for row in ({"kind": "cue", "text": "x", "display": "popup"},
                     {"kind": "cue", "text": "x", "objective_start": "Move"},

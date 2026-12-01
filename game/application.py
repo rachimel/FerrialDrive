@@ -8,14 +8,17 @@ from pathlib import Path
 from time import perf_counter, sleep
 
 from ferrial_drive.adv_campaign import AdvCampaign
+from ferrial_drive.adv_scene import AdvBeat, AdvScene
 from ferrial_drive.adv_storage import AdvStorage
 from ferrial_drive.combat.balance_csv import load_default_balance
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.continuation import ContinueSession
+from ferrial_drive.level.training_run import TrainingRun, load_training_objectives
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.animation import exponential_out, smooth_step
 from ferrial_drive.runtime import poll_events
 from ferrial_drive.ui.adv_application import AdvApplication, SAVE_DIR
+from ferrial_drive.ui.objective_panel import draw_objective_panel
 from ferrial_drive.ui.loading import LoadingCancelled
 from ferrial_drive.ui.movement_hud import MovementHud
 from ferrial_drive.ui.title_menu import advance_menu_hover, submenu_buttons
@@ -28,6 +31,11 @@ from .ui_theme import adv_colors, apply_hud_theme
 
 
 GAME_DIRECTORY = Path(__file__).resolve().parent
+TUTORIAL_MAP = GAME_DIRECTORY / "tutorial_map.json"
+# 교전 위 ADV 창의 읽음 기록이 실제 씬과 섞이지 않게 쓰는 씬 이름
+TRAINING_ADV_SCENE_ID = "scene_04_training"
+# 교전을 멈추지 않는 자동 진행 대사에서 대화창 배경 그라데이션 진하기 배율
+TRAINING_AUTO_SHADE = 0.45
 TRAINING_MOVEMENT_CONFIG = GAME_DIRECTORY.parent / "samples/sword_movement/movement_config.json"
 EXIT_FADE_SECONDS = 0.5
 NEW_GAME_FADE_SECONDS = 2.0
@@ -175,7 +183,7 @@ class GameApplication(EncounterApplication):
         # SCENE 05 평가 교전은 튜토리얼 맵의 종합 평가장에서 연다.
         super().__init__(TRAINING_MOVEMENT_CONFIG,
                          encounter_path=GAME_DIRECTORY / "training_encounter.json",
-                         map_path=GAME_DIRECTORY / "tutorial_map.json", map_encounter="evaluation",
+                         map_path=TUTORIAL_MAP, map_encounter="evaluation",
                          enable_break_assault=True, **options)
         self.config["hud"]["preset"] = str(GAME_DIRECTORY / "player_hud.json")
         self.grid = False
@@ -206,6 +214,9 @@ class GameApplication(EncounterApplication):
         self.adv = None
         self.encounter_route = None
         self.result_seconds = 0.0
+        # 맵 훈련(SCENE 04): 진행, 교전 위 ADV 대화창, 마지막으로 띄운 항목
+        self.training = self.training_adv = self.training_route = None
+        self._training_adv_beat = None
 
     @property
     def accept_text(self):
@@ -319,6 +330,7 @@ class GameApplication(EncounterApplication):
                 cleanup.callback(self.title_music.close)
                 cleanup.callback(self.combat_music.close)
                 cleanup.callback(self._close_adv)
+                cleanup.callback(self._close_training)
 
     def _prepare_encounter(self):
         if self.encounter_view is not None:
@@ -368,6 +380,7 @@ class GameApplication(EncounterApplication):
             self._switch_renderer(session.combat_driver)
             return
         self._close_adv()
+        self._close_training()
         self.encounter_route = None
         self.paused = False
         if self.combat_collection and self.combat_collection.pending_collection:
@@ -411,10 +424,100 @@ class GameApplication(EncounterApplication):
             else:
                 self._return_to_title()
 
+    def _start_training(self, route):
+        """씬을 튜토리얼 맵에서 플레이한다. 대사는 교전 위 ADV 창에 띄운다.
+
+        대화(`adv`)는 교전을 멈추고 클릭을 기다리고, 조작 중 지시(`auto`)는 옅은 배경으로 띄워 자동으로 넘긴다.
+        """
+        self._prepare_encounter()
+        if not self.running:
+            return
+        self._close_adv()
+        self.use_map_encounter("training")
+        self.reset()
+        self.paused = False
+        self.hud.scene = "combat"
+        language = self.game_settings.language
+        gates = [gate.gate_id for gate in self.stage.layout.gates]
+        self.training = TrainingRun(route.scene.scripts[language], load_training_objectives(TUTORIAL_MAP, gates),
+                                    language)
+        self.training_route = route
+        self.hud.combat_overlay = self._draw_training_panel
+        adv = AdvApplication(language, scene=self._training_scene(AdvBeat("narration", "…"), language),
+                             scenes=self.campaign.scenes, save_dir=self.adv_save_dir, mute=self.mute,
+                             preferences=self.game_settings.adv, colors=adv_colors(self.hud.ui_theme),
+                             voice_gain=self.game_settings.channel_gain("voice"))
+        try:
+            adv.enter()
+        except BaseException:
+            adv.exit()
+            raise
+        self.training_adv = adv
+        if self.combat_collection:
+            self.combat_collection.set_combat(True)
+        self._show_training_step()
+
+    @staticmethod
+    def _training_scene(beat, language):
+        return AdvScene(TRAINING_ADV_SCENE_ID, 1, {language: (beat,)})
+
+    def _show_training_step(self):
+        run = self.training
+        step = run.director.step
+        if step.mode in ("adv", "auto") and step.beat is not self._training_adv_beat:
+            self._training_adv_beat = step.beat
+            self.training_adv.set_scene(self._training_scene(step.beat, run.language), run.language)
+            if step.mode == "adv":
+                # 교전이 멈추는 동안 눌린 이동·공격 입력이 남지 않게 한다.
+                self.keys.clear()
+                self.release_attack()
+
+    def _update_training(self, delta_seconds):
+        run = self.training
+        if run.director.blocking and not self.paused:
+            # ADV 창이 떠 있는 동안 교전 시간은 멈춘다.
+            self.training_adv.update(delta_seconds)
+            if self.training_adv.finished:
+                self._training_adv_beat = None
+                run.advance()
+        else:
+            super().update(delta_seconds)
+            if not self.paused:
+                if run.director.step.mode == "auto":
+                    self.training_adv.update(delta_seconds)
+                run.update(min(delta_seconds, .1), self.controller)
+        for gate_id, opened in run.pop_gate_commands():
+            if opened:
+                self.stage.open_gate(gate_id)
+        if run.director.finished:
+            route = self.training_route
+            self._close_training()
+            if route.next_scene:
+                self._enter_adv(route.next_scene)
+            else:
+                self._return_to_title()
+            return
+        self._show_training_step()
+
+    def _draw_training_panel(self, view, opacity):
+        panel = self.training.panel(self.controller.position_m) if self.training else None
+        if panel is not None:
+            draw_objective_panel(view, panel[0], panel[1], opacity)
+
+    def _close_training(self):
+        if self.training_adv is not None:
+            self.training_adv.exit()
+        self.training = self.training_adv = self.training_route = None
+        self._training_adv_beat = None
+        if self.hud:
+            self.hud.combat_overlay = None
+
     def _start_encounter(self, route):
         self._prepare_encounter()
         if not self.running:
             return
+        self._close_training()
+        self.use_map_encounter("evaluation")
         self.reset()
         self.paused = False
         self.hud.scene = "combat"
@@ -461,6 +564,9 @@ class GameApplication(EncounterApplication):
             self.title_background.update(min(delta_seconds, .1), button)
         if self.encounter_view is None:
             self.hud.update(self.controller, min(delta_seconds, 0.1), paused=False, interpolation=False)
+            return
+        if self.training is not None:
+            self._update_training(delta_seconds)
             return
         super().update(delta_seconds)
         if (self.encounter_route and self.hud.scene == "combat" and self.encounter_finished()
@@ -516,6 +622,12 @@ class GameApplication(EncounterApplication):
             self.draw_scene()
             return
         super().draw()
+        if self.training is not None:
+            mode = self.training.director.step.mode
+            if mode == "adv":
+                self.training_adv.draw_overlay()
+            elif mode == "auto":
+                self.training_adv.draw_overlay(shade=TRAINING_AUTO_SHADE, advance_hint=False)
 
     def perform_hud_action(self, action):
         if action != "new_game":
@@ -580,6 +692,11 @@ class GameApplication(EncounterApplication):
                         self.running = False
                 return
             self.adv.handle_event(event)
+            return
+        if (self.training is not None and self.training.director.blocking and not self.paused
+                and not (event.type == self.pico.SDL_KEYDOWN and event.key == self.pico.SDLK_ESCAPE)):
+            # 교전 위 ADV 창이 떠 있으면 넘기기 입력만 받는다. ESC는 교전 일시정지로 보낸다.
+            self.training_adv.handle_overlay_event(event)
             return
         was_in_combat = self.hud.scene == "combat"
         super().handle_event(event)

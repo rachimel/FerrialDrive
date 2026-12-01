@@ -143,6 +143,7 @@ class AdvApplication:
         self.elapsed_seconds = 0.0
         self.notice = ""
         self.notice_seconds = 0.0
+        self.show_advance_hint = True
 
     def enter(self):
         font_paths = dict.fromkeys(FONT_SIZES, FONT_PATH)
@@ -880,13 +881,49 @@ class AdvApplication:
                 alpha = round(255 * (1 - self.dialogue_style.transparency_percent / 100))
                 self.renderer.pico.SDL_SetTextureAlphaMod(self.gradient, alpha)
 
-    def _draw_scene(self, viewport=None):
+    def draw_overlay(self, *, shade=1.0, advance_hint=True):
+        """교전 화면 위에 대화창만 그린다. 화면 지우기·배경·하단 메뉴는 그리지 않는다.
+
+        `shade`는 대화창 배경 그라데이션 진하기에 곱하는 0~1 배율이다. 교전이 계속되는 동안 옅게 한다.
+        `advance_hint`를 끄면 클릭해서 넘기라는 화살표를 그리지 않는다.
+        """
+        if not 0 <= shade <= 1:
+            raise ValueError("대화창 배경 진하기 배율은 0~1이어야 한다.")
+        pico = self.renderer.pico
+        alpha = round(255 * (100 - self.dialogue_style.transparency_percent) / 100)
+        if shade != 1:
+            pico.SDL_SetTextureAlphaMod(self.gradient, round(alpha * shade))
+        self.show_advance_hint = advance_hint
+        try:
+            self._draw_scene(overlay=True)
+        finally:
+            self.show_advance_hint = True
+            if shade != 1:
+                pico.SDL_SetTextureAlphaMod(self.gradient, alpha)
+
+    def handle_overlay_event(self, event):
+        """교전 위 대화창의 입력. 메뉴·저장 없이 넘기기와 Ctrl 빨리 넘기기만 받는다."""
+        pico = self.renderer.pico
+        ctrl = (pico.SDLK_LCTRL, pico.SDLK_RCTRL)
+        if event.type == pico.SDL_KEYDOWN and event.key in ctrl:
+            self.ctrl_keys.add(event.key)
+            self.elapsed_seconds = 0.0
+        elif event.type == pico.SDL_KEYUP and event.key in ctrl:
+            self.ctrl_keys.discard(event.key)
+        elif ((event.type == pico.SDL_KEYDOWN and event.key in (pico.SDLK_RETURN, pico.SDLK_SPACE))
+              or (event.type == pico.SDL_MOUSEBUTTONDOWN and event.button == pico.SDL_BUTTON_LEFT)):
+            if self.playback is not None:
+                self._advance_input()
+
+    def _draw_scene(self, viewport=None, *, overlay=False):
         renderer = self.renderer
         beat = self.playback.current if self.playback else None
         opening = self.playback is not None and self.playback.position == 0
-        show_backdrop = (viewport is None and self.playback is not None and self.opening_background is not None
+        show_backdrop = (viewport is None and not overlay and self.playback is not None
+                         and self.opening_background is not None
                          and self.playback.position < self.scene.opening.beats)
-        show_scene_backdrop = (viewport is None and self.playback is not None and self.scene_backdrop is not None
+        show_scene_backdrop = (viewport is None and not overlay and self.playback is not None
+                               and self.scene_backdrop is not None
                                and self.scene_backdrop.texture is not None
                                and self.scene.backdrop.visible_at(self.playback.position))
         width, height = self.window_size
@@ -906,10 +943,11 @@ class AdvApplication:
 
         if viewport:
             renderer.rect(viewport, self.colors["background"])
-        else:
+        elif not overlay:
             renderer.clear("#000000" if show_backdrop or show_scene_backdrop else "#11161D" if opening
                            else self.colors["background"])
-        tv_off = power_off_state(self.tv_off_seconds) if viewport is None and self.tv_off_active else None
+        tv_off = (power_off_state(self.tv_off_seconds)
+                  if viewport is None and not overlay and self.tv_off_active else None)
         if tv_off is not None:
             renderer.clear("#000000")
             if tv_off["phase"] != "reveal":
@@ -975,7 +1013,7 @@ class AdvApplication:
             label_y = arrow_top_y + (arrow_height - label_height) / 2
             text("AUTO", center_x - arrow_half_width - AUTO_INDICATOR_GAP_PIXELS,
                           label_y, "indicator", self.colors["cue"], align="right")
-        if self._text_complete:
+        if self._text_complete and self.show_advance_hint:
             phase = tau * self.advance_hint_seconds / ADVANCE_HINT_PERIOD_SECONDS
             top_y = arrow_top_y + ADVANCE_HINT_FLOAT_PIXELS * sin(phase)
             renderer.filled_triangle(point(center_x - arrow_half_width, top_y), point(center_x + arrow_half_width, top_y),
