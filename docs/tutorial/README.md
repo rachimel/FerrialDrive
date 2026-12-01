@@ -39,7 +39,7 @@ SCENE 01은 숙소를 잡는 대사(항목 번호 5)부터 로컬 숙소 배경�
 
 선택 필드 `summary`는 Jump 팝업의 문안이다. 대사와 같은 언어마다 `title`과 `text`를 적으며 `text`의 줄바꿈은 문단 구분이다. 길이는 자동으로 줄이지 않는다. 필드가 없으면 팝업에 요약이 없다고 표시한다. 대사를 고치면 요약도 함께 확인한다. 조건에 따라 달라지는 대사는 요약에 넣지 않는다.
 
-선택 필드 `opening.art`는 `data/runtime/adv/` 아래 PNG 파일명 또는 `null`이며 `opening.beats`는 배경을 유지할 첫 재생 항목 수다. 배경은 OpenGL에서는 Bicubic, 다른 렌더러에서는 Linear로 표시한다. `opening.art`가 `null`이거나 파일이 빠져 있으면 검은 배경을 표시한다. SCENE 00은 `scene00_attack_layers_v24.png`와 `beats: 6`을 사용한다. 이 로컬 이미지는 Git에서 제외된다.
+선택 필드 `opening.art`는 `data/runtime/adv/` 아래 PNG 파일명 또는 `null`이며 `opening.beats`는 배경을 유지할 첫 재생 항목 수다. 배경은 OpenGL에서는 Bicubic, 다른 렌더러에서는 Linear로 표시한다. `opening.art`가 `null`이거나 파일이 빠져 있으면 검은 배경을 표시한다. SCENE 00은 `scene00_attack_layers_v30.png`와 `beats: 6`을 사용한다. 이 로컬 이미지는 Git에서 제외된다.
 
 선택 필드 `opening.effect`는 생략 또는 `"tv_news"`다. `tv_news`는 도입부 배경에 방송 화면 효과를 얹고 도입부를 벗어날 때 TV 끄기 전환을 재생한다. 배경 이미지가 없으면 효과와 전환을 생략한다. 효과의 강도와 시간 값은 [adv_tv_effect.py](../../ferrial_drive/ui/adv_tv_effect.py)의 상수로 조정한다.
 
