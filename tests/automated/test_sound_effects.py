@@ -536,6 +536,21 @@ class SoundProcessingTests(unittest.TestCase):
         self.assertLess(energy(.3, .45), energy(.03, .18))
         self.assertEqual(result, layered_burst([source], SAMPLE_RATE, recipe))
 
+    def test_layered_burst_drive_raises_average_level_at_same_peak_and_skips_null_filters(self):
+        random = Random(58)
+        source = [random.uniform(-.6, .6) * (1 if index % 400 < 20 else .2) for index in range(SAMPLE_RATE // 2)]
+        recipe = {"duration_seconds": .3, "peak": .8, "layers": [
+            {"source_index": 0, "source_start_seconds": 0, "source_end_seconds": .3,
+             "duration_seconds": .3, "gain": 1, "attack_seconds": .002, "hold_seconds": .2, "decay_seconds": .1,
+             "highpass_hz": None, "lowpass_hz": None}]}
+        plain = layered_burst([source], SAMPLE_RATE, recipe)
+        driven = layered_burst([source], SAMPLE_RATE, recipe | {"drive": 3.0})
+        self.assertAlmostEqual(max(map(abs, plain)), .8)
+        self.assertAlmostEqual(max(map(abs, driven)), .8)
+        self.assertGreater(sum(v * v for v in driven), sum(v * v for v in plain) * 1.5)
+        with self.assertRaises(ValueError):
+            layered_burst([source], SAMPLE_RATE, recipe | {"drive": 0})
+
     def test_layered_burst_checks_layer_bounds_and_rejects_silent_sources(self):
         source = [.1, -.1] * 500
         recipe = {"duration_seconds": .1, "layers": [

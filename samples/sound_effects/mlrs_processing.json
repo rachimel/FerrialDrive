@@ -1,26 +1,40 @@
 {
  "mlrs_blast_1": {
   "processor": "layered_burst",
-  "duration_seconds": 1.8471,
-  "peak": 0.8574,
+  "duration_seconds": 2.5422,
+  "peak": 0.8593,
   "sources": [
-   "red_library_explosions/R29-59-Three Large Explosions or Shells.wav",
+   "dynamite_mountain/251401_1661766-hq.mp3",
    "fireworks_close/158727_2836235-hq.mp3"
   ],
   "layers": [
    {
     "source_index": 0,
-    "source_start_seconds": 0.15,
-    "source_end_seconds": 1.7,
-    "duration_seconds": 1.8235,
+    "source_start_seconds": 0.04,
+    "source_end_seconds": 2.2,
+    "duration_seconds": 2.5412,
     "offset_seconds": 0.0,
     "highpass_hz": null,
     "lowpass_hz": null,
     "attack_seconds": 0.002,
-    "hold_seconds": 1.0035,
-    "decay_seconds": 0.5471,
-    "fade_out_seconds": 0.1765,
+    "hold_seconds": 1.3977,
+    "decay_seconds": 0.7624,
+    "fade_out_seconds": 0.15,
     "gain": 1.0
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.04,
+    "source_end_seconds": 1.24,
+    "duration_seconds": 2.0,
+    "offset_seconds": 0.0,
+    "highpass_hz": 25,
+    "lowpass_hz": 150,
+    "attack_seconds": 0.002,
+    "hold_seconds": 0.25,
+    "decay_seconds": 0.6,
+    "fade_out_seconds": 0.15,
+    "gain": 0.8
    },
    {
     "source_index": 1,
@@ -31,35 +45,50 @@
     "highpass_hz": null,
     "lowpass_hz": null,
     "attack_seconds": 0.002,
-    "hold_seconds": 0.0235,
-    "decay_seconds": 0.0588,
-    "fade_out_seconds": 0.0353,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.05,
+    "fade_out_seconds": 0.03,
     "gain": 0.6
    }
-  ]
+  ],
+  "drive": 3.0
  },
  "mlrs_blast_2": {
   "processor": "layered_burst",
-  "duration_seconds": 1.9059,
-  "peak": 0.8654,
+  "duration_seconds": 2.8834,
+  "peak": 0.7506,
   "sources": [
-   "red_library_explosions/R29-59-Three Large Explosions or Shells.wav",
+   "tnt_debris/165808_2872744-hq.mp3",
    "fireworks_close/158727_2836235-hq.mp3"
   ],
   "layers": [
    {
     "source_index": 0,
-    "source_start_seconds": 1.85,
-    "source_end_seconds": 3.45,
-    "duration_seconds": 1.8824,
+    "source_start_seconds": 2.15,
+    "source_end_seconds": 4.6,
+    "duration_seconds": 2.8824,
     "offset_seconds": 0.0,
     "highpass_hz": null,
     "lowpass_hz": null,
     "attack_seconds": 0.002,
-    "hold_seconds": 1.0353,
-    "decay_seconds": 0.5647,
-    "fade_out_seconds": 0.1765,
+    "hold_seconds": 1.5853,
+    "decay_seconds": 0.8647,
+    "fade_out_seconds": 0.15,
     "gain": 1.0
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 2.15,
+    "source_end_seconds": 3.3499999999999996,
+    "duration_seconds": 2.0,
+    "offset_seconds": 0.0,
+    "highpass_hz": 25,
+    "lowpass_hz": 150,
+    "attack_seconds": 0.002,
+    "hold_seconds": 0.25,
+    "decay_seconds": 0.6,
+    "fade_out_seconds": 0.15,
+    "gain": 0.8
    },
    {
     "source_index": 1,
@@ -70,35 +99,50 @@
     "highpass_hz": null,
     "lowpass_hz": null,
     "attack_seconds": 0.002,
-    "hold_seconds": 0.0235,
-    "decay_seconds": 0.0588,
-    "fade_out_seconds": 0.0353,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.05,
+    "fade_out_seconds": 0.03,
     "gain": 0.6
    }
-  ]
+  ],
+  "drive": 3.0
  },
  "mlrs_blast_3": {
   "processor": "layered_burst",
-  "duration_seconds": 1.8235,
-  "peak": 0.8807,
+  "duration_seconds": 2.001,
+  "peak": 0.852,
   "sources": [
-   "red_library_explosions/R29-59-Three Large Explosions or Shells.wav",
+   "dynamite_echo/160798_1241124-hq.mp3",
    "fireworks_close/158727_2836235-hq.mp3"
   ],
   "layers": [
    {
     "source_index": 0,
-    "source_start_seconds": 4.52,
-    "source_end_seconds": 6.05,
-    "duration_seconds": 1.8,
+    "source_start_seconds": 0.31,
+    "source_end_seconds": 1.6,
+    "duration_seconds": 1.5176,
     "offset_seconds": 0.0,
     "highpass_hz": null,
     "lowpass_hz": null,
     "attack_seconds": 0.002,
-    "hold_seconds": 0.9906,
-    "decay_seconds": 0.54,
-    "fade_out_seconds": 0.1765,
+    "hold_seconds": 0.8347,
+    "decay_seconds": 0.4553,
+    "fade_out_seconds": 0.15,
     "gain": 1.0
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.31,
+    "source_end_seconds": 1.51,
+    "duration_seconds": 2.0,
+    "offset_seconds": 0.0,
+    "highpass_hz": 25,
+    "lowpass_hz": 150,
+    "attack_seconds": 0.002,
+    "hold_seconds": 0.25,
+    "decay_seconds": 0.6,
+    "fade_out_seconds": 0.15,
+    "gain": 0.8
    },
    {
     "source_index": 1,
@@ -109,35 +153,105 @@
     "highpass_hz": null,
     "lowpass_hz": null,
     "attack_seconds": 0.002,
-    "hold_seconds": 0.0235,
-    "decay_seconds": 0.0588,
-    "fade_out_seconds": 0.0353,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.05,
+    "fade_out_seconds": 0.03,
     "gain": 0.6
    }
-  ]
+  ],
+  "drive": 3.0
  },
  "mlrs_blast_4": {
   "processor": "layered_burst",
-  "duration_seconds": 3.9412,
-  "peak": 0.8434,
+  "duration_seconds": 2.881,
+  "peak": 0.8122,
   "sources": [
-   "red_library_explosions/R28-38-Eleven Large Explosions.wav",
+   "dynamite_mountain/251401_1661766-hq.mp3",
    "fireworks_close/158727_2836235-hq.mp3"
   ],
   "layers": [
    {
     "source_index": 0,
-    "source_start_seconds": 8.77,
-    "source_end_seconds": 12.1,
-    "duration_seconds": 3.9176,
+    "source_start_seconds": 0.04,
+    "source_end_seconds": 2.2,
+    "duration_seconds": 2.88,
     "offset_seconds": 0.0,
     "highpass_hz": null,
     "lowpass_hz": null,
     "attack_seconds": 0.002,
-    "hold_seconds": 2.1553,
-    "decay_seconds": 1.1753,
-    "fade_out_seconds": 0.1765,
+    "hold_seconds": 1.584,
+    "decay_seconds": 0.864,
+    "fade_out_seconds": 0.15,
     "gain": 1.0
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.04,
+    "source_end_seconds": 1.24,
+    "duration_seconds": 2.0,
+    "offset_seconds": 0.0,
+    "highpass_hz": 25,
+    "lowpass_hz": 150,
+    "attack_seconds": 0.002,
+    "hold_seconds": 0.25,
+    "decay_seconds": 0.6,
+    "fade_out_seconds": 0.15,
+    "gain": 0.8
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 19.91,
+    "source_end_seconds": 20.09,
+    "duration_seconds": 0.2118,
+    "offset_seconds": 0.0,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.002,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.05,
+    "fade_out_seconds": 0.03,
+    "gain": 0.6
+   }
+  ],
+  "drive": 3.0
+ },
+ "mlrs_blast_5": {
+  "processor": "layered_burst",
+  "duration_seconds": 3.142,
+  "peak": 0.7542,
+  "sources": [
+   "tnt_debris/165808_2872744-hq.mp3",
+   "fireworks_close/158727_2836235-hq.mp3",
+   "tnt_debris/165808_2872744-hq.mp3"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 2.15,
+    "source_end_seconds": 4.6,
+    "duration_seconds": 3.141,
+    "offset_seconds": 0.0,
+    "highpass_hz": null,
+    "lowpass_hz": null,
+    "attack_seconds": 0.002,
+    "hold_seconds": 1.7276,
+    "decay_seconds": 0.9423,
+    "fade_out_seconds": 0.15,
+    "gain": 1.0
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 2.15,
+    "source_end_seconds": 3.3499999999999996,
+    "duration_seconds": 2.0,
+    "offset_seconds": 0.0,
+    "highpass_hz": 25,
+    "lowpass_hz": 150,
+    "attack_seconds": 0.002,
+    "hold_seconds": 0.25,
+    "decay_seconds": 0.6,
+    "fade_out_seconds": 0.15,
+    "gain": 0.8
    },
    {
     "source_index": 1,
@@ -148,74 +262,64 @@
     "highpass_hz": null,
     "lowpass_hz": null,
     "attack_seconds": 0.002,
-    "hold_seconds": 0.0235,
-    "decay_seconds": 0.0588,
-    "fade_out_seconds": 0.0353,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.05,
+    "fade_out_seconds": 0.03,
     "gain": 0.6
-   }
-  ]
- },
- "mlrs_blast_5": {
-  "processor": "layered_burst",
-  "duration_seconds": 3.2118,
-  "peak": 0.9013,
-  "sources": [
-   "red_library_explosions/R30-01-Large Explosions with Debris.wav",
-   "fireworks_close/158727_2836235-hq.mp3"
-  ],
-  "layers": [
-   {
-    "source_index": 0,
-    "source_start_seconds": 1.83,
-    "source_end_seconds": 4.54,
-    "duration_seconds": 3.1882,
-    "offset_seconds": 0.0,
-    "highpass_hz": null,
-    "lowpass_hz": null,
-    "attack_seconds": 0.002,
-    "hold_seconds": 1.7541,
-    "decay_seconds": 0.9565,
-    "fade_out_seconds": 0.1765,
-    "gain": 1.0
    },
    {
-    "source_index": 1,
-    "source_start_seconds": 19.91,
-    "source_end_seconds": 20.09,
-    "duration_seconds": 0.2118,
-    "offset_seconds": 0.0,
+    "source_index": 2,
+    "source_start_seconds": 8.2,
+    "source_end_seconds": 9.9,
+    "duration_seconds": 2.1795,
+    "offset_seconds": 0.6,
     "highpass_hz": null,
     "lowpass_hz": null,
-    "attack_seconds": 0.002,
-    "hold_seconds": 0.0235,
-    "decay_seconds": 0.0588,
-    "fade_out_seconds": 0.0353,
-    "gain": 0.6
+    "attack_seconds": 0.03,
+    "hold_seconds": 1.1987,
+    "decay_seconds": 0.6538,
+    "fade_out_seconds": 0.15,
+    "gain": 0.35
    }
-  ]
+  ],
+  "drive": 3.0
  },
  "mlrs_blast_big": {
   "processor": "layered_burst",
-  "duration_seconds": 4.7294,
-  "peak": 0.9015,
+  "duration_seconds": 5.281,
+  "peak": 0.8161,
   "sources": [
-   "red_library_explosions/R09-52-Huge Explosion with Long Decay.wav",
+   "dynamite_mountain/251401_1661766-hq.mp3",
    "fireworks_close/158727_2836235-hq.mp3"
   ],
   "layers": [
    {
     "source_index": 0,
-    "source_start_seconds": 0.4,
-    "source_end_seconds": 4.4,
-    "duration_seconds": 4.7059,
+    "source_start_seconds": 0.04,
+    "source_end_seconds": 4.0,
+    "duration_seconds": 5.28,
     "offset_seconds": 0.0,
     "highpass_hz": null,
     "lowpass_hz": null,
     "attack_seconds": 0.002,
-    "hold_seconds": 2.5882,
-    "decay_seconds": 1.4118,
-    "fade_out_seconds": 0.1765,
+    "hold_seconds": 2.904,
+    "decay_seconds": 1.584,
+    "fade_out_seconds": 0.15,
     "gain": 1.0
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.04,
+    "source_end_seconds": 1.24,
+    "duration_seconds": 2.0,
+    "offset_seconds": 0.0,
+    "highpass_hz": 25,
+    "lowpass_hz": 150,
+    "attack_seconds": 0.002,
+    "hold_seconds": 0.25,
+    "decay_seconds": 0.6,
+    "fade_out_seconds": 0.15,
+    "gain": 0.8
    },
    {
     "source_index": 1,
@@ -226,42 +330,58 @@
     "highpass_hz": null,
     "lowpass_hz": null,
     "attack_seconds": 0.002,
-    "hold_seconds": 0.0235,
-    "decay_seconds": 0.0588,
-    "fade_out_seconds": 0.0353,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.05,
+    "fade_out_seconds": 0.03,
     "gain": 0.6
    }
-  ]
+  ],
+  "drive": 3.0
  },
  "mlrs_blast_1_raw": {
   "processor": "layered_burst",
-  "duration_seconds": 1.8471,
-  "peak": 0.8576,
+  "duration_seconds": 2.5422,
+  "peak": 0.8674,
   "sources": [
-   "red_library_explosions/R29-59-Three Large Explosions or Shells.wav",
+   "dynamite_mountain/251401_1661766-hq.mp3",
    "fireworks_close/158727_2836235-hq.mp3"
   ],
   "layers": [
    {
     "source_index": 0,
-    "source_start_seconds": 0.15,
-    "source_end_seconds": 1.7,
-    "duration_seconds": 1.8235,
+    "source_start_seconds": 0.04,
+    "source_end_seconds": 2.2,
+    "duration_seconds": 2.5412,
     "offset_seconds": 0.0,
     "highpass_hz": null,
     "lowpass_hz": null,
     "attack_seconds": 0.002,
-    "hold_seconds": 1.0035,
-    "decay_seconds": 0.5471,
-    "fade_out_seconds": 0.1765,
+    "hold_seconds": 1.3977,
+    "decay_seconds": 0.7624,
+    "fade_out_seconds": 0.15,
     "gain": 1.0
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.04,
+    "source_end_seconds": 1.24,
+    "duration_seconds": 2.0,
+    "offset_seconds": 0.0,
+    "highpass_hz": 25,
+    "lowpass_hz": 150,
+    "attack_seconds": 0.002,
+    "hold_seconds": 0.25,
+    "decay_seconds": 0.6,
+    "fade_out_seconds": 0.15,
+    "gain": 0.8
    }
-  ]
+  ],
+  "drive": 3.0
  },
  "mlrs_launch_a": {
   "processor": "layered_burst",
   "duration_seconds": 1.3412,
-  "peak": 0.9577,
+  "peak": 0.9727,
   "sources": [
    "firework_rocket/347163_2247456-hq.mp3"
   ],
@@ -285,7 +405,7 @@
  "mlrs_launch_b": {
   "processor": "layered_burst",
   "duration_seconds": 1.9412,
-  "peak": 0.9223,
+  "peak": 0.9333,
   "sources": [
    "firework_rocket/347163_2247456-hq.mp3"
   ],
@@ -309,7 +429,7 @@
  "mlrs_launch_salvo": {
   "processor": "layered_burst",
   "duration_seconds": 2.8824,
-  "peak": 0.7396,
+  "peak": 0.8211,
   "sources": [
    "firework_rocket/347163_2247456-hq.mp3"
   ],
@@ -378,7 +498,7 @@
   "peak": 0.89,
   "sources": [
    "firework_rocket/347163_2247456-hq.mp3",
-   "red_library_explosions/R29-59-Three Large Explosions or Shells.wav"
+   "dynamite_mountain/251401_1661766-hq.mp3"
   ],
   "layers": [
    {
@@ -393,12 +513,12 @@
     "hold_seconds": 0.9388,
     "decay_seconds": 0.4024,
     "fade_out_seconds": 0.0941,
-    "gain": 0.5
+    "gain": 0.35
    },
    {
     "source_index": 1,
-    "source_start_seconds": 4.52,
-    "source_end_seconds": 4.77,
+    "source_start_seconds": 0.04,
+    "source_end_seconds": 0.29,
     "duration_seconds": 0.294,
     "offset_seconds": 0,
     "highpass_hz": null,
@@ -409,6 +529,7 @@
     "fade_out_seconds": 0.05,
     "gain": 1.0
    }
-  ]
+  ],
+  "drive": 2.0
  }
 }

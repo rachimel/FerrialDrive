@@ -1,6 +1,6 @@
 """샘플 기반 부스트 정리와 끊김 없는 마찰 재료의 오프라인 가공."""
 
-from math import cos, exp, isfinite, pi, sin, sqrt
+from math import cos, exp, isfinite, pi, sin, sqrt, tanh
 from random import Random
 
 
@@ -151,6 +151,13 @@ def layered_burst(sources, sample_rate, recipe):
     output_peak = max(map(abs, output), default=0)
     if output_peak <= 1e-10:
         raise ValueError("분사음 합성이 무음이다.")
+    drive = recipe.get("drive")
+    if drive is not None:
+        # 최종 혼합을 tanh로 부드럽게 눌러 순간 피크 대비 평균 음량을 올린다. 키가 없으면 종전과 같다.
+        if not isfinite(drive) or drive <= 0:
+            raise ValueError("drive는 양의 유한값이어야 한다.")
+        output = [tanh(value / output_peak * drive) for value in output]
+        output_peak = max(map(abs, output))
     return [value * peak / output_peak for value in output]
 
 
