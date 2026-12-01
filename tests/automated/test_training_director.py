@@ -163,7 +163,7 @@ class TrainingDirectorTests(unittest.TestCase):
         self.assertEqual(director.unlocked, {"core", "ranged"})
         self.assertEqual(TrainingDirector(beats, start=2).unlocked, {"core"})
         self.assertEqual(TrainingDirector([beat("dialogue", "좋아.")]).unlocked,
-                         {"core", "ranged", "melee", "guard", "counter", "assault", "overdrive"})
+                         {"core", "move", "ranged", "melee", "guard", "counter", "assault", "overdrive"})
 
     def test_instructions_for_an_objective_finished_early_are_skipped(self):
         beats = [

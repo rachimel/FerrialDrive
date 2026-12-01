@@ -102,6 +102,14 @@ class GameTrainingEntryTests(unittest.TestCase):
             app._update_adv(0)
             run = app.training
             snapshots["boot"] = snapshot(app)
+            # "운용 준비 완료."에서 HUD만 보이고, 이동은 이동 목표의 지시가 끝난 뒤에 연다.
+            for _ in range(50):
+                if "core" in run.director.unlocked:
+                    break
+                run.advance() if run.director.step.mode == "adv" else run.update(.5, app.controller)
+            app._apply_training_hud()
+            app._announce_unlocks()
+            snapshots["ready"] = (snapshot(app), app.key_prompts.current)
             for label, objective in (("move", "move_marker"), ("ranged", "gun_targets"), ("melee", "melee_targets")):
                 for _ in range(200):
                     step = run.director.step
@@ -130,6 +138,9 @@ class GameTrainingEntryTests(unittest.TestCase):
         self.assertIn("resources", boot["hidden"])
         self.assertEqual(boot["allows"], set())
         self.assertEqual((boot["loadouts"], boot["back_weapon"], boot["kind"]), (1, None, "ranged"))
+        ready, prompt = snapshots["ready"]
+        self.assertNotIn("resources", ready["hidden"])
+        self.assertEqual((ready["allows"], prompt), (set(), None))
         # 이동 훈련: HP·에너지·대시만
         self.assertNotIn("resources", move["hidden"])
         self.assertTrue({"weapons", "minimap", "ultimate", "cursor"} <= move["hidden"])

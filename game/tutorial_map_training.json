@@ -7,7 +7,7 @@
   "scene_placements": {"scene_04": "training", "scene_05": "evaluation"},
   "key_hints": {
     "title": {"ko": "조작 추가", "en": "NEW CONTROLS"},
-    "core": [
+    "move": [
       {"keys": ["W", "A", "S", "D"], "text": {"ko": "이동", "en": "Move"}},
       {"keys": ["Shift"], "text": {"ko": "대시 (누르고 있기)", "en": "Dash (hold)"}},
       {"keys": ["Space"], "text": {"ko": "부스트", "en": "Boost"}}
