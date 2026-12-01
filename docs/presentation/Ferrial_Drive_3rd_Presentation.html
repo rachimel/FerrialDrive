@@ -55,8 +55,9 @@
   @keyframes rise { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
 
   /* ---------- 장 전환: 게임 ADV 제목 카드 (ferrial_drive/ui/adv_title_card.py 수치) ---------- */
-  #card { position: absolute; inset: 0; background: #04070B; z-index: 5; display: none; }
+  #card { position: absolute; inset: 0; background: #04070B; z-index: 5; display: none; opacity: 1; transition: opacity .45s ease; }
   #card.show { display: block; }
+  #card.fading { opacity: 0; } /* 제목 카드가 끝나면 다음 장 위에서 자동으로 사라진다 */
   #card .grid-bg { opacity: .04; }
   .cardline { position: absolute; left: 132px; white-space: pre; }
   .cardline span { display: inline-block; text-shadow: 2px 2px 0 rgba(0,0,0,.75); }
@@ -87,8 +88,8 @@
   .kb { position: absolute; left: 120px; top: 230px; width: 820px; height: 360px; }
   .key { position: absolute; border-radius: 8px; background: #0B151B; border: 1px solid #1A2A33; user-select: none; }
   .key .top { position: absolute; inset: 2px 3px 7px; border-radius: 6px; background: #15222A; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: transform .06s, background .1s; }
-  .key b { font-family: "FerrialHud"; font-size: 17px; color: #4A5D68; font-weight: 400; }
-  .key small { font-size: 12px; color: transparent; margin-top: 2px; }
+  .key b { font-family: "FerrialHud"; font-size: 19px; color: #4A5D68; font-weight: 400; }
+  .key small { font-size: 16px; font-weight: 700; color: transparent; margin-top: 1px; }
   .key.active { background: #050B0F; border-color: var(--line); }
   .key.active .top { background: var(--surface); }
   .key.active b { color: var(--text); }
@@ -98,13 +99,21 @@
   .mouse { position: absolute; left: 765px; top: 0; width: 110px; height: 172px; border-radius: 55px 55px 48px 48px; background: var(--surface); border: 3px solid #050B0F; overflow: hidden; }
   .mbtn { position: absolute; top: 0; width: 52px; height: 74px; background: #2B414D; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: background .1s; }
   .mbtn.l { left: 0; border-right: 2px solid #050B0F; } .mbtn.r { right: 0; }
-  .mbtn b { font-family: "FerrialHud"; font-size: 16px; } .mbtn small { font-size: 11px; color: var(--block); text-align: center; line-height: 1.1; }
+  .mbtn b { font-family: "FerrialHud"; font-size: 18px; } .mbtn small { font-size: 14px; font-weight: 700; color: var(--block); text-align: center; line-height: 1.1; }
   .mbtn.on { background: var(--core); }
   .mouse::after { content: ""; position: absolute; left: 0; right: 0; top: 74px; border-top: 2px solid #050B0F; }
   .kcap { position: absolute; left: 120px; top: 610px; width: 980px; font-size: 24px; color: var(--muted); min-height: 40px; }
   .kcap b { color: var(--block); margin-right: 16px; font-family: "FerrialHud"; }
   .legend { position: absolute; left: 120px; top: 680px; width: 820px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 26px; font-size: 18px; color: var(--muted); }
   .legend span b { font-family: "FerrialHud"; color: var(--text); margin-right: 10px; }
+  .launch { position: absolute; left: 120px; top: 640px; display: flex; align-items: center; gap: 22px; }
+  .launch button { font-family: "SUITE"; font-weight: 800; font-size: 26px; color: #04070B; background: var(--block); border: 0;
+    padding: 18px 30px; cursor: pointer; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px)); }
+  .launch button:hover { background: var(--spark); }
+  .launch button:disabled { background: var(--surface); color: var(--muted); cursor: default; }
+  .launch button kbd { font-family: "FerrialHud"; font-size: 16px; margin-left: 10px; opacity: .7; }
+  .launch span { font-size: 20px; color: var(--muted); }
+  .launch span b { color: var(--warning); }
 
   .sim { position: absolute; left: 1010px; top: 200px; width: 790px; height: 444px; background: #060D12; border: 1px solid var(--line); overflow: hidden; }
   .sim img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -151,13 +160,26 @@
   .part b { font-family: "SUITE"; font-weight: 800; font-size: 22px; color: #04070B; background: var(--block); width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; }
   .part .tag { font-size: 14px; font-weight: 400; }
   .part .tag:first-of-type { margin-left: 12px; }
-  #s4 .node { padding: 20px 20px; }
-  #s4 .node h3 { font-size: 26px; margin: 8px 0 6px; }
-  #s4 .battle { grid-template-columns: 1fr 1fr; gap: 36px; align-items: start; }
-  #s4 .stat-row { margin-bottom: 0; }
-  #s4 .stat { opacity: 0; transform: translateY(16px); }
-  .slide.active#s4 .stat { animation: rise .45s cubic-bezier(.2,.8,.2,1) forwards; }
-  #s4 .beats li { padding: 11px 0; font-size: 22px; }
+  .world { position: absolute; left: 120px; right: 120px; font-size: 22px; color: var(--text); }
+  .world span { font-family: "FerrialHud"; font-size: 15px; letter-spacing: 3px; color: var(--block); margin-right: 18px; }
+  .synopsis { position: absolute; left: 120px; right: 120px; font-size: 25px; line-height: 1.7; color: var(--text); }
+  .story { position: absolute; left: 120px; right: 120px; display: flex; }
+  .beat { flex: 1; padding: 20px 22px; background: rgba(16,30,39,.85); border: 1px solid var(--line); opacity: 0; transform: translateY(16px); }
+  .slide.active .beat { animation: rise .45s cubic-bezier(.2,.8,.2,1) forwards; }
+  .beat i { font-style: normal; font-family: "SUITE"; font-weight: 800; font-size: 18px; color: var(--block); }
+  .beat h3 { font-size: 26px; font-weight: 800; color: var(--card-head); margin: 6px 0 8px; }
+  .beat p { font-size: 18px; line-height: 1.5; color: var(--muted); }
+  .wip { position: absolute; left: 120px; right: 120px; }
+  .wip h4 { font-size: 22px; font-weight: 800; color: var(--warning); margin-bottom: 8px; }
+  .wip ul { list-style: none; }
+  .wip li { font-size: 21px; line-height: 1.65; color: var(--text); padding-left: 22px; position: relative; }
+  .wip li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 8px; height: 8px; background: var(--warning); }
+  .scenario { position: absolute; left: 120px; right: 120px; display: flex; align-items: center; gap: 48px; }
+  .scenario .big { display: flex; flex-direction: column; padding: 18px 34px; border: 1px solid var(--line); background: rgba(16,30,39,.85); }
+  .scenario .big b { font-family: "SUITE"; font-weight: 800; font-size: 96px; line-height: 1; color: var(--card-head); }
+  .scenario .big span { font-family: "FerrialHud"; font-size: 16px; letter-spacing: 4px; color: var(--enemy); margin-top: 6px; }
+  .scenario h3 { font-size: 30px; font-weight: 800; color: var(--card-head); margin-bottom: 12px; }
+  .scenario p { font-size: 22px; line-height: 1.6; color: var(--muted); }
   #notes { position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 900px; margin: 0 auto; padding: 14px 18px; border-radius: 8px;
     background: rgba(5,8,11,.94); border: 1px solid #2D4B55; color: #DCEBF0; font-size: 15px; line-height: 1.6; white-space: pre-line; display: none; z-index: 20; }
   #notes.show { display: block; }
@@ -170,16 +192,16 @@
 
   <!-- 오프닝 -->
   <section class="slide" id="s0" data-notes="[약 5초]
-Ferrial Drive, 적을 계속 격파하고 싶은 스타일리쉬한 스피디 메카 액션 ADV입니다.">
+Ferrial Drive, 스타일리쉬 스피디 메카 액션 ADV입니다.">
     <div class="grid-bg"></div>
     <div class="logo-img" id="logoImg"></div>
     <canvas id="gather" width="1920" height="1080"></canvas>
-    <div class="pitch">적을 계속 격파하고 싶은 스타일리쉬한 스피디 메카 액션 ADV</div>
+    <div class="pitch">스타일리쉬 스피디 메카 액션 ADV</div>
     <div class="by">2D GAME PROGRAMMING · 3RD PRESENTATION · 2023180014 박재성</div>
   </section>
 
   <!-- 01-1 게임 개요 -->
-  <section class="slide" id="s1" data-card="게임 소개&#10;Ferrial Drive · 메카 액션 ADV" data-notes="[약 15초]
+  <section class="slide" id="s1" data-card="게임 소개" data-notes="[약 15초]
 장르는 실시간 메카 액션 ADV이고, 배경과 적은 2D, 플레이어는 3D 메시로 그립니다.
 핵심은 무기 스와핑과 백 웨폰, 에너지 관리, Overdrive, 그리고 Break와 Break Assault입니다.">
     <div class="grid-bg"></div>
@@ -222,35 +244,28 @@ WASD 이동, Shift 대시, Space 부스트. 좌클릭으로 공격해 에너지�
 적이 공격하는 순간 E로 스왑하면 카운터로 제압, C로 Break Assault.
 LV3를 넘겨 Standby가 뜨면 R로 Overdrive입니다.">
     <div class="grid-bg"></div>
-    <div class="head"><span class="no">01</span><h2>조작</h2><span class="sub">CONTROLS · LIVE SIMULATION</span></div>
+    <div class="head"><span class="no">01</span><h2>조작</h2><span class="sub">CONTROLS</span></div>
     <div class="kb" id="kb">
       <div class="mouse">
         <div class="mbtn l" data-code="Mouse0"><b>L</b><small>공격</small></div>
-        <div class="mbtn r" data-code="Mouse2"><b>R</b><small>조준<br>막기</small></div>
+        <div class="mbtn r" data-code="Mouse2"><b>R</b><small>조준</small></div>
       </div>
     </div>
-    <div class="kcap" id="kcap">키를 누르면 오른쪽에 그 동작의 실제 게임 화면이 재생된다.</div>
-    <div class="legend">
-      <span><b>WASD</b>이동</span><span><b>SHIFT</b>대시</span><span><b>SPACE</b>부스트</span>
-      <span><b>E</b>무기 스왑 · 카운터</span><span><b>C</b>Break Assault</span><span><b>R</b>Overdrive</span>
-      <span><b>V</b>필살기</span><span><b>X</b>자동 가드</span><span><b>Q</b>록온</span>
-      <span><b>F</b>로드아웃 교체</span><span><b>L</b>공격 · 사격</span><span><b>R</b>조준 · 막기</span>
-    </div>
     <div class="sim" id="sim">
-      <div class="label">IN-GAME CAPTURE · TRAINING</div>
+      <div class="label">IN-GAME · TRAINING</div>
       <img id="simFrame" alt="훈련장 실제 게임 화면">
       <div class="rec" id="simRec">IDLE</div>
     </div>
     <div class="simdata">
       <h4 id="simTitle"><span>READY</span>대기</h4>
       <div class="rows" id="simRows"></div>
-      <div class="src">화면: tests/sword_movement_test.py 사전 입력 캡처 · 수치: combat_balance.csv · movement_config.json · PRE-PRD</div>
+      <div class="src">화면: 실제 훈련장 실시간 연출(서버 없으면 사전 입력 캡처) · 수치: combat_balance.csv · movement_config.json · PRE-PRD</div>
     </div>
     <div class="footer"><span>FERRIAL DRIVE</span><span>02 / 04</span></div>
   </section>
 
   <!-- 02 Git -->
-  <section class="slide" id="s3" data-card="Git 개발 통계&#10;audit.py 보고서" data-notes="[약 10초]
+  <section class="slide" id="s3" data-card="Git 개발 통계" data-notes="[약 10초]
 개발은 11월 2일에 시작해 30일 동안 535번 커밋했고, 30일 중 24일 작업했습니다.
 (제출 직전 audit.py를 다시 돌리면 이 장은 새 보고서를 그대로 보여 준다)">
     <div class="grid-bg"></div>
@@ -258,40 +273,22 @@ LV3를 넘겨 Standby가 뜨면 R로 Overdrive입니다.">
     <div class="report"><iframe src="../../git-audit-report.html" title="Git 개발 활동 보고서" loading="lazy"></iframe></div>
   </section>
 
-  <!-- 03 시연 구성: 훈련 캠페인 + 실제 교전 -->
-  <section class="slide" id="s4" data-card="시연 구성&#10;훈련 캠페인 · 실제 교전" data-notes="[약 10초, 이어서 시연 영상]
-시연은 두 부분입니다. 먼저 훈련 캠페인 흐름을 보여 드리고, 배경과 세부 연출, 이벤트 처리는 아직 진행 중입니다.
-이어서 2차 발표 이후 다듬은 실제 교전에서 카운터, Break Assault, Overdrive, 필살기를 이어 갑니다.">
+  <!-- 03 시연 구성: 훈련 캠페인 + 2차 실제 교전 -->
+  <section class="slide" id="s4" data-card="시연 구성" data-notes="[약 15초, 이어서 시연 영상]
+시연은 두 부분입니다. 먼저 훈련 캠페인입니다. 제국과 공화국이 전쟁 직전인 상황에서, 국경 사고로 일자리를 잃은 주인공이 공화국군 메카 조종사로 입대해 교관 로제에게 훈련을 받습니다. 배경과 세부 연출, 튜토리얼 이벤트 처리는 아직 개발 중입니다.
+이어서 적 500기와 대치하는 가상의 전투 시나리오에서 게임 플레이 루프를 보여 드리겠습니다.">
     <div class="grid-bg"></div>
-    <div class="head"><span class="no">03</span><h2>시연 구성</h2><span class="sub">DEMO · TRAINING CAMPAIGN → LIVE COMBAT</span></div>
+    <div class="head"><span class="no">03</span><h2>시연 구성</h2><span class="sub">DEMONSTRATION</span></div>
 
-    <div class="part" style="top:196px"><b>A</b>훈련 캠페인<span class="tag ok">DONE · 흐름 구성</span><span class="tag todo">WIP · 배경 · 세부 연출 · 이벤트 처리</span></div>
-    <div class="flow" style="top:256px">
-      <div class="node" style="animation-delay:.05s"><div class="step">STEP 1</div><h3>타이틀</h3><p>NEW GAME · 진입 연출</p></div>
-      <div class="arrow">›</div>
-      <div class="node" style="animation-delay:.12s"><div class="step">STEP 2</div><h3>ADV 브리핑</h3><p>교관 지시 · 제목 카드</p></div>
-      <div class="arrow">›</div>
-      <div class="node wide" style="animation-delay:.19s"><div class="step">STEP 3</div><h3>맵 훈련</h3><p>구획별 목표 · 체크포인트</p>
-        <div class="subs"><span>이동</span><span>무기</span><span>방어</span></div></div>
-      <div class="arrow">›</div>
-      <div class="node" style="animation-delay:.26s"><div class="step">STEP 4</div><h3>종합 평가</h3><p>평가장 교전 · 재도전</p></div>
-      <div class="arrow">›</div>
-      <div class="node" style="animation-delay:.33s"><div class="step">STEP 5</div><h3>결과</h3><p>결과 대사 · 다음 씬</p></div>
-    </div>
+    <div class="part" style="top:196px"><b>A</b>훈련 캠페인</div>
+    <div class="world" style="top:252px"><span>SETTING</span>아데인 제국과 루비아 공화국, 전쟁 직전의 긴장 상태</div>
+    <p class="synopsis" style="top:300px">국경에서 제국의 자율 경비 로봇이 폭주하고, 직장을 잃은 주인공은 국경 도시 벨란으로 피난한다.<br>일자리를 찾지 못한 주인공은 공화국군 메카 조종사로 입대하고, 훈련시설에서 교관 로제를 만나 조종 훈련을 수행한다.</p>
+    <div class="wip" style="top:410px"><h4>개발 중인 요소</h4>
+      <ul><li>배경 요소</li><li>세부 연출</li><li>튜토리얼 이벤트 처리</li></ul></div>
 
-    <div class="part" style="top:560px"><b>B</b>실제 교전 · 2차<span class="tag">NOTE · 적 3종은 임시 배치 · 임시 외형</span></div>
-    <div class="battle" style="top:620px">
-      <div class="stat-row">
-        <div class="stat" style="animation-delay:.45s"><b>22</b><span>소형 · 근접</span></div>
-        <div class="stat" style="animation-delay:.52s"><b>6</b><span>중형 · 원거리</span></div>
-        <div class="stat" style="animation-delay:.59s"><b>2</b><span>인간형 · 복합</span></div>
-      </div>
-      <ul class="beats">
-        <li><b>01</b>대시 · 부스트로 거리 조절, 검 · 총 스왑 연계</li>
-        <li><b>02</b>스왑 카운터 → 제압 → Break Assault</li>
-        <li><b>03</b>LV3 → Overdrive Standby → 발동</li>
-        <li><b>04</b>필살기로 다수 격파, 결과 화면</li>
-      </ul>
+    <div class="part" style="top:600px"><b>B</b>2차 실제 교전</div>
+    <div class="scenario" style="top:660px">
+      <div class="desc"><h3>적 500기 시나리오</h3><p>적 500기와 대치하는 가상의 전투 시나리오 환경에서<br>이동 · 공격 · 카운터 · Overdrive로 이어지는 게임 플레이 루프를 보여 준다.</p></div>
     </div>
     <div class="footer"><span>FERRIAL DRIVE</span><span>04 / 04</span></div>
   </section>
@@ -353,9 +350,9 @@ const ACTIVE = {
   ShiftLeft:["대시","대시 · 이동 속도 50 → 100 m/s"], Space:["부스트","부스트 · 250 m/s로 0.2초 추진"],
   KeyE:["스왑","무기 스왑 · 적 공격 순간이면 카운터"], KeyR:["OD","Overdrive · Standby 3초 안에 발동"],
   KeyQ:["록온","록온 대상 재지정"], KeyX:["가드","자동 가드 켜기 · 끄기 (경감 50%)"],
-  KeyC:["BA","Break Assault · 제압한 적에게 돌진 격파"], KeyV:["필살","필살기 · 에너지 400 소모"],
+  KeyC:["BA","Break Assault · 제압한 적에게 돌진 격파"],
   KeyF:["교체","로드아웃 교체"], Escape:["정지","일시정지"],
-  Mouse0:["","공격 · 사격"], Mouse2:["","총은 조준 · 근접 무기는 막기"],
+  Mouse0:["","공격 · 사격"], Mouse2:["","조준"],
 };
 const kb = document.getElementById("kb");
 const keyEls = {};
@@ -379,7 +376,7 @@ const kcap = document.getElementById("kcap");
 const keyVisual = (code, on) => {
   const el = keyEls[code]; if (!el || !ACTIVE[code]) return false;
   el.classList.toggle("on", on);
-  if (on) kcap.innerHTML = `<b>${code.replace("Key","").replace("Mouse0","MOUSE L").replace("Mouse2","MOUSE R").replace("Left","")}</b>${ACTIVE[code][1]}`;
+  if (on && kcap) kcap.innerHTML = `<b>${code.replace("Key","").replace("Mouse0","MOUSE L").replace("Mouse2","MOUSE R").replace("Left","")}</b>${ACTIVE[code][1]}`;
   return true;
 };
 
@@ -393,7 +390,7 @@ const SEQ = { // 이름: [장수, 캡처 간격(60Hz 프레임)]
 };
 const ACT = {
   KeyW: "move", KeyA: "move", KeyS: "move", KeyD: "move", ShiftLeft: "dash", ShiftRight: "dash", Space: "boost",
-  Mouse0: "attack", KeyE: "swap", Mouse2: "gun", KeyR: "overdrive", KeyC: "assault", KeyV: "ultimate",
+  Mouse0: "attack", KeyE: "swap", Mouse2: "gun", KeyR: "overdrive", KeyC: "assault",
   KeyX: "guard", KeyQ: "lock", KeyF: "loadout",
 };
 const PLAY = { overdrive: ["energy", "overdrive"], assault: ["break", "assault"] };
@@ -425,6 +422,13 @@ function setInfo(name) {
 }
 function playAction(name) {
   setInfo(name);
+  if (live) {
+    if (LIVE_SEQUENCES.has(name)) {
+      recEl.textContent = "LIVE · " + INFO[name][0];
+      fetch("/api/play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) }).catch(() => {});
+    }
+    return;
+  }
   if (!PLAY[name] && !SEQ[name]) return; // 캡처가 없는 동작은 수치만 바꾼다
   queue = [...(PLAY[name] || [name])];
   seqName = queue.shift(); seqIndex = 0; nextAt = 0;
@@ -443,15 +447,47 @@ function flipbook(now) {
   }
 }
 const S = { keys: new Set(), mouse: false, aim: false };
+
+/* ================= 실시간 게임 화면 (Tools/presentation_server/run.py) =================
+   조작 장에 들어오면 숨긴 훈련장을 띄우고, 화면이 준비되면 미리보기를 실시간 스트림으로 바꾼다.
+   키는 연출 이름만 보내고 게임이 demo_sequences.json의 입력을 실제로 재생한다.
+   서버나 게임이 없으면 캡처 재생을 그대로 쓴다. */
+const LIVE_SEQUENCES = new Set(["move", "dash", "boost", "attack", "swap", "gun", "overdrive", "assault"]);
+let live = false, liveRequested = false, livePoll = 0;
+async function startLive() {
+  if (liveRequested) return;
+  liveRequested = true;
+  try {
+    const st = await (await fetch("/api/status", { cache: "no-store" })).json();
+    if (!st.running) await fetch("/api/launch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preset: "stream" }) });
+  } catch (e) { return; } // 서버 없이 연 경우: 캡처 재생 유지
+  recEl.textContent = "LOADING";
+  waitLive();
+}
+async function waitLive() {
+  try {
+    const st = await (await fetch("/api/status", { cache: "no-store" })).json();
+    if (st.streaming) {
+      live = true;
+      frameImg.src = "/api/stream?t=" + Date.now();
+      recEl.textContent = "LIVE";
+      return;
+    }
+    if (!st.running) { liveRequested = false; recEl.textContent = "IDLE"; return; } // 게임이 끝났으면 캡처로
+  } catch (e) { return; }
+  livePoll = setTimeout(waitLive, 700);
+}
+frameImg.addEventListener("error", () => { if (live) { live = false; liveRequested = false; recEl.textContent = "IDLE"; } });
 function act(code, down) { if (down && ACT[code]) playAction(ACT[code]); }
 setInfo("idle");
 function loop(now) {
-  if (slides[current] && slides[current].id === "s2" && !cardBusy) flipbook(now);
+  if (slides[current] && slides[current].id === "s2" && !cardBusy && !live) flipbook(now);
   requestAnimationFrame(loop);
 }
 
 /* ================= 제목 카드 (adv_title_card.py: START 0.5s, 17자/초, 줄 간격 0.32s, 퇴장 0.7s, 스윕 0.35s, 상승 14px) ================= */
-const CARD = { start: 0.5, cps: 17, gap: 0.32, exit: 0.7, sweep: 0.35, rise: 14, hot: 0.08, blink: 3.2, hold: 0.9,
+// 발표용으로 게임 값(시작 0.5s·17자/초·퇴장 0.7s)보다 빠르게 재생한다.
+const CARD = { start: 0.15, cps: 30, gap: 0.2, exit: 0.4, sweep: 0.2, rise: 14, hot: 0.06, blink: 3.2, hold: 0.45,
   base: [832, 894], lineStep: 52, size: [58, 38] };
 const cardEl = document.getElementById("card");
 let cardBusy = false, cardTimer = null;
@@ -473,6 +509,7 @@ function playCard(text, done) {
   const starts = []; let s = CARD.start;
   lines.forEach(t => { starts.push(s); s += t.length / CARD.cps + CARD.gap; });
   const typed = s - CARD.gap, lastCol = Math.max(1, Math.max(...lines.map(l => l.length)) - 1);
+  clearTimeout(cardFadeTimer); cardEl.classList.remove("fading");
   cardEl.classList.add("show");
   const t0 = performance.now(); let exitAt = null;
   const tick = () => {
@@ -502,7 +539,15 @@ function playCard(text, done) {
   };
   cardTimer = requestAnimationFrame(tick);
 }
-function finishCard(done) { cancelAnimationFrame(cardTimer); cardEl.classList.remove("show"); cardBusy = false; done && done(); }
+let cardFadeTimer = 0;
+function finishCard(done) {
+  cancelAnimationFrame(cardTimer);
+  cardBusy = false;
+  done && done(); // 다음 장을 먼저 켜고 그 위의 카드를 페이드아웃한다.
+  cardEl.classList.add("fading");
+  clearTimeout(cardFadeTimer);
+  cardFadeTimer = setTimeout(() => cardEl.classList.remove("show", "fading"), 450);
+}
 
 /* ================= 오프닝: 로고 입자 결집 =================
    로고 픽셀을 표본으로 입자를 만든다. 흩어진 입자가 왼쪽부터 차례로 제자리에 모이고,
@@ -583,6 +628,7 @@ function show(i, instant) {
     current = i; notes.textContent = target.dataset.notes || "";
     history.replaceState(null, "", "#" + (i + 1));
     if (target.id === "s0") playOpening();
+    if (target.id === "s2") startLive();
   };
   const forward = i > current;
   if (target.dataset.card && forward && !instant) {
@@ -599,7 +645,8 @@ document.addEventListener("keydown", e => {
     return;
   }
   if (e.repeat) return;
-  if (cardBusy && ["ArrowRight", "PageDown", "Enter"].includes(e.key)) { finishCard(() => show(current, true)); return; }
+  // 제목 카드는 장으로 세지 않는 자동 전환이다. 재생 중의 다음 장 입력은 무시하고 끝나면 그 장으로 넘어간다.
+  if (cardBusy && ["ArrowRight", "PageDown", "Enter"].includes(e.key)) return;
   if (["ArrowRight", "PageDown", "Enter"].includes(e.key)) show(current + 1);
   else if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) show(current - 1);
   else if (e.key === "Home") show(0);
