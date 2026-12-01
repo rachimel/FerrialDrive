@@ -6,6 +6,7 @@
 
 import json
 
+from ferrial_drive.animation import PLAYER_MOTION_FPS
 from ferrial_drive.assets.sprites import SpriteClip, SpriteFrame
 from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.combat.sword_effects import BladeTrajectory, SwordEffects, SwordTarget
@@ -26,14 +27,14 @@ def missile_effects(renderer, swap_settings, relative_path):
 def demo_clips(weapons, weapons_enabled):
     """실제 에셋 없이 시연할 이동·공격 클립을 같은 이름 규약으로 만든다."""
     frames = tuple(SpriteFrame((0, 0, 1, 1), (0, 0)) for _ in range(8))
-    clips = {f"{state}_loop/{direction}": SpriteClip(12, frames)
+    clips = {f"{state}_loop/{direction}": SpriteClip(PLAYER_MOTION_FPS, frames)
              for state in ("idle", "dash", "boost") for direction in DIRECTIONS}
-    attack_clips = {f"combo_{index:02}/{direction}": SpriteClip(12, frames[:count])
+    attack_clips = {f"combo_{index:02}/{direction}": SpriteClip(PLAYER_MOTION_FPS, frames[:count])
                     for index, count in enumerate((6, 6, 6, 8), 1) for direction in DIRECTIONS}
     if weapons_enabled:
         for motion, count in weapons["motion_frames"].items():
             for direction in DIRECTIONS:
-                clips[f"{motion}/{direction}"] = SpriteClip(12, tuple(frames[0] for _ in range(count)))
+                clips[f"{motion}/{direction}"] = SpriteClip(PLAYER_MOTION_FPS, tuple(frames[0] for _ in range(count)))
     return clips, attack_clips
 
 

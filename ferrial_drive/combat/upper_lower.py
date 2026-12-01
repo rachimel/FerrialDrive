@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from math import cos, floor, isfinite, pi, sin, sqrt
 from pathlib import Path
 
+from ferrial_drive.animation import PLAYER_MOTION_FPS
 from .aim_follow import angle_delta_degrees
 from .geometry import Vec2
 from ferrial_drive.rendering.motion_vectors import target_phase
@@ -36,8 +37,8 @@ class PoseSelection:
 class UpperLowerCatalog:
     def __init__(self, data, directory=Path(".")):
         if (data.get("version") != 1 or data.get("type") != "upper_lower_pose_table"
-                or data.get("directions") != 8 or data.get("fps") != 12 or not data.get("motions")):
-            raise ValueError("12fps·8방향 상하체 자세 표가 필요하다.")
+                or data.get("directions") != 8 or data.get("fps") != PLAYER_MOTION_FPS or not data.get("motions")):
+            raise ValueError(f"{PLAYER_MOTION_FPS}fps·8방향 상하체 자세 표가 필요하다.")
         self.data, self.directory = data, Path(directory)
         self.motions = data["motions"]
 
@@ -53,8 +54,8 @@ class UpperLowerCatalog:
             raise ValueError("동작 시간은 0 이상의 유한한 초다.")
         spec = self.motions[motion]
         looping = spec["loop"] if loop is None else loop
-        duration = spec["source_frame_count"]/12
-        frame = floor((seconds % duration if looping else seconds)*12+1e-8)
+        duration = spec["source_frame_count"]/PLAYER_MOTION_FPS
+        frame = floor((seconds % duration if looping else seconds)*PLAYER_MOTION_FPS+1e-8)
         frame = min(frame,spec["frames"]-1)
         upper,lower = direction_index(upper_yaw),direction_index(lower_yaw)
         return PoseSelection(f"{motion}/u{upper}l{lower}",frame,upper,lower)
@@ -162,7 +163,7 @@ class PoseBladeTrajectory:
         motion = name.split("/")[0]
         if motion not in self.attachments.tracks:
             return None
-        duration = self.attachments.catalog.motions[motion]["source_frame_count"]/12
+        duration = self.attachments.catalog.motions[motion]["source_frame_count"]/PLAYER_MOTION_FPS
         source = target_phase(min(1,seconds/duration),easing=self.attachments.easing)*duration
         upper,lower = self.attachments.angles_at(self.attachments.frame_fraction(motion,source))
         return f"{motion}/u{direction_index(upper)}l{direction_index(lower)}"

@@ -5,6 +5,7 @@ from functools import lru_cache
 import json
 from math import hypot, isfinite
 
+from ferrial_drive.animation import ENEMY_PART_COUNT_FPS
 from ferrial_drive.assets.catalog import AssetCatalog, read_document
 from ferrial_drive.assets.directional import SCREEN_DIRECTIONS
 from ferrial_drive.assets.pico_assets import PicoAssetBackend
@@ -56,7 +57,7 @@ class EnemySprite:
 
     @property
     def sample_fps(self):
-        return self.resource.data["sample_fps"] if self.part_counts else 12
+        return self.resource.data["sample_fps"] if self.part_counts else ENEMY_PART_COUNT_FPS
 
     @property
     def shared_pose_fps(self):
@@ -64,7 +65,7 @@ class EnemySprite:
 
     def frame_count(self, motion, direction="s"):
         if self.part_counts:
-            return self.part_counts[motion] * self.sample_fps // 12 + 1
+            return self.part_counts[motion] * self.sample_fps // ENEMY_PART_COUNT_FPS + 1
         return len(self.resource.clips[f"{motion}/{direction}"].frames)
 
     @classmethod
@@ -140,7 +141,7 @@ class EnemySprite:
 
     def duration(self, motion):
         if self.part_counts:
-            return self.part_counts[motion] / 12
+            return self.part_counts[motion] / ENEMY_PART_COUNT_FPS
         return self.resource.clips[f"{motion}/s"].duration_ms / 1000
 
     def reference_body_bounds(self):
@@ -203,7 +204,7 @@ class EnemySprite:
             else:
                 progress = windup_progress(enemy.profile, kind, enemy.remaining_seconds)
             fraction = min(.999999, max(0, progress))
-            return motion, direction_name(facing), (first + length * fraction) / 12
+            return motion, direction_name(facing), (first + length * fraction) / ENEMY_PART_COUNT_FPS
         backwards = mx * facing[0] + my * facing[1] < -1e-6
         distance = -enemy.locomotion_m if backwards else enemy.locomotion_m
         direction = direction_name((mx, my) if not backwards and hypot(mx, my) > 1e-6 else facing)

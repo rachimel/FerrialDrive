@@ -3,6 +3,7 @@
 from collections import OrderedDict
 import json
 
+from ferrial_drive.animation import PLAYER_MOTION_FPS
 from ferrial_drive.rendering.motion_vectors import target_phase
 from .direction_reprojection import direction_span
 from .pico_motion_atlas import PicoAtlasSprite
@@ -129,7 +130,7 @@ class PicoPoseTable:
 
     def draw_frame(self,clip_name,frame_index,x,y,*,scale=1,shadow=False,opacity=1,**options):
         name = clip_name.split("/")[0]
-        if not shadow and self.draw_motion(clip_name, frame_index / 12, x, y, scale=scale, opacity=opacity, **options):
+        if not shadow and self.draw_motion(clip_name, frame_index / PLAYER_MOTION_FPS, x, y, scale=scale, opacity=opacity, **options):
             return
         sprite = self.get(("shadow/" if shadow and name in self.shadow_mode else "") + name)
         sprite.energy_color = None if shadow else self.energy_color
@@ -141,7 +142,7 @@ class PicoPoseTable:
     def _echo_phase(self, clip_name, seconds, easing):
         name = clip_name.split("/")[0]
         spec = self.catalog.motions[name]
-        phase = target_phase(min(1,seconds/(spec["source_frame_count"]/12)),easing=easing)
+        phase = target_phase(min(1,seconds/(spec["source_frame_count"]/PLAYER_MOTION_FPS)),easing=easing)
         return spec, phase
 
     def draw_echo(self,clip_name,seconds,x,y,*,easing="linear",**options):
@@ -149,7 +150,7 @@ class PicoPoseTable:
         echo_options = options
         if getattr(self.parts, "pbr_lighting", None):
             echo_options = dict(options, sample_shadow=False, allow_fallback=False, half_resolution_echo=True)
-        if self.draw_motion(clip_name, phase * spec["source_frame_count"] / 12, x, y, use_surface=False, **echo_options):
+        if self.draw_motion(clip_name, phase * spec["source_frame_count"] / PLAYER_MOTION_FPS, x, y, use_surface=False, **echo_options):
             return
         frame = min(spec["frames"]-1,int(phase*spec["source_frame_count"]))
         self.draw_frame(clip_name,frame,x,y,**options)
@@ -163,7 +164,7 @@ class PicoPoseTable:
             if not parts.supports(name, self.quality):
                 return False
             spec, phase = self._echo_phase(name, seconds, easing)
-            prepared.append((name, phase * spec["source_frame_count"] / 12, x, y, opacity, (*tint, tint_mix), brightness))
+            prepared.append((name, phase * spec["source_frame_count"] / PLAYER_MOTION_FPS, x, y, opacity, (*tint, tint_mix), brightness))
         parts.energy_color, parts.energy_mask_gain = self.energy_color, self.energy_mask_gain
         parts.rim_light = self.rim_light
         return parts.draw_echo_batch(prepared, scale)

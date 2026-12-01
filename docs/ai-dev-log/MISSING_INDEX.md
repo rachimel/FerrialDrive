@@ -1619,3 +1619,7 @@
 ## FDLOG-20261201-balance-source
 
 - [밸런스 수치: 개발은 CSV, 배포는 JSON](2026-12-01-balance-source.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261201-balance-source:scope]]. 개별 발언 시각. 검색 단서: `csv로 개발에서는 조정하고`. REASON(U1) [[FDLOG_MISSING_REASON:FDLOG-20261201-balance-source:U1]]. U1의 제시 이유. 검색 단서: 같은 발언.
+
+## FDLOG-20261201-magic-numbers
+
+- [매직넘버 정리](2026-12-01-magic-numbers.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261201-magic-numbers:scope]]. 개별 발언 시각. 검색 단서: `나머지도 수정`. REASON(U1) [[FDLOG_MISSING_REASON:FDLOG-20261201-magic-numbers:U1]]. U1의 제시 이유. 검색 단서: 같은 발언.

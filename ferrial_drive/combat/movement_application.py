@@ -9,6 +9,7 @@ from math import atan2, cos, degrees, floor, isfinite, radians, sin
 from pathlib import Path
 from time import perf_counter
 
+from ferrial_drive.animation import PLAYER_MOTION_FPS
 from ferrial_drive.assets.directional import SCREEN_DIRECTIONS
 from ferrial_drive.combat.camera import LookAheadCamera
 from ferrial_drive.combat.camera_impact import CameraImpact
@@ -860,7 +861,7 @@ class MovementApplication:
                 self.ultimate_impact_frame = self.frame_ultimate_impact(target for target, _ in targets)
             else:
                 start, end = self.ultimate_visuals.rail_beam(cast, self.akimbo_muzzle_tracks,
-                                                             self.weapon_durations.get("ultimate_rail", 8 / 12),
+                                                             self.weapon_durations.get("ultimate_rail", 8 / PLAYER_MOTION_FPS),
                                                              self.style["sprite_scale"])
                 self.action_effects.emit("rail_ultimate", start, end)
         due_hits = cast.take_target_hits()
@@ -1226,7 +1227,7 @@ class MovementApplication:
                 else:
                     impact_span = cast.impact_end_seconds - timing.impact_start_seconds
                     frame = 4 + min(1, (elapsed - timing.impact_start_seconds) / impact_span)
-                return WeaponMotion(name, frame / 12, direction=direction)
+                return WeaponMotion(name, frame / PLAYER_MOTION_FPS, direction=direction)
             if name not in self.weapon_durations:
                 name = "sword_draw" if cast.attack.travel_m else "gun_aim_fire"
             if name in self.weapon_durations:
