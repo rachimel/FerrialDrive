@@ -25,7 +25,7 @@ from ferrial_drive.ui.loading import LoadingScreen
 from ferrial_drive.ui.state import Health
 
 
-ENEMY_BODY_EXTENTS = {"small": (27, 27), "medium": (30, 19), "humanoid": (38, 47)}
+ENEMY_BODY_EXTENTS = {"small": (27, 27), "medium": (30, 19), "humanoid": (38, 47), "drone": (44, 30)}
 
 
 # 셰이더 묶음 준비가 쓰는 로딩 막대의 앞부분이다. 다음 단계인 화면 준비(0.03)보다 앞선다.
