@@ -11,6 +11,7 @@ class MinimapFit:
         usable = width - padding_pixels * 2, height - padding_pixels * 2
         if min(size_m) <= 0 or min(usable) <= 0:
             raise ValueError("미니맵의 맵·패널 크기가 유효하지 않다.")
+        self.size_m = tuple(size_m)
         self.pixels_per_meter = min(usable[0] / size_m[0], usable[1] / size_m[1])
         self.panel_size = width, height
         self.offset = tuple((self.panel_size[axis] - size_m[axis] * self.pixels_per_meter) / 2 for axis in range(2))
@@ -23,6 +24,16 @@ class MinimapFit:
     def wall_lines(self, segments):
         """`v2.map_walls` 형식의 [x1, y1, x2, y2] 목록."""
         return [[*self.point(start), *self.point(end)] for start, end in segments]
+
+
+def contact_scale(fit, projection, limit_pixels):
+    """레이더 접촉 좌표 1(투영 픽셀 ÷ 사거리)을 평면도 미니맵 패널 픽셀로 바꾸는 (가로, 세로) 배율.
+
+    접촉 좌표는 투영 픽셀이라 세로에 투영 비율이 들어 있다. 맵 미터로 되돌린 뒤 평면도와 같은 배율을 곱한다.
+    """
+    ppm = projection.pixels_per_meter
+    return (limit_pixels / ppm * fit.pixels_per_meter,
+            limit_pixels / (ppm * projection.y_scale) * fit.pixels_per_meter)
 
 
 def map_walls(layout, fit, *, open_gates=()):

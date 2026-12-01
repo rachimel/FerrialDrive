@@ -9,7 +9,7 @@
 | `game/tutorial_map.json` | 구역 다각형, 재질, 바닥 표시, 게이트, 훈련 지점 |
 | `ferrial_drive/level/layout.py` | JSON을 미터 좌표로 읽기, 타일 자르기, 외곽선 확장 |
 | `ferrial_drive/level/floor_view.py` | 벽 테두리·재질 바닥·게이트 그리기 |
-| `ferrial_drive/level/minimap.py` | HUD 미니맵 입력(`map_walls`, 패널 안 0~1 좌표) 생성 |
+| `ferrial_drive/level/minimap.py` | HUD 미니맵 입력(`map_walls`, 패널 안 0~1 좌표) 생성. 적 점도 평면도와 같은 맵 미터 배율로 놓고(`contact_scale`, 투영 세로 비율 보정) 맵 안의 모든 적을 표시한다 |
 | `ferrial_drive/level/border.py` | 바닥 외곽 경계, 화면 두께 테두리·문턱·게이트 칸 형상 |
 | `ferrial_drive/level/combat_stage.py` | 바닥·벽·문·충돌·미니맵·지면색을 이동·전투 실행부에 연결 |
 | `ferrial_drive/level/lighting.py` | 라이트맵 크기·UV, 문짝의 바닥 그림자 형상 |
