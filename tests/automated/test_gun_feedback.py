@@ -1,15 +1,20 @@
 """총 강철 불꽃의 재질·상한·수명과 레벨별 Trail 색상 전송을 확인한다."""
 
+from math import pi
 import os
+import tempfile
+from pathlib import Path
 import unittest
 from ctypes import byref, c_int, c_ubyte
 from unittest.mock import patch
 
+from ferrial_drive.assets.hit_vfx import HIT_ATLAS_NAMES
 from ferrial_drive.combat.gun_contact import GunContactEffects
 from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.combat.ranged_combat import RangedCombat
 from ferrial_drive.combat.camera import LookAheadCamera
 from ferrial_drive.rendering.canvas import PicoCanvas
+from ferrial_drive.rendering.energy_tones import energy_tones
 from ferrial_drive.rendering.pico_gun_effects import PicoGunEffects
 from ferrial_drive.ui.pico_renderer import PicoRenderer
 
@@ -40,13 +45,18 @@ class GunFeedbackTests(unittest.TestCase):
 
                 with patch.object(pico, 'SDL_RenderGeometry', side_effect=submit):
                     effects.draw_contacts(camera, contact, (80, 184, 242))
+                    crowded, first_draw = counts[0], len(counts)
                     contact.reset()
-                    contact.emit(Vec2(100, 80), Vec2(1, 0), 'generic')
+                    contact.emit(Vec2(100, 80), Vec2(1, 0), 'metal', seed=3)
                     effects.draw_contacts(camera, contact, (80, 184, 242))
-                self.assertGreater(counts[0], counts[1])
-                center = effects.contact_vertices[0].position
-                self.assertAlmostEqual(center.x, 71)
-                self.assertAlmostEqual(center.y, 61)
+                # 각 그리기의 첫 제출이 폭발·불똥 묶음이다.
+                self.assertGreater(crowded, counts[first_draw])
+                spark = contact.sparks[0]
+                start = spark.origin - spark.velocity * .028
+                expected = camera.world_to_screen((start.x, start.y))
+                first = effects.contact_vertices[0].position
+                self.assertAlmostEqual(first.x, expected[0], places=3)
+                self.assertAlmostEqual(first.y, expected[1], places=3)
                 pico.SDL_SetRenderDrawBlendMode(pico.renderer, pico.SDL_BLENDMODE_BLEND)
                 with patch.object(pico, 'SDL_RenderGeometry', return_value=-1), self.assertRaises(RuntimeError):
                     effects.draw_contacts(camera, contact, (80, 184, 242))
@@ -159,10 +169,11 @@ class GunFeedbackTests(unittest.TestCase):
                         effects.draw(camera, (), active_gun=gun, muzzle=muzzle)
                         draw.assert_not_called()
             finally:
+                owned = 3 + len(effects.hit_effects.textures)
                 with patch.object(pico, 'SDL_DestroyTexture', wraps=pico.SDL_DestroyTexture) as destroy:
                     effects.close()
                     effects.close()
-                    self.assertEqual(destroy.call_count, 3)
+                    self.assertEqual(destroy.call_count, owned)
                 renderer.close()
 
     def test_level_trail_length_grows_without_extending_behind_muzzle(self):
@@ -182,7 +193,7 @@ class GunFeedbackTests(unittest.TestCase):
                         lengths = []
                         original = pico.SDL_RenderGeometry
                         def submit(target, image, vertices, count, indices, index_count):
-                            from math import hypot
+                            from math import pi, hypot
                             a, b = vertices[0].position, vertices[1].position
                             lengths.append(hypot(b.x - a.x, b.y - a.y))
                             return original(target, image, vertices, count, indices, index_count)
@@ -193,23 +204,103 @@ class GunFeedbackTests(unittest.TestCase):
                 effects.close()
                 renderer.close()
 
-    def test_energy_impact_uses_actual_contact_on_every_material_and_expires(self):
+    def test_gun_hit_keeps_actual_contact_on_every_material_and_expires(self):
         effect = GunContactEffects({'energy_impact': {'max_impacts': 2}})
         point = Vec2(37, 53)
         for material in ('generic', 'metal', 'steel'):
             effect.emit(point, Vec2(2, 0), material)
-        self.assertEqual(len(effect.impacts), 2)
-        self.assertTrue(all(impact.origin == point and impact.direction == Vec2(1, 0)
-                            for impact in effect.impacts))
+        self.assertEqual(len(effect.hits), 2)
+        for hit in effect.hits:
+            self.assertEqual(hit.contact, (37, 53))
+            self.assertAlmostEqual(abs(hit.back_angle), pi)
+            self.assertLessEqual(abs(hit.center[0] - 37), 15)
+            self.assertLessEqual(abs(hit.center[1] - 53), 13)
         self.assertEqual(len(effect.sparks), 8)
         effect.update(0)
-        self.assertEqual(len(effect.impacts), 2)
-        effect.update(.16)
-        self.assertFalse(effect.impacts)
+        self.assertEqual(len(effect.hits), 2)
+        effect.update(.36)
+        self.assertFalse(effect.hits)
         effect.emit(point, Vec2(1, 0), 'generic')
         effect.reset()
-        self.assertFalse(effect.impacts)
+        self.assertFalse(effect.hits)
         self.assertFalse(effect.sparks)
+
+    def test_heavy_hits_keep_their_cadence_and_repeat_after_reset(self):
+        def fire(effect, shots, interval):
+            accents = []
+            for _ in range(shots):
+                effect.emit(Vec2(), Vec2(1, 0), 'metal')
+                accents.append(effect.hits[-1].accent)
+                effect.update(interval)
+            return accents
+
+        effect = GunContactEffects()
+        first = fire(effect, 60, 1 / 15)
+        gaps = [b - a for a, b in zip(*(lambda rows: (rows, rows[1:]))([i for i, v in enumerate(first) if v]))]
+        self.assertTrue(gaps)
+        self.assertTrue(all(3 <= gap <= 5 for gap in gaps), gaps)
+        effect.reset()
+        self.assertEqual(fire(effect, 60, 1 / 15), first)
+        # 한 순간에 여러 발이 맞아도 강타는 하나다.
+        effect.reset()
+        self.assertEqual(sum(fire(effect, 30, 0)), 1)
+
+    def test_only_heavy_hits_carry_pops_and_the_larger_spark_shower(self):
+        effect = GunContactEffects({'energy_impact': {'max_impacts': 64}})
+        for _ in range(30):
+            effect.emit(Vec2(), Vec2(1, 0), 'metal')
+            effect.update(.13)
+        spawner = effect.hit_spawner
+        spawner.reset()
+        hits = [spawner.spawn(Vec2(), Vec2(1, 0), index * .13) for index in range(30)]
+        self.assertEqual({(hit.accent, len(hit.pops), len(hit.shower)) for hit in hits},
+                         {(False, 0, 8), (True, 3, 28)})
+
+    def test_hit_effect_shows_flipbooks_for_heavy_hits_and_survives_missing_atlases(self):
+        import pico2d.pico2d as pico
+        from ferrial_drive.rendering.pico_gun_hit_effects import PicoGunHitEffects
+
+        with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'), PicoCanvas(256, 256, '총 피격 효과'):
+            renderer = PicoRenderer({}, {})
+            with self.assertWarnsRegex(RuntimeWarning, 'hit-vfx-atlas'):
+                bare = PicoGunHitEffects(renderer, atlas_directory=Path('missing-atlas-directory'))
+            try:
+                with tempfile.TemporaryDirectory() as temporary:
+                    from PIL import Image
+                    for name in HIT_ATLAS_NAMES:
+                        Image.new('RGBA', (192 * 8, 192 * 3), (255, 255, 255, 255)).save(
+                            Path(temporary) / f'{name}.png')
+                    full = PicoGunHitEffects(renderer, atlas_directory=Path(temporary))
+                try:
+                    camera = LookAheadCamera(256, 256)
+                    camera.reset((128, 128))
+                    contact = GunContactEffects()
+                    while not (contact.hits and contact.hits[-1].accent):
+                        contact.update(.13)
+                        contact.emit(Vec2(128, 128), Vec2(1, 0), 'generic')
+                    contact.hits = contact.hits[-1:]
+                    contact.update(.02)
+                    pixels = (c_ubyte * (256 * 256 * 4))()
+                    for effects, textured in ((bare, False), (full, True)):
+                        vertices = effects.vertices
+                        renderer.clear('#101820')
+                        effects.draw(camera, contact, (80, 184, 242))
+                        self.assertIs(effects.vertices, vertices)
+                        self.assertEqual(effects.stats['hits'], 1)
+                        self.assertEqual(bool(effects.books['fire'].count), textured)
+                        self.assertEqual(bool(effects.books['smoke'].count), textured)
+                        self.assertFalse(effects.books['jet'].count)
+                        self.assertEqual(pico.SDL_RenderReadPixels(pico.renderer, None,
+                            pico.SDL_PIXELFORMAT_RGBA32, pixels, 256 * 4), 0)
+                        self.assertGreater(sum(max(pixels[i:i + 3]) > 80 for i in range(0, len(pixels), 4)), 200)
+                    contact.update(1)
+                    full.draw(camera, contact, (80, 184, 242))
+                    self.assertEqual(full.stats, dict(hits=0, submits=0))
+                finally:
+                    full.close()
+            finally:
+                bare.close()
+                renderer.close()
 
     def test_sparks_are_metal_only_bounded_and_expire_without_new_hits(self):
         effect = GunContactEffects({'max_sparks': 9})
@@ -236,7 +327,7 @@ class GunFeedbackTests(unittest.TestCase):
             try:
                 contact = GunContactEffects()
                 contact.emit(Vec2(120, 96), Vec2(1, 0), 'metal', seed=1)
-                contact.impacts.clear()  # 금속 불똥의 가시성만 독립 확인한다.
+                contact.hits.clear()  # 금속 불똥의 가시성만 독립 확인한다.
                 contact.update(.1)
                 for zoom in (1, .85):
                     camera = LookAheadCamera(192, 192)
@@ -279,8 +370,8 @@ class GunFeedbackTests(unittest.TestCase):
                         return original(target, image, vertices, count, indices, index_count)
                     with patch.object(pico, 'SDL_RenderGeometry', side_effect=submit):
                         effects.draw(camera, (), contact=contact, color=color)
-                    expected = tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
-                    self.assertIn(expected, colors)
+                    # 가시 본체는 현재 에너지색의 채도를 올린 색이다.
+                    self.assertIn(energy_tones(color)['body'], colors)
                     self.assertNotIn((0, 255, 0), colors)
                     pixels = (c_ubyte * (128 * 128 * 4))()
                     self.assertEqual(pico.SDL_RenderReadPixels(pico.renderer, None,

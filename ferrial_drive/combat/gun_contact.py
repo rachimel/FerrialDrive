@@ -1,10 +1,11 @@
-"""총탄의 에너지 명중과 금속 불꽃. 판정·피해·카메라·렌더러를 소유하지 않는다."""
+"""총탄 직격·폭발·적 근접 접촉의 효과 상태와 금속 불꽃. 판정·피해·카메라·렌더러를 소유하지 않는다."""
 
 from dataclasses import dataclass
 from math import cos, isfinite, sin
 from random import Random
 
 from .geometry import Vec2
+from .gun_hit_effects import GUN_HIT_SECONDS, GunHitSpawner
 
 
 @dataclass(frozen=True)
@@ -58,12 +59,14 @@ class GunContactEffects:
                    (self.lifetime_seconds, self.speed_pixels_per_second, self.width_pixels,
                     self.impact_seconds, self.impact_radius_pixels, self.explosion_seconds)):
             raise ValueError("총 명중 불꽃의 시간·속도·너비는 양수 유한값이다.")
+        self.hit_spawner = GunHitSpawner()
         self.reset()
 
     def reset(self):
         self.time_seconds = 0
         self.sparks = []
-        self.impacts = []
+        self.hits = []
+        self.hit_spawner.reset()
         self.melee_impacts = []
         self.explosions = []
 
@@ -73,8 +76,7 @@ class GunContactEffects:
         self.time_seconds += seconds
         self.sparks = [spark for spark in self.sparks
                        if self.time_seconds - spark.created_seconds < spark.lifetime_seconds]
-        self.impacts = [impact for impact in self.impacts
-                        if self.time_seconds - impact.created_seconds < impact.lifetime_seconds]
+        self.hits = [hit for hit in self.hits if self.time_seconds - hit.created_seconds < GUN_HIT_SECONDS]
         if self.melee_impacts:
             self.melee_impacts = [hit for hit in self.melee_impacts
                                   if self.time_seconds - hit.created_seconds < hit.lifetime_seconds]
@@ -97,9 +99,9 @@ class GunContactEffects:
 
     def emit(self, position, direction, material, *, seed=0):
         direction = direction.normalized(Vec2(1, 0))
-        self.impacts.append(GunEnergyImpact(position, direction, self.time_seconds,
-            self.impact_seconds, self.impact_radius_pixels))
-        self.impacts = self.impacts[-self.max_impacts:]
+        self.hits.append(self.hit_spawner.spawn(position, direction, self.time_seconds))
+        if len(self.hits) > self.max_impacts:
+            del self.hits[:-self.max_impacts]
         if material not in ("metal", "steel"):
             return
         random = Random(seed)

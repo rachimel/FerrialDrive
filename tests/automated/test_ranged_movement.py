@@ -617,9 +617,9 @@ class MovementGunIntegrationTests(unittest.TestCase):
         self.assertEqual(health - app.hud.enemies['A']['health'].current, 15)
         self.assertEqual(app.target_hits['A'], 1)
         self.assertEqual(app.hud.state.hud.total_damage_dealt, 15)
-        self.assertEqual(len(app.gun_contact.impacts), 1)
-        impact = app.gun_contact.impacts[0]
-        self.assertEqual(impact.origin, app.gun.hit_details[1].position)
+        self.assertEqual(len(app.gun_contact.hits), 1)
+        position = app.gun.hit_details[1].position
+        self.assertEqual(app.gun_contact.hits[0].contact, (position.x, position.y))
 
     def test_energy_damage_camera_and_metal_sparks_follow_current_smg_mode(self):
         app, root = self.place_two_targets()

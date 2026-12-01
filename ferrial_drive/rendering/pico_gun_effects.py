@@ -2,15 +2,16 @@
 
 from ctypes import byref, c_int, memmove, sizeof
 from math import cos, exp, hypot, isfinite, pi, sin, tau
+from pathlib import Path
 from random import Random
 
 from ferrial_drive.combat.geometry import Vec2
 from .canvas import renderer_name
 from .gun_contact_instances import GunContactInstances
+from .pico_gun_hit_effects import PicoGunHitEffects
 
 
 CONTACT_CIRCLE = tuple((cos(tau * step / 24), sin(tau * step / 24)) for step in range(24))
-IMPACT_CIRCLE = tuple((cos(tau * step / 16), sin(tau * step / 16)) for step in range(16))
 
 
 def tracer_pixels(tail_color, core_color, width=64, height=16):
@@ -97,6 +98,7 @@ class PicoGunEffects:
         self.flash_shot_key = None
         self.flash_size_scale = 1
         self.texture = self.flash_texture = self.slash_texture = None
+        self.hit_effects = None
         self.contact_vertices = None
         self.contact_vertex_views = []
         self.contact_instances = None
@@ -117,6 +119,8 @@ class PicoGunEffects:
         try:
             if renderer_name(p) == "opengl":
                 self.contact_instances = GunContactInstances(p)
+            atlas = settings.get("hit_atlas_directory")
+            self.hit_effects = PicoGunHitEffects(renderer, atlas_directory=Path(atlas) if atlas else None)
             if p.SDL_UpdateTexture(self.texture, None, pixels, 64 * 4) != 0:
                 raise RuntimeError("총탄 텍스처 전송 실패")
             if p.SDL_SetTextureBlendMode(self.texture, p.SDL_BLENDMODE_BLEND) != 0:
@@ -145,6 +149,9 @@ class PicoGunEffects:
             raise
 
     def close(self):
+        if self.hit_effects is not None:
+            self.hit_effects.close()
+            self.hit_effects = None
         if self.contact_instances is not None:
             self.contact_instances.close()
             self.contact_instances = None
@@ -282,15 +289,15 @@ class PicoGunEffects:
         if self.contact_instances is not None:
             self.renderer.flush_batch()
             self.contact_instances.draw(camera, contact, energy_rgb)
-            return
-        self._draw_contacts_sdl(camera, contact, energy_rgb)
+        else:
+            self._draw_contacts_sdl(camera, contact, energy_rgb)
+        self.hit_effects.draw(camera, contact, energy_rgb)
 
     def _draw_contacts_sdl(self, camera, contact, energy_rgb):
         """명중점의 에너지 섬광과 금속 불똥을 한 묶음으로 가산 합성한다."""
         renderer, p = self.renderer, self.renderer.pico
         # 형태별 정점 수의 상한만 확보한다. SDL 정점·하위 구조체는 프레임 사이 재사용한다.
-        required = (len(contact.impacts) * 105
-                    + len(contact.explosions) * (271 + contact.explosion_rays * 8)
+        required = (len(contact.explosions) * (271 + contact.explosion_rays * 8)
                     + len(contact.sparks) * 8)
         if not required:
             return
@@ -338,38 +345,6 @@ class PicoGunEffects:
             for step in range(segments):
                 a, b = base + step * 2, base + ((step + 1) % segments) * 2
                 indices.extend((a, b, b + 1, a, b + 1, a + 1))
-
-        for impact in contact.impacts:
-            age = contact.time_seconds - impact.created_seconds
-            if not 0 <= age < impact.lifetime_seconds:
-                continue
-            progress = age / impact.lifetime_seconds
-            opacity = (1 - progress) ** 1.5
-            radius = impact.radius_pixels * (.65 + .35 * progress)
-            rgb = energy_rgb
-            origin, axis = impact.origin, impact.direction
-            side = Vec2(-axis.y, axis.x)
-            # 중심에서 투명 가장자리까지 보간하는 작은 광륜. 추가 텍스처는 만들지 않는다.
-            base = vertex_count
-            vertex(origin.x, origin.y, rgb, round(170 * opacity))
-            segments = len(IMPACT_CIRCLE)
-            for step, (x, y) in enumerate(IMPACT_CIRCLE):
-                vertex(origin.x + x * radius, origin.y + y * radius, rgb, 0)
-                indices.extend((base, base + 1 + step, base + 1 + (step + 1) % segments))
-            # 탄도 축과 그 수직축으로 짧고 날카로운 빛을 더한다.
-            for direction, scale in ((axis, 1), (side, .7)):
-                extent = direction * (radius * scale)
-                diamond(origin - extent, origin + extent, radius * .17, rgb, opacity)
-                diamond(origin - extent * .4, origin + extent * .4,
-                        radius * .07, (255, 250, 240), opacity)
-            ring(origin, Vec2(radius, radius * .65) * (.45 + progress), rgb, opacity * .85)
-            # 짧은 방사 파편은 금속 불꽃과 별도로 에너지색을 따른다.
-            for ray in range(6):
-                angle = tau * ray / 6 + impact.direction.x
-                direction = Vec2(cos(angle), sin(angle))
-                distance = radius * (.3 + progress * 1.25)
-                diamond(origin + direction * distance * .6, origin + direction * distance,
-                        radius * .035, rgb, opacity)
 
         for blast in contact.explosions:
             age = contact.time_seconds - blast.created_seconds

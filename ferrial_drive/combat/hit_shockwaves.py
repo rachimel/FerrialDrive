@@ -89,6 +89,8 @@ class HitShockwaves:
                                          forward_travel_pixels=sword["forward_travel_pixels"] * scale)
                                     for scale in (value / max_scale for value in (*scales, od_scale)))
         self.debris = MetalDebris(settings.get("metal_debris"))
+        # 총탄 직격은 가시 섬광이 접점을 맡는다. 고리 상태는 남기고 표시만 끈다.
+        self.gun_ring_visible = settings.get("gun_ring_visible", False)
         self.particle_random = Random()
         self.reset()
 

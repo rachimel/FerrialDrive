@@ -19,7 +19,7 @@ class GunContactInstances(PrimitiveInstances):
         self.max_rows = self.integer(0x0D33)
 
     def prepare(self, contact):
-        required = len(contact.impacts) + len(contact.explosions) + len(contact.sparks)
+        required = len(contact.explosions) + len(contact.sparks)
         self.stats = dict(backend="instanced", effects=0, submits=0, upload_bytes=0, buffer_allocations=0)
         if required > self.capacity:
             capacity = min(self.max_rows, max(required, 256, self.capacity * 2))
@@ -30,15 +30,13 @@ class GunContactInstances(PrimitiveInstances):
             self.stats["buffer_allocations"] += 1
         self.count = 0
         groups = []
-        for kind, effects in enumerate((contact.impacts, contact.explosions, contact.sparks)):
+        for kind, effects in enumerate((contact.explosions, contact.sparks), start=1):
             first = self.count
             for effect in effects:
                 age = contact.time_seconds - effect.created_seconds
                 if not 0 <= age < effect.lifetime_seconds:
                     continue
-                if kind == 0:
-                    vector, width, phase = effect.direction, effect.radius_pixels, 0
-                elif kind == 1:
+                if kind == 1:
                     vector, width, phase = effect.radii_pixels, 0, effect.seed * 2.39996 % tau
                 else:
                     vector, width, phase = effect.velocity, effect.width_pixels, 0
@@ -97,7 +95,7 @@ class GunContactInstances(PrimitiveInstances):
                         continue
                     self.glUniform1i(self.uniforms["effectKind"], kind)
                     self.glUniform1i(self.uniforms["instanceOffset"], first)
-                    vertices = (252, 792 + contact.explosion_rays * 12, 12)[kind]
+                    vertices = 792 + contact.explosion_rays * 12 if kind == 1 else 12
                     self.glDrawArraysInstanced(0x0004, 0, vertices, count)
                     self.stats["submits"] += 1
             finally:

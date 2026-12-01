@@ -57,7 +57,7 @@ def assert_offscreen_geometry(test, canvas, renderer, draw, width, height):
 
 
 def assert_gun_ring_animation(test, canvas, renderer, draw, width, height, *, overdrive=False):
-    effects = HitShockwaves()
+    effects = HitShockwaves({"gun_ring_visible": True})
     cx, cy = width // 2, height // 2
     camera = LookAheadCamera(width, height)
     camera.reset((cx, cy))
@@ -223,6 +223,24 @@ class HitShockwaveTests(unittest.TestCase):
                 self.assertIs(draw.debris.vertices, buffers)
                 effects.update(1)
                 self.assertEqual(lit(), (0, 0))
+            finally:
+                draw.close()
+                renderer.close()
+
+    def test_gun_ring_is_hidden_by_default_while_its_state_and_debris_remain(self):
+        with patch.dict(os.environ, SDL_VIDEODRIVER="dummy"), PicoCanvas(192, 192, "총탄 고리 숨김") as canvas:
+            renderer = PicoRenderer({}, {})
+            draw = PicoHitShockwaves(renderer)
+            try:
+                camera = LookAheadCamera(192, 192)
+                camera.reset((96, 96))
+                effects = HitShockwaves()
+                effects.emit((96, 96), source="gun")
+                effects.update(.04)
+                draw.draw(camera, effects)
+                self.assertEqual(draw.stats["submits"], 0)
+                self.assertEqual(len(effects.waves), 1)
+                self.assertTrue(effects.debris.pieces)
             finally:
                 draw.close()
                 renderer.close()

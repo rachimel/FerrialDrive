@@ -25,8 +25,8 @@ class GunInstanceDataTests(unittest.TestCase):
         contact.emit(Vec2(80, 90), Vec2(1, 0), "metal")
         contact.emit_explosion(Vec2(80, 90), (60, 20), seed=7)
         groups = instances.prepare(contact)
-        self.assertEqual([row[2] for row in groups], [1, 1, 4])
-        self.assertEqual(instances.count, 6)
+        self.assertEqual([row[2] for row in groups], [1, 4])
+        self.assertEqual(instances.count, 5)
         data = instances.data
         contact.update(.05)
         instances.prepare(contact)
@@ -34,7 +34,7 @@ class GunInstanceDataTests(unittest.TestCase):
         self.assertEqual(instances.stats["buffer_allocations"], 0)
         self.assertAlmostEqual(instances.data[4], .05)
         contact.reset()
-        self.assertEqual([row[2] for row in instances.prepare(contact)], [0, 0, 0])
+        self.assertEqual([row[2] for row in instances.prepare(contact)], [0, 0])
         self.assertEqual(instances.count, 0)
 
 
@@ -66,6 +66,8 @@ class GunInstanceGlTests(unittest.TestCase):
                                 contact.emit(Vec2(70 + seed * 95, 70), direction, "metal", seed=seed)
                             contact.emit_explosion(Vec2(130, 120), (64, 20), seed=23)
                             contact.update(age)
+                            # 직격 효과는 두 경로가 같은 SDL 제출을 쓰므로 폭발·불똥만 대조한다.
+                            contact.hits.clear()
                             images = []
                             for draw in (effects._draw_contacts_sdl, effects.draw_contacts):
                                 renderer.clear("#101820")

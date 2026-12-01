@@ -418,6 +418,8 @@ class PicoHitShockwaves(_WaveBatch):
         soft, blades, rings = [], [], []
         for wave in effects.waves:
             if 0 <= effects.time_seconds - wave.created_seconds < wave.lifetime_seconds:
+                if wave.source == "gun" and not effects.gun_ring_visible:
+                    continue
                 if wave.source in ("gun", "sword_ultimate"):
                     rings.append(wave)
                 elif wave.source == "sword":
