@@ -8,13 +8,16 @@ from bisect import bisect_right
 from dataclasses import dataclass, fields
 from math import isfinite
 
+from ferrial_drive.animation import ease_out_quint
+
+from .assault_camera import AssaultCameraSettings
 from .geometry import Vec2
 
 
 KATANA_MOTION = "break_assault_katana"
 SHOTGUN_MOTION = "break_assault_shotgun"
-CURVE_FIELDS = ("travel_curve_m", "hits", "motion_curve", "victim_lift_pixels", "zoom_steps", "fade_curve",
-                "shotgun_motion_curve")
+CURVE_FIELDS = ("travel_curve_m", "hits", "motion_curve", "victim_lift_pixels", "fade_curve",
+                "victim_push_m", "follow_push_m", "shotgun_motion_curve")
 
 
 def sample_curve(curve, seconds):
@@ -25,6 +28,16 @@ def sample_curve(curve, seconds):
     a, x = curve[right - 1]
     b, y = curve[right]
     return x + (y - x) * (seconds - a) / (b - a)
+
+
+def sample_eased(curve, seconds):
+    """(초, 값) 지점 사이를 easeOutQuint로 잇는다. 구간 초반에 튀어 나가고 끝에서 감긴다."""
+    right = bisect_right(curve, (seconds, float("inf")))
+    if right == 0 or right == len(curve):
+        return curve[max(0, right - 1)][1]
+    a, x = curve[right - 1]
+    b, y = curve[right]
+    return x + (y - x) * ease_out_quint((seconds - a) / (b - a))
 
 
 @dataclass(frozen=True)
@@ -41,9 +54,16 @@ class BreakAssaultSettings:
     hit_shake_pixels: tuple
     # 첫 타격부터 결정타까지 주 대상을 화면에서 띄우는 높이(확대 전 픽셀)
     victim_lift_pixels: tuple
-    # (시각, 카메라 확대) 단계와 (시각, 암전 불투명도) 꺾은선
-    zoom_steps: tuple
+    # (시각, 암전 불투명도) 꺾은선과 피니셔 전용 카메라
     fade_curve: tuple
+    camera: AssaultCameraSettings
+    # (시각, 시전 방향 누적 거리 m). 주 대상은 타격에 밀려나고 플레이어는 한 박자 늦게 쫓아간다.
+    # 타격 시점과 결정타 이후에는 두 값이 같아 접촉 간격이 유지된다.
+    victim_push_m: tuple
+    follow_push_m: tuple
+    # 결정타가 주 대상을 날려 보내는 거리와 시간
+    primary_throw_m: float
+    primary_throw_seconds: float
     # 결정타가 휩쓰는 주 대상 중심의 원. Break가 아닌 적은 피해를 받고 밀린다.
     sweep_radius_m: float
     splash_damage: int
@@ -61,6 +81,8 @@ class BreakAssaultSettings:
             values[key] = tuple(tuple(row) for row in values[key])
         for key in ("hit_stops_seconds", "hit_shake_pixels"):
             values[key] = tuple(values[key])
+        if isinstance(values.get("camera"), dict):
+            values["camera"] = AssaultCameraSettings.from_config(values["camera"])
         return cls(**values)
 
     def __post_init__(self):
@@ -75,7 +97,8 @@ class BreakAssaultSettings:
                 or not 0 < self.weak_contact_gap_m < self.max_range_m
                 or not 0 < self.travel(self.approach_end_seconds) < self.travel(self.launch_seconds)):
             raise ValueError("Break Assault 이동·타격 설정이 올바르지 않다.")
-        for key in ("motion_curve", "victim_lift_pixels", "zoom_steps", "fade_curve"):
+        self._validate_push(hit_times)
+        for key in ("motion_curve", "victim_lift_pixels", "fade_curve", "victim_push_m", "follow_push_m"):
             rows = getattr(self, key)
             if not rows or not self._ordered(rows) or any(value < 0 for _, value in rows):
                 raise ValueError(f"Break Assault {key}는 시각이 커지는 0 이상의 값이다.")
@@ -86,11 +109,24 @@ class BreakAssaultSettings:
         if (len(self.hit_stops_seconds) != 4 or len(self.hit_shake_pixels) != 4
                 or any(not isfinite(v) or v < 0 for v in (*self.hit_stops_seconds, *self.hit_shake_pixels))):
             raise ValueError("타격 정지와 화면 흔들림은 타격마다 0 이상의 값이다.")
-        if (any(not isfinite(v) or v <= 0 for v in (self.sweep_radius_m, self.splash_throw_m))
+        if (any(not isfinite(v) or v <= 0 for v in (self.sweep_radius_m, self.splash_throw_m, self.primary_throw_m,
+                                                 self.primary_throw_seconds))
                 or type(self.splash_damage) is not int or self.splash_damage < 0
                 or not 0 < self.cripple_health_ratio < 1
                 or not hit_times[-1] <= self.aftermath_seconds <= self.duration_seconds):
             raise ValueError("Break Assault 휩쓸기·빈사·여운 설정이 올바르지 않다.")
+
+    def _validate_push(self, hit_times):
+        victim, follow = self.victim_push_m, self.follow_push_m
+        for curve in (victim, follow):
+            if (not curve or not self._ordered(curve) or curve[0] != (0, 0)
+                    or any(a[1] > b[1] for a, b in zip(curve, curve[1:]))):
+                raise ValueError("밀림과 추격 거리는 0에서 시작해 줄지 않는다.")
+        times = sorted({time for time, _ in (*victim, *follow)} | set(hit_times))
+        for time in times:
+            gap = sample_eased(victim, time) - sample_eased(follow, time)
+            if gap < -1e-6 or ((time in hit_times or time >= hit_times[-1]) and abs(gap) > 1e-6):
+                raise ValueError("추격은 대상을 앞지르지 않고, 타격 시점과 결정타 이후에는 따라붙는다.")
 
     @staticmethod
     def _ordered(curve):
@@ -107,9 +143,6 @@ class BreakAssaultSettings:
     def motion_seconds(self, seconds, motion=KATANA_MOTION):
         shotgun = motion == SHOTGUN_MOTION and self.shotgun_motion_curve
         return sample_curve(self.shotgun_motion_curve if shotgun else self.motion_curve, seconds)
-
-    def zoom_at(self, seconds):
-        return self.zoom_steps[max(0, bisect_right(self.zoom_steps, (seconds, float("inf"))) - 1)][1]
 
     def fade_at(self, seconds):
         return sample_curve(self.fade_curve, seconds)
@@ -128,6 +161,12 @@ class BreakAssaultCast:
     elapsed_seconds: float = 0.0
     aftermath_done: bool = False
     target_ground_m: Vec2 | None = None
+    target_start_m: Vec2 | None = None
+    # 맵 끝에 가까우면 밀림과 추격을 같은 비율로 줄인다.
+    push_scale: float = 1.0
+    dust_distance_m: float = 0.0
+    # 결정타가 닿은 순간의 주 대상 위치. 닿지 않았으면 비어 있다.
+    throw_from_m: Vec2 | None = None
 
     @property
     def motion_seconds(self):
@@ -141,6 +180,18 @@ class BreakAssaultCast:
             return None
         return sample_curve(self.settings.victim_lift_pixels, self.elapsed_seconds)
 
+    def victim_position_at(self, seconds):
+        """결정타까지 밀려난 주 대상 위치. 결정타 뒤의 비행은 넉백이 맡는다."""
+        seconds = min(seconds, self.settings.hits[-1][0])
+        return self.target_start_m + self.direction * (
+            sample_eased(self.settings.victim_push_m, seconds) * self.push_scale)
+
+    def thrown_position(self):
+        """결정타 뒤 날아가는 주 대상 위치."""
+        progress = (self.elapsed_seconds - self.settings.hits[-1][0]) / self.settings.primary_throw_seconds
+        return self.throw_from_m + self.direction * (
+            self.settings.primary_throw_m * self.push_scale * ease_out_quint(min(1.0, max(0.0, progress))))
+
     def position_at(self, seconds):
         settings = self.settings
         travel = settings.travel(seconds)
@@ -151,7 +202,11 @@ class BreakAssaultCast:
         elif seconds < settings.launch_seconds:
             distance = self.approach_m + self.dash_m * (travel - approach) / (launch - approach)
         else:
-            distance = self.approach_m + self.dash_m + travel - launch
+            # 물러남은 처음에 크게 빠지고 감기며 멈춘다.
+            retreat = launch - settings.travel(settings.duration_seconds)
+            progress = (seconds - settings.launch_seconds) / (settings.duration_seconds - settings.launch_seconds)
+            distance = self.approach_m + self.dash_m - retreat * ease_out_quint(min(1.0, progress))
+        distance += sample_eased(settings.follow_push_m, seconds) * self.push_scale
         return self.origin + self.direction * distance
 
     def advance(self, seconds):

@@ -6,11 +6,18 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock
 
+import numpy as np
+
+from ferrial_drive.combat.assault_camera import AssaultCameraRig
 from ferrial_drive.combat.break_assault import (BreakAssaultCast, BreakAssaultSettings, KATANA_MOTION,
                                                 SHOTGUN_MOTION)
+from ferrial_drive.combat.camera import LookAheadCamera
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.combat.enemy_encounter import EnemyEncounter
+from ferrial_drive.combat.finisher_impact import FinisherImpact
 from ferrial_drive.combat.geometry import Vec2
+from ferrial_drive.combat.sword_burst import SwordBursts
+from ferrial_drive.rendering.pico_finisher_impact import impact_layers, letterbox_vertices
 
 ROOT = Path(__file__).resolve().parents[2]
 ENCOUNTER = ROOT / "samples/combat_test_v1_5/encounter.json"
@@ -32,7 +39,7 @@ def world(positions, kind="humanoid"):
 class TimelineTests(unittest.TestCase):
     def test_paired_katana_motion_plays_as_authored_and_shotgun_is_retimed(self):
         config = settings()
-        self.assertAlmostEqual(config.duration_seconds, 2.3333)
+        self.assertAlmostEqual(config.duration_seconds, 2.75)
         for seconds in (0, .25, .9167, 1.5, 2.3333):
             self.assertAlmostEqual(config.motion_seconds(seconds), seconds)
         shotgun = [config.motion_seconds(step / 100, SHOTGUN_MOTION) for step in range(234)]
@@ -43,18 +50,93 @@ class TimelineTests(unittest.TestCase):
             self.assertAlmostEqual(config.motion_seconds(cast_time, SHOTGUN_MOTION), motion_time)
         cast = BreakAssaultCast(config, "x", SHOTGUN_MOTION, Vec2(), Vec2(1, 0), 1, .3, 5, elapsed_seconds=1.5)
         self.assertAlmostEqual(cast.motion_seconds, 1.534)
-        self.assertEqual([config.zoom_at(t) for t in (0, 1.0, 1.5, 2.1)], [1.35, 1.55, 1.68, 1.15])
         self.assertEqual((config.fade_at(.5), config.fade_at(1.5)), (0, 0))
         self.assertGreater(config.fade_at(1.3), .25)
 
-    def test_player_retreats_about_twelve_metres_and_victim_is_held_only_between_hits(self):
+    def test_player_retreats_about_fifteen_metres_and_victim_is_held_only_between_hits(self):
         config = settings()
         cast = BreakAssaultCast(config, "x", KATANA_MOTION, Vec2(), Vec2(1, 0), 10, .3, 5)
         retreat = (cast.position_at(config.launch_seconds) - cast.position_at(config.duration_seconds)).length
-        self.assertAlmostEqual(retreat, 12, places=6)
+        self.assertAlmostEqual(retreat, 15, places=6)
         for elapsed, held in ((.1, False), (.25, True), (1.3, True), (1.5, False)):
             cast.elapsed_seconds = elapsed
             self.assertEqual(cast.victim_lift_pixels is not None, held, elapsed)
+
+    def test_push_keeps_the_authored_contact_spacing_at_every_hit(self):
+        config = settings()
+        cast = BreakAssaultCast(config, "x", KATANA_MOTION, Vec2(), Vec2(1, 0), 10, .3, 5,
+                                target_start_m=Vec2(15.3, 0))
+        for index, (time, _) in enumerate(config.hits):
+            spacing = (cast.victim_position_at(time) - cast.position_at(time)).length
+            # 앞의 두 타는 접촉 거리에 틈을 두고, 뒤의 두 타는 남은 틈을 파고든다.
+            self.assertAlmostEqual(spacing, 5.3 if index < 2 else 5, places=6, msg=index)
+        # 타격 사이에는 대상이 먼저 밀려나 간격이 벌어졌다가 다시 붙는다.
+        self.assertGreater((cast.victim_position_at(.4) - cast.position_at(.4)).length, 8)
+        self.assertAlmostEqual(cast.victim_position_at(2.3).x - 15.3, 34)
+        cast.push_scale = .5
+        self.assertAlmostEqual(cast.victim_position_at(2.3).x - 15.3, 17)
+        self.assertAlmostEqual((cast.victim_position_at(1.5) - cast.position_at(1.5)).length, 5, places=6)
+
+    def test_chase_cannot_pass_the_target_or_miss_a_hit(self):
+        config = settings()
+        for follow in (((0, 0), (.3, 9), (2.3333, 34)), ((0, 0), (2.3333, 34))):
+            with self.subTest(follow=follow), self.assertRaises(ValueError):
+                replace(config, follow_push_m=follow)
+
+    def test_camera_follows_its_shots_and_closes_the_letterbox_at_the_ends(self):
+        camera = settings().camera
+        for row in camera.shots:
+            self.assertAlmostEqual(camera.shot_at(row[0]).zoom, row[1])
+        self.assertEqual(camera.letterbox_at(0, 2.75), 0)
+        self.assertAlmostEqual(camera.letterbox_at(1, 2.75), camera.letterbox_ratio)
+        self.assertAlmostEqual(camera.letterbox_at(2.75, 2.75), 0)
+        rig = AssaultCameraRig(camera, 1.0)
+        self.assertAlmostEqual(rig.zoom_at(0), 1.0)
+        rig.punch(3)
+        punched = rig.zoom_at(1.5)
+        rig.advance(1)
+        self.assertGreater(punched, rig.zoom_at(1.5) * 1.4)
+        rig.kick((1, 0), 100)
+        self.assertAlmostEqual(rig.offset_pixels(.2)[0], 100)
+        rig.advance(camera.final_kick_seconds * .15)
+        # elastic은 반대쪽으로 넘어갔다가 제자리로 돌아온다.
+        self.assertLess(rig.offset_pixels(.2)[0], 0)
+        rig.advance(1)
+        self.assertEqual(rig.offset_pixels(.2), (0, 0))
+        self.assertEqual(rig.rumble_offset(.2), (0, 0))
+        self.assertNotEqual(rig.rumble_offset(1.1), (0, 0))
+
+    def test_letterbox_is_translucent_and_fades_out_toward_the_screen_centre(self):
+        vertices = letterbox_vertices((1280, 720), 108, .7, .2)
+        top = vertices[vertices["y"] < 360]
+        self.assertEqual((int(top["alpha"].max()), int(top["alpha"][top["y"] == top["y"].max()].max())), (178, 0))
+        self.assertEqual((float(vertices["y"].min()), float(vertices["y"].max())), (0, 720))
+        self.assertAlmostEqual(float(top["y"].max()), 108, places=4)
+
+    def test_final_impact_builds_finite_vertices_and_expires(self):
+        impact = FinisherImpact()
+        view = LookAheadCamera(1280, 720)
+        self.assertEqual(impact_layers(view, impact), [])
+        impact.trigger((20, -40), (0, 0), (460, 230), .1)
+        for step in (0, .1, .25, .1):
+            impact.update(step)
+            layers = impact_layers(view, impact)
+            for layer in layers:
+                self.assertEqual(len(layer) % 3, 0)
+                self.assertTrue(np.isfinite(layer["x"]).all() and np.isfinite(layer["y"]).all())
+            self.assertTrue(layers)
+        impact.update(1)
+        self.assertFalse(impact.active)
+
+    def test_only_a_requested_sweep_drops_the_seam_and_the_perpendicular_burst(self):
+        bursts = SwordBursts()
+        bursts.spawn((0, 0), 0, 0, 1, True, 0)
+        bursts.spawn((0, 0), 0, 0, 1, True, 0, sweep=True)
+        usual, sweep = bursts.items
+        self.assertGreater(usual.strength.seam_scale, 0)
+        self.assertTrue(usual.lances and usual.lines and usual.seam_sparks)
+        self.assertEqual((sweep.strength.seam_scale, sweep.lances, sweep.lines, sweep.seam_sparks), (0, (), (), ()))
+        self.assertEqual(len(sweep.smears), 3)
 
     def test_invalid_timeline_is_rejected(self):
         config = settings()
@@ -126,7 +208,7 @@ class FinisherLoopTests(unittest.TestCase):
         app.controller.health = Mock(current=1000)
         player = Vec2(*app.controller.position_m)
         self.main, self.broken, self.standing, self.blocker = list(app.encounter.enemies.values())[:4]
-        for enemy, offset in ((self.main, (30, 0)), (self.broken, (36, 8)), (self.standing, (34, -10)),
+        for enemy, offset in ((self.main, (30, 0)), (self.broken, (62, 8)), (self.standing, (34, -10)),
                               (self.blocker, (15, 1))):
             enemy.position_m = player + Vec2(*offset)
         for enemy in (self.main, self.broken):
@@ -145,6 +227,21 @@ class FinisherLoopTests(unittest.TestCase):
         health = app.hud.state.hud.player_health.current
         app.apply_player_damage(300, (1, 0))
         self.assertEqual(app.hud.state.hud.player_health.current, health)
+
+    def test_casting_with_the_gun_out_equips_the_sword_without_a_swap_action(self):
+        for switching in (False, True):
+            with self.subTest(switching=switching):
+                self.setUp()
+                app = self.app
+                app.hud.set_hud(active_weapon_kind="ranged")
+                app.weapon_animation.kind = app.weapon_animation.target_kind = "ranged"
+                if switching:
+                    app.weapon_animation.request("melee")
+                self.assertTrue(app.start_break_assault())
+                self.assertEqual((app.break_assault.motion, app.weapon_animation.kind, app.weapon_animation.switching,
+                                  app.hud.state.hud.active_weapon_kind), (KATANA_MOTION, "melee", False, "melee"))
+                if app.swap_actions:
+                    self.assertFalse(app.swap_actions.pending_counter or app.swap_actions.pending_missile)
 
     def test_weak_hits_never_kill_and_the_final_hit_resolves_the_sweep(self):
         app = self.app
@@ -171,16 +268,24 @@ class FinisherLoopTests(unittest.TestCase):
         app.sync_encounter_health()
         self.assertEqual((self.main.health, self.broken.health, self.standing.health),
                          (0, 0, standing_health - 120))
-        self.assertAlmostEqual(app.combat_clock.stop_remaining_seconds, .16)
+        self.assertAlmostEqual(app.combat_clock.stop_remaining_seconds, .22)
         self.assertEqual(app.encounter._held_breaks, {})
         kinds = {effect.kind for effect in app.action_effects.effects}
-        self.assertTrue({"finisher_sweep", "debris"} <= kinds)
+        self.assertIn("debris", kinds)
+        self.assertTrue(app.finisher_impact.active)
         self.assertNotIn("counter", kinds)
-        self.assertGreater(self.main.knockback_remaining_seconds, 0)
-        cast.elapsed_seconds = 2.05
+        start = self.main.position_m
+        self.assertEqual(cast.throw_from_m, start)
+        cast.elapsed_seconds = cast.settings.hits[-1][0] + cast.settings.primary_throw_seconds
+        app.carry_assault_target(cast, cast.elapsed_seconds - 1 / 60)
+        self.assertAlmostEqual((self.main.position_m - start).length, cast.settings.primary_throw_m * cast.push_scale,
+                               places=3)
+        cast.elapsed_seconds = 2.2
+        dust = lambda: sum(effect.kind == "landing_dust" for effect in app.action_effects.effects)
+        before = dust()
         app.finish_assault_effects(cast)
         app.finish_assault_effects(cast)
-        self.assertEqual(sum(effect.kind == "landing_dust" for effect in app.action_effects.effects), 1)
+        self.assertEqual(dust() - before, 1)
 
 
 if __name__ == "__main__":

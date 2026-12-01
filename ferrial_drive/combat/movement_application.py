@@ -12,7 +12,9 @@ from time import perf_counter
 from ferrial_drive.animation import PLAYER_MOTION_FPS
 from ferrial_drive.assets.directional import SCREEN_DIRECTIONS
 from ferrial_drive.combat.camera import LookAheadCamera
+from ferrial_drive.combat.assault_camera import AssaultCameraRig
 from ferrial_drive.combat.camera_impact import CameraImpact
+from ferrial_drive.combat.finisher_impact import FinisherImpact
 from ferrial_drive.combat.combat_clock import CombatClock
 from ferrial_drive.combat.counter_feedback import CounterFeedback, CounterFeedbackSettings
 from ferrial_drive.combat.alternate_loadout import TONFA_HIT_PHASE, TonfaCombo, step_progress
@@ -109,6 +111,9 @@ class MovementApplication:
         self.ultimate_effects = None
         self.break_assault = None
         self.break_assault_settings = None
+        self.assault_rig = None
+        self.finisher_impact = FinisherImpact()
+        self.finisher_impact_renderer = None
         self.swap_actions = SwapActions(self.config["swap_actions"]) if "swap_actions" in self.config else None
         self.sword_swap_trajectory = None
         self.akimbo_muzzle_tracks = None
@@ -518,6 +523,8 @@ class MovementApplication:
         if self.ultimate:
             self.ultimate.reset_cast()
         self.action_effects.reset()
+        self.finisher_impact.reset()
+        self.assault_rig = None
         if self.ultimate_effects:
             self.ultimate_effects.reset()
         self.ultimate_impact_frame = None
@@ -621,7 +628,10 @@ class MovementApplication:
         hit_x, hit_y = self.camera_impact.offset_pixels
         recoil_x, recoil_y = self.gun_recoil.offset_pixels
         dash_x, dash_y = self.dash_camera_kick.offset_pixels
-        self.camera.feedback_offset_pixels = hit_x + recoil_x + dash_x, hit_y + recoil_y + dash_y
+        assault_x, assault_y = (self.assault_rig.offset_pixels(self.break_assault.elapsed_seconds)
+                              if self.break_assault and self.assault_rig else (0, 0))
+        self.camera.feedback_offset_pixels = (hit_x + recoil_x + dash_x + assault_x,
+                                              hit_y + recoil_y + dash_y + assault_y)
 
     def trigger_camera_hit(self, strike_id, target_id):
         """표적 가까이의 실제 검끝 이동 방향을 화면 충격으로 전달한다."""
@@ -1708,6 +1718,7 @@ class MovementApplication:
             self.gun_contact.update(dt)
             self.hit_shockwaves.update(dt)
             self.action_effects.update(dt)
+            self.finisher_impact.update(dt)
             if self.ultimate_effects:
                 self.ultimate_effects.update(dt)
         casting = self.casting_ultimate
@@ -1751,7 +1762,9 @@ class MovementApplication:
         if casting:
             ultimate_hits = self.move_ultimate(dt)
         elif assault:
+            previous_assault_seconds = assault.elapsed_seconds
             assault_hits = assault.advance(dt)
+            self.carry_assault_target(assault, previous_assault_seconds)
             position = assault.position_at(assault.elapsed_seconds)
             self.controller.move_action((position.x, position.y), dt)
             self.controller.facing = (assault.direction.x, assault.direction.y)
@@ -1809,7 +1822,7 @@ class MovementApplication:
         elif self.counter_feedback.framing and not (casting or assault):
             self.frame_counter(real_dt, zoom)
         elif assault:
-            self.frame_assault(assault, dt)
+            self.frame_assault(assault, real_dt)
         elif cast and cast.sheath_progress is not None:
             left, top, width, height = self.player_world_bounds()
             center = left + width / 2, top + height / 2
@@ -1936,6 +1949,9 @@ class MovementApplication:
         if assault and (self.controller.health.current <= 0 or assault.elapsed_seconds >= assault.settings.duration_seconds):
             self.break_assault = None
             self.release_attack()
+
+    def carry_assault_target(self, cast, previous_seconds):
+        """피니셔가 주 대상을 옮기는 연결점. 정지 표적 훈련장에는 없다."""
 
     def finish_assault_effects(self, cast):
         """피니셔 여운 연출의 연결점. 정지 표적 훈련장에는 없다."""
@@ -2089,12 +2105,39 @@ class MovementApplication:
                            focus_world=focus, quick_frame=True)
 
     def frame_assault(self, assault, real_seconds):
-        """피니셔는 플레이어와 주 대상 사이를 단계별로 확대하고, 결정타 뒤에는 대상 자리를 남긴다."""
-        focus = assault.target_ground_m
-        self.camera.update(self.projection.project(self.controller.position_m), None, real_seconds,
-                           target_zoom=assault.settings.zoom_at(assault.elapsed_seconds),
-                           focus_world=None if focus is None else self.projection.project((focus.x, focus.y)),
-                           quick_frame=True)
+        """피니셔 전용 시간표로 잡는다. 결정타 뒤에는 날아가는 대상을 따라간다."""
+        rig = self.assault_rig
+        if rig is None:
+            return
+        rig.advance(real_seconds)
+        player = self.projection.project(self.controller.position_m)
+        ground = assault.target_ground_m
+        target = player if ground is None else self.projection.project((ground.x, ground.y))
+        lead = self.projection.project((assault.direction.x, assault.direction.y))
+        rig.frame(self.camera, player, target, lead, assault.elapsed_seconds, real_seconds)
+
+    def finisher_renderer(self):
+        if self.finisher_impact_renderer is None:
+            from ferrial_drive.rendering.pico_finisher_impact import PicoFinisherImpact
+            self.finisher_impact_renderer = PicoFinisherImpact(self.renderer)
+        return self.finisher_impact_renderer
+
+    def draw_finisher_impact(self):
+        """결정타 강조선은 월드의 모션 블러 밖, HUD 아래에 그린다."""
+        if not self.finisher_impact.active or (self.hud and self.hud.scene != "combat"):
+            return
+        self.finisher_renderer().draw(self.camera, self.finisher_impact)
+
+    def draw_assault_letterbox(self):
+        """HUD 아래, 전투 화면 위의 반투명 영화식 띠."""
+        cast = self.break_assault
+        if cast is None or self.assault_rig is None:
+            return
+        settings = self.assault_rig.settings
+        band = self.window_size[1] * settings.letterbox_at(cast.elapsed_seconds, cast.settings.duration_seconds)
+        if band >= 1:
+            self.finisher_renderer().draw_letterbox(self.window_size, band, settings.letterbox_opacity,
+                                                    settings.letterbox_solid_ratio)
 
     def update_stopped_frame(self, real_seconds):
         """타격 정지 프레임. 전투는 그대로 두고 카메라와 화면 충격만 진행한다."""
@@ -2382,6 +2425,8 @@ class MovementApplication:
             x, y = self.draw_world()
         if not self.paused and (self.hud is None or self.hud.scene == "combat"):
             self.movement_vignette.draw(self.renderer)
+        self.draw_finisher_impact()
+        self.draw_assault_letterbox()
         if self.hud:
             if self.shockwave_renderer and self.hud.collecting_orbs and self.hud.scene == "combat":
                 self.shockwave_renderer.energy_particles.draw_collecting(self.camera, self.hud.collecting_orbs)

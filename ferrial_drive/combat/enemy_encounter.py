@@ -311,6 +311,16 @@ class EnemyEncounter:
             self.projectiles.clear()
             self._pending_throws = []
 
+    def carry(self, enemy_id, position_m):
+        """연출이 적을 정해진 위치로 옮긴다. 맵 안으로 제한하고 간격 격자를 함께 갱신한다."""
+        enemy = self.enemies[enemy_id]
+        radius = enemy.profile.radius_m
+        maximum = self.map_size_m - radius
+        candidate = Vec2(max(radius, min(maximum, position_m.x)), max(radius, min(maximum, position_m.y)))
+        enemy.position_m = candidate
+        if self._spacing is not None and enemy.alive:
+            self._spacing.moved(enemy, candidate)
+
     def knock_back(self, enemy_id, direction, *, source="sword", throw=None):
         """명중 한 번의 감속 이동. 총탄은 행동을 끊지 않으며 강한 검 넉백을 덮지 않는다."""
         if source not in ("sword", "gun"):
