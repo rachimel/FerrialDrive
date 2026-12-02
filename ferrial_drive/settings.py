@@ -1,6 +1,6 @@
 """게임 사용자 설정과 원자적 저장. UI·창·에셋 로딩을 소유하지 않는다."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 import json
 import os
 from pathlib import Path
@@ -22,7 +22,42 @@ GAME_FPS_LIMITS = (60, 120, 144, 165)
 DEFAULT_GAME_FPS_LIMIT = 60
 HUMANOID_MOTION_FPS = 60
 SCREEN_RESOLUTIONS = ((1280, 720), (1600, 900), (1920, 1080))
+EFFECT_PERCENTS = (100, 50, 0)
 DEFAULT_SETTINGS_PATH = Path(__file__).resolve().parents[1] / "data/settings/game_settings.json"
+
+
+@dataclass(frozen=True)
+class EffectPreferences:
+    """교전 연출의 끄기·제한. 기본값은 제작 연출 그대로다. 비율은 0~100%다."""
+
+    screen_shake_percent: int = 100
+    screen_flash_percent: int = 100
+    particle_percent: int = 100
+    camera_zoom: bool = True
+    motion_blur: bool = True
+    screen_shade: bool = True
+    overdrive_screen: bool = True
+    impact_effects: bool = True
+    sword_trail: bool = True
+    hit_stop: bool = True
+
+    def __post_init__(self):
+        for field in fields(self):
+            value = getattr(self, field.name)
+            if field.name.endswith("_percent"):
+                if type(value) is not int or value not in EFFECT_PERCENTS:
+                    raise ValueError("연출 비율은 100, 50, 0 중 하나다.")
+            elif type(value) is not bool:
+                raise ValueError("연출 켬·끔 값은 bool이어야 한다.")
+
+    @classmethod
+    def from_document(cls, document):
+        if not isinstance(document, dict):
+            raise ValueError("연출 설정 형식이 올바르지 않다.")
+        try:
+            return cls(**document)
+        except TypeError as error:
+            raise ValueError("연출 설정 형식이 올바르지 않다.") from error
 
 
 @dataclass(frozen=True)
@@ -43,8 +78,11 @@ class GameSettings:
     voice_volume_percent: int = 100
     ambient_volume_percent: int = 100
     muted_channels: tuple[str, ...] = ()
+    effects: EffectPreferences = EffectPreferences()
 
     def __post_init__(self):
+        if not isinstance(self.effects, EffectPreferences):
+            raise ValueError("연출 설정 형식이 올바르지 않다.")
         for channel in AUDIO_CHANNELS:
             if channel == "effects":
                 continue
@@ -141,6 +179,7 @@ class GameSettingsStore:
                             vsync=data["graphics"].get("vsync", False),
                             ui_theme=data.get("interface", {}).get("ui_theme", DEFAULT_UI_THEME),
                             muted_channels=muted,
+                            effects=EffectPreferences.from_document(data.get("effects", {})),
                             **{f"{channel}_volume_percent": audio.get(f"{channel}_volume_percent", 100)
                                for channel in ("master", "music", "voice", "ambient")})
 
@@ -159,6 +198,7 @@ class GameSettingsStore:
         data["interface"]["language"] = settings.language
         data["interface"]["ui_theme"] = settings.ui_theme
         data["adv"] = asdict(settings.adv)
+        data["effects"] = asdict(settings.effects)
         audio = data.setdefault("audio", {})
         for channel in AUDIO_CHANNELS:
             audio[f"{channel}_volume_percent"] = getattr(settings, f"{channel}_volume_percent")

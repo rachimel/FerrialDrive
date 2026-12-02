@@ -146,6 +146,7 @@ class CombatActionEffects:
         self.effects = []
         self.missile_trails = {}
         self.missile_blasts = []
+        self.density = 1  # 사용자 설정의 먼지·파편 비율 (1, 0.5, 0)
 
     def reset(self):
         self.effects.clear()
@@ -321,10 +322,10 @@ class CombatActionEffects:
             renderer.effect_shape("disc", x, y, 2 * radius, 2 * radius, DUST_COLOR, opacity * DUST_ALPHA)
 
     @staticmethod
-    def draw_debris(renderer, origin, elapsed_seconds, phase, zoom):
+    def draw_debris(renderer, origin, elapsed_seconds, phase, zoom, step=1):
         """부서져 튀는 장갑 조각. 위로 던져진 뒤 떨어지며 방향과 속도는 번호로 정한다."""
         opacity = min(1., (1 - phase) * DEBRIS_FADE_RATE)
-        for index in range(DEBRIS_PIECES):
+        for index in range(0, DEBRIS_PIECES, step):
             angle = index * SCATTER_ANGLE
             speed = DEBRIS_SPEED + DEBRIS_SPEED_SPREAD * (index * 7 % 5) / 4
             vx = cos(angle) * speed
@@ -377,9 +378,11 @@ class CombatActionEffects:
                 self.draw_counter_wave(renderer, camera, effect, phase)
             elif effect.kind in ("landing_dust", "landing_dust_small"):
                 puffs = LANDING_PUFFS if effect.kind == "landing_dust" else LANDING_SMALL_PUFFS
-                self.draw_landing_dust(renderer, start, phase, zoom, puffs)
+                if self.density > 0:
+                    self.draw_landing_dust(renderer, start, phase, zoom, round(puffs * self.density))
             elif effect.kind == "debris":
-                self.draw_debris(renderer, start, effect.elapsed_seconds, phase, zoom)
+                if self.density > 0:
+                    self.draw_debris(renderer, start, effect.elapsed_seconds, phase, zoom, round(1 / self.density))
             elif effect.kind == "break":
                 radius = (BREAK_RADIUS + BREAK_GROWTH * phase) * zoom
                 renderer.effect_shape("ring", start.x, start.y, 2 * radius, 2 * radius, effect.color, opacity)

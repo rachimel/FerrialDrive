@@ -4,7 +4,7 @@
 from dataclasses import replace
 
 from ferrial_drive.adv_scene import AdvBeat, AdvScene
-from ferrial_drive.settings import AUDIO_CHANNELS
+from ferrial_drive.settings import AUDIO_CHANNELS, EFFECT_PERCENTS
 from ferrial_drive.ui.adv_application import AdvApplication, AUTO_SPEED_LABELS, SKIP_SETTINGS, TEXT_SPEED_LABELS
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.ui.settings import GraphicsSettingsMenu, frame_pacing_choices, frame_pacing_selection
@@ -16,7 +16,7 @@ PREVIEW_TEXT = "이것은 테스트 문장입니다."
 PREVIEW_BEATS = (AdvBeat("narration", PREVIEW_TEXT),)
 PREVIEW_SCENE = AdvScene("preview", 1, {"ko": PREVIEW_BEATS, "en": PREVIEW_BEATS})
 TABS = (("general", "일반", "General"), ("display", "디스플레이", "Display"), ("sound", "사운드", "Sound"),
-        ("combat", "전투", "Combat"), ("adv", "ADV", "ADV"))
+        ("combat", "전투", "Combat"), ("effects", "연출", "Effects"), ("adv", "ADV", "ADV"))
 TAB_ROWS = {
     "general": (("language", "language_"), ("ui_theme", "ui_theme_")),
     "display": (("screen_resolution", "resolution_"), ("fps_limit", "fps_"), ("vsync", "vsync_")),
@@ -24,6 +24,19 @@ TAB_ROWS = {
     "combat": (("texture_quality", "texture_"), ("upscale_aa", "upscale_aa_"),
                ("key_hints", "key_hints_toggle"), ("damage", "damage_")),
 }
+# 연출 탭: 필드 이름과 표시 이름. `_percent`는 선택 버튼, 나머지는 스위치다.
+EFFECT_ROWS = (("screen_shake_percent", "화면 흔들림", "Screen shake"),
+               ("screen_flash_percent", "화면 섬광", "Screen flash"),
+               ("particle_percent", "파티클·파편", "Particles and debris"),
+               ("motion_blur", "모션 블러·잔상", "Motion blur and echoes"),
+               ("camera_zoom", "카메라 줌 연출", "Camera zoom effects"),
+               ("screen_shade", "암전·비네트·검은 띠", "Fade, vignette, letterbox"),
+               ("overdrive_screen", "Overdrive 화면 효과", "Overdrive screen effect"),
+               ("impact_effects", "충격파·베임선", "Shockwaves and slashes"),
+               ("sword_trail", "검 궤적", "Sword trail"),
+               ("hit_stop", "타격 정지·슬로", "Hit stop and slow motion"),
+               ("adv_screen_effects", "ADV 방송 화면 효과", "ADV broadcast effect"))
+EFFECT_ROW_Y, EFFECT_ROW_STEP = 200, 68
 COMBO_PREFIXES = ("language_", "resolution_", "fps_", "damage_", "ui_theme_")
 COMBO_OPTION_HEIGHT = 52
 SWITCH_WIDTH, SWITCH_HEIGHT = 92, 44
@@ -125,6 +138,35 @@ class GameSettingsMenu(GraphicsSettingsMenu):
             popup += options
         return rows, popup
 
+    def _effect_value(self, name):
+        if name == "adv_screen_effects":
+            return self.draft.adv.screen_effects
+        return getattr(self.draft.effects, name)
+
+    def _effect_buttons(self):
+        rows = []
+        for index, (name, ko, en) in enumerate(EFFECT_ROWS):
+            y = EFFECT_ROW_Y + EFFECT_ROW_STEP * index
+            if name.endswith("_percent"):
+                choices = tuple((f"fx_{name}={value}", f"{value}%" if value else self.label("끔", "Off"))
+                                for value in EFFECT_PERCENTS)
+                rows.extend(_option_buttons(choices, CONTROL_X, y, CONTROL_WIDTH))
+                continue
+            state = self.label("켬", "On") if self._effect_value(name) else self.label("끔", "Off")
+            rows.append(Button(f"fx_{name}", f"fx_{name}", state,
+                               Rect(CONTROL_X, y + (56 - SWITCH_HEIGHT) / 2, CONTROL_WIDTH, SWITCH_HEIGHT)))
+        return rows
+
+    def _perform_effect(self, action):
+        name, _, value = action.removeprefix("fx_").partition("=")
+        if name == "adv_screen_effects":
+            self.draft = replace(self.draft, adv=replace(self.draft.adv, screen_effects=not self.draft.adv.screen_effects))
+            if self.preview:
+                self.preview.apply_preferences(self.draft.adv)
+            return
+        changed = int(value) if value else not getattr(self.draft.effects, name)
+        self.draft = replace(self.draft, effects=replace(self.draft.effects, **{name: changed}))
+
     def buttons(self, config):
         layout_buttons = super().buttons(config)
         tabs = tuple(Button(f"tab_{key}", f"tab_{key}", self.label(ko, en),
@@ -136,6 +178,8 @@ class GameSettingsMenu(GraphicsSettingsMenu):
         selected = self._selected(config)
         if self.tab == "adv":
             rows, popup = self._adv_buttons(selected)
+        elif self.tab == "effects":
+            rows, popup = self._effect_buttons(), []
         else:
             rows, popup = [], []
             labels = config.data["graphics_settings"]["labels"]
@@ -183,11 +227,15 @@ class GameSettingsMenu(GraphicsSettingsMenu):
                 f"texture_{draft.texture_quality}", f"upscale_aa_{draft.upscale_aa}",
                 f"text_{draft.adv.text_speed}", f"auto_{draft.adv.auto_speed}",
                 "damage_sum" if draft.damage_number_single else "damage_split", *frame_pacing_selection(draft),
+                *(f"fx_{name}={getattr(draft.effects, name)}" for name, _, _ in EFFECT_ROWS
+                  if name.endswith("_percent")),
                 *(f"mute_{channel}" for channel in draft.muted_channels)}
 
     def _switch_states(self):
         options = self.draft.adv.options
         return {"vsync_switch": self.draft.vsync, "key_hints_toggle": self.draft.show_key_hints,
+                **{f"fx_{name}": self._effect_value(name) for name, _, _ in EFFECT_ROWS
+                   if not name.endswith("_percent")},
                 **{f"skip_{key}": getattr(options, key) for key, _, _ in SKIP_SETTINGS}}
 
     def _in_popup(self, button):
@@ -256,6 +304,9 @@ class GameSettingsMenu(GraphicsSettingsMenu):
             self.combo = None if self.combo == action else action
             return None
         self.combo = None
+        if action.startswith("fx_"):
+            self._perform_effect(action)
+            return None
         if action.startswith("tab_"):
             self.tab = action.removeprefix("tab_")
             self.inputs.reset()
@@ -326,6 +377,8 @@ class GameSettingsMenu(GraphicsSettingsMenu):
                                     (self.label("대사 스크롤링", "Text speed"), CONTENT_X, ADV_SPEED_ROW_Y),
                                     (self.label("AUTO 속도", "AUTO speed"), ADV_AUTO_X, ADV_SPEED_ROW_Y)):
                 self._draw_heading(view, label, x, row_y, opacity)
+        elif self.tab == "effects":
+            self._draw_effect_labels(view, opacity)
         else:
             self._draw_row_labels(view, labels, opacity)
 
@@ -374,6 +427,15 @@ class GameSettingsMenu(GraphicsSettingsMenu):
             height = r.text_size(label, SECTION_HEADER_FONT_ROLE)[1]
             r.text(label, CONTENT_X, y + (56 - height) / 2, SECTION_HEADER_FONT_ROLE, c["text"], opacity)
             r.rect(Rect(CONTENT_X, y + 72, CONTENT_RIGHT - CONTENT_X, 1), c["line"], opacity)
+
+    def _draw_effect_labels(self, view, opacity):
+        r, c = view.renderer, view.config.colors
+        for index, (_, ko, en) in enumerate(EFFECT_ROWS):
+            label = self.label(ko, en)
+            y = EFFECT_ROW_Y + EFFECT_ROW_STEP * index
+            height = r.text_size(label, SECTION_HEADER_FONT_ROLE)[1]
+            r.text(label, CONTENT_X, y + (56 - height) / 2, SECTION_HEADER_FONT_ROLE, c["text"], opacity)
+            r.rect(Rect(CONTENT_X, y + 62, CONTENT_RIGHT - CONTENT_X, 1), c["line"], opacity)
 
     def _draw_tab(self, view, button, selected, opacity):
         r, c, accent = view.renderer, view.config.colors, view.ui_accent
