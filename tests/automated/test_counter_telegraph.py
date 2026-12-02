@@ -9,9 +9,10 @@ from unittest.mock import Mock, patch
 
 from ferrial_drive.combat.attack_telegraph import cue_glint, phase_duration_seconds, windup_progress
 from ferrial_drive.combat.encounter_application import EncounterApplication
-from ferrial_drive.combat.enemy_encounter import EnemyEncounter, EnemyHit, _movement_batch
+from ferrial_drive.combat.enemy_encounter import EnemyEncounter, EnemyHit
 from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.combat.movement_application import MovementApplication
+from tests.automated.legacy_enemy_encounter import LegacyEnemyEncounter
 
 ROOT = Path(__file__).resolve().parents[2]
 ENCOUNTER = ROOT / "samples/combat_test_v1_5/encounter.json"
@@ -95,19 +96,18 @@ class TelegraphTests(unittest.TestCase):
         self.assertEqual(encounter.melee_cues(), [])
 
     def test_array_path_finds_the_same_cues(self):
-        batch = _movement_batch(8)
-        if batch is None:
+        settings = json.loads(ENCOUNTER.read_text(encoding="utf-8"))
+        encounter = EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5)
+        if encounter.movement_batch is None:
             self.skipTest("Numba 배치 미사용")
-        encounter = EnemyEncounter(json.loads(ENCOUNTER.read_text(encoding="utf-8")),
-                                   map_size_m=1000, player_radius_m=2.5)
-        enemies = list(encounter.enemies.values())
-        for index, enemy in enumerate(enemies):
-            encounter._begin_attack(enemy, "melee" if index % 2 else "ranged")
-            enemy.remaining_seconds = .2 if index % 3 else .6
-        enemies[1].health = 0
+        reference = LegacyEnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5)
+        for world in (encounter, reference):
+            for index, enemy in enumerate(world.enemies.values()):
+                world._begin_attack(enemy, "melee" if index % 2 else "ranged")
+                enemy.remaining_seconds = .2 if index % 3 else .6
+            list(world.enemies.values())[1].health = 0
         array_ids = sorted(enemy.enemy_id for enemy in encounter.melee_cues())
-        encounter.movement_batch = None
-        scalar_ids = sorted(enemy.enemy_id for enemy in encounter.melee_cues())
+        scalar_ids = sorted(enemy.enemy_id for enemy in reference.melee_cues())
         self.assertTrue(array_ids)
         self.assertEqual(array_ids, scalar_ids)
 
