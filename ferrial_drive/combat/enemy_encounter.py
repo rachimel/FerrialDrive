@@ -1,37 +1,34 @@
 """소형 근접·중형 사격·인간형 복합 교전. 거리 m·시간 초이며 창을 소유하지 않는다."""
 
 from dataclasses import dataclass, field, replace
-from math import ceil, hypot, inf, isfinite, isqrt
+from math import ceil, isfinite, isqrt
 
-from .geometry import Vec2, _segment_circle_fraction, moving_circle_touches_polygon, segment_circle
-from .enemy_spacing import EnemySpacing
+from .geometry import Vec2, moving_circle_touches_polygon, segment_circle
 from .enemy_storage import EncounterEnemy, EnemyActors
 from .entity_storage import EntityRegistry
 from .attack_telegraph import phase_duration_seconds
 from .projectile_storage import EnemyProjectile, EnemyProjectileView, ProjectileGroup, projectile_storage
-from .enemy_steering import MELEE_ATTACK, pursuit, ranged_recovery
+from .enemy_steering import MELEE_ATTACK
 from .numeric_runtime import configure_combat_blas
 
 
 ENEMY_KINDS = ("small", "medium", "humanoid", "drone")
-MIN_BATCH_ENEMIES = 8
 # 제압 타이머를 멈출 때 보장하는 남은 시간. 갱신 한 번에 풀리지 않을 만큼 크다.
 MIN_HELD_BREAK_SECONDS = .5
 
 
 def _movement_batch(count):
-    if count < MIN_BATCH_ENEMIES:
-        return None
+    """적 이동 배치를 만든다. 적 수와 무관하게 항상 이 경로를 쓰며 numba가 없으면 실패한다."""
     configure_combat_blas()
     try:
         from numba import config
+        if config.DISABLE_JIT:
+            raise RuntimeError("적 이동은 numba JIT가 필요하다. NUMBA_DISABLE_JIT을 해제하고 다시 실행한다.")
+        from .enemy_movement_batch import EnemyMovementBatch
     except ModuleNotFoundError as error:
         if error.name not in {"numba", "numpy"}:
             raise
-        return None
-    if config.DISABLE_JIT:
-        return None
-    from .enemy_movement_batch import EnemyMovementBatch
+        raise RuntimeError("적 이동은 numba와 numpy가 필요하다. 설치한 뒤 다시 실행한다.") from error
     return EnemyMovementBatch(count)
 
 
@@ -187,8 +184,6 @@ class EnemyEncounter:
             self._projectiles.append(bullet, owner_eid=owner.eid if owner is not None else None)
 
     def enable_pursuit_flow(self):
-        if self.movement_batch is None:
-            raise ValueError("방향장 비교에는 군집 이동 경로가 필요하다.")
         from .enemy_movement_batch import open_ground_flow
         flow = open_ground_flow(self.map_size_m)
         if not len(flow):
@@ -223,11 +218,8 @@ class EnemyEncounter:
         self.enemies.clear()
         self.enemies.update(spawns)
         self.movement_batch = _movement_batch(len(spawns))
-        if self.pursuit_flow is not None and self.movement_batch is not None:
+        if self.pursuit_flow is not None:
             self.movement_batch.flow = self.pursuit_flow
-        self._spacing = None
-        if self.movement_batch is None:
-            self._sync_spacing()
         self.changed_health_ids = set()
         self.break_gauges = {}
         self.broken_ids.clear()
@@ -241,18 +233,6 @@ class EnemyEncounter:
         self.reaction_elapsed_seconds = 0.
         self.result = "running"
         self.shots_fired = 0
-
-    def _sync_spacing(self):
-        enemies = self.enemies.values()
-        if self._spacing is None:
-            self._spacing = EnemySpacing(enemies, 2 * max((enemy.profile.radius_m for enemy in enemies), default=.5))
-        else:
-            self._spacing = self._spacing.sync(enemies)
-        return self._spacing
-
-    @property
-    def spacing(self):
-        return self._sync_spacing()
 
     @property
     def hits(self):
@@ -281,12 +261,8 @@ class EnemyEncounter:
 
     def retire_defeated(self, can_retire=None):
         """사망 처리가 끝난 적을 활성 저장소에서 퇴장시키고 ID 목록을 반환한다."""
-        if self.movement_batch is not None:
-            views = self.enemies.storage.views
-            finished = [views[row] for row in self.movement_batch.finished_rows(self.enemies.storage).tolist()]
-        else:
-            finished = [enemy for enemy in self.enemies.values() if not enemy.alive
-                        and enemy.death_remaining_seconds <= 0 and enemy.knockback_remaining_seconds <= 0]
+        views = self.enemies.storage.views
+        finished = [views[row] for row in self.movement_batch.finished_rows(self.enemies.storage).tolist()]
         # 체력 변경을 아직 화면에 전달하지 않은 적은 다음 프레임까지 남긴다.
         keys = [enemy._key for enemy in finished if enemy.enemy_id not in self.changed_health_ids
                 and (can_retire is None or can_retire(enemy._key))]
@@ -334,8 +310,6 @@ class EnemyEncounter:
         rows = self.waves.pop(name)
         spawns = {row["id"]: self._spawn_enemy(row, set(self.enemies)) for row in rows}
         self.enemies.update(spawns)
-        if self.movement_batch is None:
-            self._sync_spacing()
         return list(spawns)
 
     def set_passive(self, enemy_id, passive):
@@ -345,35 +319,22 @@ class EnemyEncounter:
             enemy.profile = replace(enemy.profile, passive=passive)
 
     def carry(self, enemy_id, position_m):
-        """연출이 적을 정해진 위치로 옮긴다. 교전 구역 안으로 제한하고 간격 격자를 함께 갱신한다."""
+        """연출이 적을 정해진 위치로 옮긴다. 교전 구역 안으로 제한한다. 간격 격자는 다음 갱신 때 다시 만든다."""
         enemy = self.enemies[enemy_id]
         radius = enemy.profile.radius_m
         low_x, low_y, high_x, high_y = self.bounds_m
         candidate = Vec2(max(low_x + radius, min(high_x - radius, position_m.x)),
                          max(low_y + radius, min(high_y - radius, position_m.y)))
         enemy.position_m = candidate
-        if self._spacing is not None and enemy.alive:
-            self._spacing.moved(enemy, candidate)
 
     def advance_limit_m(self, origin_m, direction, *, lane_margin_m, stop_gap_m):
         """단위 방향으로 전진할 때 진행선 위의 첫 적 앞에서 멈추기까지 남은 거리. 없으면 inf.
 
         진행선은 적 반경에 좌우 여유를 더한 폭이다. 중심이 옆이나 뒤로 넘어간 적은 보지 않는다.
         """
-        if self.movement_batch is not None:
-            return self.movement_batch.advance_limit_m(
-                self.enemies.storage, origin_m, direction, lane_margin_m=lane_margin_m,
-                stop_distance_m=self.player_radius_m + stop_gap_m)
-        limit = inf
-        for enemy in self.enemies.values():
-            if not enemy.alive:
-                continue
-            offset = enemy.position_m - origin_m
-            along = offset.x * direction.x + offset.y * direction.y
-            across = abs(offset.x * direction.y - offset.y * direction.x)
-            if along > 0 and across <= enemy.profile.radius_m + lane_margin_m:
-                limit = min(limit, max(0, along - enemy.profile.radius_m - self.player_radius_m - stop_gap_m))
-        return limit
+        return self.movement_batch.advance_limit_m(
+            self.enemies.storage, origin_m, direction, lane_margin_m=lane_margin_m,
+            stop_distance_m=self.player_radius_m + stop_gap_m)
 
     def knock_back(self, enemy_id, direction, *, source="sword", throw=None):
         """명중 한 번의 감속 이동. 총탄은 행동을 끊지 않으며 강한 검 넉백을 덮지 않는다."""
@@ -486,60 +447,12 @@ class EnemyEncounter:
             self.counter_events.append((enemy_id, broke))
         self._pending_throws = waiting
 
-    def _take_reaction_movement(self, enemy, seconds):
-        remaining = enemy.knockback_remaining_seconds
-        elapsed = min(seconds, remaining)
-        movement = None
-        if elapsed > 0:
-            # 선형 감속 속도를 구간 적분해 프레임 수와 관계없이 지정 거리만큼 민다.
-            amount = (remaining * elapsed - elapsed * elapsed / 2) / enemy.knockback_duration_seconds
-            movement = enemy.knockback_velocity_mps * amount
-            enemy.knockback_remaining_seconds = max(0, remaining - elapsed)
-            if enemy.knockback_remaining_seconds < 1e-9:
-                enemy.knockback_remaining_seconds = 0
-                if enemy.alive and enemy.knockback_interrupts and enemy.phase != "break":
-                    enemy.phase = "move"
-        if not enemy.alive:
-            enemy.death_remaining_seconds = max(0, enemy.death_remaining_seconds - seconds)
-        return movement
-
-    def _advance_reaction(self, enemy, seconds):
-        movement = self._take_reaction_movement(enemy, seconds)
-        if movement is not None:
-            self._move(enemy, movement)
-
     def advance_reactions(self, seconds):
         """교전 종료 뒤에도 잔여 밀림·사망 표시만 진행한다. 공격·게임 시간은 멈춘다."""
         if not isfinite(seconds) or seconds < 0:
             raise ValueError("피격 표현 갱신은 0 이상의 유한한 초다.")
         self.reaction_elapsed_seconds += seconds
-        if self.movement_batch is not None:
-            self.movement_batch.advance(self, seconds, Vec2(), Vec2(), reactions_only=True)
-        else:
-            self._sync_spacing()
-            for enemy in self.enemies.values():
-                self._advance_reaction(enemy, seconds)
-
-    def _move(self, enemy, movement, *, locomotion=False):
-        body = enemy._record
-        radius = body.radius
-        low_x, low_y, high_x, high_y = self.bounds_m
-        low_x, low_y, high_x, high_y = low_x + radius, low_y + radius, high_x - radius, high_y - radius
-        candidate = Vec2(max(low_x, min(high_x, body.x + movement.x)),
-                         max(low_y, min(high_y, body.y + movement.y)))
-        if enemy.alive:
-            resolved = self._spacing.separate(enemy, candidate)
-            if resolved is not candidate:
-                candidate = Vec2(max(low_x, min(high_x, resolved.x)), max(low_y, min(high_y, resolved.y)))
-            self._spacing.moved(enemy, candidate)
-        dx, dy = candidate.x - body.x, candidate.y - body.y
-        distance = hypot(dx, dy)
-        body.travel += distance
-        if locomotion and movement.length > 1e-9:
-            body.walk += distance
-            body.walk_x += dx
-            body.walk_y += dy
-        body.x, body.y = candidate.x, candidate.y
+        self.movement_batch.advance(self, seconds, Vec2(), Vec2(), reactions_only=True)
 
     def _begin_attack(self, enemy, kind):
         enemy.attack_kind = kind
@@ -549,51 +462,11 @@ class EnemyEncounter:
 
     def melee_cues(self):
         """신호 구간에 있는 근접 준비 적. 상태만 읽으며 Break·넉백으로 끊긴 공격은 빠진다."""
-        if self.movement_batch is not None:
-            storage = self.enemies.storage
-            views = storage.views
-            candidates = (views[row] for row in self.movement_batch.melee_windup_rows(storage).tolist())
-        else:
-            candidates = (enemy for enemy in self.enemies.values()
-                          if enemy.phase == "windup" and enemy.attack_kind == "melee" and enemy.health > 0)
+        storage = self.enemies.storage
+        views = storage.views
+        candidates = (views[row] for row in self.movement_batch.melee_windup_rows(storage).tolist())
         return [enemy for enemy in candidates
                 if 0 < enemy.remaining_seconds <= enemy.profile.cue_lead_seconds]
-
-    def _think(self, enemy, seconds, player):
-        body = enemy._record
-        dx, dy = player.x - body.x, player.y - body.y
-        reach = body.melee_reach + self.player_radius_m if body.melee_reach >= 0 else -1.
-        fx, fy, mx, my, attack = pursuit(dx, dy, body.fx, body.fy, body.speed * seconds,
-                                         body.radius, self.player_radius_m, reach, body.fire_distance)
-        body.fx, body.fy = fx, fy
-        if attack:
-            self._begin_attack(enemy, "melee" if attack == MELEE_ATTACK else "ranged")
-        else:
-            self._move(enemy, Vec2(mx, my), locomotion=True)
-
-    def _advance_enemy(self, enemy, seconds, start, end):
-        if enemy.defeat_deferred:
-            return
-        interrupts = enemy.knockback_interrupts and enemy.knockback_remaining_seconds > 0
-        if enemy.knockback_remaining_seconds > 0 or not enemy.alive:
-            self._advance_reaction(enemy, seconds)
-            if (interrupts and enemy.phase != "break") or not enemy.alive:
-                return
-        if enemy.phase == "break":
-            enemy.remaining_seconds = max(0, enemy.remaining_seconds - seconds)
-            if enemy.remaining_seconds <= 1e-9:
-                enemy.phase = "move"
-            return
-        profile = enemy.profile
-        if enemy.phase == "move":
-            self._think(enemy, seconds, end)
-        elif enemy.phase == "recovery":
-            # 사격 후 회수 중에 거리를 조절한다. 준비·공격 중에는 방향을 고정한다.
-            if enemy.attack_kind == "ranged":
-                delta = end - enemy.position_m
-                movement = ranged_recovery(delta.x, delta.y, profile.speed_mps * seconds, profile.preferred_range_m)
-                self._move(enemy, Vec2(*movement), locomotion=True)
-        self._advance_attack(enemy, seconds, start, end)
 
     def _advance_attack(self, enemy, seconds, start, end):
         profile = enemy.profile
@@ -632,23 +505,14 @@ class EnemyEncounter:
         else:
             enemy.phase, enemy.remaining_seconds = "move", 0
 
-    def _advance_enemies(self, step, start, end, cell_size):
-        if self.movement_batch is not None:
-            return self.movement_batch.advance(self, step, start, end, spatial=cell_size)
-        else:
-            for enemy in self.enemies.values():
-                self._advance_enemy(enemy, step, start, end)
+    def _advance_enemies(self, step, start, end, spatial):
+        return self.movement_batch.advance(self, step, start, end, spatial=spatial)
 
     def advance(self, seconds, previous_player_m, player_m):
         if not isfinite(seconds) or seconds < 0:
             raise ValueError("교전 갱신 시간은 0 이상의 유한한 초다.")
         self.hit_events = []
-        if self.movement_batch is None:
-            stationary = Vec2()
-            for enemy in self.enemies.values():
-                enemy.locomotion_step_m = stationary
-        else:
-            self.movement_batch.reset_locomotion(self.enemies.storage)
+        self.movement_batch.reset_locomotion(self.enemies.storage)
         if self.result != "running" or seconds == 0:
             return ()
         start, end = Vec2(*previous_player_m), Vec2(*player_m)
@@ -661,17 +525,15 @@ class EnemyEncounter:
             return ()
         count = max(1, ceil(seconds * 120))
         step = seconds / count
-        if self.movement_batch is None:
-            self._sync_spacing()
         displacement = end - start
         first = start
         # 이동할 때 공간 탐색 자료를 갱신하므로 같은 교전 갱신의 서브스텝끼리 공유한다.
-        cell_size = None
+        spatial = None
         for index in range(count):
             last = start + displacement * ((index + 1) / count)
             # 새 탄환은 다음 구간부터 이동시켜 발사 전 시간을 소비하지 않는다.
             self._advance_projectiles(step, first, last)
-            cell_size = self._advance_enemies(step, first, last, cell_size)
+            spatial = self._advance_enemies(step, first, last, spatial)
             first = last
             self.elapsed_seconds += step
             if self._held_breaks:
@@ -739,41 +601,14 @@ class EnemyEncounter:
     def _advance_projectiles(self, seconds, start, end):
         if not self.projectiles:
             return
-        if self.movement_batch is not None:
-            expired = self.movement_batch.advance_projectiles(self.projectiles, seconds, start, end,
-                                                            self.player_radius_m + .35, self.bounds_m)
-            for bullet, hit in expired:
-                if hit:
-                    row = bullet._record
-                    origin = Vec2(row.x, row.y)
-                    direction = bullet.direction
-                    endpoint = origin + direction * min(row.remaining, row.speed * seconds)
-                    self.hit_events.append(EnemyHit(bullet.owner, "ranged", bullet.damage, direction,
-                                                    origin - direction * 8, endpoint))
-                self.projectiles.discard(bullet)
-            return
-        expired = []
-        move_x, move_y = end.x - start.x, end.y - start.y
-        radius = self.player_radius_m + .35
-        for bullet in self.projectiles:
-            row = bullet._record
-            step = row.speed * seconds
-            distance = min(row.remaining, step)
-            x, y = row.x, row.y
-            dx, dy = x + row.dx * distance, y + row.dy * distance
-            fraction = distance / step
-            from_x, from_y = x - start.x, y - start.y
-            ray_x = dx - (start.x + move_x * fraction) - from_x
-            ray_y = dy - (start.y + move_y * fraction) - from_y
-            if _segment_circle_fraction(ray_x, ray_y, ray_x * ray_x + ray_y * ray_y, from_x, from_y, radius) >= 0:
-                self.hit_events.append(EnemyHit(bullet.owner, "ranged", bullet.damage, bullet.direction,
-                                                Vec2(x, y) - bullet.direction * 8, Vec2(dx, dy)))
-                expired.append(bullet)
-                continue
-            row.previous_x, row.previous_y, row.x, row.y = x, y, dx, dy
-            row.remaining -= distance
-            low_x, low_y, high_x, high_y = self.bounds_m
-            if row.remaining <= 1e-9 or not (low_x <= dx <= high_x and low_y <= dy <= high_y):
-                expired.append(bullet)
-        for bullet in expired:
+        expired = self.movement_batch.advance_projectiles(self.projectiles, seconds, start, end,
+                                                          self.player_radius_m + .35, self.bounds_m)
+        for bullet, hit in expired:
+            if hit:
+                row = bullet._record
+                origin = Vec2(row.x, row.y)
+                direction = bullet.direction
+                endpoint = origin + direction * min(row.remaining, row.speed * seconds)
+                self.hit_events.append(EnemyHit(bullet.owner, "ranged", bullet.damage, direction,
+                                                origin - direction * 8, endpoint))
             self.projectiles.discard(bullet)

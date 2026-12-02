@@ -4,7 +4,9 @@ from copy import deepcopy
 import json
 from math import sin
 from pathlib import Path
+import sys
 import unittest
+from unittest.mock import patch
 
 from ferrial_drive.combat.enemy_encounter import EnemyEncounter, crowd_spawns
 from ferrial_drive.combat.geometry import Vec2
@@ -63,11 +65,26 @@ def run_mixed_combat(case, worlds, frames=160):
         start = end
 
 
+class EnemyMovementRequirementTests(unittest.TestCase):
+    def test_every_encounter_size_uses_the_batch(self):
+        for count in (0, 1, 7, 8, 64):
+            with self.subTest(count=count):
+                self.assertIsNotNone(make_pair(count)[1].movement_batch)
+
+    def test_missing_numba_fails_with_clear_error(self):
+        # numba가 없으면 Python 대체 경로 없이 한국어 오류로 멈춘다.
+        with patch.dict(sys.modules, {"numba": None}), self.assertRaisesRegex(RuntimeError, "numba"):
+            EnemyEncounter(settings(64), map_size_m=1000, player_radius_m=2.5)
+
+    def test_disabled_jit_fails_with_clear_error(self):
+        from numba import config
+        with patch.object(config, "DISABLE_JIT", True), self.assertRaisesRegex(RuntimeError, "numba"):
+            EnemyEncounter(settings(1), map_size_m=1000, player_radius_m=2.5)
+
+
 class EnemyMovementBatchTests(unittest.TestCase):
     def setUp(self):
         self.reference, self.batch = make_pair(64)
-        if self.batch.movement_batch is None:
-            self.skipTest("Numba JIT가 필요하다.")
         self.worlds = self.reference, self.batch
 
     def assert_same_world(self):

@@ -174,15 +174,11 @@ class EnemyBoundsTests(unittest.TestCase):
         for count in (1, 8):
             with self.subTest(count=count):
                 encounter = bounded(count)
-                if encounter.movement_batch is None:
-                    self.skipTest("Numba 배치 미사용")
                 self.check_chase_stays_inside(encounter)
 
     def test_projectiles_expire_at_the_bounds_in_both_paths(self):
         scalar = bounded(1, cls=LegacyEnemyEncounter)
         native = bounded(1)
-        if native.movement_batch is None:
-            self.skipTest("Numba 배치 미사용")
         for encounter in (scalar, native):
             for name, x, y in (("inside", 700, 200), ("leaves", 898, 200), ("left", 601, 300)):
                 direction = Vec2(-1, 0) if name == "left" else Vec2(1, 0)
