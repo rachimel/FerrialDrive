@@ -15,6 +15,7 @@ ADV 정적 배경을 3D 좌표에서 계산해 레이어 PSD로 만드는 공통
 | `psd_io.py` | 그룹 PSD 저장(그룹 통과 모드, 99 가이드 숨김, 병합 이미지 직접 기록)과 재개방 대조 |
 | `plan.py` | 계획서(`scene.json`의 `plan`) 검사와 승인용 `plan.md` 출력. 필수 체크리스트는 요구사항 문서에서 읽는다 |
 | `sketch.py` | 밑그림 게이트 자료: 요소 상자의 구도 선화·해 방향 명암·ADV 합성 모의·수치 보고 |
+| `loop.py` | 패스 작화 반복: Sonnet 작업 지시서(`brief`), Opus 검수 자료(`packet`), 판정 기록(`record`), 정지 판정(`status`) |
 | `check_psd_match.py` | 독립 검사: 두 PSD의 레이어 단위 대조 |
 | `check_region_diff.py` | 독립 검사: 이전 판 대비 허용 구역 밖 화소 변화 보고·차이 지도 |
 | `legacy.py` | SCENE 00 v33 빌더(exec 연쇄)를 코어 위에서 돌리는 호환 계층. 새 씬은 쓰지 않는다 |
@@ -54,12 +55,22 @@ ADV 정적 배경을 3D 좌표에서 계산해 레이어 PSD로 만드는 공통
 | --- | --- | --- | --- |
 | 1. 계획서 | Opus 작성 | `adv-plan`: 빠진 항목·연결 오류 검사, `plan.md` 출력 | **게이트 1:** 계획서 승인 |
 | 2. 밑그림 | Opus 작성·선행 검토 | `adv-sketch`: 구도·명암·게임 합성 모의·보고 | **게이트 2:** 밑그림 확인 |
-| 3. 패스 작화 | Sonnet 제작, Opus 패스별 검수 | `adv-background --until`, `check_region_diff` | 정지 보고가 올 때만 |
+| 3. 패스 작화 | Sonnet 제작, Opus 패스별 검수 | `adv-loop brief` → `adv-background --until` → `adv-loop packet` → `adv-loop record` | `adv-loop status`가 정지일 때만 |
 | 4. 최종 | Opus 게임 합성 확인 | `adv-background`(PSD·보고서) | **게이트 3:** 최종 OK |
 
 - 판은 저장한 PSD 판본으로 세며 배경 1개당 10판 이내다. 밑그림 이전 구도 시안은 세지 않는다.
-- 같은 방식으로 2회 개선이 없거나, 10판에서 필수 항목이 남으면 멈추고 보고한다.
-- 3단계의 Sonnet·Opus 반복 실행은 아직 도구로 묶지 않았다(사람이 세션에서 지시).
+- 같은 방식으로 2회 개선이 없거나, 10판에서 필수 항목이 남으면 멈추고 보고한다(`adv-loop status`가 판정).
+
+## 패스 작화 반복 (`loop.py`)
+
+Opus 세션이 패스마다 다음을 반복한다. Sonnet은 서브에이전트로 띄우고 작업 지시서를 그대로 넘긴다.
+
+1. `adv-loop brief --pass X`: 수정 대상 함수, 그릴 요소(box·몸체·이유), 덮으면 안 되는 요소, 합격 기준, 용어, 금지, 지난 수정 요청, 실행 명령, 정지 조건, 보고 형식. 같은 방식이 한 번 실패했으면 다른 방식을 쓰라고 적는다.
+2. Sonnet 작업 후 `adv-loop packet --pass X`: `before.png`(이전 패스까지)·`after.png`(이 패스까지)·`diff_map.png`·`game_mock.png`·`zoom_2x.png`·`checklist.md`·`packet.json`. 검수 폴더는 `scene.json`의 `review.dir`(기본 `review/`) 아래 `패스/attempt_NN`이다.
+3. Opus가 `after.png`·`game_mock.png`를 실제 표시 크기로 보고 체크리스트를 판정한 뒤 `adv-loop record --verdict pass|fix|stop --approach 방식 --failed ID,ID --notes ...`.
+4. `adv-loop status`: 패스별 시도·마지막 판정·같은 방식 연속 실패, 저장 판 수와 예산, 정지 신호. 정지면 종료 코드 2.
+
+자동 표시: 변화가 담당 요소(`covers`, 선 여유 9px 확장) 밖에 있으면 비율을, 덮으면 안 되는 요소(`must_not_cover`) 위에 있으면 화소 수를 적는다. `covers`가 빈 패스(조명 등)는 전역 패스로 보고 구역 밖 검사를 하지 않는다. 변화는 색 차이(채널 최대 3 초과)로만 잡으므로 같은 색으로 덮인 곳은 변화 없음으로 나온다. 자동 표시는 판정 보조이며 외관 판단을 대신하지 않는다.
 
 ## 계획서 (`plan`)
 
