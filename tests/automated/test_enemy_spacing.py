@@ -1,11 +1,11 @@
-"""밀집·경계·연쇄 밀림을 격자와 전수 검사로 동일하게 재현한다."""
+"""기준 Python 격자(테스트 전용)가 밀집·경계·연쇄 밀림을 전수 검사와 동일하게 재현하는지 확인한다."""
 
 from dataclasses import dataclass
 from random import Random
 from types import SimpleNamespace
 import unittest
 
-from ferrial_drive.combat.enemy_spacing import EnemySpacing
+from tests.automated.legacy_enemy_spacing import EnemySpacing
 from ferrial_drive.combat.geometry import Vec2
 
 

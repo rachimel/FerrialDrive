@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from ferrial_drive.combat.enemy_encounter import EnemyEncounter, EnemyHit, EnemyProjectile
+from tests.automated.legacy_enemy_encounter import LegacyEnemyEncounter
 from ferrial_drive.combat.enemy_sprites import EnemySprite
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.combat.camera import LookAheadCamera
@@ -25,10 +26,10 @@ ENCOUNTER = ROOT / "samples/combat_test_v1_5/encounter.json"
 CONFIG = ROOT / "samples/sword_movement/movement_config.json"
 
 
-def world(kind="small", position=(510, 500)):
+def world(kind="small", position=(510, 500), cls=EnemyEncounter):
     settings = json.loads(ENCOUNTER.read_text(encoding="utf-8"))
     settings["spawns"] = [{"id": "test", "profile": kind, "position_m": position}]
-    return EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5)
+    return cls(settings, map_size_m=1000, player_radius_m=2.5)
 
 
 class EnemyRulesTests(unittest.TestCase):
@@ -43,10 +44,8 @@ class EnemyRulesTests(unittest.TestCase):
         self.assertAlmostEqual(encounter.elapsed_seconds, .04)
 
     def test_projectile_batch_matches_scalar_after_swap_removal(self):
-        from ferrial_drive.combat.enemy_encounter import _movement_batch
-
-        scalar, native = world(), world()
-        native.movement_batch = _movement_batch(8)
+        scalar, native = world(cls=LegacyEnemyEncounter), world()
+        self.assertIsNone(scalar.movement_batch)
         if native.movement_batch is None:
             self.skipTest("Numba 배치 미사용")
         for step in range(6):
@@ -61,10 +60,10 @@ class EnemyRulesTests(unittest.TestCase):
             self.assertEqual(list(scalar.projectiles), list(native.projectiles))
 
     def test_advance_limit_stops_before_first_enemy_in_lane_for_scalar_and_batch(self):
-        from ferrial_drive.combat.enemy_encounter import _movement_batch
-
-        encounter = world("humanoid", (520, 500))
-        enemy = encounter.enemies["test"]
+        worlds = [world("humanoid", (520, 500), cls) for cls in (LegacyEnemyEncounter, EnemyEncounter)]
+        if worlds[1].movement_batch is None:
+            self.skipTest("Numba 배치 미사용")
+        enemy = worlds[0].enemies["test"]
         contact = 2.5 + enemy.profile.radius_m + 1
         lane = enemy.profile.radius_m + 2.5
         cases = ((Vec2(500, 500), Vec2(1, 0), 20 - contact),
@@ -73,16 +72,13 @@ class EnemyRulesTests(unittest.TestCase):
                  (Vec2(518, 500), Vec2(1, 0), 0),
                  (Vec2(521, 500), Vec2(1, 0), float("inf")),
                  (Vec2(500, 500), Vec2(-1, 0), float("inf")))
-        batches = [None, _movement_batch(1000)]
-        for batch in batches[:1 if batches[1] is None else 2]:
-            encounter.movement_batch = batch
+        for encounter in worlds:
             for origin, direction, expected in cases:
-                with self.subTest(batch=batch is not None, origin=origin, direction=direction):
+                with self.subTest(batch=encounter.movement_batch is not None, origin=origin, direction=direction):
                     self.assertAlmostEqual(encounter.advance_limit_m(
                         origin, direction, lane_margin_m=2.5, stop_gap_m=1), expected)
-        enemy.health = 0
-        for batch in batches[:1 if batches[1] is None else 2]:
-            encounter.movement_batch = batch
+        for encounter in worlds:
+            encounter.enemies["test"].health = 0
             self.assertEqual(encounter.advance_limit_m(
                 Vec2(500, 500), Vec2(1, 0), lane_margin_m=2.5, stop_gap_m=1), float("inf"))
 

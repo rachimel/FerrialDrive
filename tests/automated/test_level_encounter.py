@@ -4,10 +4,11 @@ import json
 from pathlib import Path
 import unittest
 
-from ferrial_drive.combat.enemy_encounter import EnemyEncounter, EnemyProjectile, _movement_batch
+from ferrial_drive.combat.enemy_encounter import EnemyEncounter, EnemyProjectile
 from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.level.collision import MapCollision
 from ferrial_drive.level.layout import contains, load_layout
+from tests.automated.legacy_enemy_encounter import LegacyEnemyEncounter
 
 ROOT = Path(__file__).resolve().parents[2]
 MAP = ROOT / "game/tutorial_map.json"
@@ -16,11 +17,11 @@ ENCOUNTER = ROOT / "samples/combat_test_v1_5/encounter.json"
 BOUNDS = (600.0, 50.0, 900.0, 400.0)
 
 
-def bounded(count, position=(880, 380)):
+def bounded(count, position=(880, 380), cls=EnemyEncounter):
     settings = json.loads(ENCOUNTER.read_text(encoding="utf-8"))
     settings["spawns"] = [{"id": str(i), "profile": "small", "position_m": [position[0] - i * 3, position[1]]}
                           for i in range(count)]
-    return EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5, bounds_m=BOUNDS)
+    return cls(settings, map_size_m=1000, player_radius_m=2.5, bounds_m=BOUNDS)
 
 
 class EvaluationPlacementTests(unittest.TestCase):
@@ -55,11 +56,11 @@ class EvaluationPlacementTests(unittest.TestCase):
         self.assertEqual({enemy.profile.kind for enemy in encounter.enemies.values()},
                          {"small", "medium", "humanoid"})
 
-    def training_encounter(self, count=None):
+    def training_encounter(self, count=None, cls=EnemyEncounter):
         placement = self.layout.encounters["training"]
         settings = json.loads(GAME_ENCOUNTER.read_text(encoding="utf-8"))
         settings["spawns"] = [dict(row) for row in placement.spawns][:count]
-        encounter = EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5,
+        encounter = cls(settings, map_size_m=1000, player_radius_m=2.5,
                                    bounds_m=placement.enemy_bounds_m)
         encounter.clear_wins = placement.clear_wins
         encounter.reset()
@@ -111,16 +112,16 @@ class EvaluationPlacementTests(unittest.TestCase):
         self.assertEqual(encounter.enemies["G1"].position_m.x, start["G1"][0])
 
     def test_training_enemies_stay_passive_until_the_drone_engages(self):
-        scalar = self.training_encounter(count=None)
-        if scalar.movement_batch is None:
-            self.check_passive_until_engaged(scalar)
-        else:
-            self.check_passive_until_engaged(scalar)
-            # 적이 8기 미만이면 Python 경로다. 드론과 표적 일부로 같은 규칙을 확인한다.
-            small = self.training_encounter(count=None)
+        # 기준 구현과 배치 경로 모두에서 같은 규칙을 확인한다.
+        self.check_passive_until_engaged(self.training_encounter(count=None, cls=LegacyEnemyEncounter))
+        self.check_passive_until_engaged(self.training_encounter(count=None))
+        # 적이 8기 미만이어도 같은 규칙이다. 드론과 표적 일부로 확인한다.
+        for cls in (LegacyEnemyEncounter, EnemyEncounter):
+            small = self.training_encounter(count=None, cls=cls)
             small.settings["spawns"] = [row for row in small.settings["spawns"] if row["id"] in ("G1", "D1")]
             small.reset()
-            self.assertIsNone(small.movement_batch)
+            for wave in list(small.waves):
+                small.spawn_wave(wave)
             self.check_passive_until_engaged(small)
 
     def test_unknown_zone_is_rejected(self):
@@ -165,20 +166,21 @@ class EnemyBoundsTests(unittest.TestCase):
                             for enemy in encounter.enemies.values()))
 
     def test_scalar_chase_stays_inside(self):
-        encounter = bounded(1)
+        encounter = bounded(1, cls=LegacyEnemyEncounter)
         self.assertIsNone(encounter.movement_batch)
         self.check_chase_stays_inside(encounter)
 
     def test_batch_chase_stays_inside(self):
-        encounter = bounded(8)
-        if encounter.movement_batch is None:
-            self.skipTest("Numba 배치 미사용")
-        self.check_chase_stays_inside(encounter)
+        for count in (1, 8):
+            with self.subTest(count=count):
+                encounter = bounded(count)
+                if encounter.movement_batch is None:
+                    self.skipTest("Numba 배치 미사용")
+                self.check_chase_stays_inside(encounter)
 
     def test_projectiles_expire_at_the_bounds_in_both_paths(self):
-        scalar = bounded(1)
+        scalar = bounded(1, cls=LegacyEnemyEncounter)
         native = bounded(1)
-        native.movement_batch = _movement_batch(8)
         if native.movement_batch is None:
             self.skipTest("Numba 배치 미사용")
         for encounter in (scalar, native):
