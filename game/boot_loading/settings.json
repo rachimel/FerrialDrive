@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "theme": {
+    "background": "#0A1218",
+    "line": "#2D4B55",
+    "surface": "#22343F",
+    "text": "#DCEBF0",
+    "muted": "#8FA9B8",
+    "accent": "#91AEBB",
+    "highlight": "#10BDF5",
+    "edge": "#BFEFFF",
+    "exit_glow": {
+      "pale": "#DFF8FF",
+      "bands": [["#10BDF5", "#9FE8FF"], ["#0A8AE6", "#6FC0F5"], ["#2A5FC0", "#6F95E0"]]
+    }
+  },
+  "fonts": {
+    "body": "../../data/fonts/s_core_dream/SCDream4.otf",
+    "bold": "../../data/fonts/Paperlogy-1.001/Paperlogy-7Bold.ttf"
+  },
+  "images": {
+    "logo": "../../data/runtime/images/ui/logo.png",
+    "logo_crop": [320, 315, 1250, 225],
+    "mech_body": "../../data/runtime/images/ui/title_mech_body.png",
+    "mech_rim": "../../data/runtime/images/ui/title_mech_rim.png"
+  },
+  "tip_seconds": 4.5,
+  "tips_per_loading": 4,
+  "tips": [
+    ["FERRIAL", "쉬운 조종", "페리얼은 조종하기 쉽게 만든 기체다. 쉬운 것은 움직이는 방법이며, 전투까지 쉽지는 않다."],
+    ["FERRIAL", "자동 자세 제어", "기체의 자세는 자동으로 잡힌다. 어디로 움직일지는 조종사가 정한다."],
+    ["FERRIAL", "사격 보정", "사격 보정은 어느 정도 자동으로 이루어진다. 표적 확인은 조종사의 몫이다."],
+    ["FERRIAL", "조종사 보호 장비", "기체에는 조종사를 보호하는 장비가 여럿 들어간다. 생존까지 보장하지는 않는다."],
+    ["RECRUIT", "지원 자격", "루비아 공화국군은 페리얼 운용 인원을 상시 모집한다. 차량 운전 경험이 있으면 지원할 수 있다."],
+    ["RECRUIT", "자동화된 창구", "모병센터의 창구 행정은 대부분 자동화되어 있다."],
+    ["REGION", "국경의 도시 벨란", "벨란은 루비아 공화국 국경 인근의 대도시다. 피난 행렬이 모여 거리가 붐빈다."],
+    ["REGION", "마감된 일자리", "벨란의 단기 일자리는 이미 피난민들로 마감됐다."],
+    ["NEWS", "통제를 벗어난 경비", "아데인 제국의 자율 경비 로봇이 국경 인접 지역에서 통제 불능 상태에 빠졌다."],
+    ["NEWS", "제국의 약속", "제국 대변인은 이번 사태가 다른 지역으로 확산되는 일은 결코 없을 것이라고 약속했다."],
+    ["NEWS", "공화국의 요구", "루비아 공화국 정부는 제국에 신속한 사태 수습과 재발 방지 대책을 요구했다."],
+    ["TRAINING", "교육 순서", "제3훈련구역의 교육은 기초 기동, 무장 운용, 방어기동 순으로 진행한다."],
+    ["TRAINING", "가드는 보험", "교관 로제의 지론. 가드는 보험이지 정답이 아니다."],
+    ["TRAINING", "무너뜨리는 두 방법", "상대의 자세는 공격을 몰아붙이거나 받아쳐서 무너뜨린다."]
+  ]
+}
