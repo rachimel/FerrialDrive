@@ -18,3 +18,7 @@ llvmlite==0.50.0
 
 # 아틀라스 JSON 읽기
 orjson==3.13.0
+
+# ADV·맵 훈련의 로제 Live2D 스탠딩. 동봉한 Cubism Core는 Live2D의 별도 라이선스를 따른다.
+# 모델은 로컬 전용이며, 모델이나 모듈이 없으면 대사만 표시한다.
+live2d-py==1.0.0

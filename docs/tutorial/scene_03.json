@@ -73,7 +73,8 @@
       },
       {
         "kind": "narration",
-        "text": "관측실에서 한 여성이 모의전 기록을 확인하고 있었다."
+        "text": "관측실에서 한 여성이 모의전 기록을 확인하고 있었다.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
@@ -83,12 +84,14 @@
       {
         "kind": "dialogue",
         "speaker": "여성",
-        "text": "그래서 포탄 날아오는 데로 뛰어들었어?"
+        "text": "그래서 포탄 날아오는 데로 뛰어들었어?",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
         "speaker": "여성",
-        "text": "오른쪽에 공간 있잖아. 그건 장식이야?"
+        "text": "오른쪽에 공간 있잖아. 그건 장식이야?",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
@@ -98,17 +101,20 @@
       {
         "kind": "dialogue",
         "speaker": "여성",
-        "text": "……하아."
+        "text": "……하아.",
+        "portrait": "sigh"
       },
       {
         "kind": "dialogue",
         "speaker": "여성",
-        "text": "그걸 확인하라고 훈련시키는 거야."
+        "text": "그걸 확인하라고 훈련시키는 거야.",
+        "portrait": "pout"
       },
       {
         "kind": "dialogue",
         "speaker": "여성",
-        "text": "다시 해."
+        "text": "다시 해.",
+        "portrait": "stern"
       },
       {
         "kind": "narration",
@@ -121,7 +127,8 @@
       {
         "kind": "dialogue",
         "speaker": "여성",
-        "text": "야, 거기!"
+        "text": "야, 거기!",
+        "portrait": "glare"
       },
       {
         "kind": "narration",
@@ -130,7 +137,8 @@
       {
         "kind": "dialogue",
         "speaker": "여성",
-        "text": "그래, 문 앞에 서 있는 너."
+        "text": "그래, 문 앞에 서 있는 너.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -140,7 +148,8 @@
       {
         "kind": "dialogue",
         "speaker": "여성",
-        "text": "신규 교육생이야?"
+        "text": "신규 교육생이야?",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -158,17 +167,20 @@
       {
         "kind": "dialogue",
         "speaker": "여성",
-        "text": "……오늘 배치된 신병이네."
+        "text": "……오늘 배치된 신병이네.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "여성",
-        "text": "난 여기 담당 교관, 로제다."
+        "text": "난 여기 담당 교관, 로제다.",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "여성",
-        "text": "교육 시작까지 시간 남았으니까 대기실에서 기다려."
+        "text": "교육 시작까지 시간 남았으니까 대기실에서 기다려.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
@@ -182,7 +194,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "그리고."
+        "text": "그리고.",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
@@ -192,12 +205,14 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "여기 관광 시설 아니야."
+        "text": "여기 관광 시설 아니야.",
+        "portrait": "contempt"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "구경 끝났으면 빨리 가."
+        "text": "구경 끝났으면 빨리 가.",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
@@ -206,7 +221,8 @@
       },
       {
         "kind": "narration",
-        "text": "나는 대기실로 이동했다."
+        "text": "나는 대기실로 이동했다.",
+        "portrait": "hide"
       }
     ],
     "en": [
@@ -265,7 +281,8 @@
       },
       {
         "kind": "narration",
-        "text": "A woman in the observation room was reviewing combat simulation footage."
+        "text": "A woman in the observation room was reviewing combat simulation footage.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
@@ -275,12 +292,14 @@
       {
         "kind": "dialogue",
         "speaker": "Woman",
-        "text": "So you charged straight into incoming fire?"
+        "text": "So you charged straight into incoming fire?",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
         "speaker": "Woman",
-        "text": "There was a clear opening on your right! What, was it just there for decoration?"
+        "text": "There was a clear opening on your right! What, was it just there for decoration?",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
@@ -290,17 +309,20 @@
       {
         "kind": "dialogue",
         "speaker": "Woman",
-        "text": "...Unbelievable."
+        "text": "...Unbelievable.",
+        "portrait": "sigh"
       },
       {
         "kind": "dialogue",
         "speaker": "Woman",
-        "text": "That's exactly what you're supposed to watch for in training."
+        "text": "That's exactly what you're supposed to watch for in training.",
+        "portrait": "pout"
       },
       {
         "kind": "dialogue",
         "speaker": "Woman",
-        "text": "Again."
+        "text": "Again.",
+        "portrait": "stern"
       },
       {
         "kind": "narration",
@@ -313,7 +335,8 @@
       {
         "kind": "dialogue",
         "speaker": "Woman",
-        "text": "Hey, you!"
+        "text": "Hey, you!",
+        "portrait": "glare"
       },
       {
         "kind": "narration",
@@ -322,7 +345,8 @@
       {
         "kind": "dialogue",
         "speaker": "Woman",
-        "text": "Yeah, you. Standing in the doorway."
+        "text": "Yeah, you. Standing in the doorway.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -332,7 +356,8 @@
       {
         "kind": "dialogue",
         "speaker": "Woman",
-        "text": "You the new recruit?"
+        "text": "You the new recruit?",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -350,17 +375,20 @@
       {
         "kind": "dialogue",
         "speaker": "Woman",
-        "text": "...Right. You're the new arrival."
+        "text": "...Right. You're the new arrival.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "Woman",
-        "text": "I'm Rose. Instructor in charge of this sector."
+        "text": "I'm Rose. Instructor in charge of this sector.",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Woman",
-        "text": "Training doesn't start for a while. Go wait in the ready room."
+        "text": "Training doesn't start for a while. Go wait in the ready room.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
@@ -374,7 +402,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "And another thing."
+        "text": "And another thing.",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
@@ -384,12 +413,14 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "This isn't a tourist attraction."
+        "text": "This isn't a tourist attraction.",
+        "portrait": "contempt"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Done sightseeing? Then get moving."
+        "text": "Done sightseeing? Then get moving.",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
@@ -398,7 +429,8 @@
       },
       {
         "kind": "narration",
-        "text": "I headed for the ready room."
+        "text": "I headed for the ready room.",
+        "portrait": "hide"
       }
     ]
   }

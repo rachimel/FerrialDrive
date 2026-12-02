@@ -37,12 +37,14 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "이번에는 내가 따로 지시하지 않는다."
+        "text": "이번에는 내가 따로 지시하지 않는다.",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "기동이든 사격이든 근접 공격이든, 지금까지 배운 걸 전부 활용해."
+        "text": "기동이든 사격이든 근접 공격이든, 지금까지 배운 걸 전부 활용해.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -52,12 +54,14 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "적성 기체 전부 무력화."
+        "text": "적성 기체 전부 무력화.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "누워서 떡 먹기지?"
+        "text": "누워서 떡 먹기지?",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
@@ -67,12 +71,14 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "뭐 해? 곧 적 나온다."
+        "text": "뭐 해? 곧 적 나온다.",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "빨리 준비해."
+        "text": "빨리 준비해.",
+        "portrait": "stern"
       },
       {
         "kind": "cue",
@@ -90,37 +96,43 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "시작하기 전에 하나만 더. 화면 아래 에너지 게이지 보이지?",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "적을 맞히면 에너지가 차고, 레벨이 오를수록 공격이 강해진다.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "가만히 있으면 서서히 빠지고, 가드로 막을 때도 깎인다. 계속 몰아붙여야 유지돼.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "레벨 3에서 게이지를 끝까지 채우면 Overdrive 게이지가 따로 차오른다.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "그것까지 다 차면 STANDBY가 뜬다. 3초 안에 R을 눌러.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "Overdrive 동안은 기체가 빨라지고 공격도 훨씬 세진다. 대신 끝나면 에너지는 바닥부터 다시 쌓아야 해.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -129,43 +141,50 @@
         "when": "scripted_waves",
         "unlock": [
           "overdrive"
-        ]
+        ],
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "아, 그리고. 아까 훈련 기록 봤다.",
-        "when": "rebellion_mild"
+        "when": "rebellion_mild",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "말 안 듣는 놈한테 맞춰서 적 좀 더 붙여 놨어.",
-        "when": "rebellion_mild"
+        "when": "rebellion_mild",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "불만 있으면 실력으로 말해.",
-        "when": "rebellion_mild"
+        "when": "rebellion_mild",
+        "portrait": "contempt"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "아, 그리고. 아까 훈련 기록 봤다. 아주 화려하더라.",
-        "when": "rebellion_severe"
+        "when": "rebellion_severe",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "그래서 특별히 준비했어. 적 숫자, 넉넉하게 늘려 놨다.",
-        "when": "rebellion_severe"
+        "when": "rebellion_severe",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "지시 무시하면 어떻게 되는지, 몸으로 배워 봐.",
-        "when": "rebellion_severe"
+        "when": "rebellion_severe",
+        "portrait": "contempt"
       },
       {
         "kind": "title_card",
@@ -199,28 +218,32 @@
         "speaker": "로제",
         "text": "야, 적 숫자만 세고 있지 마.",
         "when": "scripted_waves",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "shout"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "지금 널 공격할 수 있는 놈부터 확인해.",
         "when": "scripted_waves",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "왜, 많아? 네가 자초한 거야.",
         "when": "rebellion_mild",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "contempt"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "아까 그 자신감 다 어디 갔어?",
         "when": "rebellion_severe",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "smirk"
       },
       {
         "kind": "narration",
@@ -239,7 +262,8 @@
         "speaker": "로제",
         "text": "좋아. 계속해.",
         "when": "scripted_waves",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "smile"
       },
       {
         "kind": "narration",
@@ -263,31 +287,36 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "인간형 전투 기체다.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "앞에 나온 것들이랑은 좀 다를 거야.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "어디 한번 잘해 봐.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "이번엔 지시대로 해. 알겠지?",
-        "when": "rebellion_mild"
+        "when": "rebellion_mild",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "여기서 쓰러지면 오늘 기록 전부 상부에 올린다.",
-        "when": "rebellion_severe"
+        "when": "rebellion_severe",
+        "portrait": "glare"
       },
       {
         "kind": "narration",
@@ -321,12 +350,14 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "I won't be walking you through this one."
+        "text": "I won't be walking you through this one.",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Movement, shooting, melee—use everything you've learned."
+        "text": "Movement, shooting, melee—use everything you've learned.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -336,12 +367,14 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Neutralize every hostile unit."
+        "text": "Neutralize every hostile unit.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Piece of cake, right?"
+        "text": "Piece of cake, right?",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
@@ -351,12 +384,14 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "What are you waiting for? Hostiles are about to spawn."
+        "text": "What are you waiting for? Hostiles are about to spawn.",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Get ready."
+        "text": "Get ready.",
+        "portrait": "stern"
       },
       {
         "kind": "cue",
@@ -374,37 +409,43 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "One more thing before we start. See the energy gauge at the bottom of your screen?",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Landing hits fills your energy, and every level up makes your attacks stronger.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "It drains if you sit still, and guarding costs energy too. Keep pressing to hold it.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Fill the gauge at level 3 and a separate Overdrive gauge starts charging.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "When that fills, STANDBY lights up. Hit R within three seconds.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "In Overdrive your frame moves faster and hits much harder. But when it ends, your energy starts over from zero.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -413,43 +454,50 @@
         "when": "scripted_waves",
         "unlock": [
           "overdrive"
-        ]
+        ],
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Oh, and. I looked over your training record.",
-        "when": "rebellion_mild"
+        "when": "rebellion_mild",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "I added a few more hostiles. Tailored for someone who doesn't listen.",
-        "when": "rebellion_mild"
+        "when": "rebellion_mild",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Got a problem with that? Say it with results.",
-        "when": "rebellion_mild"
+        "when": "rebellion_mild",
+        "portrait": "contempt"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Oh, and. I saw your training record. Quite the show.",
-        "when": "rebellion_severe"
+        "when": "rebellion_severe",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "So I prepared something special. Plenty of extra hostiles.",
-        "when": "rebellion_severe"
+        "when": "rebellion_severe",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Time to learn what ignoring orders gets you. The hard way.",
-        "when": "rebellion_severe"
+        "when": "rebellion_severe",
+        "portrait": "contempt"
       },
       {
         "kind": "title_card",
@@ -483,28 +531,32 @@
         "speaker": "Rose",
         "text": "Hey! Stop counting enemies.",
         "when": "scripted_waves",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "shout"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Watch the ones that can actually hit you.",
         "when": "scripted_waves",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "What, too many? You brought this on yourself.",
         "when": "rebellion_mild",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "contempt"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Where'd all that attitude from earlier go?",
         "when": "rebellion_severe",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "smirk"
       },
       {
         "kind": "narration",
@@ -523,7 +575,8 @@
         "speaker": "Rose",
         "text": "Good. Keep it up.",
         "when": "scripted_waves",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "smile"
       },
       {
         "kind": "narration",
@@ -547,31 +600,36 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Humanoid combat unit.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "It's different from the targets you've faced so far.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Let's see how you handle it.",
-        "when": "scripted_waves"
+        "when": "scripted_waves",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "This time, do as you're told. Got it?",
-        "when": "rebellion_mild"
+        "when": "rebellion_mild",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Go down here and your whole record goes straight to command.",
-        "when": "rebellion_severe"
+        "when": "rebellion_severe",
+        "portrait": "glare"
       },
       {
         "kind": "narration",

@@ -49,7 +49,8 @@
             "text": {
               "ko": "……뭐 해? 움직여.",
               "en": "...What are you doing? Move."
-            }
+            },
+            "portrait": "stern"
           }
         ],
         [
@@ -61,7 +62,8 @@
             "text": {
               "ko": "야. 지금 자냐?",
               "en": "Hey. Are you asleep in there?"
-            }
+            },
+            "portrait": "glare"
           },
           {
             "speaker": {
@@ -71,7 +73,8 @@
             "text": {
               "ko": "조종석에서 졸면 그대로 관이 되는 거야.",
               "en": "Doze off in that seat and it becomes your coffin."
-            }
+            },
+            "portrait": "cold"
           }
         ],
         [
@@ -83,7 +86,8 @@
             "text": {
               "ko": "통신 고장 났어? 대답이라도 해!",
               "en": "Is your comm dead? At least answer me!"
-            }
+            },
+            "portrait": "shout"
           },
           {
             "speaker": {
@@ -93,7 +97,8 @@
             "text": {
               "ko": "마지막으로 말한다. 움직여.",
               "en": "Last warning. Move."
-            }
+            },
+            "portrait": "glare"
           }
         ]
       ],
@@ -106,7 +111,8 @@
           "text": {
             "ko": "……됐다. 내 말이 안 들리는 모양이네.",
             "en": "...Forget it. Seems you can't hear me."
-          }
+          },
+          "portrait": "sigh"
         },
         {
           "speaker": {
@@ -116,7 +122,8 @@
           "text": {
             "ko": "너 불합격이야.",
             "en": "You fail."
-          }
+          },
+          "portrait": "contempt"
         }
       ]
     },
@@ -133,7 +140,8 @@
             "text": {
               "ko": "다시. 근접 무장이라고 했다.",
               "en": "Again. I said melee weapon."
-            }
+            },
+            "portrait": "stern"
           }
         ],
         [
@@ -145,7 +153,8 @@
             "text": {
               "ko": "똑바로 안 하냐? E로 바꾸라고!",
               "en": "Are you even listening? Switch with E!"
-            }
+            },
+            "portrait": "shout"
           }
         ],
         [
@@ -157,7 +166,8 @@
             "text": {
               "ko": "……에라, 모르겠다.",
               "en": "...Ugh. Forget it."
-            }
+            },
+            "portrait": "sigh"
           },
           {
             "speaker": {
@@ -167,7 +177,8 @@
             "text": {
               "ko": "쏘고 싶으면 실컷 쏴. 기록은 다 남으니까.",
               "en": "Shoot all you want. It's all going on your record."
-            }
+            },
+            "portrait": "contempt"
           }
         ],
         []
@@ -181,7 +192,8 @@
           "text": {
             "ko": "지시 하나 못 따르는 놈은 기체에 못 태운다.",
             "en": "I can't put someone who won't follow a single order in a machine."
-          }
+          },
+          "portrait": "glare"
         },
         {
           "speaker": {
@@ -191,7 +203,8 @@
           "text": {
             "ko": "불합격.",
             "en": "You fail."
-          }
+          },
+          "portrait": "cold"
         }
       ]
     },
@@ -208,7 +221,8 @@
             "text": {
               "ko": "어디 가? 마커는 그쪽이 아니야.",
               "en": "Where are you going? The marker's not that way."
-            }
+            },
+            "portrait": "explain"
           }
         ],
         [
@@ -220,7 +234,8 @@
             "text": {
               "ko": "화면에 표시된 지점 안 보여?",
               "en": "Can't you see the marker on your screen?"
-            }
+            },
+            "portrait": "stern"
           }
         ],
         [
@@ -232,7 +247,8 @@
             "text": {
               "ko": "관광하러 왔냐? 경로로 복귀해!",
               "en": "Here for sightseeing? Get back on course!"
-            }
+            },
+            "portrait": "shout"
           }
         ],
         [
@@ -244,7 +260,8 @@
             "text": {
               "ko": "……일부러 그러는 거지?",
               "en": "...You're doing this on purpose, aren't you?"
-            }
+            },
+            "portrait": "contempt"
           }
         ]
       ],
@@ -257,7 +274,8 @@
           "text": {
             "ko": "표시된 길도 못 따라가는 조종사는 필요 없어.",
             "en": "I don't need a pilot who can't even follow a marker."
-          }
+          },
+          "portrait": "cold"
         },
         {
           "speaker": {
@@ -267,7 +285,8 @@
           "text": {
             "ko": "불합격이다.",
             "en": "You fail."
-          }
+          },
+          "portrait": "glare"
         }
       ]
     },
@@ -284,7 +303,8 @@
             "text": {
               "ko": "아무 데나 쏘지 말라고 했지.",
               "en": "I told you not to fire at random."
-            }
+            },
+            "portrait": "stern"
           }
         ],
         [
@@ -296,7 +316,8 @@
             "text": {
               "ko": "탄약 공짜 아니다. 표적 보고 쏴.",
               "en": "Ammo isn't free. Look at the target and shoot."
-            }
+            },
+            "portrait": "cold"
           }
         ],
         [
@@ -308,7 +329,8 @@
             "text": {
               "ko": "벽이랑 싸우냐? 표적은 저기 있잖아!",
               "en": "Are you fighting the walls? The targets are over there!"
-            }
+            },
+            "portrait": "shout"
           }
         ],
         [
@@ -320,7 +342,8 @@
             "text": {
               "ko": "……쏜 탄약값, 네 월급에서 깐다.",
               "en": "...That ammo's coming out of your paycheck."
-            }
+            },
+            "portrait": "contempt"
           }
         ]
       ],
@@ -333,7 +356,8 @@
           "text": {
             "ko": "이대로 실전 나가면 아군부터 맞히겠네.",
             "en": "Send you out like this and you'd hit our own side first."
-          }
+          },
+          "portrait": "contempt"
         },
         {
           "speaker": {
@@ -343,7 +367,8 @@
           "text": {
             "ko": "불합격.",
             "en": "You fail."
-          }
+          },
+          "portrait": "glare"
         }
       ]
     },
@@ -359,7 +384,8 @@
             "text": {
               "ko": "막고만 있으면 안 무너진다고 했지.",
               "en": "I told you guarding alone won't break it."
-            }
+            },
+            "portrait": "stern"
           }
         ],
         [
@@ -371,7 +397,8 @@
             "text": {
               "ko": "때려. 몰아붙여!",
               "en": "Hit it. Push!"
-            }
+            },
+            "portrait": "shout"
           }
         ],
         [
@@ -383,7 +410,8 @@
             "text": {
               "ko": "거북이냐? 껍데기에서 나와!",
               "en": "What are you, a turtle? Come out of the shell!"
-            }
+            },
+            "portrait": "contempt"
           }
         ],
         [
@@ -395,7 +423,8 @@
             "text": {
               "ko": "……하아. 언제까지 숨어 있을 건데.",
               "en": "...Ugh. How long are you going to hide?"
-            }
+            },
+            "portrait": "sigh"
           }
         ]
       ],
@@ -408,7 +437,8 @@
           "text": {
             "ko": "겁먹은 건 이해해. 그래도 싸울 생각 없는 놈은 못 내보낸다.",
             "en": "I get that you're scared. But I can't send out someone who won't fight."
-          }
+          },
+          "portrait": "cold"
         },
         {
           "speaker": {
@@ -418,7 +448,8 @@
           "text": {
             "ko": "불합격.",
             "en": "You fail."
-          }
+          },
+          "portrait": "stern"
         }
       ]
     },
@@ -433,7 +464,8 @@
           "text": {
             "ko": "몇 번을 맞는 거야. 실전이었으면 벌써 몇 번은 죽었어.",
             "en": "How many times are you going to get hit? You'd have died several times over by now."
-          }
+          },
+          "portrait": "glare"
         },
         {
           "speaker": {
@@ -443,7 +475,8 @@
           "text": {
             "ko": "불합격.",
             "en": "You fail."
-          }
+          },
+          "portrait": "cold"
         }
       ]
     }
@@ -457,7 +490,8 @@
       "text": {
         "ko": "기체 정지. 이 훈련 처음부터 다시 한다.",
         "en": "Shut it down. We're running this drill again from the start."
-      }
+      },
+      "portrait": "stern"
     }
   ],
   "praise": {
@@ -479,7 +513,8 @@
           "text": {
             "ko": "뭐야, 생각보다 잘하네?",
             "en": "Huh. You're better than I expected."
-          }
+          },
+          "portrait": "surprised"
         },
         {
           "speaker": {
@@ -489,7 +524,8 @@
           "text": {
             "ko": "그렇다고 우쭐하지는 마.",
             "en": "Don't let it go to your head."
-          }
+          },
+          "portrait": "smirk"
         }
       ],
       [
@@ -501,7 +537,8 @@
           "text": {
             "ko": "……빠르네.",
             "en": "...Fast."
-          }
+          },
+          "portrait": "surprised"
         }
       ],
       [
@@ -513,7 +550,8 @@
           "text": {
             "ko": "흠. 나쁘지 않아.",
             "en": "Hm. Not bad."
-          }
+          },
+          "portrait": "smile"
         }
       ],
       [
@@ -525,7 +563,8 @@
           "text": {
             "ko": "계속 그렇게만 해.",
             "en": "Keep it up."
-          }
+          },
+          "portrait": "smile"
         }
       ]
     ]

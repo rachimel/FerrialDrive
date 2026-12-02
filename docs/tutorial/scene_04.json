@@ -55,7 +55,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제(통신)",
-        "text": "제3훈련구역. 조종사, 통신 상태 보고."
+        "text": "제3훈련구역. 조종사, 통신 상태 보고.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
@@ -65,27 +66,32 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "확인."
+        "text": "확인.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "지금부터 기초 기동, 무장 운용, 방어기동 순으로 진행한다."
+        "text": "지금부터 기초 기동, 무장 운용, 방어기동 순으로 진행한다.",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "페리얼은 조종하기 쉽게 만들어진 기체다."
+        "text": "페리얼은 조종하기 쉽게 만들어진 기체다.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "쉽다는 건 움직이는 방법을 말하는 거지, 전투까지 쉽다는 소리는 아니니까."
+        "text": "쉽다는 건 움직이는 방법을 말하는 거지, 전투까지 쉽다는 소리는 아니니까.",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "알아들었으면 훈련을 개시한다."
+        "text": "알아들었으면 훈련을 개시한다.",
+        "portrait": "stern"
       },
       {
         "kind": "title_card",
@@ -109,13 +115,15 @@
         "speaker": "로제",
         "text": "앞에 표시된 지점 보이지?",
         "display": "auto",
-        "camera_focus": "move_marker"
+        "camera_focus": "move_marker",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "거기까지 이동해.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "neutral"
       },
       {
         "kind": "narration",
@@ -126,7 +134,8 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "좋아. 다음은 대시다.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "smile"
       },
       {
         "kind": "narration",
@@ -141,19 +150,22 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "기체 자세는 자동으로 잡아준다.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "하지만 어디로 움직일지는 네가 정하는 거야.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "장애물까지 알아서 피해줄 거라고 생각하지 마.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "narration",
@@ -168,7 +180,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "……그래?"
+        "text": "……그래?",
+        "portrait": "surprised"
       },
       {
         "kind": "dialogue",
@@ -178,12 +191,14 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "자신감 하나는 좋네."
+        "text": "자신감 하나는 좋네.",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "좋아. 다음."
+        "text": "좋아. 다음.",
+        "portrait": "neutral"
       },
       {
         "kind": "title_card",
@@ -201,18 +216,21 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "다음은 무장 운용이다."
+        "text": "다음은 무장 운용이다.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "우선 기관단총부터."
+        "text": "우선 기관단총부터.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "표적 확인하고 사격해.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "neutral"
       },
       {
         "kind": "narration",
@@ -222,19 +240,22 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "사격 보정은 어느 정도 자동으로 이루어진다.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "그렇다고 아무 데나 쏴도 된다는 소리는 아니야.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "목표 제대로 확인하고 쏴.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "narration",
@@ -249,13 +270,15 @@
         "objective_start": "melee_targets",
         "unlock": [
           "melee"
-        ]
+        ],
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "무장 전환하고, 표적에 접근해서 공격해.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "narration",
@@ -272,7 +295,8 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "……지금 뭐, 시승기 쓰냐?",
-        "when": "melee_used"
+        "when": "melee_used",
+        "portrait": "contempt"
       },
       {
         "kind": "dialogue",
@@ -284,31 +308,36 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "군용 기체니까 그 정도 힘은 당연히 나오지.",
-        "when": "melee_used"
+        "when": "melee_used",
+        "portrait": "pout"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "실전에서 그러다 반격당하지나 마.",
-        "when": "melee_used"
+        "when": "melee_used",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "좋아. 다음.",
-        "when": "melee_used"
+        "when": "melee_used",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "……야.",
-        "when": "melee_unused"
+        "when": "melee_unused",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "근접 훈련이라고 했지. 검은 한 번도 안 뽑았네?",
-        "when": "melee_unused"
+        "when": "melee_unused",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
@@ -320,13 +349,15 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "결과만 맞으면 된다는 거야?",
-        "when": "melee_unused"
+        "when": "melee_unused",
+        "portrait": "contempt"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "실전에서 탄 떨어지면, 그때 처음 검 뽑아 볼 거야?",
-        "when": "melee_unused"
+        "when": "melee_unused",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
@@ -338,7 +369,8 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "기록에 남겨 둔다. 다음.",
-        "when": "melee_unused"
+        "when": "melee_unused",
+        "portrait": "sigh"
       },
       {
         "kind": "title_card",
@@ -357,25 +389,29 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "지금부터는 상대도 공격한다.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "X로 가드를 켜. 켜 두면 공격을 받을 때 기체가 충격을 줄여 준다.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "다 막아 주는 건 아니야. 피해를 절반쯤 줄이는 대신 에너지를 먹는다.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "훈련용으로 에너지는 채워 놨다. 한 번 받아 봐.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "smirk"
       },
       {
         "kind": "narration",
@@ -386,61 +422,71 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "가드 안 켰잖아. X부터 눌러.",
-        "when": "guard_block_failed_off"
+        "when": "guard_block_failed_off",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "에너지가 바닥이면 가드도 소용없어. 계기판 봐.",
-        "when": "guard_block_failed_depleted"
+        "when": "guard_block_failed_depleted",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "가드는 맞기 전에 켜 둬야 의미가 있어. 맞고 나서 켜면 늦는다.",
-        "when": "guard_block_failed_first"
+        "when": "guard_block_failed_first",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "또? 가드 아이콘부터 확인해.",
-        "when": "guard_block_failed_again"
+        "when": "guard_block_failed_again",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "다시.",
         "when": "guard_block_failed",
-        "objective_retry": "guard_block"
+        "objective_retry": "guard_block",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "좋아. 한 번에 받아 냈네.",
-        "when": "guard_block_first_try"
+        "when": "guard_block_first_try",
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "HP 봐. 줄긴 줄었지? 가드는 줄여 줄 뿐이지 무적이 아니야."
+        "text": "HP 봐. 줄긴 줄었지? 가드는 줄여 줄 뿐이지 무적이 아니야.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "에너지도 같이 빠졌을 거다. 막을수록 화력이 줄어드는 셈이지."
+        "text": "에너지도 같이 빠졌을 거다. 막을수록 화력이 줄어드는 셈이지.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "이번엔 피해 봐. X로 가드 끄고.",
         "objective_start": "dodge",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "공격 예고가 보이면 대시로 빠져.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "narration",
@@ -451,13 +497,15 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "가드로 받았잖아. 이번엔 피하는 훈련이다. 가드 꺼.",
-        "when": "dodge_failed_guarded"
+        "when": "dodge_failed_guarded",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "봤는데 왜 맞아? 예고 보이면 바로 빠져.",
-        "when": "dodge_failed_hit"
+        "when": "dodge_failed_hit",
+        "portrait": "contempt"
       },
       {
         "kind": "dialogue",
@@ -469,31 +517,36 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "빠르면 미리 빠져. 막을지 피할지는 공격 오기 전에 정해 둬.",
-        "when": "dodge_failed_first"
+        "when": "dodge_failed_first",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "또? 집중해.",
-        "when": "dodge_failed_again"
+        "when": "dodge_failed_again",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "다시.",
         "when": "dodge_failed",
-        "objective_retry": "dodge"
+        "objective_retry": "dodge",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "좋아. 공격은 제대로 읽었네.",
-        "when": "dodge_first_try"
+        "when": "dodge_first_try",
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "피할 수 있는 건 피해. 가드는 보험이지 정답이 아니야."
+        "text": "피할 수 있는 건 피해. 가드는 보험이지 정답이 아니야.",
+        "portrait": "explain"
       },
       {
         "kind": "cue",
@@ -507,19 +560,22 @@
         "unlock": [
           "counter"
         ],
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "공격이 닿는 순간 무기를 바꿔. 타이밍만 맞으면 맞받아친다.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "제대로 받아치면 자세가 단번에 무너진다.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "smirk"
       },
       {
         "kind": "narration",
@@ -529,25 +585,29 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "좋아. 그게 카운터다."
+        "text": "좋아. 그게 카운터다.",
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "드론 다시 세운다. 이번엔 몰아붙여서 무너뜨려 봐."
+        "text": "드론 다시 세운다. 이번엔 몰아붙여서 무너뜨려 봐.",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "공격을 누적하면 자세 제어가 무너지는 순간이 온다.",
         "objective_start": "break",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "막고만 있으면 안 무너진다. 계속 몰아붙여.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "narration",
@@ -562,7 +622,8 @@
         "unlock": [
           "assault"
         ],
-        "display": "auto"
+        "display": "auto",
+        "portrait": "shout"
       },
       {
         "kind": "narration",
@@ -572,17 +633,20 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "좋아. 그거야."
+        "text": "좋아. 그거야.",
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "무너뜨리는 방법은 둘이야. 몰아붙이거나, 받아치거나."
+        "text": "무너뜨리는 방법은 둘이야. 몰아붙이거나, 받아치거나.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "이런 기회는 오래 안 가니까, 놓치지 마."
+        "text": "이런 기회는 오래 안 가니까, 놓치지 마.",
+        "portrait": "stern"
       },
       {
         "kind": "narration",
@@ -591,12 +655,14 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "기초 훈련은 여기까지다."
+        "text": "기초 훈련은 여기까지다.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "이제 마지막으로 종합 평가를 진행한다."
+        "text": "이제 마지막으로 종합 평가를 진행한다.",
+        "portrait": "stern"
       }
     ],
     "en": [
@@ -642,7 +708,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose (Comms)",
-        "text": "Training Sector Three. Pilot, report comms status."
+        "text": "Training Sector Three. Pilot, report comms status.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
@@ -652,27 +719,32 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Copy."
+        "text": "Copy.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "We'll run through basic movement, weapons handling, and defensive maneuvers."
+        "text": "We'll run through basic movement, weapons handling, and defensive maneuvers.",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "A Ferrial is designed to be easy to operate."
+        "text": "A Ferrial is designed to be easy to operate.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Easy to operate. That doesn't mean easy to fight in. Got it?"
+        "text": "Easy to operate. That doesn't mean easy to fight in. Got it?",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "If you understand, we begin now."
+        "text": "If you understand, we begin now.",
+        "portrait": "stern"
       },
       {
         "kind": "title_card",
@@ -696,13 +768,15 @@
         "speaker": "Rose",
         "text": "See the marker up ahead?",
         "display": "auto",
-        "camera_focus": "move_marker"
+        "camera_focus": "move_marker",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Move to it.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "neutral"
       },
       {
         "kind": "narration",
@@ -713,7 +787,8 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Good. Next up: dash.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "smile"
       },
       {
         "kind": "narration",
@@ -728,19 +803,22 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "The machine handles balance and posture for you.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "But you decide where it goes.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Don't expect it to dodge every obstacle for you.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "narration",
@@ -755,7 +833,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "...Oh, really?"
+        "text": "...Oh, really?",
+        "portrait": "surprised"
       },
       {
         "kind": "dialogue",
@@ -765,12 +844,14 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Well, you've got confidence. I'll give you that."
+        "text": "Well, you've got confidence. I'll give you that.",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Fine. Next."
+        "text": "Fine. Next.",
+        "portrait": "neutral"
       },
       {
         "kind": "title_card",
@@ -788,18 +869,21 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Next: weapons handling."
+        "text": "Next: weapons handling.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Submachine gun first."
+        "text": "Submachine gun first.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Identify your target and fire.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "neutral"
       },
       {
         "kind": "narration",
@@ -809,19 +893,22 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "The system handles some of the aiming correction.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "That doesn't mean you can fire at whatever you feel like.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Confirm your target before you shoot.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "narration",
@@ -836,13 +923,15 @@
         "objective_start": "melee_targets",
         "unlock": [
           "melee"
-        ]
+        ],
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Switch weapons. Close in and strike the target.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "narration",
@@ -859,7 +948,8 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "...What is this, a test-drive review?",
-        "when": "melee_used"
+        "when": "melee_used",
+        "portrait": "contempt"
       },
       {
         "kind": "dialogue",
@@ -871,31 +961,36 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "It's a military machine. Of course it's got that kind of power.",
-        "when": "melee_used"
+        "when": "melee_used",
+        "portrait": "pout"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Just don't get yourself hit while admiring it in a real fight.",
-        "when": "melee_used"
+        "when": "melee_used",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Good. Next.",
-        "when": "melee_used"
+        "when": "melee_used",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "...Hey.",
-        "when": "melee_unused"
+        "when": "melee_unused",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "I said melee drill. You never even drew the blade?",
-        "when": "melee_unused"
+        "when": "melee_unused",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
@@ -907,13 +1002,15 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "So as long as the result's right, that's fine?",
-        "when": "melee_unused"
+        "when": "melee_unused",
+        "portrait": "contempt"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "When you run dry in a real fight, is that when you'll draw your blade for the first time?",
-        "when": "melee_unused"
+        "when": "melee_unused",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
@@ -925,7 +1022,8 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "This goes on your record. Next.",
-        "when": "melee_unused"
+        "when": "melee_unused",
+        "portrait": "sigh"
       },
       {
         "kind": "title_card",
@@ -944,25 +1042,29 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "From here on, the enemy fights back.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Turn your guard on with X. While it's on, the frame softens incoming hits.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "It won't stop everything. It cuts the damage by about half, and it eats energy to do it.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "I've topped up your energy for the drill. Take one on the guard.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "smirk"
       },
       {
         "kind": "narration",
@@ -973,61 +1075,71 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Your guard's not even on. Hit X first.",
-        "when": "guard_block_failed_off"
+        "when": "guard_block_failed_off",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "With no energy, the guard's useless. Watch your gauges.",
-        "when": "guard_block_failed_depleted"
+        "when": "guard_block_failed_depleted",
+        "portrait": "cold"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "A guard only matters if it's up before the hit. Turning it on afterward is too late.",
-        "when": "guard_block_failed_first"
+        "when": "guard_block_failed_first",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Again? Check the guard icon first.",
-        "when": "guard_block_failed_again"
+        "when": "guard_block_failed_again",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Again.",
         "when": "guard_block_failed",
-        "objective_retry": "guard_block"
+        "objective_retry": "guard_block",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Good. You took it clean on the first try.",
-        "when": "guard_block_first_try"
+        "when": "guard_block_first_try",
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Check your HP. It still dropped, right? The guard reduces damage. It doesn't make you invincible."
+        "text": "Check your HP. It still dropped, right? The guard reduces damage. It doesn't make you invincible.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Your energy dropped too. Every block costs you firepower."
+        "text": "Your energy dropped too. Every block costs you firepower.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Now dodge it. Turn your guard off with X.",
         "objective_start": "dodge",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "When you see the attack coming, dash out.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "narration",
@@ -1038,13 +1150,15 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "You took that on your guard. This drill is about dodging. Guard off.",
-        "when": "dodge_failed_guarded"
+        "when": "dodge_failed_guarded",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "You saw it, so why'd you get hit? Move the moment you see the tell.",
-        "when": "dodge_failed_hit"
+        "when": "dodge_failed_hit",
+        "portrait": "contempt"
       },
       {
         "kind": "dialogue",
@@ -1056,31 +1170,36 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "If it's fast, get out early. Decide whether to block or dodge before it comes.",
-        "when": "dodge_failed_first"
+        "when": "dodge_failed_first",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Again? Focus.",
-        "when": "dodge_failed_again"
+        "when": "dodge_failed_again",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Again.",
         "when": "dodge_failed",
-        "objective_retry": "dodge"
+        "objective_retry": "dodge",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Good. You read that attack properly.",
-        "when": "dodge_first_try"
+        "when": "dodge_first_try",
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Dodge what you can. The guard is insurance, not the answer."
+        "text": "Dodge what you can. The guard is insurance, not the answer.",
+        "portrait": "explain"
       },
       {
         "kind": "cue",
@@ -1094,19 +1213,22 @@
         "unlock": [
           "counter"
         ],
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Swap weapons the instant the attack lands. Get the timing right and you hit back.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Land it, and their stance collapses in one go.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "smirk"
       },
       {
         "kind": "narration",
@@ -1116,25 +1238,29 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Good. That's a counter."
+        "text": "Good. That's a counter.",
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "I'm resetting the drone. This time, wear it down until it breaks."
+        "text": "I'm resetting the drone. This time, wear it down until it breaks.",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Keep up the pressure, and eventually its stabilization will give way.",
         "objective_start": "break",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Just blocking won't break anything. Keep pushing.",
-        "display": "auto"
+        "display": "auto",
+        "portrait": "stern"
       },
       {
         "kind": "narration",
@@ -1149,7 +1275,8 @@
         "unlock": [
           "assault"
         ],
-        "display": "auto"
+        "display": "auto",
+        "portrait": "shout"
       },
       {
         "kind": "narration",
@@ -1159,17 +1286,20 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Good. That's it."
+        "text": "Good. That's it.",
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "There are two ways to break them: wear them down, or hit back."
+        "text": "There are two ways to break them: wear them down, or hit back.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Openings like that don't last. Don't waste them."
+        "text": "Openings like that don't last. Don't waste them.",
+        "portrait": "stern"
       },
       {
         "kind": "narration",
@@ -1178,12 +1308,14 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "That's it for the basics."
+        "text": "That's it for the basics.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Next comes your final evaluation."
+        "text": "Next comes your final evaluation.",
+        "portrait": "stern"
       }
     ]
   }

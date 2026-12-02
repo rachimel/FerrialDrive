@@ -608,7 +608,7 @@ class GameApplication(EncounterApplication):
         adv = AdvApplication(language, scene=self._training_scene(AdvBeat("narration", "…"), language),
                              scenes=self.campaign.scenes, save_dir=self.adv_save_dir, mute=self.mute,
                              preferences=self.game_settings.adv, colors=adv_colors(self.hud.ui_theme),
-                             voice_gain=self.game_settings.channel_gain("voice"))
+                             voice_gain=self.game_settings.channel_gain("voice"), carry_portrait=True, comm_portrait=True)
         try:
             adv.enter()
         except BaseException:
@@ -793,6 +793,8 @@ class GameApplication(EncounterApplication):
                 self._update_camera_tour(delta_seconds)
             if mode in ("adv", "auto", "brief", "focus"):
                 self.training_adv.update(delta_seconds)
+            elif mode == "wait":
+                self.training_adv.idle_comm(delta_seconds)
             if run.director.blocking and self.training_adv.finished:
                 self._training_adv_beat = None
                 run.advance()
@@ -1154,10 +1156,15 @@ class GameApplication(EncounterApplication):
         super().draw()
         if self.training is not None:
             mode = self.training.director.step.mode
+            # 일시정지·설정 화면 위에는 인물을 겹치지 않는다.
+            portrait = not (self.paused or self.hud.pause.opacity > 0 or self.hud.graphics_settings.opened)
             if mode in ("adv", "brief"):
-                self.training_adv.draw_overlay()
+                self.training_adv.draw_overlay(portrait=portrait)
             elif mode in ("auto", "focus"):
-                self.training_adv.draw_overlay(shade=TRAINING_AUTO_SHADE, advance_hint=False)
+                self.training_adv.draw_overlay(shade=TRAINING_AUTO_SHADE, advance_hint=False,
+                                               compact_portrait=True, portrait=portrait)
+            elif mode == "wait" and portrait:
+                self.training_adv.draw_comm()
 
     def perform_hud_action(self, action):
         if self.training is not None:

@@ -13,7 +13,7 @@ import sysconfig
 ROOT = Path(__file__).resolve().parents[1]
 SUPPORTED_PYTHON = (3, 13)
 # 설치 뒤 불러와 확인할 모듈
-REQUIRED_MODULES = ("pico2d", "sdl2", "OpenGL", "PIL", "numpy", "numba", "llvmlite", "orjson")
+REQUIRED_MODULES = ("pico2d", "sdl2", "OpenGL", "PIL", "numpy", "numba", "llvmlite", "orjson", "live2d")
 AUDIO_LIBRARY = {"win32": "fdrive_audio.dll", "darwin": "libfdrive_audio.dylib"}.get(
     sys.platform, "libfdrive_audio.so")
 # (자동화 경로, 설명, 산출물, 없을 때의 영향)

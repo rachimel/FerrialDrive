@@ -14,7 +14,8 @@ from automate import setup_env
 
 # import 이름 → 배포 패키지 이름
 DISTRIBUTIONS = {"pico2d": "pico2d", "sdl2": "pysdl2", "OpenGL": "pyopengl", "PIL": "pillow", "numpy": "numpy",
-                 "numba": "numba", "llvmlite": "llvmlite", "orjson": "orjson"}
+                 "numba": "numba", "llvmlite": "llvmlite", "orjson": "orjson",
+                 "live2d": "live2d-py"}
 # RenderDoc 안에서만 실행하는 진단 모듈
 HOST_PROVIDED = {"renderdoc"}
 # 저장소 안의 최상위 폴더

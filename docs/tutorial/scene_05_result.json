@@ -39,7 +39,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "그래. 끝났어."
+        "text": "그래. 끝났어.",
+        "portrait": "neutral"
       },
       {
         "kind": "narration",
@@ -53,7 +54,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "잠깐. 기록 좀 보자."
+        "text": "잠깐. 기록 좀 보자.",
+        "portrait": "explain"
       },
       {
         "kind": "narration",
@@ -62,12 +64,14 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "……흠."
+        "text": "……흠.",
+        "portrait": "sigh"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "양호. 합격이다."
+        "text": "양호. 합격이다.",
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
@@ -77,12 +81,14 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "뭘 그렇게 안도해?"
+        "text": "뭘 그렇게 안도해?",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "이제 겨우 기초평가 통과한 거야."
+        "text": "이제 겨우 기초평가 통과한 거야.",
+        "portrait": "cold"
       },
       {
         "kind": "narration",
@@ -92,13 +98,15 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "근데 움직임이 꽤 거칠더라.",
-        "when": "simulation_many_hits"
+        "when": "simulation_many_hits",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "피할 수 있었던 공격도 그냥 맞아 버리고.",
-        "when": "simulation_many_hits"
+        "when": "simulation_many_hits",
+        "portrait": "pout"
       },
       {
         "kind": "dialogue",
@@ -110,25 +118,29 @@
         "kind": "dialogue",
         "speaker": "로제",
         "text": "기체만 믿고 버티는 것도 정도가 있지.",
-        "when": "simulation_many_hits"
+        "when": "simulation_many_hits",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "기체가 멀쩡하다고 안에 탄 사람까지 멀쩡할 거라고 생각해?",
-        "when": "simulation_many_hits"
+        "when": "simulation_many_hits",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "회피기동은 나쁘지 않았어.",
-        "when": "simulation_few_hits"
+        "when": "simulation_few_hits",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
         "text": "그 정도로 움직일 줄 알면 적어도 가만히 서서 얻어맞진 않겠네.",
-        "when": "simulation_few_hits"
+        "when": "simulation_few_hits",
+        "portrait": "smile"
       },
       {
         "kind": "narration",
@@ -137,27 +149,32 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "잘 들어."
+        "text": "잘 들어.",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "이 기체에는 조종사를 보호하기 위한 장비가 잔뜩 들어가 있어."
+        "text": "이 기체에는 조종사를 보호하기 위한 장비가 잔뜩 들어가 있어.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "그렇다고 네 목숨까지 보장해 주는 건 아니야."
+        "text": "그렇다고 네 목숨까지 보장해 주는 건 아니야.",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "기체는 부서져도 고치면 돼."
+        "text": "기체는 부서져도 고치면 돼.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "근데 넌 죽으면 끝이야."
+        "text": "근데 넌 죽으면 끝이야.",
+        "portrait": "stern"
       },
       {
         "kind": "narration",
@@ -166,7 +183,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "알아들었어?"
+        "text": "알아들었어?",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -176,7 +194,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "그럼 됐어."
+        "text": "그럼 됐어.",
+        "portrait": "smile"
       }
     ],
     "en": [
@@ -206,7 +225,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Yeah. That's it."
+        "text": "Yeah. That's it.",
+        "portrait": "neutral"
       },
       {
         "kind": "narration",
@@ -220,7 +240,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Hold on. Let me see the record."
+        "text": "Hold on. Let me see the record.",
+        "portrait": "explain"
       },
       {
         "kind": "narration",
@@ -229,12 +250,14 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "...Hmm."
+        "text": "...Hmm.",
+        "portrait": "sigh"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Acceptable. You pass."
+        "text": "Acceptable. You pass.",
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
@@ -244,12 +267,14 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "What's with the relief?"
+        "text": "What's with the relief?",
+        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "You've only passed the basic evaluation."
+        "text": "You've only passed the basic evaluation.",
+        "portrait": "cold"
       },
       {
         "kind": "narration",
@@ -259,13 +284,15 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Your movement was pretty rough, though.",
-        "when": "simulation_many_hits"
+        "when": "simulation_many_hits",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "You took hits you could've easily avoided.",
-        "when": "simulation_many_hits"
+        "when": "simulation_many_hits",
+        "portrait": "pout"
       },
       {
         "kind": "dialogue",
@@ -277,25 +304,29 @@
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "There's a limit to how much you can rely on the armor.",
-        "when": "simulation_many_hits"
+        "when": "simulation_many_hits",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "You think you'll come out fine just because the machine's still in one piece?",
-        "when": "simulation_many_hits"
+        "when": "simulation_many_hits",
+        "portrait": "glare"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Your evasive maneuvers weren't bad.",
-        "when": "simulation_few_hits"
+        "when": "simulation_few_hits",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "At least you know better than to stand there and let yourself get shot.",
-        "when": "simulation_few_hits"
+        "when": "simulation_few_hits",
+        "portrait": "smile"
       },
       {
         "kind": "narration",
@@ -304,27 +335,32 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Listen carefully."
+        "text": "Listen carefully.",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "This machine is loaded with systems designed to keep its pilot alive."
+        "text": "This machine is loaded with systems designed to keep its pilot alive.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "That doesn't mean your life is guaranteed."
+        "text": "That doesn't mean your life is guaranteed.",
+        "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "If a machine breaks, we can fix it."
+        "text": "If a machine breaks, we can fix it.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "But if you die, that's it."
+        "text": "But if you die, that's it.",
+        "portrait": "stern"
       },
       {
         "kind": "narration",
@@ -333,7 +369,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Understand?"
+        "text": "Understand?",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -343,7 +380,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Good."
+        "text": "Good.",
+        "portrait": "smile"
       }
     ]
   }

@@ -31,8 +31,8 @@ FAILED_TITLE = {"ko": "불합격\n체크포인트부터 다시 시작한다.", "
 class ReactionKind:
     anger: int
     cooldown_seconds: float
-    tiers: tuple  # 단계마다 (화자, 대사) 목록. 반복할수록 다음 단계, 마지막 단계는 반복한다.
-    game_over: tuple  # 이 반응으로 불합격할 때의 (화자, 대사) 목록
+    tiers: tuple  # 단계마다 (화자, 대사, 분위기) 목록. 반복할수록 다음 단계, 마지막 단계는 반복한다.
+    game_over: tuple  # 이 반응으로 불합격할 때의 (화자, 대사, 분위기) 목록
 
 
 @dataclass(frozen=True)
@@ -52,7 +52,7 @@ class ReactionConfig:
     praise_seconds: dict  # 목표 id → 이 시간 안에 끝내면 칭찬
     praise_anger: int
     praise_tiers: tuple
-    game_over: tuple  # 모든 불합격에 이어 붙는 (화자, 대사) 목록
+    game_over: tuple  # 모든 불합격에 이어 붙는 (화자, 대사, 분위기) 목록
     rebellion_grades: tuple  # (약간 기준, 심함 기준)
 
 
@@ -65,7 +65,7 @@ def _lines(rows, language, label):
         speaker = row.get("speaker", {}).get(language)
         if not (isinstance(text, str) and text.strip() and isinstance(speaker, str) and speaker.strip()):
             raise ValueError(f"반응 대사에 {language} 화자·문장이 필요하다: {label}")
-        result.append((speaker, text))
+        result.append((speaker, text, row.get("portrait", "")))
     return tuple(result)
 
 
@@ -255,5 +255,6 @@ class TrainingReactions:
 
     @staticmethod
     def _beats(lines, display):
-        return tuple(AdvBeat("dialogue", text, speaker=speaker, display=display, pause=display == "adv" or None)
-                     for speaker, text in lines)
+        return tuple(AdvBeat("dialogue", text, speaker=speaker, display=display, pause=display == "adv" or None,
+                             portrait=portrait)
+                     for speaker, text, portrait in lines)
