@@ -15,6 +15,7 @@ Pico2D가 설치된 Python으로 실행하거나 Unit Test Runner에서 파일�
 | [`rose_physics_preview_test.py`](../docs/tool-usage/portrait_editor.md#로제-머리-물리-미리보기) | 로제 Live2D 머리 물리 끔·켬 비교, 로컬 샘플·live2d-py 환경 필요 |
 | [`rose_pose_preview_test.py`](../docs/tool-usage/portrait_editor.md#로제-포즈-미리보기) | 로제 Live2D 포즈 전환·상의 교체 재생, 로컬 모델·live2d-py 환경 필요 |
 | `texture_compression_test.py` | 텍스처 압축·화질·저장량 비교 |
+| [`loading_boot_test.py`](../docs/unit-tests/loading_boot.md) | 교전 로딩화면의 입장·렌더 스레드 로딩·격자 퇴장 |
 | `massive_energy_particle_stress.py` | GPU 입자 부하·단계별 시간 비교 |
 
 ~~~text
