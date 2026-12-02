@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [로제 Live2D 연결](2026-12-02-rose-live2d.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261202-rose-live2d:scope]], U1~U4의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261202-rose-live2d:U1-U4]], 구현상 판단의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261202-rose-live2d:implementation]], I2의 원인 [[FDLOG_MISSING_CAUSE:FDLOG-20261202-rose-live2d:I2]]. 검색 단서: “튜토리얼에 로제 Live2D”, “홀로그램 효과 넣어볼래”, “비율 왜곡된거 같은데”.
 - [게임 설정의 연출 탭](2026-12-02-effect-settings.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261202-effect-settings:scope]]. 검색 단서: “연출 설정 같은거 조절할 수 있게”.
 - [현행 문서의 진행 흐름 최신화](2026-12-02-doc-refresh.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261202-doc-refresh:scope]]. 검색 단서: “전반적인 문서들이 최신화가 안되어있다고함”.
 - [검 일반 공격의 적 앞 정지](2026-12-02-sword-approach-stop.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261202-sword-approach-stop:scope]], I1의 원인 [[FDLOG_MISSING_CAUSE:FDLOG-20261202-sword-approach-stop:I1]]. 검색 단서: “검은 단일 공격이 힘드네”.

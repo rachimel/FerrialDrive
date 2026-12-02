@@ -37,7 +37,7 @@
 
 ## 로제 포즈 미리보기
 
-팔짱과 한 손 허리 포즈 8개를 전환 곡선과 머리 물리로 재생하는 독립 테스트다. 재사용 부분은 `Tools/portrait_editor/rose_pose_motion.py`(창·Live2D를 import하지 않는 전환 동작, 화면 맞춤)와 `Tools/portrait_editor/rose_pose_values.json`(포즈 값), 실행부는 `tests/rose_pose_preview_test.py`다. 본편에는 연결하지 않았다.
+팔짱과 한 손 허리 포즈 8개를 전환 곡선과 머리 물리로 재생하는 독립 테스트다. 재사용 부분은 `Tools/portrait_editor/rose_pose_motion.py`(창·Live2D를 import하지 않는 전환 동작, 화면 맞춤)와 `Tools/portrait_editor/rose_pose_values.json`(포즈 값), 실행부는 `tests/rose_pose_preview_test.py`다. 본편의 [인물 스탠딩](../tutorial/README.md#인물-스탠딩과-통신창)은 같은 전환 동작과 포즈 값을 재사용한다.
 
 ```powershell
 .\.venv-capability-test\Scripts\python.exe tests\rose_pose_preview_test.py

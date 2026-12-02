@@ -39,6 +39,8 @@ class AdvBeat:
     camera_focus: str = ""
     # 맵 훈련에서 이 항목 동안 교전 시간을 멈출지. 생략하면 제목 카드만 멈추고 나머지 대사는 조작만 막는다.
     pause: bool | None = None
+    # 인물 스탠딩의 분위기 이름 또는 hide. 비우면 화자와 항목 종류로 정한다.
+    portrait: str = ""
 
 
 @dataclass(frozen=True)
@@ -120,7 +122,7 @@ class AdvScene:
                 or beat.display not in ADV_BEAT_DISPLAYS
                 or any(not isinstance(value, str) or (value and not re.fullmatch(r"[a-z0-9_]+", value))
                        for value in (beat.objective_start, beat.objective_wait, beat.objective_retry,
-                                     beat.checkpoint, beat.camera_focus))
+                                     beat.checkpoint, beat.camera_focus, beat.portrait))
                 or type(beat.unlock) is not tuple or not set(beat.unlock) <= set(TRAINING_UNLOCKS)
                 or (beat.camera_focus and beat.display != "auto")
                 or beat.pause not in (None, True, False)

@@ -30,6 +30,7 @@ from ferrial_drive.ui.adv_tv_effect import (
 )
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.ui.pico_renderer import PicoRenderer
+from ferrial_drive.ui.portrait_state import PortraitConfig, PortraitState
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,6 +38,7 @@ SCENE_PATH = ROOT / "docs" / "tutorial" / "scene_00.json"
 SAVE_DIR = ROOT / "data" / "local" / "adv" / "scene_00"
 OPENING_ART_DIR = ROOT / "data" / "runtime" / "adv"
 FONT_PATH = ROOT / "data" / "fonts" / "SUITE-otf" / "SUITE-Regular.otf"
+PORTRAIT_CONFIG_PATH = ROOT / "game" / "rose_portrait.json"
 DIALOGUE_FONTS = {
     "suite": DialogueFont(ADV_DIALOGUE_FONTS["suite"], FontFace(FONT_PATH),
                           FontFace(FONT_PATH.with_name("SUITE-ExtraBold.otf"))),
@@ -99,7 +101,16 @@ class AdvApplication:
     render_driver = "opengl"
 
     def __init__(self, language=None, *, save_dir=SAVE_DIR, mute=False, scene=None, scenes=None,
-                 preferences=None, open_settings=None, preview=False, colors=None, voice_gain=1.0):
+                 preferences=None, open_settings=None, preview=False, colors=None, voice_gain=1.0,
+                 carry_portrait=False, comm_portrait=False):
+        # 항목 하나짜리 장면을 이어 바꾸는 호출자(맵 훈련)는 직전 스탠딩 상태를 넘겨받는다.
+        self.carry_portrait = carry_portrait
+        # 장면 전체가 통신인 호출자(맵 훈련)는 모든 스탠딩을 홀로그램으로 표시한다.
+        self.comm_portrait = comm_portrait
+        self.portrait_visible = True
+        self.portrait = self.portrait_config = None
+        self.portrait_state = PortraitState()
+        self.portrait_layout = "standing"
         self._use_colors(colors)
         self.voice_gain = voice_gain
         self.scene = scene if scene is not None else AdvScene.load(SCENE_PATH)
@@ -161,6 +172,7 @@ class AdvApplication:
         self._create_gradient()
         if not self.preview:
             self.menu_icons = AdvMenuIcons(self.renderer)
+            self._create_portrait()
         self._apply_dialogue_style(AdvDialogueStyle())
         audio_unavailable = False
         if not self.mute:
@@ -181,7 +193,32 @@ class AdvApplication:
         if audio_unavailable:
             self._show_notice("오디오 장치를 열 수 없다.", "Could not open the audio device.")
 
+    def _create_portrait(self):
+        """로제 스탠딩을 연다. 모델이나 모듈이 없는 환경에서는 대사만 표시한다."""
+        try:
+            from ferrial_drive.rendering.live2d_portrait import Live2DPortrait
+
+            self.portrait_config = PortraitConfig.load(PORTRAIT_CONFIG_PATH, ROOT)
+            self.portrait = Live2DPortrait(self.renderer.pico, self.portrait_config)
+        except (ImportError, OSError, ValueError, KeyError, RuntimeError) as error:
+            print(f"Live2D 스탠딩 없이 진행한다: {error}")
+            self.portrait = None
+
+    def _close_portrait(self):
+        if self.portrait is not None:
+            portrait, self.portrait = self.portrait, None
+            portrait.close()
+
+    def _show_portrait(self):
+        if self.portrait is None or self.playback is None or self.playback.current is None:
+            return
+        previous = self.portrait_state if self.carry_portrait else PortraitState()
+        self.portrait_state = self.portrait_config.resolve(
+            self.playback.beats[:self.playback.position + 1], previous)
+        self.portrait.show(self.portrait_state)
+
     def exit(self):
+        self._close_portrait()
         if self.opening_background is not None:
             self.opening_background.close()
             self.opening_background = None
@@ -416,6 +453,7 @@ class AdvApplication:
         if self.title_card is not None and complete:
             self.title_card.finish_typing()
         self.advance_hint_seconds = 0.0
+        self._show_portrait()
 
     @property
     def _text_complete(self):
@@ -499,6 +537,8 @@ class AdvApplication:
         self.notice_seconds = max(0, self.notice_seconds - delta_seconds)
         if self.overlay or self.playback is None:
             return
+        if self.portrait is not None:
+            self.portrait.update(delta_seconds)
         if self.opening_background is not None:
             was_opening = self.opening_active
             self.opening_elapsed_seconds += delta_seconds
@@ -892,11 +932,12 @@ class AdvApplication:
                 alpha = round(255 * (1 - self.dialogue_style.transparency_percent / 100))
                 self.renderer.pico.SDL_SetTextureAlphaMod(self.gradient, alpha)
 
-    def draw_overlay(self, *, shade=1.0, advance_hint=True):
+    def draw_overlay(self, *, shade=1.0, advance_hint=True, compact_portrait=False, portrait=True):
         """교전 화면 위에 대화창만 그린다. 화면 지우기·배경·하단 메뉴는 그리지 않는다.
 
         `shade`는 대화창 배경 그라데이션 진하기에 곱하는 0~1 배율이다. 교전이 계속되는 동안 옅게 한다.
         `advance_hint`를 끄면 클릭해서 넘기라는 화살표를 그리지 않는다.
+        `compact_portrait`는 교전이 보이도록 인물을 작은 상반신 배치로 그린다. `portrait`를 끄면 인물을 숨긴다.
         """
         if not 0 <= shade <= 1:
             raise ValueError("대화창 배경 진하기 배율은 0~1이어야 한다.")
@@ -905,10 +946,13 @@ class AdvApplication:
         if shade != 1:
             pico.SDL_SetTextureAlphaMod(self.gradient, round(alpha * shade))
         self.show_advance_hint = advance_hint
+        self.portrait_layout = "compact" if compact_portrait else "standing"
+        self.portrait_visible = portrait
         try:
             self._draw_scene(overlay=True)
         finally:
             self.show_advance_hint = True
+            self.portrait_layout, self.portrait_visible = "standing", True
             if shade != 1:
                 pico.SDL_SetTextureAlphaMod(self.gradient, alpha)
 
@@ -976,6 +1020,8 @@ class AdvApplication:
                 return
         elif show_scene_backdrop:
             self.scene_backdrop.draw(renderer, self.window_size, OPENING_FADE_SECONDS)
+        if viewport is None:
+            self._draw_portrait()
         with renderer.clip(viewport) if viewport else nullcontext():
             pico = renderer.pico
             left, top = point(0, GRADIENT_TOP_PIXELS)
@@ -987,6 +1033,55 @@ class AdvApplication:
                 draw_title_card(renderer, self.title_card, point(0, 0))
             else:
                 self._draw_lines(beat, text, point)
+
+    def idle_comm(self, delta_seconds):
+        """대사가 없는 동안 통신창의 인물을 기본 분위기로 유지한다."""
+        if self.portrait is None or not self.portrait_config.comm_persist:
+            return
+        if self.portrait_state.visible:
+            self.portrait.show(replace(self.portrait_state, mood=self.portrait_config.default_mood))
+        self.portrait.update(delta_seconds)
+
+    def draw_comm(self):
+        """대화창 없이 통신창만 그린다."""
+        if self.portrait is not None and self.portrait_config.comm_persist:
+            self.portrait_layout = "compact"
+            try:
+                self._draw_portrait()
+            finally:
+                self.portrait_layout = "standing"
+
+    def _draw_portrait(self):
+        if self.portrait is None or not self.portrait_visible:
+            return
+        config = self.portrait_config
+        layout = config.layouts[self.portrait_layout]
+        beat = self.playback.current if self.playback is not None else None
+        hologram = self.comm_portrait or (beat is not None and beat.speaker in config.comm_speakers)
+        opacity = self.portrait.opacity
+        framed = bool(layout.panel_color) and opacity > 0
+        if framed:
+            self.renderer.rect(Rect(*layout.rect_px), layout.panel_color, layout.panel_opacity * opacity)
+        self.renderer.flush_batch()
+        try:
+            self.portrait.draw(self.portrait_layout, hologram=hologram)
+        except (OSError, RuntimeError) as error:
+            print(f"Live2D 스탠딩을 끈다: {error}")
+            self._close_portrait()
+            return
+        if framed and hologram:
+            self._draw_comm_frame(layout.rect_px, config.hologram_tint, opacity)
+
+    def _draw_comm_frame(self, rect_px, color, opacity):
+        """통신창의 얇은 테두리와 모서리 표시."""
+        x, y, width, height = rect_px
+        for edge in ((x, y, width, 1), (x, y + height - 1, width, 1), (x, y, 1, height), (x + width - 1, y, 1, height)):
+            self.renderer.rect(Rect(*edge), color, 0.35 * opacity)
+        for corner_x, step_x in ((x, 1), (x + width, -1)):
+            for corner_y, step_y in ((y, 1), (y + height, -1)):
+                for wide, tall in ((28, 3), (3, 28)):
+                    self.renderer.rect(Rect(min(corner_x, corner_x + wide * step_x),
+                                            min(corner_y, corner_y + tall * step_y), wide, tall), color, 0.9 * opacity)
 
     def _draw_lines(self, beat, text, point):
         renderer = self.renderer

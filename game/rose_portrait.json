@@ -1,0 +1,30 @@
+{
+  "model": "data/source/rose_live2d/rose_parts_20261127/cubism_sample_20261130_v042_pose/RoseSample.model3.json",
+  "speakers": ["로제", "로제(통신)", "여성", "Rose", "Rose (Comms)", "Woman"],
+  "hidden_speakers": ["여성의 목소리", "로제(멀리서)", "Woman's Voice", "Rose (in the distance)"],
+  "default_mood": "neutral",
+  "comm_speakers": ["로제(통신)", "Rose (Comms)"],
+  "comm_persist": true,
+  "hologram": {"tint": "#6FD8FF", "tint_strength": 0.55},
+  "fade_seconds": 0.25,
+  "model_fps": 24,
+  "layouts": {
+    "standing": {"rect_px": [1080, 24, 820, 1056], "visible_ratio": 0.6, "top_margin": 0.02},
+    "compact": {"rect_px": [200, 488, 220, 260], "visible_ratio": 0.27, "top_margin": 0.03,
+                "face_anchor": [0.5, 0.52], "panel_color": "#061520", "panel_opacity": 0.72}
+  },
+  "moods": {
+    "neutral": {"pose": "neutral", "values": {}},
+    "explain": {"pose": "tilt", "values": {"ParamAngleZ": 12, "ParamBodyAngleZ": 6}},
+    "stern": {"pose": "upright", "values": {"ParamBrowLY": -0.45, "ParamBrowRY": -0.45}},
+    "cold": {"pose": "neutral", "values": {"ParamRoseContempt": 1, "ParamEyeLOpen": 0.72, "ParamEyeROpen": 0.72, "ParamAngleZ": -5}},
+    "contempt": {"pose": "look_down_on", "values": {}},
+    "glare": {"pose": "glare", "values": {"ParamRoseContempt": 0.5, "ParamEyeLOpen": 0.62, "ParamEyeROpen": 0.62, "ParamEyeBallY": 0.65, "ParamEyeBallForm": -0.6, "ParamAngleY": -24}},
+    "shout": {"pose": "upright", "values": {"ParamRoseAngry": 1, "ParamRoseContempt": 0.75, "ParamEyeLOpen": 1, "ParamEyeROpen": 1, "ParamEyeBallForm": -1, "ParamBrowLY": -1, "ParamBrowRY": -1, "ParamAngleZ": -8, "ParamAngleY": -16, "ParamBodyAngleY": -9}},
+    "sigh": {"pose": "sigh", "values": {}},
+    "pout": {"pose": "look_away", "values": {"ParamEyeLOpen": 0.55, "ParamEyeROpen": 0.55, "ParamEyeBallX": -1, "ParamAngleY": -12}},
+    "surprised": {"pose": "neutral", "values": {"ParamBrowLY": 1, "ParamBrowRY": 1, "ParamEyeBallForm": -1, "ParamAngleY": 14, "ParamAngleZ": 4, "ParamBodyAngleY": 7}},
+    "smile": {"pose": "soft_smile", "values": {}},
+    "smirk": {"pose": "soft_smile", "values": {"ParamRoseSmile": 0, "ParamRoseContempt": 1, "ParamEyeLOpen": 0.78, "ParamEyeROpen": 0.78, "ParamAngleY": 8, "ParamAngleZ": -9}}
+  }
+}
