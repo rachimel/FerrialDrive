@@ -1,5 +1,6 @@
 """HUD 항목 원본(legacy_target_sync)과 배열 원본의 HUD 표적 좌표가 같은 진행에서 일치하는지 창 없이 검사한다."""
 
+from dataclasses import replace
 from pathlib import Path
 import unittest
 
@@ -116,6 +117,34 @@ class TargetSourceParityTests(unittest.TestCase):
         for app in apps:
             self.assertFalse(app.encounter.enemies.storage.views and any(e.alive for e in app.encounter.enemies.values()))
             self.assertEqual(app.sword_targets, [])
+
+    def test_geometry_replacement_and_reset(self):
+        """형상 변경·같은 ID 교체·부활·리셋 뒤에도 두 경로의 좌표가 같다."""
+        apps = self.make_app(LegacyTargetApplication, 40), self.make_app(EncounterApplication, 40)
+        keys = list(apps[0].encounter.enemies)
+
+        def reshape(app):
+            enemy = app.encounter.enemies[keys[0]]
+            enemy.profile = replace(enemy.profile, height_pixels=enemy.profile.height_pixels + 7)
+            app.enemy_sprite_bounds[enemy.profile.kind] = (-80, -120, 160, 200)
+        self.run_pair(apps, "형상 변경", reshape)
+
+        def swap(app):
+            enemies = app.encounter.enemies
+            enemies[keys[1]] = replace(enemies[keys[1]].__deepcopy__({}), position_m=Vec2(5, 5))
+        self.run_pair(apps, "같은 ID 교체", swap)
+
+        def zoom(app):
+            app.enemy_sprite_scale *= 1.25
+        self.run_pair(apps, "스프라이트 배율", zoom)
+
+        def reset(app):
+            app.encounter.reset()
+            app.hud.enemies.clear()
+            app.hud.target_columns and app.hud.target_columns.invalidate()
+        self.run_pair(apps, "교전 리셋", reset)
+        self.run_pair(apps, "리셋 뒤 진행", lambda app: None, 30)
+        self.assertEqual(len(apps[1].hud.enemies), 40)
 
 
 if __name__ == "__main__":

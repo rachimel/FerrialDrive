@@ -3,15 +3,13 @@
 from contextlib import contextmanager
 from dataclasses import replace
 from math import hypot
-import os
 from pathlib import Path
 import unittest
-from unittest.mock import patch
 
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.ui.movement_hud import MovementHud
-from ferrial_drive.ui.target_columns import create_target_columns
+from ferrial_drive.ui.target_entries import TargetEntries
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,9 +20,8 @@ class TargetColumnTests(unittest.TestCase):
         app = EncounterApplication(ROOT / "samples/sword_movement/movement_config.json",
             encounter_path=ROOT / "samples/combat_test_v1_5/encounter.json",
             enemy_count=count, enemy_spacing_m=4, demo=True, mute=True)
-        with patch.dict(os.environ, {"FDRIVE_TARGET_BACKEND": "columns"}):
-            app.hud = app.hud_type(ROOT / "samples/ui_unit_test_v2/ui_config.json",
-                                  ROOT / "samples/ui_unit_test_v2/hud_sample.json")
+        app.hud = app.hud_type(ROOT / "samples/ui_unit_test_v2/ui_config.json",
+                               ROOT / "samples/ui_unit_test_v2/hud_sample.json")
         app.hud.enemies = {}
         app.controller.health = app.hud.state.hud.player_health
         app.bind_hud_world()
@@ -60,17 +57,42 @@ class TargetColumnTests(unittest.TestCase):
             counts.append((len(found[0]), len(found[1])))
         return counts[1]
 
-    def test_default_backend_is_columns(self):
-        with patch.dict(os.environ):
-            os.environ.pop("FDRIVE_TARGET_BACKEND", None)
-            self.assertIsNotNone(create_target_columns())
+    def test_hud_always_owns_columns(self):
+        app = self.make_app(5)
+        self.assertIsNotNone(app.hud.target_columns)
+        self.assertTrue(all("position" not in entry for entry in app.hud.enemies.values()))
 
-    def test_backend_selection(self):
-        for value, expected in (("dict", False), ("columns", True)):
-            with patch.dict(os.environ, {"FDRIVE_TARGET_BACKEND": value}):
-                self.assertEqual(create_target_columns() is not None, expected)
-        with patch.dict(os.environ, {"FDRIVE_TARGET_BACKEND": "cpp"}), self.assertRaises(ValueError):
-            create_target_columns()
+    def test_retired_target_keeps_last_coordinates_without_entry_write(self):
+        app = self.make_app(30)
+        hud = app.hud
+        hud.enemies = TargetEntries()
+        app.bind_hud_world()
+        key = next(iter(hud.enemies))
+
+        def read():
+            return (hud.target_position(key), hud.target_anchor(key), hud.target_bounds(key),
+                    hud.target_position_m(key))
+
+        hud.damage_targets([(key, 10**9)])
+        app.encounter.damage_enemy(key, 10**9)
+        last = None
+        for _ in range(300):
+            app.sync_encounter_health()
+            app.encounter.advance(1 / 60, app.controller.position_m, app.controller.position_m)
+            app.bind_hud_world()
+            if key in hud.enemies.keys():
+                last = read()
+            app.retire_defeated_enemies()
+            if key in hud.enemies.retired:
+                break
+        self.assertIn(key, hud.enemies.retired)
+        self.assertIsNotNone(last)
+        self.assertEqual(read(), last)
+        self.assertNotIn("position", hud.enemies.retired[key])
+        self.assertNotIn("world_bounds", hud.enemies.retired[key])
+        # 같은 ID의 새 항목은 보관 좌표를 물려받지 않는다.
+        entry = hud.enemies.retired[key]
+        self.assertIsNone(hud.target_columns.read(key, dict(entry), ("x",)))
 
     def test_movement_health_defeat_and_replacement(self):
         app = self.make_app(200)
