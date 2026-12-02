@@ -149,7 +149,7 @@ python tests/sword_movement_test.py --demo
 - `ferrial_drive/combat/movement_application.py`: 창에 전달된 입력·이동·공격·표적 명중과 공유 카메라 연결.
 - `ferrial_drive/ui/movement_hud.py`: 훈련장 상태와 시연용 HUD 연결.
 - `ferrial_drive/ui/preview.py`: 시연 상태 조작·UI 효과 갱신과 표시.
-- 표적 좌표를 읽는 코드는 HUD의 `target_position`·`target_anchor`·`target_bounds`·`target_position_m`을 사용한다. 기본 `columns` 경로의 교전 표적은 `TargetColumns`가 좌표 원본이라 HUD 항목에 좌표가 없다. 사망 연출 중에는 배열이 마지막 좌표를 유지하고, 퇴장할 때 항목에 한 번 기록한다. 훈련 표적·시연 HUD·`dict` 대조 경로는 항목이 원본이다.
+- 표적 좌표를 읽는 코드는 HUD의 `target_position`·`target_anchor`·`target_bounds`·`target_position_m`을 사용한다. 교전 표적은 `TargetColumns`가 좌표 원본이라 HUD 항목에 좌표가 없다. 사망 연출 중에는 배열이 마지막 좌표를 유지하고, 퇴장하면 배열이 `retired`에 마지막 좌표를 보관해 ID 조회가 계속 읽는다(항목에는 쓰지 않는다). 훈련 표적·시연 HUD는 항목이 원본이다. 항목에 좌표를 쓰는 기준 구현은 `tests/automated/legacy_target_sync.py`다.
 - `ferrial_drive/ui/hud_state.py`·`hud_view.py`·`hud_renderer.py`: 본편과 훈련장이 공유하는 HUD 상태·배치·렌더링.
 - `samples/sword_movement/`: 이동 설정과 재현 입력.
 - `samples/ui_unit_test_v2/`: HUD 설정·시연 상태·폰트 연결.
