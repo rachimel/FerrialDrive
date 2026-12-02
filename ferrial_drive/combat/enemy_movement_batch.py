@@ -24,8 +24,32 @@ register_jitable(_segment_circle_fraction)
 
 # 장애물이 없는 교전장에서는 플레이어를 원점으로 한 방향장을 평행 이동해 재사용한다.
 FLOW_CELL_M = 8.
-# 먼 셀이 같은 버킷에 섞이는 방문을 줄인다.
-GRID_BUCKETS_PER_BODY = 16
+# 분리 격자 셀 수의 상한. 셀은 교전 구역 전체를 덮으므로 구역이 넓고 적이 적으면 셀이 적 수에 비해 많아진다.
+# 셀 하나는 8바이트라 기본 상한 65536칸은 512KiB이고, 한 갱신마다 전체를 비우므로 이 비용을 작게 묶는다.
+# 적이 많으면 적 수에 비례해 늘려 셀당 적 수가 1 아래로 유지되게 한다.
+MIN_GRID_CELLS = 1 << 16
+MAX_GRID_CELLS_PER_BODY = 64
+
+
+def grid_layout(bounds, base_cell_size, count):
+    """교전 구역 `bounds`를 덮는 조밀 격자 배치 (x0, y0, 셀 크기 m, 가로 칸 수, 세로 칸 수).
+
+    셀 크기는 몸체 최대 지름(`base_cell_size`)이다. 충돌 가능한 두 몸체는 축마다 이 거리보다 가깝기 때문에
+    3x3 칸 조회에 항상 들어온다. 칸 수가 상한을 넘으면 셀 크기를 두 배씩 키운다. 큰 셀은 후보만 늘릴 뿐
+    정밀 거리 판정이 그대로라 결과가 같다. 가장자리에는 빈 칸 한 줄씩 덧대므로 실제 칸은 (가로+2)*(세로+2)다.
+    """
+    x0, y0, x1, y1 = bounds
+    limit = max(MIN_GRID_CELLS, count * MAX_GRID_CELLS_PER_BODY)
+    cell_size = float(base_cell_size)
+    while True:
+        columns, rows = int((x1 - x0) // cell_size) + 1, int((y1 - y0) // cell_size) + 1
+        if (columns + 2) * (rows + 2) <= limit:
+            return float(x0), float(y0), cell_size, columns, rows
+        cell_size *= 2
+
+
+def grid_cell_count(layout):
+    return (layout[3] + 2) * (layout[4] + 2)
 
 
 def _float_bounds(bounds):
@@ -100,21 +124,22 @@ def _native_movement_length(x, y):
 
 
 @register_jitable
-def _bucket(cx, cy, mask):
-    return ((cx * 73856093) ^ (cy * 19349663)) & mask
+def _cell(x, y, layout):
+    """덧댄 격자의 칸 좌표. 구역 밖 좌표는 가장자리 칸으로 모아 3x3 이웃 관계를 유지한다."""
+    x0, y0, cell_size, columns, rows = layout
+    return (min(max(floor((x - x0) / cell_size), 0), columns - 1) + 1,
+            min(max(floor((y - y0) / cell_size), 0), rows - 1) + 1)
 
 
 @register_jitable
-def _gather_candidates(heads, links, candidates, cx, cy, last, old_cx=0, old_cy=0, reset=True):
+def _gather_candidates(heads, links, candidates, cx, cy, last, stride, old_cx=0, old_cy=0, reset=True):
     if reset:
         candidates.fill(0)
-    mask = len(heads) - 1
     for gx in range(cx - 1, cx + 2):
         for gy in range(cy - 1, cy + 2):
-            key = _bucket(gx, gy, mask)
             if not reset and old_cx - 1 <= gx <= old_cx + 1 and old_cy - 1 <= gy <= old_cy + 1:
                 continue
-            other = heads[key]
+            other = heads[gx + gy * stride]
             while other >= 0:
                 if other > last:
                     candidates[other >> 6] |= np.uint64(1) << np.uint64(other & 63)
@@ -122,18 +147,18 @@ def _gather_candidates(heads, links, candidates, cx, cy, last, old_cx=0, old_cy=
 
 
 @register_jitable
-def _separate(bodies, heads, links, candidates, index, x, y, cell_size):
-    # 후보 비트는 출현 순서대로 소비한다. 셀이 바뀔 때만 새 주변 버킷을 수집한다.
+def _separate(bodies, heads, links, candidates, index, x, y, layout):
+    # 후보 비트는 출현 순서대로 소비한다. 셀이 바뀔 때만 새 주변 칸을 수집한다.
     # 밀어낸 위치와 정밀 거리 판정은 매 후보마다 갱신하므로 기존 순서를 보존한다.
     radius = bodies[index].radius
-    cx, cy = floor(x / cell_size), floor(y / cell_size)
+    stride = layout[3] + 2
+    cx, cy = _cell(x, y, layout)
     # 충돌이 없는 보통 이동에서는 비트셋 초기화·작성 비용을 들이지 않는다.
     first = len(bodies)
     distance = 0.
-    mask = len(heads) - 1
     for gx in range(cx - 1, cx + 2):
         for gy in range(cy - 1, cy + 2):
-            other = heads[_bucket(gx, gy, mask)]
+            other = heads[gx + gy * stride]
             while other >= 0:
                 if other < first and other != index:
                     target = bodies[other]
@@ -155,8 +180,8 @@ def _separate(bodies, heads, links, candidates, index, x, y, cell_size):
         dx, dy = 1., 0.
     minimum = radius + target.radius
     x, y = target.x + dx * minimum, target.y + dy * minimum
-    cx, cy = floor(x / cell_size), floor(y / cell_size)
-    _gather_candidates(heads, links, candidates, cx, cy, first)
+    cx, cy = _cell(x, y, layout)
+    _gather_candidates(heads, links, candidates, cx, cy, first, stride)
     word_index = first >> 6
     while word_index < len(candidates):
         word = candidates[word_index]
@@ -181,17 +206,17 @@ def _separate(bodies, heads, links, candidates, index, x, y, cell_size):
         else:
             dx, dy = 1., 0.
         x, y = target.x + dx * minimum, target.y + dy * minimum
-        new_cx, new_cy = floor(x / cell_size), floor(y / cell_size)
+        new_cx, new_cy = _cell(x, y, layout)
         if new_cx != cx or new_cy != cy:
-            # 새로 들어온 셀만 읽고 이전 후보 비트는 유지한다.
-            _gather_candidates(heads, links, candidates, new_cx, new_cy, other, cx, cy, False)
+            # 새로 들어온 칸만 읽고 이전 후보 비트는 유지한다.
+            _gather_candidates(heads, links, candidates, new_cx, new_cy, other, stride, cx, cy, False)
             cx, cy = new_cx, new_cy
             word_index = other >> 6
     return x, y
 
 
 @register_jitable
-def _move(bodies, heads, links, index, mx, my, bounds, cell_size, candidates):
+def _move(bodies, heads, links, index, mx, my, bounds, layout, candidates):
     body = bodies[index]
     radius = body.radius
     low_x, low_y = bounds[0] + radius, bounds[1] + radius
@@ -199,11 +224,12 @@ def _move(bodies, heads, links, index, mx, my, bounds, cell_size, candidates):
     x = max(low_x, min(high_x, body.x + mx))
     y = max(low_y, min(high_y, body.y + my))
     if body.health > 0:
-        x, y = _separate(bodies, heads, links, candidates, index, x, y, cell_size)
+        x, y = _separate(bodies, heads, links, candidates, index, x, y, layout)
         x, y = max(low_x, min(high_x, x)), max(low_y, min(high_y, y))
-        mask = len(heads) - 1
-        old = _bucket(floor(body.x / cell_size), floor(body.y / cell_size), mask)
-        new = _bucket(floor(x / cell_size), floor(y / cell_size), mask)
+        stride = layout[3] + 2
+        old_x, old_y = _cell(body.x, body.y, layout)
+        new_x, new_y = _cell(x, y, layout)
+        old, new = old_x + old_y * stride, new_x + new_y * stride
         if old != new:
             current = heads[old]
             if current == index:
@@ -222,24 +248,22 @@ def _move(bodies, heads, links, index, mx, my, bounds, cell_size, candidates):
 
 
 @njit(cache=True)
-def _build_spacing(bodies, heads, links):
-    if not len(bodies):
-        return 1.0
-    cell_size = 2 * np.max(bodies.radius)
+def _build_spacing(bodies, heads, links, layout):
+    """생존 몸체를 칸마다 연결 리스트로 등록한다. 칸 밖 덧댄 줄은 비어 있다."""
     heads.fill(-1)
+    stride = layout[3] + 2
     for i in range(len(bodies)):
         body = bodies[i]
         if body.health > 0:
-            key = _bucket(floor(body.x / cell_size), floor(body.y / cell_size), len(heads) - 1)
+            cx, cy = _cell(body.x, body.y, layout)
+            key = cx + cy * stride
             links[i], heads[key] = heads[key], i
-
-    return cell_size
 
 
 @register_jitable
 def _move_grid(bodies, data, index, mx, my, bounds):
-    heads, links, cell_size, candidates = data
-    return _move(bodies, heads, links, index, mx, my, bounds, cell_size, candidates)
+    heads, links, layout, candidates = data
+    return _move(bodies, heads, links, index, mx, my, bounds, layout, candidates)
 
 
 def _make_step(move):
@@ -334,10 +358,11 @@ class EnemyMovementBatch:
         self._projectile_revision = -1
         self._projectile_records = None
         self._expired = np.empty(0, dtype=np.intp)
+        self._heads_buffer = None
         self._reserve(count)
         # 실제 전투와 동일한 배열 서명을 로딩 중에 컴파일한다.
         empty = np.ctypeslib.as_array((EnemyRecord * 1)())[:0]
-        self._build_spatial(empty)
+        self._build_spatial(empty, (0., 0., 1., 1.))
         _step(self.kernel, empty, self.pending, self.spatial_data, 0., 0., 0., 1., (0., 0., 1., 1.), False, self.flow)
         records = np.ctypeslib.as_array((ProjectileRecord * 1)())
         indices = np.empty(0, dtype=np.intp)
@@ -390,14 +415,23 @@ class EnemyMovementBatch:
 
     def _reserve(self, count):
         self.pending = np.empty((count, 2), dtype=np.intp)
-        self.heads = np.empty(1 << (max(1, count * GRID_BUCKETS_PER_BODY) - 1).bit_length(), dtype=np.intp)
         self.links = np.empty(count, dtype=np.intp)
         self.candidates = np.empty((count + 63) // 64, dtype=np.uint64)
 
-    def _build_spatial(self, bodies):
-        cell_size = _build_spacing(bodies, self.heads, self.links)
-        self.spatial_data = (self.heads, self.links, cell_size, self.candidates)
-        return cell_size
+    def _build_spatial(self, bodies, bounds):
+        """교전 구역과 현재 적 수에 맞춘 조밀 격자를 다시 만든다. 갱신 한 번마다 부른다.
+
+        칸 수가 지금 확보한 버퍼보다 클 때만 다시 할당하고 이후에는 앞부분만 쓴다.
+        """
+        base = 2 * float(bodies["radius"].max()) if len(bodies) else 1.0
+        layout = grid_layout(bounds, base, len(bodies))
+        cells = grid_cell_count(layout)
+        if self._heads_buffer is None or len(self._heads_buffer) < cells:
+            self._heads_buffer = np.empty(cells, dtype=np.intp)
+        self.heads = self._heads_buffer[:cells]
+        _build_spacing(bodies, self.heads, self.links, layout)
+        self.spatial_data = (self.heads, self.links, layout, self.candidates)
+        return self.spatial_data
 
     def _bodies(self, storage):
         if self._records is not storage.records:
@@ -473,21 +507,24 @@ class EnemyMovementBatch:
         ys = (bodies["y"][rows] * ppm * projection.y_scale - cy) * zoom + hh + oy
         return xs, ys
 
-    def advance(self, world, seconds, start, end, *, reactions_only=False, cell_size=None):
+    def advance(self, world, seconds, start, end, *, reactions_only=False, spatial=None):
+        """한 서브스텝을 계산한다. 반환값(공간 자료)을 같은 갱신의 다음 서브스텝에 넘기면 격자를 다시 만들지 않는다."""
         storage = world.enemies.storage
         bodies = self._bodies(storage)
+        bounds = _float_bounds(world.bounds_m)
         if len(bodies) > len(self.pending):
             self._reserve(len(storage.records))
-        if cell_size is None:
-            cell_size = self._build_spatial(bodies)
-        count = _step(self.kernel, bodies, self.pending, self.spatial_data, float(seconds),
+            spatial = None
+        if spatial is None:
+            spatial = self._build_spatial(bodies, bounds)
+        count = _step(self.kernel, bodies, self.pending, spatial, float(seconds),
                       float(end.x), float(end.y), float(world.player_radius_m),
-                      _float_bounds(world.bounds_m), reactions_only, self.flow)
+                      bounds, reactions_only, self.flow)
         if not count:
-            return cell_size
+            return spatial
         for index, attack in self.pending[:count].tolist():
             enemy = storage.views[index]
             if attack:
                 world._begin_attack(enemy, "melee" if attack == MELEE_ATTACK else "ranged")
             world._advance_attack(enemy, seconds, start, end)
-        return cell_size
+        return spatial
