@@ -16,6 +16,7 @@ class CameraImpact:
         self.amplitude_pixels = amplitude_pixels
         self.overdrive_amplitude_pixels = overdrive_amplitude_pixels
         self.duration_seconds = duration_seconds
+        self.scale = 1  # 사용자 설정의 흔들림 비율
         self.reset()
 
     def reset(self):
@@ -50,5 +51,5 @@ class CameraImpact:
         if not self.enabled or progress >= 1 - 1e-9:
             return (0, 0)
         # 최대 변위에서 원점까지 3차 곡선으로 복귀한다.
-        strength = self.active_amplitude_pixels * (1 - progress) ** 3
+        strength = self.active_amplitude_pixels * self.scale * (1 - progress) ** 3
         return tuple(value * strength for value in self.direction)

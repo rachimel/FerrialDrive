@@ -42,6 +42,7 @@ class GunExplosion:
 class GunContactEffects:
     def __init__(self, settings=None):
         settings = settings or {}
+        self.density = 1  # 사용자 설정의 금속 불꽃 비율 (1, 0.5, 0)
         self.sparks_per_hit = settings.get("sparks_per_hit", 4)
         self.max_sparks = settings.get("max_sparks", 128)
         self.lifetime_seconds = settings.get("lifetime_seconds", .24)
@@ -123,6 +124,7 @@ class GunContactEffects:
         random = Random(seed)
         backward = direction * -1
         count = min(OVERDRIVE_SPARKS_PER_HIT, self.sparks_per_hit) if overdrive else self.sparks_per_hit
+        count = round(count * self.density)
         for _ in range(count):
             angle = random.uniform(-1.1, 1.1)
             velocity = Vec2(backward.x * cos(angle) - backward.y * sin(angle),
