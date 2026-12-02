@@ -45,7 +45,6 @@ class CrowdArrayPath:
     @staticmethod
     def supports(view, encounter):
         return (not view.show_enemy_labels and not view.deferred_enemy_enabled
-                and getattr(encounter, "movement_batch", None) is not None
                 and len(encounter.enemies) >= 64
                 and type(view.camera) is LookAheadCamera and type(view.projection) is GroundProjection)
 
