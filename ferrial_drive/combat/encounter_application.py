@@ -7,8 +7,6 @@ import json
 from math import atan2, cos, hypot, isfinite, pi, radians, sin
 from pathlib import Path
 
-import numpy as np
-
 from .assault_camera import AssaultCameraRig
 from .break_assault import BreakAssaultCast, BreakAssaultSettings, KATANA_MOTION, SHOTGUN_MOTION
 from .enemy_encounter import BreakSettings, EnemyEncounter, crowd_spawns
@@ -430,8 +428,6 @@ class EncounterApplication(MovementApplication):
         targets = self.targets_by_id
         hud_enemies = hud.enemies if hud else None
         columns = hud.target_columns if hud else None
-        # 배열이 있으면 HUD 좌표의 원본은 배열이다. dict 선택 경로에서만 항목에 좌표를 쓴다.
-        writes_coordinates = hud_enemies is not None and columns is None
         membership_changed = profiles_changed = False
         geometry_changed = not same_geometry
         live_count = 0
@@ -442,11 +438,7 @@ class EncounterApplication(MovementApplication):
                 self.target_hits.setdefault(enemy_id, 0)
             self.target_hit_membership = membership
         batch = self.encounter.movement_batch
-        if batch is not None and len(enemies) >= 64:
-            positions = batch.living_positions(enemies.storage, pixels_per_meter, y_scale)
-        else:
-            positions = ((enemy, enemy.position_xy, None, None) for enemy in enemies.values() if enemy.alive)
-        for enemy, position, x, foot in positions:
+        for enemy, position, x, foot in batch.living_positions(enemies.storage, pixels_per_meter, y_scale):
             live_count += 1
             enemy_id = enemy._key
             profile = enemy.profile
@@ -471,30 +463,20 @@ class EncounterApplication(MovementApplication):
                 target.geometry = (profile.hit_radius_pixels, profile.height_pixels,
                                    left, top, width, height, body_offset)
                 target.profile = profile
-            radius, height_pixels, left, top, width, height, body_offset = target.geometry
+            radius, height_pixels = target.geometry[:2]
             entry = hud_enemies.get(enemy_id) if hud_enemies is not None else None
             same_target = target.position_m == position and target.radius_pixels == radius
             if (same_geometry and not profile_changed and same_target
-                    and (hud_enemies is None or (entry is not None and
-                         (not writes_coordinates or entry.get("position_m") == position)))):
+                    and (hud_enemies is None or entry is not None)):
                 continue
             geometry_changed = True
-            if x is None:
-                x, foot = position[0] * pixels_per_meter, position[1] * pixels_per_meter * y_scale
             center = x, foot - height_pixels
             if not same_target or target.center_xy != center:
                 target.place(position, center, radius)
-            if hud_enemies is not None:
-                if entry is None:
-                    name = f"{profile.name} {enemy_id}" if self.debug_controls else profile.name
-                    entry = hud_enemies[enemy_id] = {"name": name, "health": Health(enemy.health, profile.health)}
-                if writes_coordinates:
-                    entry["position"], entry["position_m"] = target.center_xy, target.position_m
-                    entry["world_bounds"] = (x + left, foot + top, width, height)
-                    if body_offset is not None:
-                        entry["body_position"] = x, foot + body_offset
-                    elif "body_position" in entry:
-                        del entry["body_position"]
+            if hud_enemies is not None and entry is None:
+                # HUD 항목은 이름·체력만 갖는다. 좌표는 표적 배열이 원본이다.
+                name = f"{profile.name} {enemy_id}" if self.debug_controls else profile.name
+                hud_enemies[enemy_id] = {"name": name, "health": Health(enemy.health, profile.health)}
         if hud:
             hud.track_encounter_geometry(geometry_changed or membership_changed or live_count != len(targets))
         if membership_changed or live_count != len(targets):
@@ -502,11 +484,9 @@ class EncounterApplication(MovementApplication):
             self.targets_by_id = {key: targets[key] for key, enemy in enemies.items() if enemy.alive}
             self.sword_targets = list(self.targets_by_id.values())
         if columns is not None:
-            # 배열이 좌표의 원본이므로 적 수나 이동 배치 유무와 관계없이 동기화한다.
+            # 배열이 좌표의 원본이므로 적 수와 관계없이 같은 경로로 동기화한다.
             storage = enemies.storage
-            bodies = (batch.bodies(storage) if batch is not None
-                      else np.ctypeslib.as_array(storage.records)[:len(storage.views)])
-            columns.sync(hud_enemies, storage, bodies, self.targets_by_id, hud.target_is_active,
+            columns.sync(hud_enemies, storage, batch.bodies(storage), self.targets_by_id, hud.target_is_active,
                          pixels_per_meter, y_scale,
                          rebuild=membership_changed or profiles_changed or not same_geometry)
 

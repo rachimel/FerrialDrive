@@ -100,7 +100,6 @@ def run_worker(args, applied, profile):
     from ferrial_drive.diagnostics.texture_metrics import ProcessGpuMemory, bind_gl, process_memory, texture_cache_counter_status
     from ferrial_drive.rendering import PicoCanvas
     from ferrial_drive.settings import GameSettingsStore
-    from ferrial_drive.ui.target_columns import DEFAULT_BACKEND as TARGET_DEFAULT_BACKEND
     gpu_pass_fallback = args.gpu_passes and "FDRIVE_CROWD_BACKEND" not in os.environ
     if gpu_pass_fallback:
         # GPU 패스 계측은 Python의 CrowdComputeFrame._dispatch를 감싼다.
@@ -160,7 +159,7 @@ def run_worker(args, applied, profile):
               "demo": app.demo, "render_driver": args.render_driver,
               "combat_cycle": args.combat_cycle, "player_pipeline": app.player_pipeline, "audio_muted": args.mute,
               "upscale_aa": initial_settings.upscale_aa,
-              "target_backend": os.environ.get("FDRIVE_TARGET_BACKEND", TARGET_DEFAULT_BACKEND),
+              "target_backend": "columns",
               "instrumentation": {"detailed": args.detail, "gpu_passes": args.gpu_passes,
                                   "ground_effects_detail": args.ground_effects_detail,
                                   "replay_slow_frames": args.replay_slow_frames,

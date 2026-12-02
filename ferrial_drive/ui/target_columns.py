@@ -4,35 +4,29 @@
 
 교전 표적의 좌표는 이 배열이 원본이며 HUD dict 항목에는 쓰지 않는다. 좌표는 교전 동기화 때만
 적 저장소에서 복사하므로 다음 동기화까지 같은 값이다. 사망 연출 중인 표적은 마지막 값을 유지하고,
-배열에서 내보내는 표적은 마지막 값을 dict 항목에 한 번 기록한다.
+배열에서 내보내는 표적은 마지막 값을 `retired`에 보관해 ID 조회가 계속 읽게 한다.
 이름·체력·처치 보류는 dict가 원본이며 활성 여부는 HUD의 쓰기 지점에서 갱신한다.
 """
 
 from math import hypot
-import os
 
 import numpy as np
 
 from .state import RadarContact
 
 
-DEFAULT_BACKEND = "columns"
 # NumPy hypot과 math.hypot은 마지막 자리가 다를 수 있다. 이 상대 폭 안의 값은 math.hypot으로 다시 계산한다.
 HYPOT_MARGIN = 1e-9
 # 한 표적의 좌표 열. position은 (x, y), 본체 좌표는 (x, anchor_y), 지면 미터 좌표는 (mx, my)다.
 COORDINATES = ("x", "y", "left", "top", "width", "height", "anchor_y", "mx", "my")
-
-
-def create_target_columns():
-    backend = os.environ.get("FDRIVE_TARGET_BACKEND", DEFAULT_BACKEND)
-    if backend not in ("dict", "columns"):
-        raise ValueError("FDRIVE_TARGET_BACKEND는 dict 또는 columns다.")
-    return TargetColumns() if backend == "columns" else None
+COORDINATE_ORDER = {name: order for order, name in enumerate(COORDINATES)}
 
 
 class TargetColumns:
     def __init__(self):
         self.index, self.refs, self.keys = {}, [], []
+        # 배열에서 내보낸 표적의 마지막 좌표. ID → (항목, COORDINATES 순서의 값)
+        self.retired = {}
         self.invalidate()
 
     def invalidate(self):
@@ -44,23 +38,32 @@ class TargetColumns:
         column = self.index.get(target_id)
         return column if column is not None and self.refs[column] is entry else None
 
-    def release(self, keys):
-        """배열에서 내보낼 표적의 마지막 좌표를 dict 항목에 기록한다."""
+    def read(self, target_id, entry, names):
+        """같은 항목의 좌표 열 값(names 순서). 내보낸 표적은 마지막 좌표를 읽는다. 배열에 없으면 None이다."""
+        column = self.column_of(target_id, entry)
+        if column is not None:
+            return [getattr(self, name).item(column) for name in names]
+        held = self.retired.get(target_id)
+        if held is not None and held[0] is entry:
+            return [held[1][COORDINATE_ORDER[name]] for name in names]
+        return None
+
+    def retire(self, keys):
+        """배열에서 내보낼 표적의 마지막 좌표를 `retired`에 보관한다. HUD 항목은 건드리지 않는다."""
         for key in keys:
             column = self.index.pop(key, None)
             if column is None:
                 continue
             entry = self.refs[column]
             self.refs[column] = None
-            x = self.x.item(column)
-            entry["position"] = x, self.y.item(column)
-            entry["position_m"] = self.mx.item(column), self.my.item(column)
-            entry["world_bounds"] = (self.left.item(column), self.top.item(column),
-                                     self.width.item(column), self.height.item(column))
-            if self.has_body.item(column):
-                entry["body_position"] = x, self.anchor_y.item(column)
-            else:
-                entry.pop("body_position", None)
+            self.retired[key] = entry, tuple(getattr(self, name).item(column) for name in COORDINATES)
+
+    def drop(self, target_id):
+        """표적의 열과 보관 좌표를 모두 버린다. 항목이 좌표를 직접 갖게 되는 표적에 쓴다."""
+        column = self.index.pop(target_id, None)
+        if column is not None:
+            self.refs[column] = None
+        self.retired.pop(target_id, None)
 
     def matches(self, entries):
         return self.entries is entries and len(entries) == len(self.keys)
@@ -97,6 +100,9 @@ class TargetColumns:
         self.mx[columns], self.my[columns] = mx, my
 
     def _rebuild(self, entries, storage, targets, is_active):
+        # 항목 목록에서 사라졌거나 다른 항목으로 바뀐 보관 좌표를 버린다.
+        for key in [key for key, (entry, _) in self.retired.items() if entries.get(key) is not entry]:
+            del self.retired[key]
         old_index, old_refs = self.index, self.refs
         old = [getattr(self, name) for name in COORDINATES] if old_index else None
         old_has_body = self.has_body if old_index else None

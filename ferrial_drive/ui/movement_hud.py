@@ -12,12 +12,12 @@ from .break_feedback import BREAK_COLOR, BreakFeedback, BreakVisual
 from .preview import HudPreview
 from .hud_state import DialogueInfo
 from .radar import RadarMotion
-from .target_columns import create_target_columns
+from .target_columns import TargetColumns
 from .target_entries import TargetEntries
 
 
 class MovementHud(HudPreview):
-    target_columns = None  # 기본은 columns다. FDRIVE_TARGET_BACKEND=dict이면 만들지 않는다.
+    target_columns = None  # 교전 표적의 좌표 원본. 인스턴스마다 만들며, 없는 HUD는 항목이 좌표를 갖는다.
 
     def __init__(self, config_path, preset_path, *, camera_motion_blur=None, settings_store=None, theme_file=None, overdrive_settings=None, energy_settings=None, targeting=None, player=None, initial_scene="combat", continuation=None):
         if (targeting or {}).get("acquisition", "visible") != "visible":
@@ -83,7 +83,7 @@ class MovementHud(HudPreview):
         if getattr(self, "world_camera", None) is not None:
             self.camera = self.world_camera
         self.enemies = TargetEntries()
-        self.target_columns = create_target_columns()
+        self.target_columns = TargetColumns()
         self._tracks_encounter_geometry = False
         self._visible_geometry = None
         self.auto_target.reset()
@@ -251,47 +251,31 @@ class MovementHud(HudPreview):
         if changed:
             self._visible_geometry = None
 
-    def _target_column(self, target_id):
-        """좌표를 배열에 보관한 표적의 (배열, 열 번호). dict가 원본인 표적은 None이다."""
+    def _target_read(self, target_id, names):
+        """배열이 좌표를 가진 표적의 열 값. 마지막 좌표가 보관된 표적도 읽는다. 항목이 원본이면 None이다."""
         columns = self.target_columns
-        if columns is None:
-            return None
-        column = columns.column_of(target_id, self.enemies[target_id])
-        return None if column is None else (columns, column)
+        return None if columns is None else columns.read(target_id, self.enemies[target_id], names)
 
     def target_position(self, target_id):
-        found = self._target_column(target_id)
-        if found is None:
-            return super().target_position(target_id)
-        columns, column = found
-        return columns.x.item(column), columns.y.item(column)
+        found = self._target_read(target_id, ("x", "y"))
+        return super().target_position(target_id) if found is None else tuple(found)
 
     def target_anchor(self, target_id):
-        found = self._target_column(target_id)
-        if found is None:
-            return super().target_anchor(target_id)
-        columns, column = found
-        return columns.x.item(column), columns.anchor_y.item(column)
+        found = self._target_read(target_id, ("x", "anchor_y"))
+        return super().target_anchor(target_id) if found is None else tuple(found)
 
     def target_bounds(self, target_id, default=None):
-        found = self._target_column(target_id)
-        if found is None:
-            return super().target_bounds(target_id, default)
-        columns, column = found
-        return (columns.left.item(column), columns.top.item(column),
-                columns.width.item(column), columns.height.item(column))
+        found = self._target_read(target_id, ("left", "top", "width", "height"))
+        return super().target_bounds(target_id, default) if found is None else tuple(found)
 
     def target_position_m(self, target_id):
-        found = self._target_column(target_id)
-        if found is None:
-            return super().target_position_m(target_id)
-        columns, column = found
-        return columns.mx.item(column), columns.my.item(column)
+        found = self._target_read(target_id, ("mx", "my"))
+        return super().target_position_m(target_id) if found is None else tuple(found)
 
     def bind_target(self, target, projection):
         self._visible_geometry = None
         if self.target_columns is not None:
-            self.target_columns.release((target.target_id,))
+            self.target_columns.drop(target.target_id)
             self.target_columns.invalidate()
         position = (target.center.x, target.center.y)
         if target.target_id not in self.enemies:
@@ -324,7 +308,7 @@ class MovementHud(HudPreview):
         """사망 처리가 끝난 표적을 순회 대상에서 뺀다. 처치 연출의 ID 조회는 유지한다."""
         if keys and isinstance(self.enemies, TargetEntries):
             if self.target_columns is not None:
-                self.target_columns.release(keys)
+                self.target_columns.retire(keys)
                 self.target_columns.invalidate()
             self.enemies.retire(keys)
             self._visible_geometry = None
