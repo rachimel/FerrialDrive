@@ -16,7 +16,8 @@ class GameAdvPauseRenderTests(unittest.TestCase):
         class ProbeGame(GameApplication):
             def enter(self):
                 super().enter()
-                self._play_adv("scene_05")
+                # 맵 훈련(stage)으로 지정된 씬은 ADV를 열지 않으므로 ADV 전용 씬을 쓴다.
+                self._play_adv("scene_01")
                 self.adv.menu_progress = 1.0
                 self.adv.opening_elapsed_seconds = 100.0
                 self._capture()
