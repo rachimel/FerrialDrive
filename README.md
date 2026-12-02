@@ -1,21 +1,32 @@
 # Ferrial Drive
 
-Python과 Pico2D로 개발할 **2D 실시간 메카 액션 RPG**.
+Python과 Pico2D로 개발 중인 **2D 실시간 메카 액션 RPG**.
 JRPG식 3/4 Top-Down 화면과 사전 렌더링한 2D 에셋을 사용한다.
 
 ## 현재 상태
 
-본편 진입점은 `python main.py`다. 타이틀에서 **START → NEW GAME**을 선택하면 Shock Bot 한 기와 훈련 교전을 시작한다. **Esc**로 일시정지 메뉴를 열고 **F5**로 교전을 다시 시작한다. 기본 도형으로 실행하려면 `python main.py --demo --mute`를 사용한다.
+본편 진입점은 `python main.py`다. 타이틀에서 **START → NEW GAME**을 선택하면 ADV 프롤로그부터 로제의 훈련 시뮬레이션 데모가 이어진다. **Esc**로 일시정지 메뉴를 열고 **F10**으로 종료한다. 기본 도형으로 실행하려면 `python main.py --demo --mute`를 사용한다.
+
+| 구간 | 진행 | 명세 |
+| --- | --- | --- |
+| SCENE 00~03 | 한·영 ADV, 저장·불러오기·AUTO·SKIP·Backlog·Jump | [본편 ADV 스크립트](docs/tutorial/README.md) |
+| SCENE 04 | 튜토리얼 맵 훈련: 이동·대시 → 사격·근접 → 방어·Break·카운터·Break Assault, 단계별 조작 공개와 체크포인트 | [맵 훈련](docs/unit-tests/tutorial_map.md#맵-훈련-scene-04) |
+| SCENE 05 | 같은 맵의 종합 평가: 낙하 웨이브 교전, 승패에 따른 ADV 분기와 재시도 | [종합 평가](docs/unit-tests/tutorial_map.md#종합-평가-scene-05) |
+| SCENE 06 | 마무리 ADV 후 타이틀 복귀 | [캠페인 목록](docs/tutorial/campaign.json) |
+
+본편 연결과 완성은 구분한다. 훈련·평가의 사람 직접 플레이, 난이도, 프레임 시간, 외관 승인의 확인 범위는 각 명세를 따른다. Live2D는 본편에 아직 연동하지 않았다.
 
 3D 에셋은 **Blender 모델링 → 리그 없는 형상 인계 → Unreal 새 리깅·애니메이션 → 전체 재생 검수** 순서로 제작한다. 플레이어는 glTF 스킨 메시·동작과 전투 메타데이터를 Pico2D/OpenGL에서 직접 사용한다. 적과 2D 에셋은 Unreal의 프리렌더 파츠를 아틀라스로 패킹해 재생한다. [제작·인계 규약](docs/ai-asset-pipeline/unreal_pipeline.md)
 
-이동·UI 훈련장은 `tests/sword_movement_test.py`에서 이동·검 공격·표적 명중과 UI v2를 함께 확인한다. 게임 에셋 없는 공개 도형 시연은 `--demo`로 실행한다. [현재 범위와 조작](docs/unit-tests/ui_unit_test.md)을 따른다.
+맵 훈련만 플레이하려면 `tests/tutorial_training_test.py`를 실행한다. 이동·UI 훈련장은 `tests/sword_movement_test.py`에서 이동·검 공격·표적 명중과 UI v2를 함께 확인한다. 게임 에셋 없는 공개 도형 시연은 `--demo`로 실행한다. [현재 범위와 조작](docs/unit-tests/ui_unit_test.md)을 따른다.
 
 - [사전 PRD](docs/Ferrial_Drive_PRE_PRD_v0.1.md): 게임 방향, 현재 결정한 규칙, 미정 사항
+- [본편 ADV 스크립트](docs/tutorial/README.md): 캠페인 씬 목록·대본 형식·맵 훈련 필드
+- [튜토리얼 맵](docs/unit-tests/tutorial_map.md): 맵 구성·맵 훈련·종합 평가·남은 작업
 - [전투 테스트](samples/combat_test_v1_5/README.md): 다수 적 교전 실행·조작·검증 범위
 - [전투 밸런스 CSV](combat_balance.csv): 무기·필살기·Break 등의 훈련장 시험값
 - [검 이동 Unit Test](docs/unit-tests/sword_movement.md): 검 장착 기체·1km 흙바닥·눈금·달리기/대시/부스트·그림자
-- [UI Unit Test 명세](docs/unit-tests/ui_unit_test.md): 현재 우선 검증할 두 장면·입력·HUD·애니메이션
+- [UI Unit Test 명세](docs/unit-tests/ui_unit_test.md): 이동·UI 훈련장의 입력·HUD·애니메이션과 검증 범위
 - [독립 Unit Test 실행기](Tools/unit_test_runner/README.md): 공통 실행 규약과 테스트 `.py` 실행 방법
 - [대화 기록](Tools/conversation_log_viewer/README.md): 루트 `대화 기록.lnk`로 요약 검색·누락 보완·되돌리기
 - [공통 테마 기준](docs/theme_reference.md): 도구의 색상·글꼴·간격 역할과 공통 JSON
@@ -24,35 +35,29 @@ JRPG식 3/4 Top-Down 화면과 사전 렌더링한 2D 에셋을 사용한다.
 - [데이터 배치](data/README.md): 제작 원본·실행 데이터·참고 자료·보관 기록의 경로
 - [이미지 제작 파이프라인](docs/ai-asset-pipeline/image_pipeline.md): JANIMA 레퍼런스 생성 → GPT 디테일 보정
 - [상세 기획서 PPT](docs/presentation/기획서.pptx): 기존 29쪽 초안. 이후 결정은 PRE-PRD를 따른다.
+- [3차 발표 HTML](docs/presentation/Ferrial_Drive_3rd_Presentation.html): [발표 서버](Tools/presentation_server/README.md)로 여는 발표 페이지와 [대본](docs/presentation/Ferrial_Drive_3rd_Script.md)
 - [발표자료 PPT](docs/presentation/발표자료.pptx): AI 콘셉트 이미지를 제외한 기존 10쪽 공개본
-
-## UI 검증 이후 전투 프로토타입 목표
-
-임시 에셋으로 메카 한 기와 적 한 기가 교전하는 작은 테스트 맵을 `TestScene`에 만든다. 이후 전투 로직을 실제 게임플레이에서 재사용하고, 타이틀 화면과 게임플레이 사이의 장면 전환을 연결할 수 있도록 구성한다.
-
-1. 메카 이동, 장애물 충돌, 기본적인 앞뒤 가림 표현
-2. 카타나·기관단총의 기본 공격과 피격
-3. 근접 콤보, 무기 스와핑 후 공격 연계, 부스트 공격
-4. 적과의 실시간 교전, 전투 종료 및 재시작
-
-세부 범위와 규칙은 사전 PRD를 기준으로 한다. 기획한 기능을 구현 완료 기능으로 표시하지 않는다.
 
 ## 저장소 구성
 
 | 경로 | 내용 |
 | --- | --- |
 | `docs/` | 기획과 제작 도구 사용 문서 |
-| `ferrial_drive/` | 재사용 UI·애니메이션 모듈 초안 |
+| `main.py`, `game/` | 본편 진입점·타이틀·설정·캠페인 연결과 게임 데이터 |
+| `ferrial_drive/` | FDrive 재사용 모듈: 실행부·렌더링·전투·맵·ADV·UI·오디오·에셋 |
 | `ferrial_drive/diagnostics/` | 화면·게임에 의존하지 않는 선택적 성능 계측 |
 | `samples/ui_unit_test_v2/` | 훈련장 HUD 설정·시연 상태 |
 | `data/fonts/` | 지정 공개 폰트와 저작권·이용 조건 |
-| `tests/` | 실행기 바로가기와 직접 조작용 샘플 |
-| `tests/automated/` | 실행기·시간 진행·버튼 판정 자동 검사 |
+| `tests/` | 직접 실행하는 [독립 Unit Test](tests/README.md) |
+| `tests/automated/`, `tests/rendering/` | 자동 검사와 실제 GPU 픽셀 검사 |
 | `Tools/unit_test_runner/` | 게임과 독립된 공통 테스트 실행 도구 |
 | `Tools/conversation_log_viewer/` | 대화 요약 열람·검색·누락 보완 도구 |
 | `Tools/theme_reference/` | 도구 공통 색상·글꼴·간격 설정 |
 | `samples/conversation_log_viewer/` | 실제 기록과 분리된 가짜 대화 시연 데이터 |
 | `samples/unit_test_runner/` | 공통 실행기의 두 화면·흐름 전환 샘플 |
+| `Tools/asset_loader/` | 2D 파츠·애니메이션 조립·등록 |
+| `Tools/tutorial_map/`, `Tools/adv_background/` | 튜토리얼 맵 굽기, ADV 배경 제작 코어 |
+| `Tools/presentation_server/` | 3차 발표 페이지 서버 |
 | `Tools/portrait_editor/` | 표정 스튜디오와 영역 지정 도구 |
 | `Tools/blender_pipeline/` | Blender 모델링·형상 인계·검사 |
 | `Tools/unreal_pipeline/` | Unreal FK/Sequencer 작업본·동작 검토 |

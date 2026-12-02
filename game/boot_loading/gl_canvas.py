@@ -73,6 +73,7 @@ class GlCanvas:
             setattr(self, name, raw_bind_gl(pico, "gl" + name, result, arguments))
         self.textures = {}
         self.runs, self.pending, self.clips = [], [], []
+        self.transform = 0.0, 0.0, 1.0
         self.program = self._program()
         self.projection = self.GetUniformLocation(self.program, b"projection")
         self.array, self.buffer = ct.c_uint(), ct.c_uint()
@@ -144,6 +145,7 @@ class GlCanvas:
     def image(self, key, x, y, width, height, color, alpha, uv=(0, 0, 1, 1)):
         if width <= 0 or height <= 0 or alpha <= 0:
             return
+        x, y, width, height = self._place(x, y, width, height)
         u0, v0, u1, v1 = uv
         corners = ((x, y, u0, v0), (x + width, y, u1, v0), (x + width, y + height, u1, v1),
                    (x, y, u0, v0), (x + width, y + height, u1, v1), (x, y + height, u0, v1))
@@ -163,7 +165,24 @@ class GlCanvas:
         return key, additive, self.clips[-1] if self.clips else None
 
     @contextmanager
+    def scaled(self, anchor_x, anchor_y, factor):
+        """안에서 그리는 사각형을 기준점 중심으로 확대·축소한다."""
+        previous = self.transform
+        offset_x, offset_y, scale = previous
+        self.transform = (offset_x + anchor_x * (1 - factor) * scale, offset_y + anchor_y * (1 - factor) * scale,
+                          scale * factor)
+        try:
+            yield
+        finally:
+            self.transform = previous
+
+    def _place(self, x, y, width, height):
+        offset_x, offset_y, scale = self.transform
+        return offset_x + x * scale, offset_y + y * scale, width * scale, height * scale
+
+    @contextmanager
     def clip(self, x, y, width, height):
+        x, y, width, height = self._place(x, y, width, height)
         left, top, _, _ = self.area
         s = self.scale
         pixel = (round((x - left) * s), round(self.size[1] - (y - top + height) * s),
