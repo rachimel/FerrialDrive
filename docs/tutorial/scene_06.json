@@ -23,7 +23,8 @@
       },
       {
         "kind": "narration",
-        "text": "장비를 반납하고 훈련구역을 나서자, 복도에서 다른 훈련 기록을 보고 있는 로제가 보였다."
+        "text": "장비를 반납하고 훈련구역을 나서자, 복도에서 다른 훈련 기록을 보고 있는 로제가 보였다.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
@@ -33,7 +34,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "왜?"
+        "text": "왜?",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -43,12 +45,14 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "그래. 오늘은 여기까지."
+        "text": "그래. 오늘은 여기까지.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "나머지 교육 일정이랑 배치 사항은 행정반 가서 확인해."
+        "text": "나머지 교육 일정이랑 배치 사항은 행정반 가서 확인해.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -62,7 +66,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "뭐야. 또 할 말 있어?"
+        "text": "뭐야. 또 할 말 있어?",
+        "portrait": "pout"
       },
       {
         "kind": "dialogue",
@@ -77,7 +82,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "……할 만했다고?"
+        "text": "……할 만했다고?",
+        "portrait": "surprised"
       },
       {
         "kind": "dialogue",
@@ -87,7 +93,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "첫날이니까 그렇지."
+        "text": "첫날이니까 그렇지.",
+        "portrait": "smirk"
       },
       {
         "kind": "narration",
@@ -96,7 +103,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "앞으로도 그렇게 생각할 수 있으면 좋겠네."
+        "text": "앞으로도 그렇게 생각할 수 있으면 좋겠네.",
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
@@ -106,7 +114,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "뭘 봐. 수고했어. 이제 가."
+        "text": "뭘 봐. 수고했어. 이제 가.",
+        "portrait": "pout"
       },
       {
         "kind": "dialogue",
@@ -115,7 +124,8 @@
       },
       {
         "kind": "narration",
-        "text": "나는 복도를 따라 걸었다. 자동 운반 장비들이 조용히 곁을 지나갔다."
+        "text": "나는 복도를 따라 걸었다. 자동 운반 장비들이 조용히 곁을 지나갔다.",
+        "portrait": "hide"
       },
       {
         "kind": "narration",
@@ -178,7 +188,8 @@
       },
       {
         "kind": "narration",
-        "text": "After returning my equipment and leaving the training sector, I spotted Rose in the corridor, reviewing another trainee's records."
+        "text": "After returning my equipment and leaving the training sector, I spotted Rose in the corridor, reviewing another trainee's records.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
@@ -188,7 +199,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "What?"
+        "text": "What?",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -198,12 +210,14 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Yeah. That's all for today."
+        "text": "Yeah. That's all for today.",
+        "portrait": "neutral"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Check with administration for the rest of your training schedule and assignment details."
+        "text": "Check with administration for the rest of your training schedule and assignment details.",
+        "portrait": "explain"
       },
       {
         "kind": "dialogue",
@@ -217,7 +231,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "What? Something else?"
+        "text": "What? Something else?",
+        "portrait": "pout"
       },
       {
         "kind": "dialogue",
@@ -232,7 +247,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "...Not as bad as you expected?"
+        "text": "...Not as bad as you expected?",
+        "portrait": "surprised"
       },
       {
         "kind": "dialogue",
@@ -242,7 +258,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "That's because it's your first day."
+        "text": "That's because it's your first day.",
+        "portrait": "smirk"
       },
       {
         "kind": "narration",
@@ -251,7 +268,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Let's hope you can keep saying that."
+        "text": "Let's hope you can keep saying that.",
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
@@ -261,7 +279,8 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "What are you looking at? Good work. Now get going."
+        "text": "What are you looking at? Good work. Now get going.",
+        "portrait": "pout"
       },
       {
         "kind": "dialogue",
@@ -270,7 +289,8 @@
       },
       {
         "kind": "narration",
-        "text": "I walked down the corridor. Automated transport units passed quietly by."
+        "text": "I walked down the corridor. Automated transport units passed quietly by.",
+        "portrait": "hide"
       },
       {
         "kind": "narration",
