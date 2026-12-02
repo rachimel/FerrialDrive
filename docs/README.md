@@ -54,7 +54,7 @@ Blender에서 만든 형상은 Unreal에서 새로 리깅하고 애니메이션�
 
 메카의 조형 기준은 [메카 디자인·제작 규칙](ai-asset-pipeline/mech_design_rules.md), 실행 절차는 [모델 제작 흐름](ai-asset-pipeline/model_workflow.md)에서 관리한다.
 
-현재 흐름은 **JANIMA로 레퍼런스 이미지 생성 → GPT로 디테일 보정**이다.
+캐릭터 일러스트의 현재 흐름은 **JANIMA로 레퍼런스 이미지 생성 → GPT로 디테일 보정**이다. 메카에는 적용하지 않는다.
 AI 생성 이미지·모델과 가공 에셋은 로컬에 보관한다.
 
 - [이미지 제작 파이프라인](ai-asset-pipeline/image_pipeline.md): 현행 제작 흐름과 이전 LoRA 자료의 경계
