@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "attachment_bone": "chest",
+  "blend": {
+    "default_seconds": 0.1,
+    "attack_in_seconds": 0.04,
+    "attack_out_seconds": 0.16
+  },
+  "lean": {
+    "bone": "waist",
+    "pitch_degrees_per_mps2": 0.04,
+    "roll_degrees_per_mps2": 0.035,
+    "max_pitch_degrees": 16,
+    "max_roll_degrees": 14,
+    "acceleration_smoothing_seconds": 0.06,
+    "max_speed_mps": 400,
+    "frequency_hz": 3.5,
+    "damping_ratio": 0.5
+  },
+  "kick_spring": {
+    "frequency_hz": 6,
+    "damping_ratio": 0.4
+  },
+  "kicks": {
+    "boost_start": {"bone": "chest", "pitch_degrees_per_second": -300},
+    "boost_end": {"bone": "waist", "pitch_degrees_per_second": 260},
+    "gun_fire": {"bone": "chest", "pitch_degrees_per_second": -200},
+    "shotgun_fire": {"bone": "chest", "pitch_degrees_per_second": -400}
+  }
+}

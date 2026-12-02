@@ -1,15 +1,206 @@
 """플레이어 골격 포즈를 GL 없이 평가해 렌더·판정·이펙트가 같은 자세를 공유하게 한다."""
 
 import json
+from math import cos, exp, isfinite, radians, sin
 from pathlib import Path
 
 import numpy as np
 
 from ferrial_drive.json_io import read_json
-from ferrial_drive.rendering.runtime_mesh import GltfAsset, MeshSkeleton, SkinMotion
+from ferrial_drive.rendering.runtime_mesh import GltfAsset, MeshSkeleton, SkinMotion, blend_skin_pose
 from .upper_lower import PoseAttachments
 
 M_TO_CM = 100.0
+ATTACK_PREFIXES = ("combo_", "sword_combo_", "tonfa_0", "break_assault", "counter_success", "ultimate_rail")
+SPRING_STEP_SECONDS = 1 / 240
+
+
+def is_attack_motion(name):
+    return name.startswith(ATTACK_PREFIXES)
+
+
+def _positive(row, key, *, allow_zero=True):
+    value = row[key]
+    if not isfinite(value) or value < 0 or (value == 0 and not allow_zero):
+        raise ValueError(f"자세 보정 설정 {key}는 {'0 이상' if allow_zero else '양수'}의 유한값이어야 한다.")
+    return float(value)
+
+
+class PoseBlend:
+    """표시 동작이 바뀔 때 직전 표시 자세에서 새 동작으로 섞는다. 로컬 자세만 다룬다."""
+
+    def __init__(self, settings):
+        self.seconds = {key: _positive(settings, f"{key}_seconds") for key in ("default", "attack_in", "attack_out")}
+        self.reset()
+
+    def reset(self):
+        self.target = self.source = self.recorded = None
+        self.elapsed_seconds = self.duration_seconds = 0.0
+
+    def duration_for(self, previous, name):
+        if is_attack_motion(name):
+            return self.seconds["attack_in"]
+        return self.seconds["attack_out" if is_attack_motion(previous) else "default"]
+
+    def observe(self, name, delta_seconds):
+        if name != self.target:
+            duration = self.duration_for(self.target, name) if self.target is not None else 0
+            recorded = self.recorded if self.recorded is not None and self.recorded[0] == self.target else None
+            self.source = recorded[1] if recorded and duration > 0 else None
+            # 전환 프레임에도 새 동작이 조금 보이도록 첫 경과를 바로 더한다.
+            self.elapsed_seconds, self.duration_seconds = delta_seconds, duration
+            self.target = name
+        elif self.source is not None:
+            self.elapsed_seconds += delta_seconds
+        if self.source is not None and self.elapsed_seconds >= self.duration_seconds:
+            self.source = None
+
+    @property
+    def weight(self):
+        t = min(1.0, self.elapsed_seconds / self.duration_seconds) if self.duration_seconds > 0 else 1.0
+        return t * t * (3 - 2 * t)
+
+    def apply(self, name, pose):
+        if self.source is None or name != self.target:
+            return pose
+        return blend_skin_pose(self.source, pose, np.float32(self.weight))
+
+    def record(self, name, pose):
+        if name == self.target:
+            self.recorded = name, {key: np.array(value, copy=True) for key, value in pose.items()}
+
+
+class SpringChannel:
+    """목표각을 따라가는 감쇠 스프링. 감쇠비가 1보다 작으면 넘쳤다 돌아온다."""
+
+    def __init__(self, frequency_hz, damping_ratio):
+        self.omega = 2 * np.pi * frequency_hz
+        self.damping = damping_ratio
+        self.value = self.velocity = 0.0
+
+    def reset(self):
+        self.value = self.velocity = 0.0
+
+    def step(self, delta_seconds, target=0.0):
+        steps = max(1, int(np.ceil(delta_seconds / SPRING_STEP_SECONDS)))
+        h = delta_seconds / steps
+        for _ in range(steps):
+            acceleration = self.omega ** 2 * (target - self.value) - 2 * self.damping * self.omega * self.velocity
+            self.velocity += acceleration * h
+            self.value += self.velocity * h
+
+
+def _model_rotation(pitch_degrees, roll_degrees):
+    """모델 공간(x 전방, y 위, z 오른쪽)의 회전. 양의 pitch는 앞으로, 양의 roll은 오른쪽으로 기운다."""
+    p, r = radians(-pitch_degrees), radians(roll_degrees)
+    pitch = np.array(((cos(p), -sin(p), 0), (sin(p), cos(p), 0), (0, 0, 1)), dtype=np.float32)
+    roll = np.array(((1, 0, 0), (0, cos(r), -sin(r)), (0, sin(r), cos(r))), dtype=np.float32)
+    return roll @ pitch
+
+
+class PoseDynamics:
+    """이동 가속·부스트·사격에 반응하는 스프링 회전을 yaw 전 모델 공간에 더한다."""
+
+    EPSILON_DEGREES = 0.05
+
+    def __init__(self, settings, skeleton):
+        lean = settings["lean"]
+        self.lean_bone = lean["bone"]
+        self.attachment_bone = settings.get("attachment_bone", "chest")
+        self.pitch_per_acceleration = _positive(lean, "pitch_degrees_per_mps2")
+        self.roll_per_acceleration = _positive(lean, "roll_degrees_per_mps2")
+        self.max_pitch = _positive(lean, "max_pitch_degrees")
+        self.max_roll = _positive(lean, "max_roll_degrees")
+        self.smoothing_seconds = _positive(lean, "acceleration_smoothing_seconds")
+        self.max_speed = _positive(lean, "max_speed_mps", allow_zero=False)
+        spring = (_positive(lean, "frequency_hz", allow_zero=False), _positive(lean, "damping_ratio"))
+        self.pitch, self.roll = SpringChannel(*spring), SpringChannel(*spring)
+        kick_spring = settings["kick_spring"]
+        kick_spring = (_positive(kick_spring, "frequency_hz", allow_zero=False),
+                       _positive(kick_spring, "damping_ratio"))
+        self.kicks = {}
+        self.kick_channels = {}
+        for event, row in settings["kicks"].items():
+            bone = row["bone"]
+            if not isfinite(row["pitch_degrees_per_second"]):
+                raise ValueError(f"자세 킥 속도는 유한값이어야 한다. {event}")
+            self.kicks[event] = bone, float(row["pitch_degrees_per_second"])
+            self.kick_channels.setdefault(bone, SpringChannel(*kick_spring))
+        for bone in (self.lean_bone, self.attachment_bone, *self.kick_channels):
+            if bone not in skeleton.indices:
+                raise ValueError(f"골격에 없는 자세 보정 본이다. {bone}")
+        self.skeleton = skeleton
+        self._joint_sets = {}
+        self.reset()
+
+    def reset(self):
+        self.velocity = None
+        self.acceleration = np.zeros(2)
+        for channel in (self.pitch, self.roll, *self.kick_channels.values()):
+            channel.reset()
+
+    def observe(self, delta_seconds, velocity_mps, lower_yaw_degrees, events=()):
+        if delta_seconds <= 0:
+            return
+        velocity = np.asarray(velocity_mps, dtype=np.float64)
+        if not np.isfinite(velocity).all() or np.linalg.norm(velocity) > self.max_speed:
+            # 순간 이동·재배치는 가속으로 읽지 않는다.
+            velocity = self.velocity if self.velocity is not None else np.zeros(2)
+        if self.velocity is not None:
+            raw = (velocity - self.velocity) / delta_seconds
+            blend = 1 - exp(-delta_seconds / self.smoothing_seconds) if self.smoothing_seconds > 0 else 1
+            self.acceleration += (raw - self.acceleration) * blend
+        self.velocity = velocity
+        yaw = radians(lower_yaw_degrees)
+        forward = self.acceleration @ (cos(yaw), sin(yaw))
+        right = self.acceleration @ (-sin(yaw), cos(yaw))
+        pitch = float(np.clip(forward * self.pitch_per_acceleration, -self.max_pitch, self.max_pitch))
+        roll = float(np.clip(right * self.roll_per_acceleration, -self.max_roll, self.max_roll))
+        self.pitch.step(delta_seconds, pitch)
+        self.roll.step(delta_seconds, roll)
+        for event in events:
+            if event in self.kicks:
+                bone, speed = self.kicks[event]
+                self.kick_channels[bone].velocity += speed
+        for channel in self.kick_channels.values():
+            channel.step(delta_seconds)
+
+    def rotations(self):
+        """본별 (pitch, roll) 도. 아주 작은 값은 생략한다."""
+        result = {self.lean_bone: [self.pitch.value, self.roll.value]}
+        for bone, channel in self.kick_channels.items():
+            result.setdefault(bone, [0.0, 0.0])[0] += channel.value
+        return {bone: angles for bone, angles in result.items()
+                if abs(angles[0]) > self.EPSILON_DEGREES or abs(angles[1]) > self.EPSILON_DEGREES}
+
+    def joints(self, bone, held):
+        key = bone, held
+        joints = self._joint_sets.get(key)
+        if joints is None:
+            members = self.skeleton.descendants(bone).union(*(self.skeleton.descendants(name) for name in held))
+            joints = self._joint_sets[key] = np.asarray(sorted(members), dtype=np.int64)
+        return joints
+
+    def adjuster(self, upper_held=()):
+        """회전이 있으면 모델 공간 행렬을 고치는 함수를, 없으면 None을 돌려준다."""
+        rotations = self.rotations()
+        if not rotations:
+            return None
+        held = tuple(upper_held)
+        order = sorted(rotations, key=lambda bone: self.skeleton.indices[bone])
+
+        def adjust(model):
+            # 부모 본부터 돌려 자식 피벗이 부모 회전을 따라가게 한다.
+            for bone in order:
+                pitch, roll = rotations[bone]
+                rotation = _model_rotation(pitch, roll)
+                pivot = model[self.skeleton.indices[bone], :3, 3].copy()
+                transform = np.eye(4, dtype=np.float32)
+                transform[:3, :3] = rotation
+                transform[:3, 3] = pivot - rotation @ pivot
+                joints = self.joints(bone, held)
+                model[joints] = transform @ model[joints]
+        return adjust
 
 
 class PlayerPoseSampler:
@@ -35,7 +226,33 @@ class PlayerPoseSampler:
                 raise ValueError(f"앵커 오프셋은 유한한 3축 m 값이어야 한다. {label}")
             self.anchors[label] = (self.skeleton.indices[row["bone"]], local)
         self.motions = {}
-        self._last_key = self._last_matrices = None
+        self.blend = self.dynamics = None
+        # 골격 밖 부착물(등 무장)이 보정 회전을 따라가게 할 월드 4x4 행렬. 보정이 없으면 None이다.
+        self.attachment_offset = None
+        self.frame = 0
+        self._last_key = self._last_matrices = self._last_pose = None
+
+    def configure(self, settings):
+        """크로스페이드·스프링 보정을 켠다. 설정이 없으면 구운 동작을 그대로 쓴다."""
+        if settings.get("version") != 1:
+            raise ValueError("지원하지 않는 자세 보정 설정이다.")
+        self.blend = PoseBlend(settings["blend"]) if "blend" in settings else None
+        self.dynamics = PoseDynamics(settings, self.skeleton) if "lean" in settings else None
+        self.reset()
+
+    def reset(self):
+        for part in (self.blend, self.dynamics):
+            if part is not None:
+                part.reset()
+        self.frame += 1
+
+    def observe(self, name, delta_seconds, velocity_mps, lower_yaw_degrees, events=()):
+        """프레임마다 한 번, 화면에 표시할 동작과 이동 상태를 받아 보정 상태를 진행한다."""
+        if self.blend is not None:
+            self.blend.observe(name, delta_seconds)
+        if self.dynamics is not None:
+            self.dynamics.observe(delta_seconds, velocity_mps, lower_yaw_degrees, events)
+        self.frame += 1
 
     def _package_path(self, relative):
         path = (self.source.parent / relative).resolve()
@@ -52,17 +269,39 @@ class PlayerPoseSampler:
             motion = self.motions[name] = SkinMotion.load(GltfAsset(self.motion_paths[name]), self.skeleton)
         return motion
 
-    def matrices(self, name, seconds, loop, upper_yaw, lower_yaw, *, lower=None, upper_held=()):
-        """메시 렌더와 같은 규칙으로 본 월드 행렬을 만든다. 같은 입력의 연속 호출은 재계산하지 않는다."""
+    def matrices(self, name, seconds, loop, upper_yaw, lower_yaw, *, lower=None, upper_held=(), display=False):
+        """메시 렌더와 같은 규칙으로 본 월드 행렬을 만든다. 같은 프레임·입력의 연속 호출은 재계산하지 않는다.
+
+        display는 화면에 그릴 자세임을 뜻하며 다음 전환의 블렌드 시작 자세로 기록한다."""
         held = tuple(upper_held)
-        key = (name, float(seconds), bool(loop), float(upper_yaw), float(lower_yaw), lower, held)
-        if key == self._last_key:
-            return self._last_matrices
-        lower_motion = (self.motion(lower[0]), *lower[1:]) if lower else None
-        result = self.skeleton.posed(self.motion(name), seconds, loop, upper_yaw, lower_yaw,
-                                     lower=lower_motion, upper_held=held)
-        self._last_key, self._last_matrices = key, result
-        return result
+        key = (self.frame, name, float(seconds), bool(loop), float(upper_yaw), float(lower_yaw), lower, held)
+        if key != self._last_key:
+            lower_motion = (self.motion(lower[0]), *lower[1:]) if lower else None
+            pose = self.skeleton.sample_pose(self.motion(name), seconds, loop, lower=lower_motion, upper_held=held)
+            if self.blend is not None:
+                pose = self.blend.apply(name, pose)
+            adjust = self.dynamics.adjuster(held) if self.dynamics is not None else None
+            captured = []
+            if adjust is not None:
+                joint = self.skeleton.indices[self.dynamics.attachment_bone]
+
+                def capture(model, adjust=adjust):
+                    before = model[joint].copy()
+                    adjust(model)
+                    captured.extend((joint, before, model[joint].copy()))
+            result = self.skeleton.compose(pose, upper_yaw, lower_yaw, upper_held=held,
+                                           model_adjust=capture if adjust is not None else None)
+            offset = None
+            if captured:
+                joint, before, after = captured
+                final = result[joint]
+                # 보정 전후 모델 행렬 차이를 yaw 적용 후 월드 공간으로 옮긴다.
+                offset = final @ np.linalg.inv(before) @ after @ np.linalg.inv(final)
+            self._last_key, self._last_matrices, self._last_pose = key, result, pose
+            self.attachment_offset = offset
+        if display and self.blend is not None:
+            self.blend.record(name, self._last_pose)
+        return self._last_matrices
 
     def anchor_cm(self, matrices, label):
         """앵커의 투영 공간 좌표(cm, z 위)를 돌려준다. PoseAttachments의 점과 같은 공간이다."""

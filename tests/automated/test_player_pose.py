@@ -65,5 +65,88 @@ class LivePoseAttachmentTests(unittest.TestCase):
         self.assertIs(first, second)
 
 
+SETTINGS = ROOT / "samples/sword_movement/pose_dynamics.json"
+
+
+@unittest.skipUnless(CATALOG.exists() and (GAMEPLAY / "bone_anchors.json").exists(), "로컬 플레이어 메시 데이터 없음")
+class PoseBlendDynamicsTests(unittest.TestCase):
+    FRAME = 1 / 60
+
+    def setUp(self):
+        import json
+        import numpy as np
+        from ferrial_drive.combat.player_pose import PlayerPoseSampler
+
+        self.np = np
+        self.sampler = PlayerPoseSampler(CATALOG, GAMEPLAY / "bone_anchors.json")
+        self.sampler.configure(json.loads(SETTINGS.read_text(encoding="utf-8")))
+        self.plain = PlayerPoseSampler(CATALOG, GAMEPLAY / "bone_anchors.json")
+
+    def pose(self, sampler, name, seconds=0.1, held=(), display=False):
+        return sampler.matrices(name, seconds, False, 0.0, 0.0, upper_held=held, display=display)
+
+    def joint(self, matrices, bone):
+        return matrices[self.sampler.skeleton.indices[bone], :3, 3]
+
+    def test_resting_dynamics_match_plain_fk(self):
+        self.sampler.observe("idle_loop", self.FRAME, (0, 0), 0)
+        self.np.testing.assert_allclose(self.pose(self.sampler, "idle_loop"), self.pose(self.plain, "idle_loop"),
+                                        atol=1e-5)
+
+    def test_motion_change_blends_then_settles(self):
+        self.sampler.observe("idle_loop", self.FRAME, (0, 0), 0)
+        self.pose(self.sampler, "idle_loop", display=True)
+        self.sampler.observe("dash_loop", self.FRAME, (0, 0), 0)
+        start = self.pose(self.sampler, "dash_loop")
+        target = self.pose(self.plain, "dash_loop")
+        source = self.pose(self.plain, "idle_loop")
+        head = lambda m: self.joint(m, "head")
+        self.assertGreater(self.np.linalg.norm(head(start) - head(target)), 1e-3)
+        self.assertLess(self.np.linalg.norm(head(start) - head(source)),
+                        self.np.linalg.norm(head(target) - head(source)))
+        for _ in range(30):
+            self.sampler.observe("dash_loop", self.FRAME, (0, 0), 0)
+        self.np.testing.assert_allclose(self.pose(self.sampler, "dash_loop"), target, atol=1e-5)
+
+    def test_forward_acceleration_leans_upper_body_and_keeps_feet(self):
+        held = ("weapon_gun",)
+        for step in range(12):
+            self.sampler.observe("gun_aim_hold", self.FRAME, (step * 8.0, 0), 0)
+        leaned = self.pose(self.sampler, "gun_aim_hold", held=held)
+        plain = self.pose(self.plain, "gun_aim_hold", held=held)
+        self.assertGreater(self.joint(leaned, "head")[0], self.joint(plain, "head")[0] + 0.05)
+        for bone in ("foot_l", "foot_r", "pelvis"):
+            self.np.testing.assert_allclose(self.joint(leaned, bone), self.joint(plain, bone), atol=1e-5)
+        grip = lambda m: self.np.linalg.norm(self.joint(m, "weapon_gun") - self.joint(m, "hand_r"))
+        self.assertAlmostEqual(grip(leaned), grip(plain), places=4)
+
+    def test_fire_kick_returns_to_rest(self):
+        self.sampler.observe("gun_aim_hold", self.FRAME, (0, 0), 0, events=("shotgun_fire",))
+        for _ in range(3):
+            self.sampler.observe("gun_aim_hold", self.FRAME, (0, 0), 0)
+        kicked = self.pose(self.sampler, "gun_aim_hold", held=("weapon_gun",))
+        plain = self.pose(self.plain, "gun_aim_hold", held=("weapon_gun",))
+        self.assertLess(self.joint(kicked, "head")[0], self.joint(plain, "head")[0] - 0.02)
+        for _ in range(180):
+            self.sampler.observe("gun_aim_hold", self.FRAME, (0, 0), 0)
+        self.np.testing.assert_allclose(self.pose(self.sampler, "gun_aim_hold", held=("weapon_gun",)), plain,
+                                        atol=1e-3)
+
+    def test_attachment_offset_moves_rigidly_with_chest(self):
+        for step in range(12):
+            self.sampler.observe("idle_loop", self.FRAME, (step * 8.0, 0), 30.0)
+        leaned = self.pose(self.sampler, "idle_loop")
+        offset = self.sampler.attachment_offset
+        self.assertIsNotNone(offset)
+        chest = self.sampler.skeleton.indices["chest"]
+        plain = self.plain.matrices("idle_loop", 0.1, False, 0.0, 0.0)
+        self.np.testing.assert_allclose(offset @ plain[chest], leaned[chest], atol=1e-4)
+
+    def test_teleport_is_not_read_as_acceleration(self):
+        self.sampler.observe("idle_loop", self.FRAME, (0, 0), 0)
+        self.sampler.observe("idle_loop", self.FRAME, (5000, 0), 0)
+        self.assertEqual(self.sampler.dynamics.rotations(), {})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -184,6 +184,7 @@ class MovementApplication:
         self.aim_follow = (AimFollow(AimFollowSettings(**split["follow"]), yaw_degrees=45)
                            if split.get("enabled", False) else None)
         self.pose_catalog = self.pose_tracks = self.pose_sampler = None
+        self.pose_events = []
         self.player_pipeline = "demo" if demo else "mesh"
         self.player_mesh = self.mesh_data = None
         self.world_smaa = None
@@ -484,8 +485,21 @@ class MovementApplication:
             return None
         from ferrial_drive.combat.player_pose import PlayerPoseSampler
 
-        source = self.mesh_catalog_path or self.relative_path(self.config["upper_lower"]["runtime_mesh"])
-        return PlayerPoseSampler(source, anchors)
+        config = self.config["upper_lower"]
+        source = self.mesh_catalog_path or self.relative_path(config["runtime_mesh"])
+        sampler = PlayerPoseSampler(source, anchors)
+        if config.get("pose_dynamics"):
+            sampler.configure(read_json(self.relative_path(config["pose_dynamics"])))
+        return sampler
+
+    def observe_pose(self, delta_seconds, previous_position_m):
+        """화면에 그릴 동작과 이동 속도로 크로스페이드·스프링 보정을 한 프레임 진행한다."""
+        events, self.pose_events = self.pose_events, []
+        if self.pose_sampler is None or delta_seconds <= 0:
+            return
+        name = self.mesh_motion_pose(self.current_weapon_motion())[0]
+        velocity = tuple((b - a) / delta_seconds for a, b in zip(previous_position_m, self.controller.position_m))
+        self.pose_sampler.observe(name, delta_seconds, velocity[:2], self.part_render_angles()[1], events)
 
     def mesh_held_bones(self, name):
         """상체 yaw를 따라 돌릴 손에 쥔 무기 본. 렌더·판정이 같은 규칙을 쓴다."""
@@ -625,6 +639,9 @@ class MovementApplication:
         self.camera_impact.reset()
         self.combat_clock.reset()
         self.counter_feedback.reset()
+        if self.pose_sampler is not None:
+            self.pose_sampler.reset()
+        self.pose_events = []
         self.dash_camera_kick.reset()
         self.movement_vignette.reset()
         self.keys.clear()
@@ -1462,6 +1479,7 @@ class MovementApplication:
             if gun.shots_fired != previous_shots:
                 self.gun_recoil.trigger((self.guns.index(gun), gun.shots_fired),
                                        (-gun.shot_direction.x, -gun.shot_direction.y), overdrive=overdrive)
+                self.pose_events.append("shotgun_fire" if self.shotgun and gun is self.guns[1] else "gun_fire")
             if self.sound_player:
                 for event in gun.trigger_events:
                     self.sound_player.play("gun_fire" if event == "shot" else "gun_empty")
@@ -1969,6 +1987,9 @@ class MovementApplication:
         if not self.combat or not self.combat.active:
             self.playback.update("boost" if self.controller.boost_preparing else self.controller.state,
                                  self.controller.direction, dt * animation_speed)
+        if previous_movement_state != movement_state and "boost" in (previous_movement_state, movement_state):
+            self.pose_events.append("boost_start" if movement_state == "boost" else "boost_end")
+        self.observe_pose(dt, previous_position_m)
         if self.sound_cues:
             attacking = bool(self.combat and self.combat.active)
             hits = self.sword_effects.hits if self.sword_effects else ()
@@ -2456,11 +2477,12 @@ class MovementApplication:
         name, seconds, loop, angles, lower = self.mesh_motion_pose(weapon_motion)
         held = self.mesh_held_bones(name)
         sampler = self.pose_sampler
-        matrices = (sampler.matrices(name, seconds, loop, *angles, lower=lower, upper_held=held)
+        matrices = (sampler.matrices(name, seconds, loop, *angles, lower=lower, upper_held=held, display=True)
                     if sampler is not None and sampler.has_motion(name) else None)
         draws = mesh.body(name, seconds, loop, angles, second_loadout=self.second_loadout, lower=lower,
                           upper_held=held, back=self.swap_actions.back.phase if self.swap_actions else None,
-                          group_visibility=self.player_mesh_groups, matrices=matrices)
+                          group_visibility=self.player_mesh_groups, matrices=matrices,
+                          attachment_offset=sampler.attachment_offset if matrices is not None else None)
         if self.show_shadow:
             mesh.draw_shadow(draws, x, y, scale, self.style["shadow_opacity"],
                              self.style.get("shadow_softness_pixels", 5))

@@ -541,7 +541,7 @@ class PicoRuntimeMesh:
         return name in self.motion_paths and name not in ("back_deploy", "missile")
 
     def body(self, name, seconds, loop, angles, *, second_loadout=False, lower=None, upper_held=(), back=None,
-             group_visibility=None, matrices=None):
+             group_visibility=None, matrices=None, attachment_offset=None):
         """matrices가 있으면 공용 포즈 샘플러가 만든 본 행렬을 그대로 그린다."""
         with self.timings.scope("player.mesh.pose"):
             skeleton = self.geometry.skeletons["player"]
@@ -572,6 +572,8 @@ class PicoRuntimeMesh:
                 motion = self.motion("back_deploy", "back")
                 pose = attachment.posed(motion, motion.duration_seconds * (back or 0), False, angles[0], angles[0])
                 pose[:, :3, 3] += home - pose[attachment.indices["waist"], :3, 3]
+                if attachment_offset is not None:
+                    pose = attachment_offset @ pose
                 palettes.append(("back", attachment.palette(pose)))
         return RuntimeMeshPose(tuple(palettes), hidden)
 

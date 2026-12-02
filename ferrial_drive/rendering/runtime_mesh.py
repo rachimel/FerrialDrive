@@ -263,21 +263,37 @@ class MeshSkeleton:
     def palette(self, matrices):
         return np.ascontiguousarray(matrices @ self.inverse_bind)
 
-    def posed(self, motion, seconds, loop, upper_yaw, lower_yaw, *, lower=None, upper_held=()):
+    def yaw_partition(self, upper_held=()):
         held = tuple(upper_held)
         partition = self._yaw_partition
         if partition is None or partition[0] != held:
             upper = self.upper.union(*(self.descendants(name) for name in held))
             partition = (held, sorted(upper), [joint for joint in range(len(self.parents)) if joint not in upper])
             self._yaw_partition = partition
-        _, upper_joints, lower_joints = partition
+        return partition[1], partition[2]
+
+    def sample_pose(self, motion, seconds, loop, *, lower=None, upper_held=()):
+        """yaw 적용 전 로컬 자세. lower가 있으면 하체 본만 그 동작으로 바꾼다."""
         pose = motion.sample(seconds, loop)
         if lower is not None:
+            _, lower_joints = self.yaw_partition(upper_held)
             lower_motion, lower_seconds, lower_loop = lower
             other = lower_motion.sample(lower_seconds, lower_loop)
             for name in TRANSFORMS:
                 pose[name][lower_joints] = other[name][lower_joints]
-        matrices = yaw_matrix(lower_yaw) @ self.world_pose(pose)
+        return pose
+
+    def posed(self, motion, seconds, loop, upper_yaw, lower_yaw, *, lower=None, upper_held=()):
+        pose = self.sample_pose(motion, seconds, loop, lower=lower, upper_held=upper_held)
+        return self.compose(pose, upper_yaw, lower_yaw, upper_held=upper_held)
+
+    def compose(self, pose, upper_yaw, lower_yaw, *, upper_held=(), model_adjust=None):
+        """로컬 자세를 월드 행렬로 만든다. model_adjust는 yaw 전 모델 공간 행렬을 제자리에서 고친다."""
+        upper_joints, _ = self.yaw_partition(upper_held)
+        model = self.world_pose(pose)
+        if model_adjust is not None:
+            model_adjust(model)
+        matrices = yaw_matrix(lower_yaw) @ model
         if upper_joints and upper_yaw != lower_yaw:
             waist = matrices[self.indices["waist"], :3, 3]
             turn = yaw_matrix(upper_yaw - lower_yaw)
