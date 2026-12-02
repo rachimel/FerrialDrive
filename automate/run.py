@@ -26,6 +26,7 @@ ROUTES = {
     "adv-background": "Tools/adv_background/build.py",
     "adv-plan": "Tools/adv_background/plan.py",
     "adv-sketch": "Tools/adv_background/sketch.py",
+    "adv-loop": "Tools/adv_background/loop.py",
     "sound-import": "automate/sound_import.py",
     "sound-preview": "automate/sound_preview.py",
     "sound-sources": "automate/sound_sources.py",

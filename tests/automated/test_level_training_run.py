@@ -65,6 +65,9 @@ class TrainingRunTests(unittest.TestCase):
         for index, point in enumerate(course):
             self.assertNotIn("move_marker", self.run.director.completed)
             self.run.update(1 / 60, controller(point))
+            if index == 1:
+                # 마지막 지점 앞에서 출구 문을 미리 연다.
+                self.assertEqual(self.run.pop_gate_commands(), [("gate_start", True)])
         self.assertIn("move_marker", self.run.director.completed)
         self.assertEqual(self.run.pop_gate_commands(), [("gate_start", True)])
         inside = course[-1]
@@ -137,6 +140,13 @@ class TrainingRunTests(unittest.TestCase):
         self.assertIn("봤는데 왜 맞아?", texts)
         self.assertNotIn("좋아. 공격은 제대로 읽었네.", texts)
 
+    def test_break_training_recovers_the_drone(self):
+        self.reach_wait("break")
+        self.run.pop_recover_commands()
+        self.run.notify("break", "D1")
+        self.assertEqual(self.run.pop_recover_commands(), ["D1"])
+        self.assertEqual(self.run.pop_recover_commands(), [])
+
     def play_defense(self, results):
         """방어 결과를 차례로 알리고, 방어 단계를 벗어날 때까지 본 ADV 대사를 반환한다."""
         self.reach_wait("defense")
@@ -178,7 +188,7 @@ class TrainingRunTests(unittest.TestCase):
         self.assertEqual(run.start_checkpoint, "training_03")
         self.assertEqual(set(run.restore_gates), {"gate_start", "gate_dash_1", "gate_dash_2", "gate_dash_3",
                                                   "gate_training_entry"})
-        self.assertEqual(run.director.unlocked, {"core", "ranged", "melee"})
+        self.assertEqual(run.director.unlocked, {"core", "move", "ranged", "melee"})
         self.assertEqual(set(run.restore_defeated), {"G1", "G2", "G3", "G4", "M1", "M2", "M3", "M4"})
         self.assertEqual(run.director.step.beat.text.split(chr(10)), ["TRAINING 03", "DEFENSIVE CONTROL"])
         self.assertEqual(run.pop_checkpoints(), [])

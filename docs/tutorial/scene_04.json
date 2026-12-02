@@ -99,7 +99,10 @@
       {
         "kind": "cue",
         "text": "목표: 지정된 위치로 이동",
-        "objective_start": "move_marker"
+        "objective_start": "move_marker",
+        "unlock": [
+          "move"
+        ]
       },
       {
         "kind": "dialogue",
@@ -590,7 +593,10 @@
       {
         "kind": "cue",
         "text": "Objective: Move to the designated location.",
-        "objective_start": "move_marker"
+        "objective_start": "move_marker",
+        "unlock": [
+          "move"
+        ]
       },
       {
         "kind": "dialogue",

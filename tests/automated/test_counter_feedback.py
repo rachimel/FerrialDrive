@@ -84,6 +84,13 @@ class CounterSweepTests(unittest.TestCase):
             self.assertGreater((encounter.enemies[name].position_m - PLAYER).length,
                                (start[name] - PLAYER).length)
 
+    def test_configured_throw_distance_covers_every_enemy_kind(self):
+        # 설정의 표는 기본값을 통째로 바꾸므로 새 적 유형이 빠지면 카운터 성공 순간 KeyError가 난다.
+        from ferrial_drive.combat.enemy_encounter import ENEMY_KINDS
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+        settings = CounterFeedbackSettings.from_config(config["counter_feedback"])
+        self.assertEqual(set(settings.throw_distance_m_by_kind), set(ENEMY_KINDS))
+
     def test_thrown_enemies_fly_the_configured_distance_away_from_the_player(self):
         encounter = world({"attacker": [509, 500]}, "humanoid")
         encounter.counter_sweep("attacker", PLAYER, **SWEEP)

@@ -27,7 +27,7 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def run(scene_path, until=None, width=None, threads=None, out_dir=None, full_check=False):
+def run(scene_path, until=None, width=None, threads=None, out_dir=None, full_check=False, quiet=False):
     config = load_scene(scene_path)
     steps = load_pass_functions(config)
     ids = [step_id for step_id, _ in steps]
@@ -55,7 +55,8 @@ def run(scene_path, until=None, width=None, threads=None, out_dir=None, full_che
         if until is not None:
             step_path = out / f"{name}_until_{until}.png"
             flat.save(step_path)
-            print(json.dumps({"preview_only": str(step_path), "passes": timings}, ensure_ascii=False, indent=2))
+            if not quiet:
+                print(json.dumps({"preview_only": str(step_path), "passes": timings}, ensure_ascii=False, indent=2))
             return 0
         from Tools.adv_background.psd_io import verify_psd, write_psd   # psd-tools는 저장할 때만 필요
         size = (context.camera.width, context.camera.height)
@@ -69,7 +70,8 @@ def run(scene_path, until=None, width=None, threads=None, out_dir=None, full_che
             "sha256": {"psd": sha256(psd_path), "preview": sha256(preview_path)},
         }
         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(json.dumps(report, ensure_ascii=False, indent=2))
+        if not quiet:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0 if check["ok"] else 1
     finally:
         context.workers.close()

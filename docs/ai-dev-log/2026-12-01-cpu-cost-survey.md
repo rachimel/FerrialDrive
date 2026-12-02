@@ -53,4 +53,17 @@
 - 확인: 각 묶음의 동일성 검사(W1 13개, W2 5개, W3 4개, W4 11개)가 이전 구현과 바이트·명중 순서 단위로 같다. W1~W4 결합 상태에서 `FDRIVE_GPU_TESTS=1` 전체 1,634개 중 실패는 소리 13개(환경)와 base에서도 실패하는 GPU 4개(`test_part_upscale_preserves_pixels_and_sdl_clip_with_batched_gl_state` off·smaa, `test_real_shader_texture_guard_and_restoration_after_failure`, `test_filtered_masks_preserve_cold_warm_clip_scale_and_noise`)뿐이다.
 - 미확인: CPU 시간 이득(측정 미승인), 실제 창의 화면 대조와 직접 플레이, W3 임계값의 적정성, `draw_contacts` 최대 9.67ms가 인덱스 재생성 때문이라는 가설.
 - 남은 Python 비용: 총탄 트레이서·접촉 효과의 용량 확장 시 정점 뷰 리스트, SDL 대체 경로의 오브·웨이브 루프, 오브 생성의 난수 루프(순서 보존).
-- 상태: W2·W3·W4 커밋·병합, W1 브랜치 `worktree-agent-a93b69294e83dbe06`에 커밋(a8dfd0e7까지)·병합 대기, 미업로드.
+- 상태(1차 기록 시점): W2·W3·W4 커밋·병합, W1 병합 대기, 미업로드.
+
+## 2차 (2026-12-02 KST)
+
+- **U5**: “2차 진행해. 지금 변경된게 많아서 cpu 최적화 하기 좋은시기”. **U6**: W5·W6 병합 승인 “병합해”. 개별 시각 [[FDLOG_MISSING_TIME:FDLOG-20261201-cpu-cost-survey:U5-U6]].
+- **I5 (AI 조사 오류)**: 전수조사에서 근접 예고 섬광이 적마다 ctypes로 선을 그린다고 보고했으나, 실제로는 `PrimitiveBatch`가 행을 쌓아 인스턴싱 1회로 제출한다. 비용은 적마다 행 패킹 약 60~120회다. 착수 전에 정정하고 W5를 외관 변화 없는 작업으로 바꿨다.
+- **I6**: W1 병합 시 다른 작업이 같은 파일에 검 오브 절반 남기기, 검 파편 기본 9개, Overdrive 총 파편 3발에 1번을 커밋해 충돌했다. 공유 작업 트리의 병합은 취소하고 W1 worktree에서 해결했다(`scattered[::2]`, 저장소 + `gun_overdrive_hits`). 동일성 검사의 기준 구현을 현행 동작으로 갱신하고 Overdrive 간격 검사를 추가해 병합했다(4bda4e1b).
+- **W5 (AI 제안 수정안)**: `PrimitiveBatch.circle` 행 생성 numpy화, `append_rows`·`rgba_columns` 추가, `_draw_melee_cues`가 적별 선 10개·원 2개 행을 numpy로 만들고 섬광 최대 범위가 캔버스 밖인 적은 건너뛴다(여유 4px). 화면 안 적의 행 바이트·순서가 기존과 같다(`test_melee_cue_rows.py` 13개). 브랜치 `worktree-agent-a51f11de57b558e67`. 병합 대기: 다른 작업이 `encounter_view.py`(드론 그리기)를 미커밋 수정 중이다.
+- **W6**: `PicoRenderer.triangles`·`polyline`·`circle_outline` 추가. 샷건 섬광, 레일 필살기 빔, 톤파 리본, 미사일 불꽃·본체 `band`를 `SDL_RenderGeometry` 1회로, 스파크 원과 카운터 웨이브 호를 연결선으로 제출한다. 정점·색·알파는 기존 삼각형과 같다(`test_action_effect_geometry.py` 7개).
+  - 외관: 기존 가로줄 채우기는 `native_gl`의 선 끝점 규칙으로 줄 끝 픽셀이 빠져 띠 안쪽 대각선에 구멍이 줄지었고 얇은 광선이 점선처럼 끊겼다. 새 경로는 채워져 가장자리가 최대 1px 다르다. 차이 픽셀은 모두 도형 경계 위다(`tests/rendering/compare_action_effects.py`, 효과 8종 × 위상 3 × 줌 2). AI가 6배 확대 대조를 직접 확인했고 사용자가 확대 대조를 본 뒤 “병합해”로 병합을 승인했다(6b3cdb3d). 외관 자체의 명시 평가는 받지 않았다.
+  - SDL opengl 경로의 스파크·카운터 웨이브 이음새 차이(최대 56/255)는 남는다.
+- 확인: 메인 작업 트리에서 W6 관련 53개 통과. `tests/rendering`의 오류 24개는 `test_compute_particles`의 `driver` 속성 부재(테스트 기반 문제)와 다른 작업이 미커밋 수정 중인 ADV 일시정지 화면이다. W6 변경 파일과 무관하다.
+- 미확인: 성능 이득(측정 미승인), 실제 교전 화면, 사용자 직접 플레이.
+- 상태: W1~W4·W6 병합, W5 병합 대기, 3차(W7~W9) 미착수, 미업로드.

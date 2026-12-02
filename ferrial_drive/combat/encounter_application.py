@@ -25,7 +25,7 @@ from ferrial_drive.ui.loading import LoadingScreen
 from ferrial_drive.ui.state import Health
 
 
-ENEMY_BODY_EXTENTS = {"small": (27, 27), "medium": (30, 19), "humanoid": (38, 47)}
+ENEMY_BODY_EXTENTS = {"small": (27, 27), "medium": (30, 19), "humanoid": (38, 47), "drone": (44, 30)}
 
 
 # 셰이더 묶음 준비가 쓰는 로딩 막대의 앞부분이다. 다음 단계인 화면 준비(0.03)보다 앞선다.
@@ -143,6 +143,10 @@ class EncounterApplication(MovementApplication):
                                         break_settings=BreakSettings(**break_values), bounds_m=enemy_bounds_m)
         if placement is not None:
             self.encounter.clear_wins = placement.clear_wins
+        approach_stop = self.config.get("combat", {}).get("approach_stop")
+        if self.combat and approach_stop:
+            self.combat.advance_limit = lambda position_m, direction: self.encounter.advance_limit_m(
+                Vec2(*position_m), Vec2(*direction), **approach_stop)
         self.encounter_view = None
         self.enemy_sprite_bounds = {}
         self.crowd_atlas_enabled = crowd_atlas_enabled

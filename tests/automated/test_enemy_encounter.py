@@ -60,6 +60,32 @@ class EnemyRulesTests(unittest.TestCase):
             self.assertEqual(scalar.hit_events, native.hit_events)
             self.assertEqual(list(scalar.projectiles), list(native.projectiles))
 
+    def test_advance_limit_stops_before_first_enemy_in_lane_for_scalar_and_batch(self):
+        from ferrial_drive.combat.enemy_encounter import _movement_batch
+
+        encounter = world("humanoid", (520, 500))
+        enemy = encounter.enemies["test"]
+        contact = 2.5 + enemy.profile.radius_m + 1
+        lane = enemy.profile.radius_m + 2.5
+        cases = ((Vec2(500, 500), Vec2(1, 0), 20 - contact),
+                 (Vec2(500, 500 + lane - .01), Vec2(1, 0), 20 - contact),
+                 (Vec2(500, 500 + lane + .01), Vec2(1, 0), float("inf")),
+                 (Vec2(518, 500), Vec2(1, 0), 0),
+                 (Vec2(521, 500), Vec2(1, 0), float("inf")),
+                 (Vec2(500, 500), Vec2(-1, 0), float("inf")))
+        batches = [None, _movement_batch(1000)]
+        for batch in batches[:1 if batches[1] is None else 2]:
+            encounter.movement_batch = batch
+            for origin, direction, expected in cases:
+                with self.subTest(batch=batch is not None, origin=origin, direction=direction):
+                    self.assertAlmostEqual(encounter.advance_limit_m(
+                        origin, direction, lane_margin_m=2.5, stop_gap_m=1), expected)
+        enemy.health = 0
+        for batch in batches[:1 if batches[1] is None else 2]:
+            encounter.movement_batch = batch
+            self.assertEqual(encounter.advance_limit_m(
+                Vec2(500, 500), Vec2(1, 0), lane_margin_m=2.5, stop_gap_m=1), float("inf"))
+
     def test_alive_break_uses_its_own_motion_and_death_keeps_the_original(self):
         encounter = world("humanoid")
         enemy = encounter.enemies["test"]

@@ -22,7 +22,7 @@ class CounterFeedbackSettings:
     capsule_radius_m: float = 10
     ripple_seconds: float = .03
     throw_seconds: float = .35
-    throw_distance_m_by_kind: dict = field(default_factory=lambda: {"small": 6., "medium": 4.5, "humanoid": 4.})
+    throw_distance_m_by_kind: dict = field(default_factory=lambda: {"small": 6., "medium": 4.5, "humanoid": 4., "drone": 4.})
 
     @classmethod
     def from_config(cls, config):

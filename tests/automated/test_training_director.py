@@ -163,7 +163,7 @@ class TrainingDirectorTests(unittest.TestCase):
         self.assertEqual(director.unlocked, {"core", "ranged"})
         self.assertEqual(TrainingDirector(beats, start=2).unlocked, {"core"})
         self.assertEqual(TrainingDirector([beat("dialogue", "좋아.")]).unlocked,
-                         {"core", "ranged", "melee", "guard", "counter", "assault", "overdrive"})
+                         {"core", "move", "ranged", "melee", "guard", "counter", "assault", "overdrive"})
 
     def test_instructions_for_an_objective_finished_early_are_skipped(self):
         beats = [
@@ -201,6 +201,20 @@ class TrainingDirectorTests(unittest.TestCase):
         director.complete("shoot")
         # 목표 뒤의 반응 대사는 조작 중에 흐른다.
         self.assertEqual((director.step.mode, director.step.beat.text, director.frozen), ("auto", "좋아.", False))
+
+    def test_only_title_cards_and_paused_lines_stop_time(self):
+        director = TrainingDirector([
+            beat("title_card", "T1"),
+            beat("dialogue", "그냥 대화"),
+            beat("dialogue", "멈추는 대화", pause=True),
+            beat("title_card", "T2", pause=False),
+        ])
+        seen = []
+        for _ in range(4):
+            seen.append((director.step.beat.text, director.frozen, director.stops_time))
+            director.advance()
+        self.assertEqual(seen, [("T1", True, True), ("그냥 대화", True, False),
+                                ("멈추는 대화", True, True), ("T2", True, False)])
 
     def test_invalid_time_is_rejected(self):
         director = TrainingDirector([beat("dialogue", "좋아.", display="auto")])
