@@ -18,12 +18,15 @@ CANCEL_SECONDS = 0.3
 TIP_IN_SECONDS = 0.35
 CELL = 15
 GRID_LINE_STEP = 48
-LOGO_CENTER, LOGO_WIDTH = (260, 118), 410
-MECH_LEFT, MECH_TOP, MECH_WIDTH, MECH_HEIGHT = 628, 62, 270, 270 * 924 / 626
-# `ui_scale`로 줄일 때 고정하는 기준점. 로고·팁은 왼쪽 가운데, 진행률은 왼쪽 아래, 기체는 오른쪽 가운데다.
-TIP_ANCHOR, STATUS_ANCHOR, MECH_ANCHOR = (56, 270), (56, 490), (MECH_LEFT + MECH_WIDTH, 270)
-TEXT_LEFT, TIP_WIDTH, TIP_LINE_HEIGHT = 56, 470, 28
+LOGO_CENTER_X, LOGO_TOP, LOGO_WIDTH = 260, 48, 410
+TEXT_LEFT, TIP_TOP, TIP_WIDTH, TIP_LINE_HEIGHT = 56, 316, 470, 28
 BAR_TOP, BAR_HEIGHT = 508, 3
+# 기체는 오른쪽 끝에서 진행률 바 위에 여백을 두고 선다.
+MECH_RIGHT, MECH_BOTTOM, MECH_WIDTH, MECH_HEIGHT = 936, BAR_TOP - 16, 270, 270 * 924 / 626
+MECH_LEFT, MECH_TOP = MECH_RIGHT - MECH_WIDTH, MECH_BOTTOM - MECH_HEIGHT
+# `ui_scale`로 줄일 때 고정하는 기준점. 로고는 왼쪽 위, 팁은 구분선 왼쪽 끝, 진행률은 왼쪽 아래, 기체는 오른쪽 아래다.
+LOGO_ANCHOR, TIP_ANCHOR = (TEXT_LEFT, LOGO_TOP), (TEXT_LEFT, TIP_TOP)
+STATUS_ANCHOR, MECH_ANCHOR = (TEXT_LEFT, 490), (MECH_RIGHT, MECH_BOTTOM)
 
 
 @dataclass(frozen=True)
@@ -103,6 +106,8 @@ def boot_screen(canvas, theme, sprites, state, k=1.0, ui_scale=1.0):
             if state.progress < 1:
                 canvas.rect(x - 18, cut - 1, MECH_WIDTH + 36, 2, highlight, k)
                 canvas.rect(x - 18, cut - 9, MECH_WIDTH + 36, 8, highlight, .14 * k)
+    with canvas.scaled(*LOGO_ANCHOR, ui_scale):
+        _logo(canvas, sprites["logo"], ease_out(k), slide)
     with canvas.scaled(*TIP_ANCHOR, ui_scale):
         _tip(canvas, theme, sprites, state, k, slide)
     with canvas.scaled(*STATUS_ANCHOR, ui_scale):
@@ -111,23 +116,26 @@ def boot_screen(canvas, theme, sprites, state, k=1.0, ui_scale=1.0):
     canvas.rect(left, BAR_TOP, width * state.progress, BAR_HEIGHT, highlight, 1)
 
 
+def _logo(canvas, logo, reveal, slide):
+    """위쪽에 붙는 로고. 왼쪽부터 드러난다."""
+    if reveal > 0:
+        canvas.image(logo.key, LOGO_CENTER_X - slide - logo.width / 2, LOGO_TOP,
+                     logo.width * reveal, logo.height, (1, 1, 1), 1, (0, 0, reveal, 1))
+
+
 def _tip(canvas, theme, sprites, state, k, slide):
-    """로고와 현재 팁."""
+    """진행률 위에 놓는 구분선과 현재 팁."""
     highlight, line = rgb(theme["highlight"]), rgb(theme["line"])
     text, muted = rgb(theme["text"]), rgb(theme["muted"])
-    logo, reveal = sprites["logo"], ease_out(k)
-    if reveal > 0:
-        canvas.image(logo.key, LOGO_CENTER[0] - slide - logo.width / 2, LOGO_CENTER[1] - logo.height / 2,
-                     logo.width * reveal, logo.height, (1, 1, 1), 1, (0, 0, reveal, 1))
     x = TEXT_LEFT - slide
-    canvas.rect(x, 228, 500, 1, line, 1)
+    canvas.rect(x, TIP_TOP, 500, 1, line, 1)
     if state.tip is not None:
         t = ease_out(span(state.tip_age, 0, TIP_IN_SECONDS))
         rise = (1 - t) * 14
-        _sprite(canvas, state.tip.tag, x, 256, highlight, t * k)
-        _sprite(canvas, state.tip.title, x, 292 + rise, text, t * k)
+        _sprite(canvas, state.tip.tag, x, TIP_TOP + 28, highlight, t * k)
+        _sprite(canvas, state.tip.title, x, TIP_TOP + 64 + rise, text, t * k)
         for index, sprite in enumerate(state.tip.lines):
-            _sprite(canvas, sprite, x, 332 + index * TIP_LINE_HEIGHT + rise, muted, t * k)
+            _sprite(canvas, sprite, x, TIP_TOP + 104 + index * TIP_LINE_HEIGHT + rise, muted, t * k)
 
 
 def _status(canvas, theme, sprites, state, k, slide):
