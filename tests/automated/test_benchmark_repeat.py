@@ -56,8 +56,9 @@ class AliveBucketTests(unittest.TestCase):
     def test_frames_record_combat_state_and_report_buckets(self):
         clock = Clock()
         enemy = SimpleNamespace(alive=True)
-        enemies = {"a": enemy, "b": SimpleNamespace(alive=True)}
-        encounter = SimpleNamespace(result="running", enemies=enemies, projectiles=[1, 2], movement_batch=None)
+        enemies = type("Enemies", (dict,), {"storage": None})(a=enemy, b=SimpleNamespace(alive=True))
+        batch = SimpleNamespace(living_count=lambda storage: sum(row.alive for row in enemies.values()))
+        encounter = SimpleNamespace(result="running", enemies=enemies, projectiles=[1, 2], movement_batch=batch)
         steps = []
 
         def update(dt):

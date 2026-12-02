@@ -597,8 +597,7 @@ class EncounterView:
 
     def _draw_test_status(self, encounter, width, break_assault_hint):
         enemies = encounter.enemies
-        batch = getattr(encounter, "movement_batch", None)
-        alive = batch.living_count(enemies.storage) if batch is not None else sum(enemy.alive for enemy in enemies.values())
+        alive = encounter.movement_batch.living_count(enemies.storage)
         r = self.primitives
         r.rect(Rect(width / 2 - 270, 164, 540, 32), "#101D2B", .85)
         total = getattr(enemies, "total_count", len(enemies))
