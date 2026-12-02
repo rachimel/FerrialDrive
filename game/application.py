@@ -17,8 +17,9 @@ from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.continuation import ContinueSession
 from ferrial_drive.level.camera_tour import CameraTour
 from ferrial_drive.adv_scene import TRAINING_UNLOCKS
-from ferrial_drive.level.training_run import (TrainingRun, load_training_checkpoints, load_training_key_hints,
+from ferrial_drive.level.training_run import (GRADED_EVENTS, TrainingRun, load_training_checkpoints, load_training_key_hints,
                                               load_training_objectives, load_training_placements)
+from ferrial_drive.training_reactions import TrainingReactions, load_reactions
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.animation import exponential_out, smooth_step
 from ferrial_drive.runtime import poll_events
@@ -45,6 +46,8 @@ TUTORIAL_MAP = GAME_DIRECTORY / "tutorial_map.json"
 TRAINING_ADV_SCENE_ID = "scene_04_training"
 # 맵에서 플레이하는 씬의 대본에서 웨이브 진행 항목을 켜는 조건 이름. 일반 ADV 재생에서는 건너뛴다.
 MAP_SCRIPT_FLAGS = ("scripted_waves",)
+# 훈련 반항 등급(1 약간, 2 심함)에 따라 맵 씬 대본에서 켜는 조건 이름. 평가장 추가 적은 맵 스폰의 min_rebellion이다.
+REBELLION_FLAGS = {1: "rebellion_mild", 2: "rebellion_severe"}
 # 교전을 멈추지 않는 자동 진행 대사에서 대화창 배경 그라데이션 진하기 배율
 TRAINING_AUTO_SHADE = 0.45
 # 체크포인트 저장 알림의 표시 시간과 끝에서 사라지는 시간(초)
@@ -248,6 +251,8 @@ class GameApplication(EncounterApplication):
         self._training_adv_beat = None
         # 방어 판정: 드론 공격이 시작될 때의 플레이어 HP. Break Assault 판정: 진행 중인 대상
         self._defense_health = self._assault_target = None
+        # 막기·피하기 판정: 지금 공격 구간에서 가드가 피해를 줄였는지
+        self._guard_reduced = False
         # 체크포인트 저장 알림 문구와 남은 표시 시간(초)
         self._training_notice, self._training_notice_seconds = "", 0.0
         # 카메라 비춤 경로, 훈련 전 로드아웃(훈련 동안 1세트로 줄인다), 마커 맥동 시간(초)
@@ -261,6 +266,12 @@ class GameApplication(EncounterApplication):
         # 누르고 있는 Ctrl 키와 지시 대사 빨리 넘기기 누적 시간(초). 대화창 건너뛰기는 클릭 대화에만 넘긴다.
         self._ctrl_held = set()
         self._brief_skip_seconds = 0.0
+        # 교관 반응: 끝낸 훈련 단계의 반항 점수와 등급, 불합격 때 다시 시작할 항목 위치,
+        # 이번 프레임의 조작·공격 입력 여부, 이미 센 발사 수
+        self._training_rebellion = self._rebellion_grade = 0
+        self._training_restart_position = 0
+        self._training_input = self._training_attacked = False
+        self._training_shots_seen = 0
         # 하늘에서 떨어지는 중인 적과, 착지하면 되돌릴 멈춤(passive) 상태
         self.enemy_drops = EnemyDrops()
         self._drop_passive = {}
@@ -550,6 +561,12 @@ class GameApplication(EncounterApplication):
                     [gate.gate_id for gate in self.stage.layout.gates if self.stage.gate_motion.is_opening(gate.gate_id)])
         placement = load_training_placements(TUTORIAL_MAP).get(route.scene.scene_id, "training")
         self.use_map_encounter(placement)
+        if route.reactions is not None and start == 0:
+            # 반응을 쓰는 훈련을 처음부터 하면 반항 기록을 새로 센다.
+            self._training_rebellion = self._rebellion_grade = 0
+        # 반항 등급보다 높은 등급에서만 나오는 적은 배치하지 않는다.
+        self.encounter.settings["spawns"] = [row for row in self.encounter.settings["spawns"]
+                                             if row.get("min_rebellion", 0) <= self._rebellion_grade]
         self.reset()
         if kept is not None:
             position, opened = kept
@@ -565,9 +582,18 @@ class GameApplication(EncounterApplication):
         self.hud.transition.finish()
         language = self.game_settings.language
         gates = [gate.gate_id for gate in self.stage.layout.gates]
+        reactions = None
+        if route.reactions is not None:
+            reactions = TrainingReactions(load_reactions(route.reactions, language), language,
+                                          rebellion=self._training_rebellion)
+        flags = MAP_SCRIPT_FLAGS + tuple(flag for grade, flag in REBELLION_FLAGS.items()
+                                         if grade == self._rebellion_grade)
         self.training = TrainingRun(route.scene.scripts[language], load_training_objectives(TUTORIAL_MAP, gates),
-                                    language, start=start, flags=MAP_SCRIPT_FLAGS)
+                                    language, start=start, flags=flags, reactions=reactions)
         self.training_route = route
+        self._training_restart_position = start
+        self._training_input = self._training_attacked = False
+        self._training_shots_seen = sum(gun.shots_fired for gun in self.guns)
         self._limit_training_loadout()
         # 가드는 꺼 둔 채 시작한다. 가드 단계가 열리면 X로 켠다(켜 두면 공격을 받을 때 자동으로 막는다).
         if self.guard_settings and "guard" not in self.training.director.unlocked:
@@ -689,6 +715,7 @@ class GameApplication(EncounterApplication):
     def _save_training_checkpoint(self, position):
         """체크포인트 항목 위치를 SCENE 04의 ADV 재생 위치로 바꿔 자동 슬롯에 저장하고 알린다."""
         route, run = self.training_route, self.training
+        self._training_restart_position = position
         beats = route.scene.scripts[run.language]
         # 저장 형식은 조건 없는 대사만 센 ADV 재생 위치다. 체크포인트는 조건 대사보다 앞에 있다.
         playback_position = sum(1 for beat in beats[:position] if not beat.when)
@@ -766,6 +793,13 @@ class GameApplication(EncounterApplication):
             self.update_enemy_drops(min(delta_seconds, .1))
             if not stops_time:
                 self._watch_training_events()
+            shots = sum(gun.shots_fired for gun in self.guns)
+            fired, self._training_shots_seen = max(0, shots - self._training_shots_seen), shots
+            run.observe(min(delta_seconds, .1), self.controller, acting=bool(self.keys) or self._training_input,
+                        shots=fired, hits=sum(len(gun.hits) for gun in self.guns), guarding=self.guard_enabled,
+                        attacking=self._training_attacked,
+                        melee=self._training_attacked and self.weapon_animation.kind == "melee")
+            self._training_input = self._training_attacked = False
             run.update(min(delta_seconds, .1), self.controller, self._training_enemy_alive)
         if not self.paused:
             self._training_seconds += min(delta_seconds, .1)
@@ -781,6 +815,10 @@ class GameApplication(EncounterApplication):
                 self.stage.open_gate(gate_id)
             else:
                 self.stage.close_gate(gate_id)
+        for amount in run.pop_energy_commands():
+            energy = self.hud.energy_amount
+            if energy.amount < amount:
+                self.hud.set_energy_amount(replace(energy, amount=amount))
         for enemy_id in run.pop_recover_commands():
             self._break_recoveries.append((self._training_seconds + BREAK_RECOVER_DELAY_SECONDS, enemy_id))
         due = [enemy_id for at, enemy_id in self._break_recoveries if at <= self._training_seconds]
@@ -807,7 +845,16 @@ class GameApplication(EncounterApplication):
                 self._close_training()
                 self._enter_adv(route.on_defeat)
             return
+        if run.game_over and not self.paused:
+            # 교관 불합격: 끝낸 단계의 반항 점수는 두고 마지막 체크포인트부터 다시 한다.
+            self._training_rebellion = run.reactions.rebellion
+            start = self._training_restart_position
+            self._close_training()
+            self._start_training(route, start=start)
+            return
         if run.director.finished:
+            if run.reactions is not None:
+                self._training_rebellion, self._rebellion_grade = run.reactions.rebellion, run.reactions.grade
             self._close_training()
             following = self.campaign.routes.get(route.next_scene) if route.next_scene else None
             if following is not None and following.stage == "map_training":
@@ -899,21 +946,40 @@ class GameApplication(EncounterApplication):
         elif self._assault_target is not None:
             run.notify("break_assault", self._assault_target)
             self._assault_target = None
-        if not run.wants("defense"):
+        graded = next((run.objectives[objective_id] for objective_id in run.director.active
+                       if run.objectives[objective_id].event in GRADED_EVENTS), None)
+        if graded is None:
             self._defense_health = None
             return
-        drone_id = next(run.objectives[objective_id].enemy for objective_id in run.director.active
-                        if run.objectives[objective_id].event == "defense")
-        drone = self.encounter.enemies.get(drone_id)
+        drone = self.encounter.enemies.get(graded.enemy)
         if drone is None:
             return
         health = self.controller.health.current
         if drone.phase == "windup" and self._defense_health is None:
-            self._defense_health = health
+            self._defense_health, self._guard_reduced = health, False
         elif self._defense_health is not None and drone.phase not in ("windup", "active"):
-            # 예고부터 타격이 끝날 때까지 피해가 없으면 막았거나 피한 것이다.
-            run.notify("defense", drone_id, success=health >= self._defense_health)
+            # 예고부터 타격이 끝날 때까지를 한 번의 공격으로 본다. 가드는 피해를 절반쯤 줄일 뿐 막지 않으므로
+            # 막기는 '가드가 피해를 줄였다', 피하기는 '가드를 쓰지 않고 피해가 없다'로 판정한다.
+            hit, guarded = health < self._defense_health, self._guard_reduced
             self._defense_health = None
+            if graded.event == "guard_block":
+                if guarded:
+                    run.notify("guard_block", graded.enemy)
+                elif hit:
+                    reason = "depleted" if self.guard_enabled else "off"
+                    run.notify("guard_block", graded.enemy, success=False, reason=reason)
+                # 닿지 않은 공격은 판정하지 않고 다음 공격을 기다린다.
+            elif guarded or hit:
+                run.notify("dodge", graded.enemy, success=False, reason="guarded" if guarded else "hit")
+            else:
+                run.notify("dodge", graded.enemy)
+
+    def guard_player_damage(self, amount):
+        """가드가 피해를 줄였으면 막기·피하기 판정에 남긴다."""
+        damage = super().guard_player_damage(amount)
+        if damage < amount:
+            self._guard_reduced = True
+        return damage
 
     def apply_counter_events(self):
         if self.training is not None:
@@ -1184,6 +1250,12 @@ class GameApplication(EncounterApplication):
                     return
         if self.training is not None and not self.paused and self._training_blocks(event):
             return
+        if self.training is not None and not self.paused and event.type in (self.pico.SDL_KEYDOWN,
+                                                                             self.pico.SDL_MOUSEBUTTONDOWN):
+            # 교관 반응의 방치·가드만 하기 판정에 쓰는 이번 프레임 입력
+            self._training_input = True
+            if event.type == self.pico.SDL_MOUSEBUTTONDOWN and event.button == self.pico.SDL_BUTTON_LEFT:
+                self._training_attacked = True
         was_in_combat = self.hud.scene == "combat"
         super().handle_event(event)
         if self.hud.scene == "combat" and self.encounter_view is None and self.running:

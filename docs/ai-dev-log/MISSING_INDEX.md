@@ -1641,6 +1641,10 @@
 
 - [데모 프롤로그 SCENE 00~03 재구성](2026-12-02-adv-prologue-restructure.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-adv-prologue-restructure:scope]]. 개별 발언 시각. 검색 단서: `일단 씬과 대사부터 재구성`. REASON(U1) [[FDLOG_MISSING_REASON:FDLOG-20261202-adv-prologue-restructure:U1]]. 재구성 요청 이유. 검색 단서: 같은 발언.
 
+## FDLOG-20261202-training-instructor-reactions
+
+- [맵 훈련 교관 반응](2026-12-02-training-instructor-reactions.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-training-instructor-reactions:scope]]. 개별 발언 시각. 검색 단서: `풍부한 대사 지원`. REASON(U1) [[FDLOG_MISSING_REASON:FDLOG-20261202-training-instructor-reactions:U1]]. 반응 대사 요청 이유. 검색 단서: 같은 발언.
+
 ## FDLOG-20261202-loading-boot
 
 - [교전 로딩화면 개선과 렌더 스레드](2026-12-02-loading-screen.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-loading-boot:scope]]. 개별 발언 시각. 검색 단서: `로딩화면을 개선해봅니다`. REASON(U6) [[FDLOG_MISSING_REASON:FDLOG-20261202-loading-boot:U6]]. 멀티스레드 요청 이유. ACCEPTANCE(A2-A3) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261202-loading-boot:A2-A3]]. 렌더 스레드 구조의 수용 여부. RESULT(user-check) [[FDLOG_MISSING_RESULT:FDLOG-20261202-loading-boot:user-check]]. 직접 플레이 확인.
