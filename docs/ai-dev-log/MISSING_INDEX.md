@@ -1637,6 +1637,14 @@
 
 - [본편 평가 교전의 튜토리얼 맵 연결](2026-12-01-tutorial-map-game-link.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261201-tutorial-map-game-link:scope]]. 개별 발언 시각. 검색 단서: `튜토리얼 맵을 연결해`, `A로 진행`. REASON(U1) [[FDLOG_MISSING_REASON:FDLOG-20261201-tutorial-map-game-link:U1]], REASON(U3-U5) [[FDLOG_MISSING_REASON:FDLOG-20261201-tutorial-map-game-link:U3-U5]]. REASON(U9) [[FDLOG_MISSING_REASON:FDLOG-20261201-tutorial-map-game-link:U9]], 검색 단서: `차라리 대화창을 없앨까`. REASON(U10) [[FDLOG_MISSING_REASON:FDLOG-20261201-tutorial-map-game-link:U10]], 검색 단서: `기존 적들 재활용`. REASON(U11) [[FDLOG_MISSING_REASON:FDLOG-20261201-tutorial-map-game-link:U11]], 검색 단서: `반복하게 해`. REASON(U12-U14) [[FDLOG_MISSING_REASON:FDLOG-20261201-tutorial-map-game-link:U12-U14]], 검색 단서: `불러오기·Jump로`, `맵 훈련 중에도 저장`, `Checkpoint saved`. CAUSE(I4) [[FDLOG_MISSING_CAUSE:FDLOG-20261201-tutorial-map-game-link:I4]]. 맵 훈련 방어 단계에서 드론이 Break 상태로 남은 원인. 검색 단서: 확인 스크립트 다섯 번 중 한 번, 앱 재시작 뒤 두 번째 훈련. 검색 단서: `브금 하나 넣어봐`, `크레딧에 현재까지`, `start는 전투 입장이 아니라`. REASON(U16-U20) [[FDLOG_MISSING_REASON:FDLOG-20261201-tutorial-map-game-link:U16-U17]], 검색 단서: `이동 코스도 만들어야겠네`, `대시 장애물 코스`. CAUSE(I7) [[FDLOG_MISSING_CAUSE:FDLOG-20261201-tutorial-map-game-link:I7]]. `test_hardware_profile`의 자식 프로세스 stderr가 None으로 오는 원인. 검색 단서: `test_no_gate_signal_fails_before_work`.
 
+## FDLOG-20261202-adv-prologue-restructure
+
+- [데모 프롤로그 SCENE 00~03 재구성](2026-12-02-adv-prologue-restructure.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-adv-prologue-restructure:scope]]. 개별 발언 시각. 검색 단서: `일단 씬과 대사부터 재구성`. REASON(U1) [[FDLOG_MISSING_REASON:FDLOG-20261202-adv-prologue-restructure:U1]]. 재구성 요청 이유. 검색 단서: 같은 발언.
+
+## FDLOG-20261202-training-instructor-reactions
+
+- [맵 훈련 교관 반응](2026-12-02-training-instructor-reactions.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-training-instructor-reactions:scope]]. 개별 발언 시각. 검색 단서: `풍부한 대사 지원`. REASON(U1) [[FDLOG_MISSING_REASON:FDLOG-20261202-training-instructor-reactions:U1]]. 반응 대사 요청 이유. 검색 단서: 같은 발언.
+
 ## FDLOG-20261202-loading-boot
 
 - [교전 로딩화면 개선과 렌더 스레드](2026-12-02-loading-screen.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-loading-boot:scope]]. 개별 발언 시각. 검색 단서: `로딩화면을 개선해봅니다`. REASON(U6) [[FDLOG_MISSING_REASON:FDLOG-20261202-loading-boot:U6]]. 멀티스레드 요청 이유. ACCEPTANCE(A2-A3) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261202-loading-boot:A2-A3]]. 렌더 스레드 구조의 수용 여부. RESULT(user-check) [[FDLOG_MISSING_RESULT:FDLOG-20261202-loading-boot:user-check]]. 직접 플레이 확인.

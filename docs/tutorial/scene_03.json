@@ -24,11 +24,11 @@
       },
       {
         "kind": "narration",
-        "text": "몇 주간 기초 역량 훈련을 받은 주인공."
+        "text": "몇 주간의 기초 훈련을 마치고, 나는 페리얼 운용 훈련시설에 배치됐다."
       },
       {
         "kind": "narration",
-        "text": "회색 콘크리트와 금속으로 이루어진 실내 시설."
+        "text": "회색 콘크리트와 금속으로 이루어진 실내 시설이었다."
       },
       {
         "kind": "narration",
@@ -50,7 +50,7 @@
       },
       {
         "kind": "narration",
-        "text": "기계가 충돌하는 둔탁한 소리."
+        "text": "기계가 부딪치는 둔탁한 소리가 이어졌다."
       },
       {
         "kind": "dialogue",
@@ -112,7 +112,7 @@
       },
       {
         "kind": "narration",
-        "text": "훈련생이 재도전을 준비한다."
+        "text": "훈련생이 다시 출발 위치로 돌아갔다."
       },
       {
         "kind": "narration",
@@ -149,11 +149,11 @@
       },
       {
         "kind": "narration",
-        "text": "여성이 단말기로 배치 명령서를 확인한다."
+        "text": "여성이 단말기로 배치 명령서를 확인했다."
       },
       {
         "kind": "narration",
-        "text": "내 얼굴과 서류를 번갈아 살펴본다."
+        "text": "내 얼굴과 서류를 번갈아 살폈다."
       },
       {
         "kind": "dialogue",
@@ -304,7 +304,7 @@
       },
       {
         "kind": "narration",
-        "text": "The trainee prepared to try again."
+        "text": "The trainee returned to the starting position."
       },
       {
         "kind": "narration",
@@ -383,12 +383,12 @@
       },
       {
         "kind": "dialogue",
-        "speaker": "Protagonist",
+        "speaker": "Rose",
         "text": "This isn't a tourist attraction."
       },
       {
         "kind": "dialogue",
-        "speaker": "Protagonist",
+        "speaker": "Rose",
         "text": "Done sightseeing? Then get moving."
       },
       {

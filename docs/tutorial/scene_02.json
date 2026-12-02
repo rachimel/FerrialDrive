@@ -1,6 +1,6 @@
 {
   "id": "scene_02",
-  "revision": 1,
+  "revision": 2,
   "summary": {
     "ko": {
       "title": "지원 동기",
@@ -23,35 +23,35 @@
       },
       {
         "kind": "narration",
-        "text": "대기석에는 지원자 몇 명만 앉아 있다."
+        "text": "대기석에는 지원자 몇 명만 앉아 있었다."
       },
       {
         "kind": "narration",
-        "text": "창구의 행정 절차 대부분은 자동화되어 있다."
+        "text": "창구의 행정 절차는 대부분 자동화되어 있었다."
       },
       {
         "kind": "dialogue",
         "speaker": "모병 담당관",
-        "text": "지원 동기는?"
+        "text": "지원 동기는 무엇입니까?"
       },
       {
         "kind": "dialogue",
         "speaker": "주인공",
-        "text": "돈벌려고 왔습니다."
+        "text": "돈 벌려고 왔습니다."
       },
       {
         "kind": "dialogue",
-        "speaker": "담당관",
+        "speaker": "모병 담당관",
         "text": "……."
       },
       {
         "kind": "narration",
-        "text": "담당관이 한심한 눈으로 나를 쳐다보면서 단말기를 조작한다."
+        "text": "담당관이 한심하다는 눈으로 나를 쳐다보며 단말기를 조작했다."
       },
       {
         "kind": "dialogue",
-        "speaker": "담당관",
-        "text": "페리얼을 들어보신적 있으십니까?"
+        "speaker": "모병 담당관",
+        "text": "페리얼에 대해 들어 보신 적 있습니까?"
       },
       {
         "kind": "dialogue",
@@ -60,7 +60,7 @@
       },
       {
         "kind": "dialogue",
-        "speaker": "담당관",
+        "speaker": "모병 담당관",
         "text": "차량 운전 경험은 있습니까?"
       },
       {
@@ -70,16 +70,17 @@
       },
       {
         "kind": "dialogue",
-        "speaker": "담당관",
+        "speaker": "모병 담당관",
         "text": "알겠습니다."
       },
       {
-        "kind": "narration",
-        "text": "담당관이 서류를 넘긴다."
+        "kind": "dialogue",
+        "speaker": "모병 담당관",
+        "text": "페리얼 운용 인원은 상시 모집 중입니다. 운전 경험이 있으면 지원 자격은 충분합니다."
       },
       {
         "kind": "narration",
-        "text": "화면 전환."
+        "text": "담당관이 다음 서류로 넘어갔다."
       },
       {
         "kind": "cue",
@@ -100,15 +101,12 @@
       },
       {
         "kind": "narration",
-        "text": "잠시 결과를 바라본다."
+        "text": "나는 잠시 결과를 바라봤다."
       },
       {
-        "kind": "narration",
-        "text": "\"이제 적어도 다음 달 생활비는 걱정 안 해도 되겠지.\""
-      },
-      {
-        "kind": "narration",
-        "text": "화면 암전."
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "이제 적어도 다음 달 생활비 걱정은 안 해도 되겠지."
       }
     ],
     "en": [
@@ -173,12 +171,13 @@
         "text": "Understood."
       },
       {
-        "kind": "narration",
-        "text": "The officer moved on to the next form."
+        "kind": "dialogue",
+        "speaker": "Recruiting Officer",
+        "text": "We're always recruiting Ferrial operators. A driving record is all you need to qualify."
       },
       {
         "kind": "narration",
-        "text": "Scene transition."
+        "text": "The officer moved on to the next form."
       },
       {
         "kind": "cue",
@@ -205,10 +204,6 @@
         "kind": "dialogue",
         "speaker": "Protagonist",
         "text": "At least I won't have to worry about next month's living expenses."
-      },
-      {
-        "kind": "narration",
-        "text": "Fade to black."
       }
     ]
   }
