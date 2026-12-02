@@ -46,8 +46,6 @@ class EnemyRulesTests(unittest.TestCase):
     def test_projectile_batch_matches_scalar_after_swap_removal(self):
         scalar, native = world(cls=LegacyEnemyEncounter), world()
         self.assertIsNone(scalar.movement_batch)
-        if native.movement_batch is None:
-            self.skipTest("Numba 배치 미사용")
         for step in range(6):
             for encounter in (scalar, native):
                 for name, x, y, remaining in (("expire", 5, 5, .1), ("hit", 499, 500, 100),
@@ -61,8 +59,6 @@ class EnemyRulesTests(unittest.TestCase):
 
     def test_advance_limit_stops_before_first_enemy_in_lane_for_scalar_and_batch(self):
         worlds = [world("humanoid", (520, 500), cls) for cls in (LegacyEnemyEncounter, EnemyEncounter)]
-        if worlds[1].movement_batch is None:
-            self.skipTest("Numba 배치 미사용")
         enemy = worlds[0].enemies["test"]
         contact = 2.5 + enemy.profile.radius_m + 1
         lane = enemy.profile.radius_m + 2.5

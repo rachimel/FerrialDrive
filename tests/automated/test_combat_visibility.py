@@ -20,8 +20,6 @@ class CombatVisibilityTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         settings = json.loads((root / "samples/combat_test_v1_5/encounter.json").read_bytes())
         world = EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5)
-        if world.movement_batch is None:
-            self.skipTest("군집 배치 백엔드 없음")
         view = EncounterView.__new__(EncounterView)
         view.camera = LookAheadCamera(640, 480)
         view.camera.reset((320, 240))
@@ -71,8 +69,6 @@ class CombatVisibilityTests(unittest.TestCase):
         settings["spawns"] = [{"id": str(i), "profile": "small", "position_m": [i + 12, 12]}
                               for i in range(90)]
         world = EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5)
-        if world.movement_batch is None:
-            self.skipTest("군집 배치 백엔드 없음")
         view = EncounterView.__new__(EncounterView)
         view.camera = LookAheadCamera(640, 480)
         view.projection = GroundProjection(16, .5)

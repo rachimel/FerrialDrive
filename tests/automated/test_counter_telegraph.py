@@ -98,8 +98,6 @@ class TelegraphTests(unittest.TestCase):
     def test_array_path_finds_the_same_cues(self):
         settings = json.loads(ENCOUNTER.read_text(encoding="utf-8"))
         encounter = EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5)
-        if encounter.movement_batch is None:
-            self.skipTest("Numba 배치 미사용")
         reference = LegacyEnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5)
         for world in (encounter, reference):
             for index, enemy in enumerate(world.enemies.values()):
