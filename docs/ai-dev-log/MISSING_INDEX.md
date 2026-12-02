@@ -1,5 +1,7 @@
 # 대화 기록의 누락 인덱스
 
+- [게임 설정의 연출 탭](2026-12-02-effect-settings.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261202-effect-settings:scope]]. 검색 단서: “연출 설정 같은거 조절할 수 있게”.
+- [현행 문서의 진행 흐름 최신화](2026-12-02-doc-refresh.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261202-doc-refresh:scope]]. 검색 단서: “전반적인 문서들이 최신화가 안되어있다고함”.
 - [검 일반 공격의 적 앞 정지](2026-12-02-sword-approach-stop.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261202-sword-approach-stop:scope]], I1의 원인 [[FDLOG_MISSING_CAUSE:FDLOG-20261202-sword-approach-stop:I1]]. 검색 단서: “검은 단일 공격이 힘드네”.
 - [튜토리얼 훈련 드론 신규 적](2026-12-02-training-drone.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261202-training-drone:scope]]. 검색 단서: “Shock bot 하니까 바로 예측이 가능해서”, “OK, 진행”.
 - [ADV 배경 자동 제작 체계와 공통 코어](2026-12-02-adv-background-core.md)의 U8 시각 [[FDLOG_MISSING_TIME:FDLOG-20261202-adv-background-core:U8]](2026-12-01 11:04~11:10 KST 사이), U2의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261202-adv-background-core:U2]], A1~A3의 명시 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261202-adv-background-core:A1-A3]]. 검색 단서: “SCENE 00에서 진행한 걸 기반으로”, “튜토리얼 하면서 가다듬을게”.
@@ -1647,4 +1649,4 @@
 
 ## FDLOG-20261202-loading-boot
 
-- [교전 로딩화면 개선과 렌더 스레드](2026-12-02-loading-screen.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-loading-boot:scope]]. 개별 발언 시각. 검색 단서: `로딩화면을 개선해봅니다`. REASON(U6) [[FDLOG_MISSING_REASON:FDLOG-20261202-loading-boot:U6]]. 멀티스레드 요청 이유. ACCEPTANCE(A2-A3) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261202-loading-boot:A2-A3]]. 렌더 스레드 구조의 수용 여부. RESULT(user-check) [[FDLOG_MISSING_RESULT:FDLOG-20261202-loading-boot:user-check]]. 직접 플레이 확인.
+- [교전 로딩화면 개선과 렌더 스레드](2026-12-02-loading-screen.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-loading-boot:scope]]. 개별 발언 시각. 검색 단서: `로딩화면을 개선해봅니다`. REASON(U6) [[FDLOG_MISSING_REASON:FDLOG-20261202-loading-boot:U6]]. 멀티스레드 요청 이유. ACCEPTANCE(A2-A3) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261202-loading-boot:A2-A3]]. 렌더 스레드 구조의 수용 여부. RESULT(user-check) [[FDLOG_MISSING_RESULT:FDLOG-20261202-loading-boot:user-check]]. 직접 플레이 확인. RESULT(I6) [[FDLOG_MISSING_RESULT:FDLOG-20261202-loading-boot:I6]]. 전투 중 ESC가 타이틀로 간 장면.

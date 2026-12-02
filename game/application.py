@@ -768,6 +768,12 @@ class GameApplication(EncounterApplication):
         self._hold_enemies(frozen and not stops_time)
         if not stops_time:
             super().update(delta_seconds)
+        else:
+            # 교전 시간이 멈춘 대사에서 일시정지를 풀어도 메뉴는 닫혀야 한다. HUD의 일시정지 전환만 이어 간다.
+            self.hud.pause.request(self.paused)
+            self.hud.pause.update(delta_seconds)
+            self.hud.scanline_motion.update(delta_seconds)
+            self.hud.pause_hover_phases.clear()
         if not self.paused:
             mode = run.director.step.mode
             # 대화창의 Ctrl 건너뛰기는 클릭 대화에서만 켠다. 다른 줄에서 켜 두면 한 줄 장면을 스스로 지나가

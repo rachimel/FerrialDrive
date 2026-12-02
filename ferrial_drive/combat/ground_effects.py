@@ -68,6 +68,7 @@ class GroundEffects:
         self.was_boosting = False
         self.echo_index = 0
         self.emission_index = 0
+        self.density = 1  # 사용자 설정의 파티클 비율 (1, 0.5, 0)
 
     def attachment_offsets(self, clip_name, elapsed_seconds, *, loop, scale):
         clip = self.anchors.get(clip_name)
@@ -137,6 +138,9 @@ class GroundEffects:
                effect_opacity=None):
         if material not in MATERIAL_EFFECTS:
             raise ValueError("지원하지 않는 지면 재질: " + material)
+        if self.density <= 0:
+            self.reset()
+            return
         self.reverse_motion = reverse_motion
         self.contact_elapsed_seconds += delta_seconds
         self.particles[:] = [p for p in self.particles if p.kind != "foot_friction"]
@@ -191,8 +195,9 @@ class GroundEffects:
             self.particles.append(GroundParticle("trail", position, (0, 0), (length, style["width_pixels"] * strength * multiplier),
                 atan2(-exhaust[1], -exhaust[0]), style["afterimage_hold_seconds"] + style["fade_out_seconds"], 0, energy_color,
                 emitter=emitter, growth=-style["size_decay"], opacity=intensity))
-        while self.emission_elapsed >= interval:
-            self.emission_elapsed -= interval
+        emission_step = interval / self.density
+        while self.emission_elapsed >= emission_step:
+            self.emission_elapsed -= emission_step
             self.emission_index += 1
             for nozzle, exhaust, multiplier, emitter in nozzles:
                 orb = self.appearance["energy_orb"]

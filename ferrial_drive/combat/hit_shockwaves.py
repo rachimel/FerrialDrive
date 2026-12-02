@@ -185,6 +185,9 @@ class HitShockwaves:
         # 총탄 직격은 가시 섬광이 접점을 맡는다. 고리 상태는 남기고 표시만 끈다.
         self.gun_ring_visible = settings.get("gun_ring_visible", False)
         self.particle_random = Random()
+        # 사용자 설정: 흩어지는 오브·파편 비율과 충격파 표시. 흡수 오브와 플레이어 피격 신호는 줄이지 않는다.
+        self.particle_density = 1
+        self.impact_visible = True
         self.reset()
 
     @staticmethod
@@ -195,6 +198,10 @@ class HitShockwaves:
             int(color[1:], 16)
         except ValueError as error:
             raise ValueError("충격파 색은 #RRGGBB다.") from error
+
+    def set_preferences(self, particle_density, impact_visible):
+        self.particle_density = self.debris.density = self.sword_bursts.density = particle_density
+        self.impact_visible = impact_visible
 
     def reset(self):
         self.time_seconds = 0
@@ -248,6 +255,8 @@ class HitShockwaves:
         if sword:
             # 검은 흩어지는 잔광을 절반만 남긴다. 흡수되는 오브와 총의 오브 수는 줄이지 않는다.
             scattered = scattered[::2]
+        if self.particle_density < 1:
+            scattered = scattered[::2] if self.particle_density > 0 else []
         if scattered:
             self.particles.add_rows(np.array(scattered, dtype=float))
         self.particles.trim_oldest(MAX_ENERGY_PARTICLES)
@@ -279,7 +288,8 @@ class HitShockwaves:
             previous = self.last_emission.get(key)
             if previous is not None and self.time_seconds - previous < self.merge_seconds:
                 return False
-        if len(self.waves) >= self.max_count:
+        visible = self.impact_visible or source == "player"
+        if visible and len(self.waves) >= self.max_count:
             # 다수 적 명중 때문에 플레이어의 피격 신호가 먼저 사라지지 않게 한다.
             index = next((i for i, wave in enumerate(self.waves) if wave.source != "player"), None)
             if index is None:
@@ -289,11 +299,12 @@ class HitShockwaves:
             self.waves.pop(index)
         if key is not None:
             self.last_emission[key] = self.time_seconds
-        self.waves.append(HitShockwave(tuple(origin), axis, self.time_seconds, color=(self.player_color
-                          if source == "player" else color), source=source, **profile))
+        if visible:
+            self.waves.append(HitShockwave(tuple(origin), axis, self.time_seconds, color=(self.player_color
+                              if source == "player" else color), source=source, **profile))
         if source in ("sword", "gun"):
             self.debris.spawn(origin, axis, source, self.time_seconds, overdrive=overdrive)
-        if source == "sword":
+        if source == "sword" and self.impact_visible:
             # 베인 틈과 직각 파열은 화면의 베임선을, 속도선과 불티는 베어 나가는 방향을 따른다.
             cut_x, cut_y = cut_axis if cut_axis is not None and hypot(*cut_axis) > 1e-9 else axis
             self.sword_bursts.spawn(origin, atan2(axis[1], axis[0]), atan2(cut_y, cut_x),

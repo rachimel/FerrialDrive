@@ -104,6 +104,7 @@ class MetalDebris:
                 or not 0 < self.lifetime_range_seconds[0] <= self.lifetime_range_seconds[1]):
             raise ValueError("금속 파편의 활성·상한·개수·수명(초) 설정 오류")
         self.seed = seed
+        self.density = 1  # 사용자 설정의 파티클 비율 (1, 0.5, 0)
         self.reset()
 
     def reset(self):
@@ -116,7 +117,7 @@ class MetalDebris:
 
     def spawn(self, origin, direction, source, now_seconds, *, overdrive=False):
         """검은 절반을 베는 방향으로, 나머지를 사방으로 흩는다. 총은 탄이 온 쪽으로 튄다."""
-        if not self.enabled:
+        if not self.enabled or self.density <= 0:
             return
         if overdrive and source == "gun":
             self.gun_overdrive_hits += 1
@@ -153,5 +154,7 @@ class MetalDebris:
                           cos(angle) * speed, sin(angle) * speed * .55, DEBRIS_START_HEIGHT_PIXELS,
                           rise, spin, phase, tone, now_seconds, lifetime,
                           *(value for corner in corners for value in corner)))
+        if self.density < 1:
+            block = block[::2]
         if block:
             self.pieces.add_rows(np.array(block, dtype=float), self.max_count)

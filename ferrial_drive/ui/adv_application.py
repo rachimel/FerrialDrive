@@ -116,6 +116,7 @@ class AdvApplication:
         self.running = True
         self.playback = None
         self.options = AdvSkipOptions()
+        self.screen_effects = True
         self.text_speed = DEFAULT_ADV_TEXT_SPEED
         self.auto_speed = DEFAULT_ADV_AUTO_SPEED
         self.dialogue_style = AdvDialogueStyle()
@@ -272,6 +273,7 @@ class AdvApplication:
         except OSError:
             self._apply_dialogue_style(replace(preferences.style, font="suite"))
         self.options = preferences.options
+        self.screen_effects = preferences.screen_effects
         self.text_speed = preferences.text_speed
         self.auto_speed = preferences.auto_speed
         if self.playback is not None and self.text_speed == "none":
@@ -350,7 +352,7 @@ class AdvApplication:
     @property
     def _tv_news_ready(self):
         """뉴스 화면 효과를 쓸 수 있는지. 배경 이미지가 없으면 효과도 생략한다."""
-        return (self.tv_effect is not None and self.opening_background is not None
+        return (self.screen_effects and self.tv_effect is not None and self.opening_background is not None
                 and self.opening_background.texture is not None)
 
     def _use_playback(self, playback, *, start_opening=False):
