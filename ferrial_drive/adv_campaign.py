@@ -16,6 +16,8 @@ class AdvRoute:
     on_defeat: str | None = None
     # "map_training"이면 ADV 대신 튜토리얼 맵에서 씬을 플레이한다.
     stage: str | None = None
+    # 맵 훈련에서 교관 반응(재촉·오조작·불합격) 설정 파일. 없으면 반응하지 않는다.
+    reactions: Path | None = None
 
 
 class AdvCampaign:
@@ -34,8 +36,13 @@ class AdvCampaign:
                 raise ValueError(f"ADV 씬 ID 오류: {scene.scene_id}")
             if set(scene.scripts) != {"ko", "en"} or type(scene.revision) is not int or scene.revision < 1:
                 raise ValueError(f"ADV 씬 언어 또는 판본 오류: {scene.scene_id}")
+            reactions = None
+            if entry.get("reactions"):
+                reactions = (root / entry["reactions"]).resolve()
+                if not reactions.is_relative_to(root) or not reactions.is_file() or not entry.get("stage"):
+                    raise ValueError(f"ADV 반응 설정 경로 오류: {scene.scene_id}")
             self.routes[scene.scene_id] = AdvRoute(scene, entry.get("next"), entry.get("encounter"),
-                                                    entry.get("on_defeat"), entry.get("stage"))
+                                                    entry.get("on_defeat"), entry.get("stage"), reactions)
         if self.start not in self.routes:
             raise ValueError("ADV 시작 씬이 없다.")
         for route in self.routes.values():

@@ -20,7 +20,8 @@
     {
       "source": "scene_04.json",
       "next": "scene_05",
-      "stage": "map_training"
+      "stage": "map_training",
+      "reactions": "scene_04_reactions.json"
     },
     {
       "source": "scene_05.json",

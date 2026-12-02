@@ -224,9 +224,10 @@ class TrainingDirectorTests(unittest.TestCase):
 
 
 class Scene04TrainingTests(unittest.TestCase):
-    ORDER = ["move_marker", "dash", "gun_targets", "melee_targets", "defense", "break", "counter", "break_assault"]
+    ORDER = ["move_marker", "dash", "gun_targets", "melee_targets", "guard_block", "dodge", "counter", "break",
+             "break_assault"]
 
-    def play(self, language, defense_flag):
+    def play(self, language, *defense_flags):
         scene = AdvScene.load(Path(__file__).resolve().parents[2] / "docs/tutorial/scene_04.json")
         director = TrainingDirector(scene.scripts[language])
         started, shown = [], []
@@ -242,24 +243,25 @@ class Scene04TrainingTests(unittest.TestCase):
                 shown.append(step.beat.text)
                 director.update(60)
             else:
-                if step.objective == "defense":
-                    director.set_flag(defense_flag)
+                if step.objective == "dodge":
+                    for flag in defense_flags:
+                        director.set_flag(flag)
                 director.complete(step.objective)
         return director, started, shown
 
     def test_every_objective_starts_in_order_and_the_scene_finishes(self):
         for language in ("ko", "en"):
             with self.subTest(language=language):
-                director, started, _ = self.play(language, "defense_first_try")
+                director, started, _ = self.play(language, "dodge_first_try")
                 self.assertTrue(director.finished)
                 self.assertEqual(started, self.ORDER)
                 self.assertEqual(director.completed, set(self.ORDER))
 
     def test_defense_reaction_follows_the_result(self):
-        _, _, failed = self.play("ko", "defense_failed")
-        _, _, clean = self.play("ko", "defense_first_try")
-        self.assertIn("봤는데 왜 맞아?", failed)
-        self.assertNotIn("봤는데 왜 맞아?", clean)
+        _, _, failed = self.play("ko", "dodge_failed", "dodge_failed_hit", "dodge_failed_first")
+        _, _, clean = self.play("ko", "dodge_first_try")
+        self.assertIn("봤는데 왜 맞아? 예고 보이면 바로 빠져.", failed)
+        self.assertNotIn("봤는데 왜 맞아? 예고 보이면 바로 빠져.", clean)
         self.assertIn("좋아. 공격은 제대로 읽었네.", clean)
         # 플레이 장면을 설명하는 내레이션은 맵에 띄우지 않는다.
         self.assertNotIn("플레이어가 이동을 완료한다.", clean)

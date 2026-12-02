@@ -40,9 +40,10 @@ class EvaluationPlacementTests(unittest.TestCase):
         collision = MapCollision(self.layout)
         self.assertEqual(collision.move(start, start, 2.5), start)
 
-    def test_game_encounter_spawns_fit_the_arena(self):
+    def spawned(self, grade):
+        """실행부처럼 반항 등급보다 높은 min_rebellion 출현을 빼고 모든 웨이브를 투입한다."""
         settings = json.loads(GAME_ENCOUNTER.read_text(encoding="utf-8"))
-        settings["spawns"] = [dict(row) for row in self.placement.spawns]
+        settings["spawns"] = [dict(row) for row in self.placement.spawns if row.get("min_rebellion", 0) <= grade]
         encounter = EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5,
                                    bounds_m=self.placement.enemy_bounds_m)
         # 평가 적은 모두 웨이브다. 대본 순서대로 투입하며 출현 위치는 평가장 안이어야 한다.
@@ -50,10 +51,23 @@ class EvaluationPlacementTests(unittest.TestCase):
         self.assertEqual(list(encounter.waves), ["assault", "gunner", "heavy", "humanoid"])
         for wave in list(encounter.waves):
             encounter.spawn_wave(wave)
+        return encounter
+
+    def test_game_encounter_spawns_fit_the_arena(self):
+        encounter = self.spawned(0)
         self.assertEqual(set(encounter.enemies),
                          {*(f"A{n}" for n in range(1, 9)), *(f"S{n}" for n in range(1, 7)), "K1", "K2", "K3", "H1"})
         self.assertEqual({enemy.profile.kind for enemy in encounter.enemies.values()},
                          {"small", "medium", "humanoid"})
+
+    def test_rebellion_grades_add_enemies(self):
+        base = set(self.spawned(0).enemies)
+        self.assertEqual(set(self.spawned(1).enemies) - base, {"A9", "A10", "S7"})
+        self.assertEqual(set(self.spawned(2).enemies) - base, {"A9", "A10", "A11", "A12", "S7", "S8", "K4"})
+        objectives = json.loads((ROOT / "game/tutorial_map_training.json").read_text(encoding="utf-8"))["objectives"]
+        listed = {enemy for objective in objectives.values() for enemy in objective.get("defeat", ())}
+        # 추가 적도 웨이브 격파 목표에 들어 있어야 등급이 있을 때 남겨 두고 넘어가지 않는다.
+        self.assertLessEqual(set(self.spawned(2).enemies), listed)
 
     def training_encounter(self, count=None):
         placement = self.layout.encounters["training"]
