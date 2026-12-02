@@ -30,6 +30,9 @@ class RecordingCanvas:
     def clip(self, *_):
         return nullcontext()
 
+    def scaled(self, *_):
+        return nullcontext()
+
 
 class BootLoadingTest(unittest.TestCase):
     @classmethod
