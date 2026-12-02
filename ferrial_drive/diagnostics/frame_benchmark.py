@@ -85,9 +85,7 @@ def combat_state_sample(program):
     encounter = getattr(program, "encounter", None)
     if encounter is None:
         return {}
-    batch = getattr(encounter, "movement_batch", None)
-    alive = (batch.living_count(encounter.enemies.storage) if batch is not None
-             else sum(enemy.alive for enemy in encounter.enemies.values()))
+    alive = encounter.movement_batch.living_count(encounter.enemies.storage)
     sample = {"alive_enemies": alive, "enemy_projectiles": len(encounter.projectiles),
               "combat_result": encounter.result}
     view = getattr(program, "encounter_view", None)
