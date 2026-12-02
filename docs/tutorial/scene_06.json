@@ -1,14 +1,14 @@
 {
   "id": "scene_06",
-  "revision": 1,
+  "revision": 2,
   "summary": {
     "ko": {
       "title": "첫날의 끝",
-      "text": "훈련을 마친 주인공은 복도에서 로제에게 남은 일정을 안내받는다.\n생각보다 할 만했다는 말에 로제는 앞으로도 그러길 바란다고 답한다. 멀리서 들려오는 로제의 고성에 주인공은 앞날이 쉽지 않겠다고 느낀다."
+      "text": "훈련을 마친 주인공은 복도에서 로제에게 남은 일정을 안내받는다. 할 만했다는 말에 로제는 앞으로도 그러길 바란다고 답한다.\n복도 끝 화면에서는 국경 경계 태세 격상과 훈련병 조기 배치 검토 소식이 흘러나온다."
     },
     "en": {
       "title": "End of Day One",
-      "text": "After training, Rose tells the protagonist where to check the remaining schedule.\nWhen they say it was more manageable than expected, Rose hopes they keep thinking so. Hearing her shout in the distance, they sense hard days ahead."
+      "text": "After training, Rose tells the protagonist where to check the remaining schedule. When they say it was manageable, Rose hopes they keep thinking so.\nA screen at the end of the corridor reports a raised border alert and plans to deploy some trainees early."
     }
   },
   "backdrop": {
@@ -23,11 +23,7 @@
       },
       {
         "kind": "narration",
-        "text": "주인공이 장비를 반납하고 훈련구역을 나선다."
-      },
-      {
-        "kind": "narration",
-        "text": "로제가 복도에서 다른 훈련 기록을 확인하고 있다."
+        "text": "장비를 반납하고 훈련구역을 나서자, 복도에서 다른 훈련 기록을 보고 있는 로제가 보였다."
       },
       {
         "kind": "dialogue",
@@ -61,7 +57,7 @@
       },
       {
         "kind": "narration",
-        "text": "주인공이 잠시 머뭇거린다."
+        "text": "나는 잠시 머뭇거렸다."
       },
       {
         "kind": "dialogue",
@@ -81,14 +77,7 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "……훈련이?",
-        "when": "all_training_first_try"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "……페리얼 조작이?",
-        "when": "movement_only_first_try"
+        "text": "……할 만했다고?"
       },
       {
         "kind": "dialogue",
@@ -102,7 +91,7 @@
       },
       {
         "kind": "narration",
-        "text": "로제가 단말기를 정리한다."
+        "text": "로제가 단말기를 정리했다."
       },
       {
         "kind": "dialogue",
@@ -126,15 +115,11 @@
       },
       {
         "kind": "narration",
-        "text": "주인공이 복도를 따라 이동한다."
+        "text": "나는 복도를 따라 걸었다. 자동 운반 장비들이 조용히 곁을 지나갔다."
       },
       {
         "kind": "narration",
-        "text": "자동 운반 장비들이 조용히 지나간다."
-      },
-      {
-        "kind": "narration",
-        "text": "멀리서 다른 훈련생을 질책하는 로제의 목소리가 들린다."
+        "text": "멀리서 다른 훈련생을 질책하는 로제의 목소리가 들려왔다."
       },
       {
         "kind": "dialogue",
@@ -153,21 +138,29 @@
       },
       {
         "kind": "narration",
-        "text": "주인공이 잠시 뒤돌아본다."
+        "text": "나는 잠시 뒤돌아봤다."
       },
       {
         "kind": "dialogue",
         "speaker": "주인공",
-        "text": "……."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "주인공",
-        "text": "앞으로 쉽지는 않겠네."
+        "text": "……앞으로 쉽지는 않겠네."
       },
       {
         "kind": "narration",
-        "text": "화면 암전."
+        "text": "복도 끝 벽면 화면에서 뉴스가 흘러나오고 있었다."
+      },
+      {
+        "kind": "quote",
+        "text": "루비아 공화국 국방부는 오늘 국경 지역의 경계 태세를 한 단계 격상한다고 발표했습니다."
+      },
+      {
+        "kind": "quote",
+        "text": "이에 따라 훈련 중인 일부 병력의 조기 배치도 검토되고 있습니다."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "……조기 배치?"
       },
       {
         "kind": "title_card",
@@ -176,10 +169,6 @@
       {
         "kind": "title_card",
         "text": "COMPLETE"
-      },
-      {
-        "kind": "narration",
-        "text": "(데모 홍보 영상)"
       }
     ],
     "en": [
@@ -189,11 +178,7 @@
       },
       {
         "kind": "narration",
-        "text": "The protagonist returns the equipment and exits the training sector."
-      },
-      {
-        "kind": "narration",
-        "text": "Rose is in the corridor reviewing another trainee's records."
+        "text": "After returning my equipment and leaving the training sector, I spotted Rose in the corridor, reviewing another trainee's records."
       },
       {
         "kind": "dialogue",
@@ -227,7 +212,7 @@
       },
       {
         "kind": "narration",
-        "text": "The protagonist hesitates."
+        "text": "I hesitated for a moment."
       },
       {
         "kind": "dialogue",
@@ -247,14 +232,7 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "...The training?",
-        "when": "all_training_first_try"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Rose",
-        "text": "...Operating a Ferrial?",
-        "when": "movement_only_first_try"
+        "text": "...Not as bad as you expected?"
       },
       {
         "kind": "dialogue",
@@ -268,7 +246,7 @@
       },
       {
         "kind": "narration",
-        "text": "Rose puts away her terminal."
+        "text": "Rose put away her terminal."
       },
       {
         "kind": "dialogue",
@@ -292,15 +270,11 @@
       },
       {
         "kind": "narration",
-        "text": "The protagonist walks down the corridor."
+        "text": "I walked down the corridor. Automated transport units passed quietly by."
       },
       {
         "kind": "narration",
-        "text": "Automated transport units pass by quietly."
-      },
-      {
-        "kind": "narration",
-        "text": "In the distance, Rose's voice rises again as she reprimands another trainee."
+        "text": "In the distance, I heard Rose reprimanding another trainee."
       },
       {
         "kind": "dialogue",
@@ -319,21 +293,29 @@
       },
       {
         "kind": "narration",
-        "text": "The protagonist glances back."
+        "text": "I glanced back."
       },
       {
         "kind": "dialogue",
         "speaker": "Protagonist",
-        "text": "..."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Protagonist",
-        "text": "This isn't going to be easy, is it?"
+        "text": "...This isn't going to be easy, is it?"
       },
       {
         "kind": "narration",
-        "text": "Fade to black."
+        "text": "A news broadcast was playing on the wall screen at the end of the corridor."
+      },
+      {
+        "kind": "quote",
+        "text": "The Luvia Republic's Ministry of Defense announced today that it is raising the alert level in the border region."
+      },
+      {
+        "kind": "quote",
+        "text": "Early deployment of some personnel currently in training is also under consideration."
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "...Early deployment?"
       },
       {
         "kind": "title_card",
@@ -342,10 +324,6 @@
       {
         "kind": "title_card",
         "text": "COMPLETE"
-      },
-      {
-        "kind": "narration",
-        "text": "(Demo promotional video)"
       }
     ]
   }
