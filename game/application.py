@@ -30,6 +30,7 @@ from ferrial_drive.ui.objective_panel import draw_objective_panel, draw_panel_no
 from ferrial_drive.ui.loading import LoadingCancelled
 from ferrial_drive.ui.movement_hud import MovementHud
 from ferrial_drive.ui.title_menu import advance_menu_hover, submenu_buttons
+from .boot_loading import BootLoading, capture_screen
 from .settings_menu import GameSettingsMenu, GameUiView
 from .title_background import RETURN_INTRO_RATE, TitleBackground
 from .title_intro import INPUT_READY_SECONDS
@@ -358,11 +359,17 @@ class GameApplication(EncounterApplication):
         try:
             super().loading_progress(progress, label)
         except LoadingCancelled:
-            self._fade_to_black(self.loading.draw_last, self.loading.renderer)
+            if isinstance(self.loading, BootLoading):
+                # 렌더 스레드가 검은 화면으로 닫는 것까지 마친 뒤 알린다.
+                self.exit_fade_started = True
+            else:
+                self._fade_to_black(self.loading.draw_last, self.loading.renderer)
             raise
 
     def exit(self):
         try:
+            # 렌더 스레드가 남아 있으면 메인에서 화면을 그리기 전에 먼저 끝낸다.
+            self._close_loading()
             if not self.reload_on_exit:
                 if self.combat_collection:
                     self.combat_collection.make_screen = None
@@ -383,20 +390,60 @@ class GameApplication(EncounterApplication):
                 cleanup.callback(self._close_training)
 
     def _prepare_encounter(self):
+        """교전 자원을 읽는다. 열린 로딩화면은 첫 화면을 설정한 호출자가 `_reveal_encounter`로 닫는다."""
         if self.encounter_view is not None:
             return
+        previous = self._capture_previous_screen()
         self.title_music.close()
         if self.title_background.shade:
             # 교전 중에는 타이틀 배경의 GPU 메모리를 반환한다. 타이틀로 돌아오면 다시 만든다.
             self.title_background.close(self.pico)
-        self.loading = super().create_loading_screen(self.pico, self.config["loading"])
+        self.loading = self._create_encounter_loading(previous)
         try:
             self.loading_progress(0, "교전 준비")
             super()._enter_resources()
             self.encounter_view.show_test_status = False
         except LoadingCancelled:
             self.running = False
+            self._close_loading()
+        except BaseException:
+            self._close_loading()
+            raise
+
+    def _capture_previous_screen(self):
+        """로딩 입장 연출의 배경이 될 직전 화면. 타이틀·ADV가 아니면 검은 화면에서 시작한다."""
+        if getattr(self.pico, "fdrive_native_gl", None) is None or (self.adv is None and self.hud.scene != "menu"):
+            return None
+        return capture_screen(self.pico, self._draw_for_capture)
+
+    def _draw_for_capture(self):
+        """화면을 읽기 위한 그리기. 루프의 프레임이 아니므로 하위 클래스의 `draw` 확장은 거치지 않는다."""
+        GameApplication.draw(self)
+
+    def _create_encounter_loading(self, previous):
+        """직접 OpenGL에서는 전용 렌더 스레드 로딩화면을 쓰고, 그 밖에는 공통 로딩화면을 쓴다."""
+        if getattr(self.pico, "fdrive_native_gl", None) is not None:
+            try:
+                return BootLoading(self.pico, previous=previous)
+            except (OSError, RuntimeError) as error:
+                print(f"렌더 스레드 로딩화면을 쓸 수 없다: {error}")
+        return super().create_loading_screen(self.pico, self.config["loading"])
+
+    def _reveal_encounter(self):
+        """첫 교전 화면으로 퇴장한 뒤 로딩화면을 닫는다. 열린 로딩화면이 없으면 아무것도 하지 않는다."""
+        if not isinstance(self.loading, BootLoading):
+            self._close_loading()
+            return
+        try:
+            self.loading.finish(self._draw_for_capture)
+        except LoadingCancelled:
+            self.running = False
+            self.exit_fade_started = True
         finally:
+            self._close_loading()
+
+    def _close_loading(self):
+        if self.loading is not None:
             self.loading.close()
             self.loading = None
 
@@ -480,7 +527,7 @@ class GameApplication(EncounterApplication):
                 if session is not None and self.render_driver != session.combat_driver:
                     self._switch_renderer(session.combat_driver, encounter_scene_id=route.scene.scene_id)
                     return
-                self._close_adv()
+                # ADV는 로딩 입장 연출이 마지막 화면을 읽은 뒤 `_start_encounter`가 닫는다.
                 self._start_encounter(route)
             elif route.next_scene:
                 self._play_adv(route.next_scene)
@@ -547,6 +594,7 @@ class GameApplication(EncounterApplication):
         if self.combat_collection:
             self.combat_collection.set_combat(True)
         self._show_training_step()
+        self._reveal_encounter()
 
     def _restore_training_checkpoint(self):
         """체크포인트부터 시작하면 앞 단계의 결과(열린 문, 쓰러진 표적)와 그 단계의 시작 위치를 맞춘다."""
@@ -921,15 +969,20 @@ class GameApplication(EncounterApplication):
         self._prepare_encounter()
         if not self.running:
             return
+        self._close_adv()
         self._close_training()
         self.use_map_encounter("evaluation")
         self.reset()
         self.paused = False
         self.hud.scene = "combat"
+        # 로딩 퇴장이 드러내는 첫 화면에 타이틀 메뉴가 남지 않게 HUD 전환을 먼저 끝낸다.
+        self.hud.transition.request("combat")
+        self.hud.transition.finish()
         self.encounter_route = route
         self.result_seconds = 0.0
         if self.combat_collection:
             self.combat_collection.set_combat(True)
+        self._reveal_encounter()
 
     def update(self, delta_seconds):
         self._update_combat_music()
@@ -1135,6 +1188,7 @@ class GameApplication(EncounterApplication):
         super().handle_event(event)
         if self.hud.scene == "combat" and self.encounter_view is None and self.running:
             self._prepare_encounter()
+            self._reveal_encounter()
         if was_in_combat and self.hud.scene == "menu":
             self._return_to_title()
 

@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ferrial Drive 로딩화면 시안</title>
+<style>
+@font-face { font-family: FDBody; src: url("../../data/fonts/s_core_dream/SCDream4.otf"); }
+@font-face { font-family: FDBold; src: url("../../data/fonts/Paperlogy-1.001/Paperlogy-7Bold.ttf"); }
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; background: #05080b; color: #d8e6ed; font: 14px FDBody, sans-serif; }
+main { max-width: 1280px; margin: 0 auto; display: grid; gap: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button, select { font: inherit; color: #d8e6ed; background: #101f27; border: 1px solid #2d4b55; padding: 7px 12px; cursor: pointer; }
+button[aria-pressed="true"] { background: #7e98a5; color: #17242b; }
+canvas { width: 100%; aspect-ratio: 16 / 9; display: block; background: #000; border: 1px solid #2d4b55; cursor: pointer; }
+label { display: flex; gap: 6px; align-items: center; }
+p { margin: 0; color: #b7cdda; line-height: 1.6; }
+#warn { color: #e4b36c; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row" id="tabs"></div>
+  <canvas id="view" width="1920" height="1080"></canvas>
+  <div class="row">
+    <button id="replay">처음부터 (R)</button>
+    <button id="enter">입장</button>
+    <button id="load">로딩 중</button>
+    <button id="exit">퇴장</button>
+    <button id="next">다음 팁 (N)</button>
+    <button id="pause">일시정지 (Space)</button>
+    <label>재생 속도 <select id="speed"><option value="1">1x</option><option value="0.5">0.5x</option><option value="0.2">0.2x</option></select></label>
+    <label>로딩 시간 <select id="duration"><option value="2">2초</option><option value="6" selected>6초</option><option value="14">14초</option></select></label>
+    <label>격자 퇴장 색 <select id="glow"><option value="theme">테마 맞춤</option><option value="amber">앰버</option><option value="tri">로고 삼색</option><option value="crimson">크림슨</option><option value="green">그린</option><option value="violet">바이올렛</option><option value="white">백색</option><option value="cyan">시안 (이전)</option></select></label>
+    <label>테마 <select id="theme"><option value="steel">스틸 블루</option><option value="gunmetal">건메탈 앰버</option><option value="cyan">흑청 시안</option></select></label>
+    <label><input type="checkbox" id="stall"> 실제 로딩처럼 끊기</label>
+    <label><input type="checkbox" id="loop" checked> 반복 재생</label>
+  </div>
+  <p id="desc"></p>
+  <p id="warn"></p>
+</main>
+<script>
+"use strict";
+const W = 960, H = 540;
+const canvas = document.getElementById("view");
+let ctx = canvas.getContext("2d"); // 격자 퇴장은 잠시 보조 캔버스로 바꿔 그린다.
+const $ = id => document.getElementById(id);
+
+const THEMES = {
+  steel:    { bg: "#0A1218", panel: "#101E27", surface: "#22343F", line: "#2D4B55", text: "#DCEBF0", muted: "#8FA9B8", accent: "#91AEBB", glow: "tri" },
+  gunmetal: { bg: "#0F1011", panel: "#191B1D", surface: "#26292C", line: "#41454A", text: "#EDEBE6", muted: "#A9A7A1", accent: "#E2A24A", glow: "amber" },
+  cyan:     { bg: "#080C12", panel: "#101721", surface: "#1B2634", line: "#2E4258", text: "#EEF6FA", muted: "#93A9BA", accent: "#4FC3E8", glow: "cyan" }
+};
+const SLASH = ["#15508E", "#0A8AE6", "#10BDF5"]; // 로고의 사선 3색. 테마를 따르지 않는다.
+let C = THEMES.steel;
+
+// 세계관 트리비아. 근거는 공개 ADV 대본(docs/tutorial/scene_00~05)이다. 대본에 없는 설정과 핵심 서사는 넣지 않는다.
+const TIPS = [
+  ["FERRIAL", "쉬운 조종", "페리얼은 조종하기 쉽게 만든 기체다. 쉬운 것은 움직이는 방법이며, 전투까지 쉽지는 않다."],
+  ["FERRIAL", "자동 자세 제어", "기체의 자세는 자동으로 잡힌다. 어디로 움직일지는 조종사가 정한다."],
+  ["FERRIAL", "사격 보정", "사격 보정은 어느 정도 자동으로 이루어진다. 표적 확인은 조종사의 몫이다."],
+  ["FERRIAL", "조종사 보호 장비", "기체에는 조종사를 보호하는 장비가 여럿 들어간다. 생존까지 보장하지는 않는다."],
+  ["RECRUIT", "지원 자격", "루비아 공화국군은 페리얼 운용 인원을 상시 모집한다. 차량 운전 경험이 있으면 지원할 수 있다."],
+  ["RECRUIT", "자동화된 창구", "모병센터의 창구 행정은 대부분 자동화되어 있다."],
+  ["REGION", "국경의 도시 벨란", "벨란은 루비아 공화국 국경 인근의 대도시다. 피난 행렬이 모여 거리가 붐빈다."],
+  ["REGION", "마감된 일자리", "벨란의 단기 일자리는 이미 피난민들로 마감됐다."],
+  ["NEWS", "통제를 벗어난 경비", "아데인 제국의 자율 경비 로봇이 국경 인접 지역에서 통제 불능 상태에 빠졌다."],
+  ["NEWS", "제국의 약속", "제국 대변인은 이번 사태가 다른 지역으로 확산되는 일은 결코 없을 것이라고 약속했다."],
+  ["NEWS", "공화국의 요구", "루비아 공화국 정부는 제국에 신속한 사태 수습과 재발 방지 대책을 요구했다."],
+  ["TRAINING", "교육 순서", "제3훈련구역의 교육은 기초 기동, 무장 운용, 방어기동 순으로 진행한다."],
+  ["TRAINING", "가드는 보험", "교관 로제의 지론. 가드는 보험이지 정답이 아니다."],
+  ["TRAINING", "무너뜨리는 두 방법", "상대의 자세는 공격을 몰아붙이거나 받아쳐서 무너뜨린다."]
+];
+// 본편 loading_progress의 단계 이름. 시간 배분은 시안용 가짜 값이다.
+const STAGES = [[0, "교전 준비"], [0.03, "화면 준비"], [0.10, "총탄·총구 화염 준비"], [0.87, "효과 준비"],
+  [0.93, "훈련장 준비"], [0.95, "플레이어 메시 준비"], [0.98, "효과음 준비"], [1, "준비 완료"]];
+// [시간 비율, 진행률]. 끊기 모드에서는 구간 끝에서만 화면을 갱신한다.
+const TIMELINE = [[0, 0], [0.04, 0.03], [0.10, 0.10], [0.22, 0.24], [0.34, 0.41], [0.38, 0.45], [0.55, 0.66],
+  [0.60, 0.72], [0.70, 0.87], [0.80, 0.93], [0.88, 0.95], [0.95, 0.98], [1, 1]];
+
+/* ---------- 공통 그리기 ---------- */
+const clamp = v => Math.min(1, Math.max(0, v));
+const span = (t, start, length) => clamp((t - start) / length);
+const outCubic = v => 1 - (1 - v) ** 3;
+const inCubic = v => v ** 3;
+const inOutQuint = v => v < .5 ? 16 * v ** 5 : 1 - (-2 * v + 2) ** 5 / 2;
+const lerp = (a, b, v) => a + (b - a) * v;
+
+function rect(x, y, w, h, color, alpha = 1) {
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.fillStyle = color; ctx.fillRect(x, y, w, h); ctx.restore();
+}
+function poly(points, color, alpha = 1) {
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.fillStyle = color; ctx.beginPath();
+  points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.closePath(); ctx.fill(); ctx.restore();
+}
+// 오른쪽으로 기운 평행사변형. skew는 위·아래 변의 가로 어긋남.
+const slant = (x, y, w, h, skew, color, alpha) => poly([[x + skew, y], [x + w + skew, y], [x + w, y + h], [x, y + h]], color, alpha);
+function text(value, x, y, { size = 16, font = "FDBody", color = C.text, align = "left", alpha = 1, spacing = 0 } = {}) {
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.fillStyle = color; ctx.font = `${size}px ${font}, sans-serif`;
+  ctx.textAlign = align; ctx.textBaseline = "middle"; ctx.letterSpacing = spacing + "px";
+  ctx.fillText(value, x, y); ctx.restore();
+}
+function wrap(value, x, y, width, lineHeight, options = {}) {
+  ctx.save(); ctx.font = `${options.size || 16}px ${options.font || "FDBody"}, sans-serif`;
+  const lines = []; let line = "";
+  for (const word of value.split(" ")) {
+    const candidate = line ? line + " " + word : word;
+    if (ctx.measureText(candidate).width > width && line) { lines.push(line); line = word; } else line = candidate;
+  }
+  lines.push(line); ctx.restore();
+  lines.forEach((l, i) => text(l, x, y + i * lineHeight, options));
+}
+const logoImage = new Image();
+logoImage.src = "../../data/runtime/images/ui/logo.png";
+// 타이틀의 흰색 마스크 두 장. 색은 그릴 때 입힌다.
+const mechBody = new Image(), mechRim = new Image();
+mechBody.src = "../../data/runtime/images/ui/title_mech_body.png";
+mechRim.src = "../../data/runtime/images/ui/title_mech_rim.png";
+const tintLayer = document.createElement("canvas");
+function mask(image, color, x, y, w, h, alpha) {
+  tintLayer.width = image.naturalWidth; tintLayer.height = image.naturalHeight;
+  const g = tintLayer.getContext("2d");
+  g.drawImage(image, 0, 0);
+  g.globalCompositeOperation = "source-in"; g.fillStyle = color; g.fillRect(0, 0, tintLayer.width, tintLayer.height);
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.drawImage(tintLayer, x, y, w, h); ctx.restore();
+}
+const LOGO_CROP = { x: 320, y: 315, w: 1250, h: 225 };
+// reveal: 왼쪽부터 드러난 비율.
+function logo(cx, cy, width, alpha = 1, reveal = 1) {
+  const height = width * LOGO_CROP.h / LOGO_CROP.w;
+  if (!logoImage.naturalWidth) {
+    text("FERRIAL DRIVE", cx, cy, { size: width / 10, font: "FDBold", align: "center", alpha: alpha * reveal }); return;
+  }
+  if (reveal <= 0 || alpha <= 0) return;
+  ctx.save(); ctx.globalAlpha *= alpha;
+  ctx.drawImage(logoImage, LOGO_CROP.x, LOGO_CROP.y, LOGO_CROP.w * reveal, LOGO_CROP.h,
+    cx - width / 2, cy - height / 2, width * reveal, height);
+  ctx.restore();
+}
+const percent = p => String(Math.floor(p * 100)).padStart(3, "0");
+// 교체 연출 값: 새 팁의 alpha와 아래에서 올라오는 거리.
+const tipIn = s => outCubic(span(s.tipAge, 0, .35));
+
+/* 입장 전·퇴장 후에 보이는 가짜 장면 */
+function backdrop(label, tone) {
+  rect(0, 0, W, H, tone);
+  ctx.save(); ctx.strokeStyle = "#ffffff18"; ctx.lineWidth = 1;
+  for (let x = -W; x < W * 2; x += 64) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 300, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 54) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.restore();
+  text(label, W / 2, H / 2, { size: 24, color: "#ffffff80", align: "center" });
+}
+
+/* ---------- A. 트리플 슬래시 ---------- */
+function slashScreen(s, a) {
+  rect(0, 0, W, H, C.bg);
+  const drift = s.time * 14 % 90;
+  for (let x = -200; x < W + 100; x += 90) slant(x + drift, 0, 22, H, 190, C.panel, .55);
+  rect(0, 372, W, 168, C.panel, .94);
+  rect(0, 372, W, 1, C.line);
+  logo(W / 2, 178, 520, 1, outCubic(a.logo));
+  const [tag, title, body] = s.tip, k = tipIn(s);
+  slant(56, 398, 108, 24, 8, SLASH[1], k);
+  text(tag, 114, 410, { size: 12, font: "FDBold", align: "center", color: "#fff", alpha: k });
+  text(title, 184 + (1 - k) * 24, 410, { size: 19, font: "FDBold", alpha: k });
+  wrap(body, 58 + (1 - k) * 40, 446, 820, 25, { size: 16, color: C.muted, alpha: k });
+  const count = 48;
+  for (let i = 0; i < count; i++) {
+    const on = i / count < s.progress;
+    slant(56 + i * 17.6, 500, 12, 12, 6, on ? SLASH[Math.min(2, Math.floor(i / count * 3))] : C.surface);
+  }
+  text(percent(s.progress) + "%", W - 56, 340, { size: 30, font: "FDBold", align: "right" });
+  text(s.label, W - 160, 342, { size: 13, color: C.muted, align: "right" });
+  for (let i = 0; i < 3; i++)
+    slant(56 + i * 22, 328, 9, 26, 11, SLASH[i], .25 + .75 * Math.max(0, Math.sin(s.time * 6 - i * .9)));
+}
+// 사선 띠 세 장이 차례로 지나간다. cover 0→1: 덮기, 1→2: 빠져나가기.
+function slashWipe(cover) {
+  if (cover <= 0 || cover >= 2) return;
+  const skew = 260, full = W + skew + 40;
+  const ease = v => v < .5 ? 4 * v ** 3 : 1 - (-2 * v + 2) ** 3 / 2;
+  [0, 1, 2].forEach(i => {
+    // 덮을 때는 색 띠가 앞서고, 빠질 때는 바탕색 띠가 먼저 나가 색 띠가 꼬리로 남는다.
+    const enter = ease(span(cover, i * .18, .64));
+    const leave = ease(span(cover - 1, (2 - i) * .18, .64));
+    slant(full * (enter - 1 + leave) - skew - 20, 0, full, H, skew, i === 2 ? C.bg : SLASH[i]);
+  });
+}
+const slashConcept = {
+  name: "A · 트리플 슬래시", enter: .9, exit: .85,
+  desc: "로고의 사선 3개를 그대로 화면 전환에 쓴다. 입장은 삼색 띠가 덮고 로고가 왼쪽부터 드러난다. 퇴장은 띠가 다시 지나가며 교전 화면을 연다. 사각형·사선 폴리곤·텍스트만 쓰므로 이식 부담이 가장 작다.",
+  draw(s) {
+    if (s.phase === "enter") {
+      const v = s.t / this.enter;
+      if (v < .5) { backdrop("이전 화면", "#1c2a38"); slashWipe(v * 2); }
+      else { slashScreen(s, { logo: span(v, .55, .45) }); slashWipe(1 + (v - .5) * 2); }
+    } else if (s.phase === "exit") {
+      const v = s.t / this.exit;
+      if (v < .5) { slashScreen(s, { logo: 1 }); slashWipe(v * 2); }
+      else { backdrop("교전 화면", "#27332d"); slashWipe(1 + (v - .5) * 2); }
+    } else if (s.phase === "done") backdrop("교전 화면", "#27332d");
+    else slashScreen(s, { logo: 1 });
+  }
+};
+
+/* ---------- B. 격납고 셔터 ---------- */
+function shutterHalf(top, offset, s, lock) {
+  const seam = H / 2;
+  ctx.save(); ctx.translate(0, top ? -offset : offset);
+  const edge = top
+    ? [[0, 0], [W, 0], [W, seam - 18], [620, seam - 18], [584, seam + 18], [0, seam + 18]]
+    : [[0, H], [W, H], [W, seam - 18], [620, seam - 18], [584, seam + 18], [0, seam + 18]];
+  poly(edge, C.panel);
+  for (let i = 1; i < 5; i++) {
+    const y = top ? i * 46 : H - i * 46;
+    rect(0, y, W, 2, C.bg); rect(0, y + 2, W, 1, C.line, .7);
+  }
+  ctx.strokeStyle = C.accent; ctx.lineWidth = 2; ctx.beginPath();
+  ctx.moveTo(0, seam + 18); ctx.lineTo(584, seam + 18); ctx.lineTo(620, seam - 18); ctx.lineTo(W, seam - 18); ctx.stroke();
+  const y = top ? 18 : H - 34;
+  for (let x = 24; x < 210; x += 26) slant(x, y, 12, 16, 10, C.surface);
+  for (let x = W - 220; x < W - 34; x += 26) slant(x, y, 12, 16, 10, C.surface);
+  if (top) {
+    rect(230, 64, 500, 142, C.bg, .92); rect(230, 64, 500, 2, C.accent);
+    logo(W / 2, 137, 440);
+  } else {
+    const [tag, title, body] = s.tip, k = tipIn(s);
+    rect(140, 348, 680, 126, C.bg, .92); rect(140, 348, 4, 126, SLASH[2]);
+    text(tag, 166, 372, { size: 12, font: "FDBold", color: C.accent, spacing: 2, alpha: k });
+    text(title, 166, 398 + (1 - k) * 12, { size: 20, font: "FDBold", alpha: k });
+    wrap(body, 166, 428 + (1 - k) * 12, 630, 23, { size: 15, color: C.muted, alpha: k });
+  }
+  ctx.restore();
+}
+function shutterScreen(s, offset, lock, unlock = 0) {
+  shutterHalf(true, offset, s, lock);
+  shutterHalf(false, offset, s, lock);
+  if (lock <= 0) return;
+  const cx = 480, cy = H / 2, r = 46 * outCubic(lock), a = 1 - unlock;
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(cx, cy);
+  ctx.fillStyle = C.bg; ctx.beginPath(); ctx.arc(0, 0, r + 9, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 7; ctx.strokeStyle = C.surface; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = unlock > 0 ? SLASH[2] : C.accent; ctx.beginPath();
+  ctx.arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.progress); ctx.stroke();
+  ctx.rotate(s.time * 1.8 + unlock * 3); ctx.lineWidth = 2; ctx.strokeStyle = C.line;
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(0, 0, r + 15, i * 2.094, i * 2.094 + .9); ctx.stroke(); }
+  ctx.restore();
+  text(percent(s.progress), cx, cy + 1, { size: 24, font: "FDBold", align: "center", alpha: a * lock });
+  text(s.label, 940, cy + 4, { size: 14, color: C.muted, align: "right", alpha: a * lock });
+  text("HANGAR 05", 24, cy - 4, { size: 14, font: "FDBold", color: C.muted, spacing: 3, alpha: a * lock });
+}
+const shutterConcept = {
+  name: "B · 격납고 셔터", enter: 1.0, exit: 1.0,
+  desc: "상하 장갑 셔터가 닫히며 충격으로 흔들리고 중앙 잠금 링이 진행률 게이지가 된다. 완료되면 링이 풀린 뒤 셔터가 열린다. 전환의 시작과 끝이 가장 분명하다. 링은 원호 그리기 대신 눈금 텍스처나 폴리곤으로 옮겨야 한다.",
+  draw(s) {
+    if (s.phase === "done") return backdrop("교전 화면", "#27332d");
+    if (s.phase === "enter") {
+      backdrop("이전 화면", "#1c2a38");
+      const close = span(s.t, 0, .55), hit = s.t - .55;
+      const shake = hit > 0 ? Math.sin(hit * 80) * 8 * Math.exp(-hit * 12) : 0;
+      ctx.save(); ctx.translate(0, shake);
+      shutterScreen(s, 290 * (1 - inCubic(close)), span(s.t, .65, .35));
+      ctx.restore();
+      if (hit > 0) rect(0, H / 2 - 2, W, 4, "#ffffff", Math.exp(-hit * 14) * .8);
+    } else if (s.phase === "exit") {
+      backdrop("교전 화면", "#27332d");
+      const unlock = span(s.t, .05, .3), open = inOutQuint(span(s.t, .3, .7));
+      shutterScreen(s, 300 * open, 1, unlock);
+      rect(0, H / 2 - 1, W, 2, "#ffffff", Math.sin(span(s.t, .22, .3) * Math.PI) * .8);
+    } else shutterScreen(s, 0, 1);
+  }
+};
+
+/* ---------- C. 중앙선 부팅 ---------- */
+function bootScreen(s, k) {
+  rect(0, 0, W, H, C.bg);
+  ctx.save(); ctx.strokeStyle = C.line; ctx.globalAlpha = .28; ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 30; y <= H; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.restore();
+  const slide = (1 - outCubic(k)) * 70;
+  // 기체: 아래에서부터 진행률만큼 채워진다.
+  const mw = 270, mh = mw * 924 / 626, mx = 628 + slide, my = 62;
+  if (mechBody.naturalWidth && mechRim.naturalWidth) {
+    mask(mechBody, C.surface, mx, my, mw, mh, .45 * k);
+    const cut = my + mh * (1 - s.progress);
+    ctx.save(); ctx.beginPath(); ctx.rect(mx, cut, mw, my + mh - cut); ctx.clip();
+    mask(mechBody, C.surface, mx, my, mw, mh, k);
+    mask(mechRim, C.accent, mx, my, mw, mh, k);
+    ctx.restore();
+    if (s.progress < 1) {
+      rect(mx - 18, cut - 1, mw + 36, 2, SLASH[2], k);
+      rect(mx - 18, cut - 9, mw + 36, 8, SLASH[2], .14 * k);
+    }
+  }
+  logo(260 - slide, 118, 410, 1, outCubic(k));
+  const [tag, title, body] = s.tip, t = tipIn(s);
+  rect(56 - slide, 228, 500, 1, C.line);
+  text("// " + tag, 56 - slide, 256, { size: 13, font: "FDBold", color: SLASH[2], spacing: 2, alpha: t * k });
+  text(title, 56 - slide, 292 + (1 - t) * 14, { size: 27, font: "FDBold", alpha: t * k });
+  wrap(body, 56 - slide, 332 + (1 - t) * 14, 470, 28, { size: 17, color: C.muted, alpha: t * k });
+  text(percent(s.progress), 56 - slide, 462, { size: 52, font: "FDBold", alpha: k });
+  text(s.label, 200 - slide, 450, { size: 14, color: C.text, alpha: k });
+  text("SYSTEM LINK" + ".".repeat(1 + Math.floor(s.time * 3) % 3), 200 - slide, 474, { size: 11, font: "FDBold", color: C.muted, spacing: 2, alpha: k });
+  rect(0, 508, W, 3, C.surface); rect(0, 508, W * s.progress, 3, SLASH[2]);
+}
+// 화면을 중앙 가로선 틈(open 0~1)만큼만 보여준다.
+function slit(open, drawInside) {
+  const h = H * open;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, (H - h) / 2, W, h); ctx.clip(); drawInside(); ctx.restore();
+  if (open > 0 && open < 1) { rect(0, (H - h) / 2 - 1, W, 2, "#BFEFFF"); rect(0, (H + h) / 2 - 1, W, 2, "#BFEFFF"); }
+}
+/* 격자 셀 퇴장: 타이틀 전환 시안 「2. 격자 셀」의 타이밍을 960×540 기준으로 옮겼다. */
+const CELL = 15;
+const cellNoise = (() => {
+  let seed = 21;
+  return Array.from({ length: 2400 }, () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let x = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x;
+    return ((x ^ x >>> 14) >>> 0) / 4294967296;
+  });
+})();
+const cellLayer = document.createElement("canvas");
+cellLayer.width = W * 2; cellLayer.height = H * 2;
+const cellContext = cellLayer.getContext("2d");
+const inOutCubic = v => v < .5 ? 4 * v ** 3 : 1 - (-2 * v + 2) ** 3 / 2;
+
+/* 배치 드로잉: 셀 전부를 정점 배열에 모아 두 번만 제출한다(셀 화면 1회, 가산 발광 1회).
+   본편의 SDL_RenderGeometry 제출과 같은 구조다. */
+const STRIDE = 8; // x, y, u, v, r, g, b, a
+class Batch {
+  constructor(quads) { this.data = new Float32Array(quads * 6 * STRIDE); this.length = 0; }
+  quad(x, y, w, h, [r, g, b], a, u = 0, v = 0, uw = 0, vh = 0) {
+    const d = this.data;
+    for (const [px, py] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+      let i = this.length;
+      d[i] = x + w * px; d[i + 1] = y + h * py; d[i + 2] = u + uw * px; d[i + 3] = v + vh * py;
+      d[i + 4] = r; d[i + 5] = g; d[i + 6] = b; d[i + 7] = a;
+      this.length = i + STRIDE;
+    }
+  }
+}
+const CELL_COUNT = (W / CELL) * (H / CELL);
+const cellBatch = new Batch(CELL_COUNT), glowBatch = new Batch(CELL_COUNT * 9);
+const glCanvas = document.createElement("canvas");
+glCanvas.width = W * 2; glCanvas.height = H * 2;
+const gl = glCanvas.getContext("webgl");
+const drawStats = { calls: 0, quads: 0 };
+if (gl) {
+  const program = gl.createProgram();
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, `attribute vec2 position, uv; attribute vec4 color; varying vec2 v_uv; varying vec4 v_color;
+      void main() { v_uv = uv; v_color = color; gl_Position = vec4(position.x / ${W / 2}.0 - 1.0, 1.0 - position.y / ${H / 2}.0, 0.0, 1.0); }`],
+    [gl.FRAGMENT_SHADER, `precision mediump float; uniform sampler2D image; uniform bool textured; varying vec2 v_uv; varying vec4 v_color;
+      void main() { gl_FragColor = textured ? texture2D(image, v_uv) : vec4(v_color.rgb * v_color.a, v_color.a); }`]]) {
+    const shader = gl.createShader(type); gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program); gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  let offset = 0;
+  for (const [name, size] of [["position", 2], ["uv", 2], ["color", 4]]) {
+    const at = gl.getAttribLocation(program, name); gl.enableVertexAttribArray(at);
+    gl.vertexAttribPointer(at, size, gl.FLOAT, false, STRIDE * 4, offset); offset += size * 4;
+  }
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+    [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.uniform1i(gl.getUniformLocation(program, "image"), 0);
+  gl.enable(gl.BLEND);
+  var texturedFlag = gl.getUniformLocation(program, "textured");
+}
+function submit(batch, textured) {
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform1i(texturedFlag, textured ? 1 : 0);
+  gl.blendFunc(gl.ONE, textured ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
+  gl.bufferData(gl.ARRAY_BUFFER, batch.data.subarray(0, batch.length), gl.STREAM_DRAW);
+  gl.drawArrays(gl.TRIANGLES, 0, batch.length / STRIDE);
+  drawStats.calls++; drawStats.quads += batch.length / STRIDE / 6;
+  ctx.save(); if (!textured) ctx.globalCompositeOperation = "lighter";
+  ctx.drawImage(glCanvas, 0, 0, W, H); ctx.restore();
+}
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+const WHITE = [1, 1, 1];
+// 퇴장 발광색. bands는 중심→바깥의 [채움, 테두리]이며 pale은 드물게 밝게 튀는 셀이다.
+const palette = (pale, ...bands) => ({ pale: rgb(pale), bands: bands.map(pair => pair.map(rgb)) });
+const GLOWS = {
+  amber: palette("#FFF0CC", ["#E8941C", "#FFD08A"]),
+  tri: palette("#DFF8FF", ["#10BDF5", "#9FE8FF"], ["#0A8AE6", "#6FC0F5"], ["#2A5FC0", "#6F95E0"]),
+  crimson: palette("#FFE0D8", ["#E8362E", "#FF9A8C"]),
+  green: palette("#E2FFE8", ["#18C070", "#92F5C0"]),
+  violet: palette("#F0E4FF", ["#8A4FE8", "#C6A6FF"]),
+  white: palette("#FFFFFF", ["#B8C8D2", "#F2FAFF"]),
+  cyan: palette("#CDF3FF", ["#1C9BE8", "#8AD8F5"])
+};
+// drawFront가 그린 화면을 정사각 셀로 나누고, 중심부터 수축시켜 drawBehind를 드러낸다.
+function gridExit(seconds, drawFront, drawBehind) {
+  const screen = ctx;
+  ctx = cellContext; ctx.setTransform(2, 0, 0, 2, 0, 0); drawFront(); ctx = screen;
+  const zoom = 1.04 - .04 * outCubic(span(seconds, 0, 1.2));
+  ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-W / 2, -H / 2); drawBehind(); ctx.restore();
+  let uploaded = false;
+  if (gl) try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cellLayer); uploaded = true; } catch (error) { /* file:// 로 열면 이미지가 섞인 화면을 올릴 수 없다. */ }
+  if (!uploaded) {
+    ctx.save(); ctx.globalAlpha = 1 - span(seconds, 0, 1); ctx.drawImage(cellLayer, 0, 0, W, H); ctx.restore();
+    $("warn").textContent = "격자 퇴장은 WebGL과 로컬 서버 실행이 필요하다. 지금은 페이드로 대체한다.";
+    return;
+  }
+  drawStats.calls = drawStats.quads = 0;
+  cellBatch.length = glowBatch.length = 0;
+  const columns = W / CELL, rows = H / CELL, pick = $("glow").value, glow = GLOWS[pick === "theme" ? C.glow : pick];
+  for (let n = 0; n < CELL_COUNT; n++) {
+    const column = n % columns, row = Math.floor(n / columns), x = column * CELL, y = row * CELL;
+    // 거리 지연은 60px 셀 기준이다. 셀 크기를 바꿔도 퍼지는 속도와 전체 길이가 유지된다.
+    const reach = Math.abs(column - (columns - 1) / 2) * .045 + Math.abs(row - (rows - 1) / 2) * .072;
+    const delay = reach * CELL / 60 + cellNoise[n] * .11;
+    const k = inOutCubic(span(seconds, delay, .42)), size = CELL * (1 - k), inset = CELL * k / 2;
+    const left = x + inset, top = y + inset;
+    if (k < 1) cellBatch.quad(left, top, size + (k ? 0 : .5), size + (k ? 0 : .5), WHITE, 1, x / W, y / H, CELL / W, CELL / H);
+    const flash = span(seconds, delay - .11, .11) * (1 - span(seconds, delay + .06, .34));
+    if (flash <= 0 || size < 1) continue;
+    const tone = cellNoise[n + 20];
+    // 바깥으로 갈수록 다음 색 띠. 경계는 셀 잡음으로 섞는다. .67은 가장 먼 셀의 거리 지연이다.
+    const band = glow.bands[Math.min(glow.bands.length - 1, Math.floor(clamp(reach * CELL / 60 / .67 + (tone - .5) * .15) * glow.bands.length))];
+    glowBatch.quad(left, top, size, size, tone > .93 ? glow.pale : band[0], flash * (tone > .82 ? .55 : .1));
+    for (const [ex, ey, ew, eh] of [[0, 0, size, .6], [0, size - .6, size, .6], [0, 0, .6, size], [size - .6, 0, .6, size]])
+      glowBatch.quad(left + ex, top + ey, ew, eh, band[1], flash * .6);
+    for (const [px, py] of [[0, 0], [size, 0], [0, size], [size, size]])
+      glowBatch.quad(left + px - .75, top + py - .4, 1.5, .8, WHITE, flash * .5);
+  }
+  submit(cellBatch, true);
+  submit(glowBatch, false);
+}
+const bootConcept = {
+  name: "C · 중앙선 부팅", enter: 1.0, exit: 1.25,
+  desc: "스플래시의 중앙선 문법을 이어받는다. 선이 화면 폭으로 뻗은 뒤 위아래로 열리고, 타이틀의 기체 이미지가 진행률만큼 아래에서 채워진다. 퇴장은 화면이 정사각 셀로 나뉘고 중심부터 빛나며 수축해 교전 화면이 드러난다. 팁 가독성이 좋지만 기체 텍스처 한 장이 추가된다.",
+  draw(s) {
+    if (s.phase === "done") return backdrop("교전 화면", "#27332d");
+    if (s.phase === "enter") {
+      backdrop("이전 화면", "#1c2a38");
+      rect(0, 0, W, H, "#000", span(s.t, 0, .25) * .9);
+      const line = outCubic(span(s.t, .05, .3)), open = inOutQuint(span(s.t, .35, .4));
+      if (open > 0) slit(open, () => bootScreen(s, span(s.t, .45, .55)));
+      else rect(W / 2 * (1 - line), H / 2 - 1, W * line, 2, "#BFEFFF");
+    } else if (s.phase === "exit") {
+      gridExit(s.t - .05, () => bootScreen(s, 1), () => backdrop("교전 화면", "#27332d"));
+    } else bootScreen(s, 1);
+  }
+};
+
+/* ---------- D. 트리비아 카드 ---------- */
+function cardScreen(s, k) {
+  const left = -340 * (1 - k.side), right = 640 * (1 - k.main);
+  ctx.save(); ctx.translate(right, 0);
+  rect(330, 0, W - 330, H, C.text);
+  const [tag, title, body] = s.tip, t = tipIn(s), no = String(s.tipIndex + 1).padStart(2, "0");
+  text(no, 912, 150, { size: 230, font: "FDBold", color: C.bg, align: "right", alpha: .08 * t });
+  slant(386, 78, 128, 28, 10, SLASH[0], t);
+  text(tag, 455, 92, { size: 13, font: "FDBold", color: "#fff", align: "center", alpha: t });
+  text("No." + no, 540, 92, { size: 14, font: "FDBold", color: C.surface, alpha: t });
+  text(title, 386 + (1 - t) * 50, 190, { size: 44, font: "FDBold", color: C.bg, alpha: t });
+  rect(386, 232, 84 * t, 5, SLASH[1]);
+  wrap(body, 386 + (1 - t) * 80, 286, 500, 38, { size: 22, color: C.surface, alpha: t });
+  const hold = clamp(s.tipAge / s.tipSeconds);
+  rect(386, 466, 520, 2, C.surface, .18); rect(386, 466, 520 * hold, 2, C.surface, .7);
+  text("화면을 누르면 다음 이야기", 906, 492, { size: 12, color: C.surface, align: "right", alpha: .8 });
+  ctx.restore();
+  ctx.save(); ctx.translate(left, 0);
+  poly([[0, 0], [366, 0], [318, H], [0, H]], C.bg);
+  logo(160, 104, 270);
+  text(percent(s.progress), 34, 388, { size: 82, font: "FDBold" });
+  text(s.label, 38, 452, { size: 14, color: C.muted });
+  for (let i = 0; i < 20; i++) slant(36 + i * 12.4, 480, 8, 18, 5, i / 20 < s.progress ? SLASH[2] : C.surface);
+  ctx.restore();
+}
+const cardConcept = {
+  name: "D · 트리비아 카드", enter: .75, exit: .65,
+  desc: "팁을 화면의 주인공으로 둔다. 좌측은 로고와 진행률, 우측은 큰 활자의 카드다. 좌우 패널이 맞물려 들어오고 서로 반대로 빠진다. 긴 로딩에서 읽을거리가 가장 강하지만 밝은 면이 커서 어두운 교전 화면과의 명도 차가 크다.",
+  draw(s) {
+    if (s.phase === "done") return backdrop("교전 화면", "#27332d");
+    if (s.phase === "enter") {
+      backdrop("이전 화면", "#1c2a38");
+      cardScreen(s, { side: outCubic(span(s.t, 0, .5)), main: outCubic(span(s.t, .18, .57)) });
+    } else if (s.phase === "exit") {
+      backdrop("교전 화면", "#27332d");
+      cardScreen(s, { side: 1 - inCubic(span(s.t, .12, .53)), main: 1 - inCubic(span(s.t, 0, .5)) });
+    } else cardScreen(s, { side: 1, main: 1 });
+  }
+};
+
+/* ---------- 재생 제어 ---------- */
+const CONCEPTS = [slashConcept, shutterConcept, bootConcept, cardConcept];
+const TIP_SECONDS = 4.5;
+const state = { index: 0, phase: "enter", t: 0, time: 0, progress: 0, label: STAGES[0][1],
+  tipIndex: 0, tip: TIPS[0], tipAge: 0, tipSeconds: TIP_SECONDS, paused: false };
+
+function labelAt(p) { return STAGES.filter(([at]) => p + 1e-6 >= at).pop()[1]; }
+function progressAt(ratio, stalled) {
+  for (let i = 1; i < TIMELINE.length; i++) {
+    const [t0, p0] = TIMELINE[i - 1], [t1, p1] = TIMELINE[i];
+    if (ratio < t1) return stalled ? p0 : lerp(p0, p1, (ratio - t0) / (t1 - t0));
+  }
+  return 1;
+}
+function nextTip() {
+  state.tipIndex = (state.tipIndex + 1) % TIPS.length;
+  state.tip = TIPS[state.tipIndex]; state.tipAge = 0;
+}
+function goto(phase) {
+  state.phase = phase; state.t = 0;
+  if (phase === "enter") { state.progress = 0; state.tipAge = 0; frozen = null; }
+  if (phase === "load") state.progress = 0;
+  if (phase === "exit") state.progress = 1;
+  state.label = labelAt(state.progress);
+}
+function advance(dt) {
+  const concept = CONCEPTS[state.index];
+  state.t += dt; state.time += dt; state.tipAge += dt;
+  if (state.phase === "enter" && state.t >= concept.enter) goto("load");
+  else if (state.phase === "load") {
+    const length = Number($("duration").value);
+    state.progress = progressAt(state.t / length, $("stall").checked);
+    state.label = labelAt(state.progress);
+    if (state.tipAge >= TIP_SECONDS) nextTip();
+    if (state.t >= length + .35) goto("exit");
+  } else if (state.phase === "exit" && state.t >= concept.exit) goto("done");
+  else if (state.phase === "done" && state.t >= 1.2 && $("loop").checked) { nextTip(); goto("enter"); }
+}
+
+let frozen = null; // 끊기 모드에서 마지막으로 갱신한 상태
+function render() {
+  const concept = CONCEPTS[state.index];
+  let view = state;
+  if ($("stall").checked && state.phase === "load") {
+    if (!frozen || frozen.progress !== state.progress || frozen.label !== state.label) frozen = { ...state, tipAge: Math.max(state.tipAge, .35) };
+    view = frozen;
+  } else frozen = null;
+  ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.save(); concept.draw(view); ctx.restore();
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (!state.paused) advance(dt * Number($("speed").value));
+  render();
+  requestAnimationFrame(frame);
+}
+
+function select(index) {
+  state.index = index; goto("enter");
+  [...$("tabs").children].forEach((b, i) => b.setAttribute("aria-pressed", i === index));
+  $("desc").textContent = CONCEPTS[index].desc + ` (입장 ${CONCEPTS[index].enter}초 · 퇴장 ${CONCEPTS[index].exit}초)`;
+  history.replaceState(null, "", "#" + "abcd"[index]);
+}
+CONCEPTS.forEach((concept, i) => {
+  const button = document.createElement("button");
+  button.textContent = `${i + 1}. ${concept.name}`; button.onclick = () => select(i);
+  $("tabs").appendChild(button);
+});
+function togglePause() { state.paused = !state.paused; $("pause").setAttribute("aria-pressed", state.paused); }
+$("replay").onclick = () => goto("enter");
+$("enter").onclick = () => goto("enter");
+$("load").onclick = () => goto("load");
+$("exit").onclick = () => goto("exit");
+$("next").onclick = nextTip;
+canvas.onclick = nextTip;
+$("pause").onclick = togglePause;
+$("theme").onchange = e => { C = THEMES[e.target.value]; };
+$("stall").onchange = e => {
+  $("warn").textContent = e.target.checked ? "끊기 모드: 현행 로딩은 단일 스레드라 단계 사이에서 화면이 멈춘다. 반복 애니메이션과 팁 전환이 이렇게 보일 수 있다." : "";
+};
+addEventListener("keydown", e => {
+  if (e.code === "Space") { e.preventDefault(); togglePause(); }
+  else if (e.code === "KeyR") goto("enter");
+  else if (e.code === "KeyN") nextTip();
+  else if (/^Digit[1-4]$/.test(e.code)) select(Number(e.code.slice(5)) - 1);
+});
+// 점검용: 원하는 시점을 고정해서 본다. 예) preview("exit", 0.5)
+window.preview = (phase, t, progress) => {
+  goto(phase); state.t = t; state.time = 2; state.tipAge = 1;
+  if (progress !== undefined) { state.progress = progress; state.label = labelAt(progress); }
+  state.paused = true; render();
+};
+select(Math.max(0, "abcd".indexOf(location.hash.slice(1) || "a")));
+Promise.all(["FDBody", "FDBold"].map(f => document.fonts.load(`16px ${f}`))).catch(() => {});
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
