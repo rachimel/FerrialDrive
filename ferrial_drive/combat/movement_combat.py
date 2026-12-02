@@ -43,6 +43,8 @@ class MovementCombat:
         self.auto_queued = False
         self.strike_id = 0
         self.attack_steps = []
+        # (위치_m, 전진 방향) → 앞의 적에게 붙기 전까지 남은 거리_m. 적이 없으면 inf.
+        self.advance_limit = None
 
     @property
     def active(self):
@@ -119,6 +121,14 @@ class MovementCombat:
                 speed *= (end**6-start**6)/(6*(end-start)) if end > start else start**5
             elif self.acceleration == "smoothstep":
                 speed *= average_smoothstep(start, end)
+            # 대시·부스트는 뚫고 지나가는 이동이라 앞의 적에서 멈추지 않는다.
+            if self.advance_limit is not None and not dash and not self.boosting and elapsed > 0:
+                planned_m = speed * elapsed * self.controller.speed_multiplier
+                limit_m = self.advance_limit(self.controller.position_m, self.strike_direction)
+                if planned_m > limit_m:
+                    ratio = max(0, limit_m) / planned_m
+                    speed *= ratio
+                    end_speed *= ratio
             old_index = self.combo.attack_index
             start_position = self.controller.position_m
             clip_name = self.combo.clip_name

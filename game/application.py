@@ -23,7 +23,7 @@ from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.animation import exponential_out, smooth_step
 from ferrial_drive.runtime import poll_events
 from ferrial_drive.ui.adv_application import AdvApplication, SAVE_DIR
-from ferrial_drive.ui.course_marker import draw_course_markers
+from ferrial_drive.ui.course_marker import REACH_FLASH_SECONDS, draw_course_markers, draw_reach_flash
 from ferrial_drive.ui.hud_view import HUD_PARTS
 from ferrial_drive.ui.key_prompt import KeyPrompt, KeyPrompts, draw_key_prompt
 from ferrial_drive.ui.objective_panel import draw_objective_panel, draw_panel_notice
@@ -48,16 +48,20 @@ MAP_SCRIPT_FLAGS = ("scripted_waves",)
 TRAINING_AUTO_SHADE = 0.45
 # 체크포인트 저장 알림의 표시 시간과 끝에서 사라지는 시간(초)
 CHECKPOINT_NOTICE_SECONDS = 2.5
+# Break 훈련을 마친 적을 일으켜 세우기까지 Break 모습을 보여 주는 시간(초)
+BREAK_RECOVER_DELAY_SECONDS = 0.8
+# Ctrl을 누르고 있을 때 지시 대사를 한 줄씩 넘기는 간격(초)
+BRIEF_SKIP_INTERVAL_SECONDS = 0.1
 # 맵 훈련에서 단계별로 드러내는 HUD 부분. 필살기와 로드아웃 전환 표시는 훈련 내내 숨긴다.
 TRAINING_UNLOCK_PARTS = {
     "core": {"resources"},
     "ranged": {"weapons", "ranged_card", "targets", "counters", "damage", "cursor"},
     "melee": {"melee_card", "swap_slot", "minimap", "radar"},
-    "guard": set(), "counter": set(), "assault": set(), "overdrive": set(),
+    "move": set(), "guard": set(), "counter": set(), "assault": set(), "overdrive": set(),
 }
 TRAINING_LOCKED_PARTS = {"ultimate", "loadout_tabs"}
 # 맵 훈련에서 각 조작을 여는 단계. 로드아웃 전환·필살기는 훈련 내내 막는다.
-TRAINING_ACTION_UNLOCKS = {"move": "core", "attack": "ranged", "lock": "ranged", "swap": "melee",
+TRAINING_ACTION_UNLOCKS = {"move": "move", "attack": "ranged", "lock": "ranged", "swap": "melee",
                            "guard": "guard", "overdrive": "overdrive", "assault": "assault"}
 CHECKPOINT_NOTICE_FADE_SECONDS = 0.5
 TRAINING_MOVEMENT_CONFIG = GAME_DIRECTORY.parent / "samples/sword_movement/movement_config.json"
@@ -248,6 +252,14 @@ class GameApplication(EncounterApplication):
         # 카메라 비춤 경로, 훈련 전 로드아웃(훈련 동안 1세트로 줄인다), 마커 맥동 시간(초)
         self._camera_tour = self._full_loadouts = None
         self._training_seconds = 0.0
+        # 코스 지점에 닿은 섬광: (지점 미터, 반지름 미터, 닿은 시각), 목표별로 본 지점 번호
+        self._course_flashes, self._course_seen = [], {}
+        # 대사 동안 붙잡아 둔(passive로 바꾼) 적 ID, Break에서 일으킬 (시각, 적 ID)
+        self._dialogue_hold = set()
+        self._break_recoveries = []
+        # 누르고 있는 Ctrl 키와 지시 대사 빨리 넘기기 누적 시간(초). 대화창 건너뛰기는 클릭 대화에만 넘긴다.
+        self._ctrl_held = set()
+        self._brief_skip_seconds = 0.0
         # 하늘에서 떨어지는 중인 적과, 착지하면 되돌릴 멈춤(passive) 상태
         self.enemy_drops = EnemyDrops()
         self._drop_passive = {}
@@ -578,6 +590,18 @@ class GameApplication(EncounterApplication):
         if self.hud.view.hidden_parts != hidden:
             self.hud.view.hidden_parts = hidden
 
+    def _watch_course_progress(self):
+        """코스 지점을 새로 밟으면 그 자리에 섬광을 남긴다."""
+        run = self.training
+        for objective_id, index in run.course_index.items():
+            objective = run.objectives[objective_id]
+            for passed in range(self._course_seen.get(objective_id, 0), min(index, len(objective.course))):
+                self._course_flashes.append((objective.course[passed], objective.course_radius_m,
+                                             self._training_seconds))
+            self._course_seen[objective_id] = index
+        self._course_flashes = [flash for flash in self._course_flashes
+                                if self._training_seconds - flash[2] < REACH_FLASH_SECONDS]
+
     def _announce_unlocks(self):
         """새로 연 기능 단계마다 조작 안내 팝업을 대기열에 넣는다. 체크포인트로 이미 연 단계는 알리지 않는다."""
         unlocked = self.training.director.unlocked
@@ -660,34 +684,48 @@ class GameApplication(EncounterApplication):
 
     def _update_training(self, delta_seconds):
         run = self.training
-        if run.director.blocking and not self.paused:
-            # ADV 창이 떠 있는 동안 교전 시간은 멈춘다. 적 낙하 등장은 연출이라 대사 중에도 이어 간다.
-            self.training_adv.update(delta_seconds)
-            self.update_enemy_drops(min(delta_seconds, .1))
-            if self.training_adv.finished:
+        # 대화·지시 동안은 조작만 막고 교전 시간은 흐른다. 깨어 있는 적은 공격하지 않게 붙잡아 둔다.
+        # 제목 카드·카메라 비춤과 `pause` 대사만 교전 시간까지 멈춘다. 적 낙하 연출은 어느 때나 이어 간다.
+        frozen = run.director.frozen and not self.paused
+        stops_time = frozen and run.director.stops_time
+        if frozen:
+            self.keys.clear()
+        self._hold_enemies(frozen and not stops_time)
+        if not stops_time:
+            super().update(delta_seconds)
+        if not self.paused:
+            mode = run.director.step.mode
+            # 대화창의 Ctrl 건너뛰기는 클릭 대화에서만 켠다. 다른 줄에서 켜 두면 한 줄 장면을 스스로 지나가
+            # '장면 완료'를 그린다. 지시 대사는 Ctrl을 누르는 동안 일정 간격으로 넘긴다.
+            self.training_adv.ctrl_keys = set(self._ctrl_held) if mode == "adv" else set()
+            if mode == "brief" and self._ctrl_held:
+                self._brief_skip_seconds += delta_seconds
+                if self._brief_skip_seconds >= BRIEF_SKIP_INTERVAL_SECONDS:
+                    self._brief_skip_seconds = 0.0
+                    run.advance()
+                    self._show_training_step()
+                    mode = run.director.step.mode
+                    self.training_adv.ctrl_keys = set(self._ctrl_held) if mode == "adv" else set()
+            else:
+                self._brief_skip_seconds = 0.0
+            if mode == "focus":
+                self._update_camera_tour(delta_seconds)
+            if mode in ("adv", "auto", "brief", "focus"):
+                self.training_adv.update(delta_seconds)
+            if run.director.blocking and self.training_adv.finished:
                 self._training_adv_beat = None
                 run.advance()
-        elif run.director.step.mode == "focus" and not self.paused:
-            self._update_camera_tour(delta_seconds)
-        elif run.director.step.mode == "brief" and not self.paused:
-            # 목표 지시 동안은 교전을 멈추고 조작을 막는다. 대사는 시간으로 넘어가고 적 낙하 연출은 이어 간다.
-            self.training_adv.update(delta_seconds)
             self.update_enemy_drops(min(delta_seconds, .1))
-            run.update(min(delta_seconds, .1), self.controller, self._training_enemy_alive)
-        else:
-            super().update(delta_seconds)
-            if not self.paused:
-                if run.director.step.mode == "auto":
-                    self.training_adv.update(delta_seconds)
-                self.update_enemy_drops(min(delta_seconds, .1))
+            if not stops_time:
                 self._watch_training_events()
-                run.update(min(delta_seconds, .1), self.controller, self._training_enemy_alive)
+            run.update(min(delta_seconds, .1), self.controller, self._training_enemy_alive)
         if not self.paused:
             self._training_seconds += min(delta_seconds, .1)
         if not (self.training_allows("move") or self.paused):
             self.keys.clear()
         self._apply_training_hud()
         self._announce_unlocks()
+        self._watch_course_progress()
         if not (self.paused or run.director.frozen):
             self.key_prompts.update(min(delta_seconds, .1))
         for gate_id, opened in run.pop_gate_commands():
@@ -695,6 +733,13 @@ class GameApplication(EncounterApplication):
                 self.stage.open_gate(gate_id)
             else:
                 self.stage.close_gate(gate_id)
+        for enemy_id in run.pop_recover_commands():
+            self._break_recoveries.append((self._training_seconds + BREAK_RECOVER_DELAY_SECONDS, enemy_id))
+        due = [enemy_id for at, enemy_id in self._break_recoveries if at <= self._training_seconds]
+        self._break_recoveries = [row for row in self._break_recoveries if row[0] > self._training_seconds]
+        for enemy_id in due:
+            if enemy_id in self.encounter.enemies:
+                self.encounter.release_break(enemy_id)
         for wave in run.pop_wave_commands():
             self.drop_wave(wave)
         for enemy_id in run.pop_engage_commands():
@@ -728,14 +773,27 @@ class GameApplication(EncounterApplication):
         self._show_training_step()
 
     def _update_camera_tour(self, delta_seconds):
-        """교전을 멈춘 채 카메라가 목표 지점을 차례로 비추고 기체로 돌아온다. 대사는 자동으로 넘어간다."""
+        """카메라가 목표 지점을 차례로 비추고 기체로 돌아온다. 교전 갱신이 정한 카메라 위치를 덮어쓴다."""
         run, seconds = self.training, min(delta_seconds, .1)
         if self._camera_tour is None:
             points = [self.projection.project(point) for point in run.focus_points()]
             self._camera_tour = CameraTour(self.camera.position, points)
         self.camera.drive(self._camera_tour.update(seconds), self.camera.zoom, seconds)
-        self.training_adv.update(delta_seconds)
-        run.update(seconds, self.controller, self._training_enemy_alive)
+
+    def _hold_enemies(self, hold):
+        """대사 동안 깨어 있는 적을 멈춰 세워 공격하지 않게 하고, 끝나면 되돌린다."""
+        held = self._dialogue_hold
+        if hold:
+            for enemy_id, enemy in self.encounter.enemies.items():
+                if enemy.alive and not enemy.profile.passive and enemy_id not in self._drop_passive:
+                    self.encounter.set_passive(enemy_id, True)
+                    held.add(enemy_id)
+        elif held:
+            for enemy_id in held:
+                enemy = self.encounter.enemies.get(enemy_id)
+                if enemy is not None and enemy.alive:
+                    self.encounter.set_passive(enemy_id, False)
+            held.clear()
 
     def _training_enemy_alive(self, enemy_id):
         """살아 있거나 아직 투입하지 않은 웨이브의 적이면 참이다."""
@@ -822,12 +880,16 @@ class GameApplication(EncounterApplication):
 
     def _draw_training_panel(self, view, opacity):
         projection, camera = self.projection, self.camera
+        panel = self.training.panel(self.controller.position_m) if self.training else None
+        for point, radius_m, reached in self._course_flashes:
+            radius = radius_m * projection.pixels_per_meter * camera.zoom
+            draw_reach_flash(view, camera.world_to_screen(projection.project(point)),
+                             (radius, radius * projection.y_scale), self._training_seconds - reached, opacity)
         for points, next_index, radius_m in self.training.course_markers() if self.training else ():
             radius = radius_m * projection.pixels_per_meter * camera.zoom
             screen = [camera.world_to_screen(projection.project(point)) for point in points]
             draw_course_markers(view, screen, next_index, (radius, radius * projection.y_scale),
-                                self._training_seconds, opacity)
-        panel = self.training.panel(self.controller.position_m) if self.training else None
+                                self._training_seconds, opacity, distance_m=panel[1] if panel else None)
         if panel is not None:
             draw_objective_panel(view, panel[0], panel[1], opacity)
         if self._training_notice_seconds > 0:
@@ -845,6 +907,10 @@ class GameApplication(EncounterApplication):
         self._defense_health = self._assault_target = None
         self._training_notice_seconds = 0.0
         self._camera_tour = None
+        self._course_flashes, self._course_seen = [], {}
+        self._dialogue_hold.clear()
+        self._break_recoveries = []
+        self._ctrl_held.clear()
         self.key_prompts.clear()
         self._restore_full_loadout()
         if self.hud:
@@ -1040,6 +1106,12 @@ class GameApplication(EncounterApplication):
                 return
             self.adv.handle_event(event)
             return
+        if self.training is not None and event.type in (self.pico.SDL_KEYDOWN, self.pico.SDL_KEYUP):
+            if event.key in (self.pico.SDLK_LCTRL, self.pico.SDLK_RCTRL):
+                (self._ctrl_held.add if event.type == self.pico.SDL_KEYDOWN else self._ctrl_held.discard)(event.key)
+        if (self.training is not None and event.type == self.pico.SDL_WINDOWEVENT
+                and event.window_event == self.pico.SDL_WINDOWEVENT_FOCUS_LOST):
+            self._ctrl_held.clear()
         if (self.training is not None and self.training.director.blocking and not self.paused
                 and not (event.type == self.pico.SDL_KEYDOWN and event.key == self.pico.SDLK_ESCAPE)):
             # 교전 위 ADV 창이 떠 있으면 넘기기 입력만 받는다. ESC는 교전 일시정지로 보낸다.

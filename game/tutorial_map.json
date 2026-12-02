@@ -93,11 +93,19 @@
         {"id": "A2", "profile": "eval_assault", "position": [1680, 360], "wave": "assault"},
         {"id": "A3", "profile": "eval_assault", "position": [1520, 600], "wave": "assault"},
         {"id": "A4", "profile": "eval_assault", "position": [1660, 640], "wave": "assault"},
+        {"id": "A5", "profile": "eval_assault", "position": [1600, 500], "wave": "assault"},
+        {"id": "A6", "profile": "eval_assault", "position": [1760, 440], "wave": "assault"},
+        {"id": "A7", "profile": "eval_assault", "position": [1470, 470], "wave": "assault"},
+        {"id": "A8", "profile": "eval_assault", "position": [1740, 700], "wave": "assault"},
         {"id": "S1", "profile": "eval_gunner", "position": [1760, 760], "wave": "gunner"},
         {"id": "S2", "profile": "eval_gunner", "position": [1600, 860], "wave": "gunner"},
         {"id": "S3", "profile": "eval_gunner", "position": [1780, 520], "wave": "gunner"},
+        {"id": "S4", "profile": "eval_gunner", "position": [1490, 820], "wave": "gunner"},
+        {"id": "S5", "profile": "eval_gunner", "position": [1690, 1020], "wave": "gunner"},
+        {"id": "S6", "profile": "eval_gunner", "position": [1810, 900], "wave": "gunner"},
         {"id": "K1", "profile": "eval_heavy", "position": [1660, 300], "wave": "heavy"},
         {"id": "K2", "profile": "eval_heavy", "position": [1700, 940], "wave": "heavy"},
+        {"id": "K3", "profile": "eval_heavy", "position": [1530, 720], "wave": "heavy"},
         {"id": "H1", "profile": "humanoid", "position": [1600, 600], "wave": "humanoid"}
       ]
     }

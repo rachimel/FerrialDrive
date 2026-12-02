@@ -3,9 +3,12 @@
 from ctypes import memmove, c_float, c_int, byref
 from math import atan2, cos, hypot, sin, sqrt
 
+import numpy as np
+
 from .canvas import renderer_name
 from .gl_pass import SdlOpenGLPass
 from .hud_batch import QUAD as QUAD_VERTICES
+from .index_buffers import quad_index_array
 from .pico_energy_particles import PicoEnergyParticles
 from .pico_metal_debris import PicoMetalDebris
 from .pico_sword_burst import PicoSwordBurst
@@ -124,8 +127,7 @@ class _GunWaveBatch:
         vertices = (pico.SDL_Vertex * (capacity * 4))()
         if used:
             memmove(vertices, self.vertices, used * QUAD_VERTICES.size)
-        self.indices = (c_int * (capacity * 6))(*(
-            index * 4 + corner for index in range(capacity) for corner in (0, 1, 2, 0, 2, 3)))
+        self.indices = quad_index_array(capacity)
         self.capacity, self.vertices = capacity, vertices
 
     def close(self):
@@ -224,6 +226,18 @@ class ShockwaveInstances(PrimitiveInstances):
             self.render(data, count, capacity, vertices=self.vertex_count, primitive=0x0004)
 
 
+def wave_index_buffer(capacity, mesh_length, rails):
+    """SDL 경로의 충격파 capacity개분 삼각형 색인 int32 배열. 파마다 정점 mesh_length개씩 이동한다."""
+    segments = mesh_length // rails - 1
+    # (진행 방향 오프셋, 가장자리 오프셋)으로 이룬 한 칸의 삼각형 두 개
+    pattern = np.array([along * rails + radial for along, radial in
+                        ((0, 0), (0, 1), (1, 1), (0, 0), (1, 1), (1, 0))], dtype=np.int32)
+    cell = (np.arange(segments, dtype=np.int32)[:, None] * rails
+            + np.arange(rails - 1, dtype=np.int32)[None, :])
+    one_wave = (cell[:, :, None] + pattern[None, None, :]).ravel()
+    return (np.arange(capacity, dtype=np.int32)[:, None] * mesh_length + one_wave[None, :]).ravel()
+
+
 class _WaveBatch:
     def __init__(self, renderer):
         self.mesh = SOFT_MESH
@@ -251,10 +265,8 @@ class _WaveBatch:
                 p = self.renderer.pico
                 self.vertices = (p.SDL_Vertex * (self.capacity * len(self.mesh)))()
                 self.views = [(vertex.position, vertex.color) for vertex in self.vertices]
-                self.indices = (c_int * (self.capacity * self.index_count))(*(
-                    wave * len(self.mesh) + (segment + along) * self.rails + edge + radial
-                    for wave in range(self.capacity) for segment in range(self.segments) for edge in range(self.rails - 1)
-                    for along, radial in ((0, 0), (0, 1), (1, 1), (0, 0), (1, 1), (1, 0))))
+                self.indices = (c_int * (self.capacity * self.index_count)).from_buffer_copy(
+                    wave_index_buffer(self.capacity, len(self.mesh), self.rails))
             self.stats["buffer_allocations"] = 1
         self.renderer.flush_batch()
         if self.native:

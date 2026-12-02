@@ -426,6 +426,18 @@ class EnemyMovementBatch:
         return np.flatnonzero((bodies["health"] <= 0) & ~bodies["defeat_deferred"].astype(bool)
                               & (bodies["death_remaining"] <= 0) & (bodies["push_remaining"] <= 0))
 
+    def advance_limit_m(self, storage, origin_m, direction, *, lane_margin_m, stop_distance_m):
+        """EnemyEncounter.advance_limit_m의 배열 계산."""
+        bodies = self._bodies(storage)
+        dx, dy = bodies["x"] - origin_m.x, bodies["y"] - origin_m.y
+        along = dx * direction.x + dy * direction.y
+        radius = bodies["radius"]
+        ahead = (((bodies["health"] > 0) | bodies["defeat_deferred"].astype(bool)) & (along > 0)
+                 & (np.abs(dx * direction.y - dy * direction.x) <= radius + lane_margin_m))
+        if not ahead.any():
+            return float("inf")
+        return max(0.0, float((along[ahead] - radius[ahead]).min()) - stop_distance_m)
+
     def melee_windup_rows(self, storage):
         """근접 준비 중인 생존 적의 행."""
         bodies = self._bodies(storage)

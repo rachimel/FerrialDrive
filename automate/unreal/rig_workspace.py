@@ -146,8 +146,12 @@ def build_rigid_rig(request):
         unreal.EditorAssetLibrary.save_loaded_asset(asset)
     verify = unreal.SkeletonModifier()
     verify.set_skeletal_mesh(result)
+    final_names = [str(name) for name in verify.get_all_bone_names()]
+    # 복제한 seed는 Skeleton 에셋을 원본과 공유한다. 다른 리그가 쓴 seed면 본 번호가 어긋난다.
+    if final_names != names:
+        raise ValueError("최종 메시 본이 계획과 다르다. 사용하지 않은 새 seed가 필요하다: " + str(final_names))
     return {"mesh": result.get_path_name(), "skeleton": skeleton.get_path_name(),
-            "bones": [str(name) for name in verify.get_all_bone_names()], "bindings": bindings,
+            "bones": final_names, "bindings": bindings,
             "source_rig_reused": False, "binding_policy": "rigid_per_part", "visual_review": "pending"}
 
 

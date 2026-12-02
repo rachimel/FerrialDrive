@@ -50,7 +50,8 @@ class EvaluationPlacementTests(unittest.TestCase):
         self.assertEqual(list(encounter.waves), ["assault", "gunner", "heavy", "humanoid"])
         for wave in list(encounter.waves):
             encounter.spawn_wave(wave)
-        self.assertEqual(set(encounter.enemies), {"A1", "A2", "A3", "A4", "S1", "S2", "S3", "K1", "K2", "H1"})
+        self.assertEqual(set(encounter.enemies),
+                         {*(f"A{n}" for n in range(1, 9)), *(f"S{n}" for n in range(1, 7)), "K1", "K2", "K3", "H1"})
         self.assertEqual({enemy.profile.kind for enemy in encounter.enemies.values()},
                          {"small", "medium", "humanoid"})
 

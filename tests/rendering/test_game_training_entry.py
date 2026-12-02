@@ -102,6 +102,14 @@ class GameTrainingEntryTests(unittest.TestCase):
             app._update_adv(0)
             run = app.training
             snapshots["boot"] = snapshot(app)
+            # "운용 준비 완료."에서 HUD만 보이고, 이동은 이동 목표의 지시가 끝난 뒤에 연다.
+            for _ in range(50):
+                if "core" in run.director.unlocked:
+                    break
+                run.advance() if run.director.step.mode == "adv" else run.update(.5, app.controller)
+            app._apply_training_hud()
+            app._announce_unlocks()
+            snapshots["ready"] = (snapshot(app), app.key_prompts.current)
             for label, objective in (("move", "move_marker"), ("ranged", "gun_targets"), ("melee", "melee_targets")):
                 for _ in range(200):
                     step = run.director.step
@@ -130,6 +138,9 @@ class GameTrainingEntryTests(unittest.TestCase):
         self.assertIn("resources", boot["hidden"])
         self.assertEqual(boot["allows"], set())
         self.assertEqual((boot["loadouts"], boot["back_weapon"], boot["kind"]), (1, None, "ranged"))
+        ready, prompt = snapshots["ready"]
+        self.assertNotIn("resources", ready["hidden"])
+        self.assertEqual((ready["allows"], prompt), (set(), None))
         # 이동 훈련: HP·에너지·대시만
         self.assertNotIn("resources", move["hidden"])
         self.assertTrue({"weapons", "minimap", "ultimate", "cursor"} <= move["hidden"])
@@ -147,6 +158,36 @@ class GameTrainingEntryTests(unittest.TestCase):
         # 평가 교전에서는 다시 모두 보이고 로드아웃 2세트로 돌아온다.
         after = snapshots["after"]
         self.assertEqual((after["hidden"], after["loadouts"], after["back_weapon"]), (frozenset(), 2, "back_weapon"))
+
+    def test_briefing_lines_block_controls_until_the_objective_starts(self):
+        from types import SimpleNamespace
+        results = []
+
+        def play(app):
+            app.adv._jump_scene()
+            app._update_adv(0)
+            run = app.training
+            press = lambda key: app.handle_event(SimpleNamespace(type=app.pico.SDL_KEYDOWN, key=key, repeat=False))
+            for _ in range(300):
+                step = run.director.step
+                if step.mode == "brief" and step.beat.text.startswith("표적"):
+                    press(app.pico.SDLK_d)
+                    results.append(("brief", run.director.frozen, sorted(app.keys)))
+                    press(app.pico.SDLK_SPACE)  # 넘기기
+                elif step.mode == "wait" and step.objective == "gun_targets":
+                    press(app.pico.SDLK_d)
+                    results.append(("wait", run.director.frozen, sorted(app.keys)))
+                    return
+                elif step.mode == "adv":
+                    run.advance()
+                elif step.mode == "wait":
+                    run.complete(step.objective)
+                else:
+                    run.update(60, app.controller)
+
+        self.run_entry(play)
+        self.assertEqual(results[0], ("brief", True, []))
+        self.assertEqual(results[-1], ("wait", False, ["d"]))
 
     def test_auto_slot_restores_training03(self):
         def load_checkpoint(app):

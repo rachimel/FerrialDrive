@@ -7,7 +7,7 @@
   "scene_placements": {"scene_04": "training", "scene_05": "evaluation"},
   "key_hints": {
     "title": {"ko": "조작 추가", "en": "NEW CONTROLS"},
-    "core": [
+    "move": [
       {"keys": ["W", "A", "S", "D"], "text": {"ko": "이동", "en": "Move"}},
       {"keys": ["Shift"], "text": {"ko": "대시 (누르고 있기)", "en": "Dash (hold)"}},
       {"keys": ["Space"], "text": {"ko": "부스트", "en": "Boost"}}
@@ -38,6 +38,7 @@
       "text": {"ko": "지정된 위치로 이동", "en": "Move to the marked point"},
       "course": "move_markers",
       "course_radius": 14,
+      "open_on_course": {"2": ["gate_start"]},
       "open_on_complete": ["gate_start"]
     },
     "dash": {
@@ -54,16 +55,16 @@
       "course_radius": 30,
       "open_on_start": ["gate_training", "gate_arena"]
     },
-    "wave_assault": {"drop_wave": "assault", "text": {"ko": "소형 근접형 격파", "en": "Destroy the close-combat units"}, "defeat": ["A1", "A2", "A3", "A4"]},
-    "wave_gunner": {"drop_wave": "gunner", "text": {"ko": "소형 사격형 격파", "en": "Destroy the gunner units"}, "defeat": ["S1", "S2", "S3"]},
-    "wave_heavy": {"drop_wave": "heavy", "text": {"ko": "중형 격파", "en": "Destroy the medium units"}, "defeat": ["K1", "K2"]},
+    "wave_assault": {"drop_wave": "assault", "text": {"ko": "소형 근접형 격파", "en": "Destroy the close-combat units"}, "defeat": ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8"]},
+    "wave_gunner": {"drop_wave": "gunner", "text": {"ko": "소형 사격형 격파", "en": "Destroy the gunner units"}, "defeat": ["S1", "S2", "S3", "S4", "S5", "S6"]},
+    "wave_heavy": {"drop_wave": "heavy", "text": {"ko": "중형 격파", "en": "Destroy the medium units"}, "defeat": ["K1", "K2", "K3"]},
     "wave_humanoid": {"drop_wave": "humanoid", "text": {"ko": "인간형 격파", "en": "Destroy the humanoid unit"}, "defeat": ["H1"]},
     "gun_targets": {"drop_wave": "gun", "text": {"ko": "사격 표적 파괴", "en": "Destroy the shooting targets"}, "defeat": ["G1", "G2", "G3", "G4"]},
     "melee_targets": {"drop_wave": "melee", "text": {"ko": "근접 표적 파괴", "en": "Destroy the melee targets"}, "defeat": ["M1", "M2", "M3", "M4"]},
     "defense": {"drop_wave": "drone", "text": {"ko": "드론의 공격을 막거나 피하기", "en": "Guard or evade the drone's attack"},
                 "engage_on_start": ["D1"], "event": "defense", "enemy": "D1"},
     "counter": {"text": {"ko": "드론에 반격", "en": "Counter the drone"}, "event": "counter", "enemy": "D1"},
-    "break": {"text": {"ko": "드론의 자세 무너뜨리기", "en": "Break the drone's posture"}, "event": "break", "enemy": "D1"},
+    "break": {"text": {"ko": "드론의 자세 무너뜨리기", "en": "Break the drone's posture"}, "event": "break", "enemy": "D1", "recover_on_complete": ["D1"]},
     "break_assault": {"text": {"ko": "Break Assault", "en": "Break Assault"}, "event": "break_assault", "enemy": "D1"}
   }
 }

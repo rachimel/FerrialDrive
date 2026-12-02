@@ -15,9 +15,9 @@ ADV_DIALOGUE_FONT_SIZE_RANGE = (18, 64)
 ADV_OPENING_EFFECTS = (None, "tv_news")
 # 맵 훈련에서 항목을 띄울 곳. 빈 값은 종류별 기본값이다. 일반 ADV 재생은 이 값을 쓰지 않는다.
 ADV_BEAT_DISPLAYS = ("", "adv", "auto", "none")
-# 맵 훈련에서 단계별로 여는 교전 기능: 기본(HP·에너지·대시 표시와 이동), 원거리 무기, 근접 무기,
+# 맵 훈련에서 단계별로 여는 교전 기능: 기본(HP·에너지·대시 표시), 이동(이동·대시·부스트 조작), 원거리 무기, 근접 무기,
 # 가드(X로 켜고 끔, 켜 두면 자동 방어), 카운터(안내만), Break Assault, Overdrive(R)
-TRAINING_UNLOCKS = ("core", "ranged", "melee", "guard", "counter", "assault", "overdrive")
+TRAINING_UNLOCKS = ("core", "move", "ranged", "melee", "guard", "counter", "assault", "overdrive")
 
 
 @dataclass(frozen=True)
@@ -37,6 +37,8 @@ class AdvBeat:
     unlock: tuple = ()
     # 이 자동 진행 항목을 띄우는 동안 교전을 멈추고 카메라가 이 목표의 위치를 차례로 비춘다.
     camera_focus: str = ""
+    # 맵 훈련에서 이 항목 동안 교전 시간을 멈출지. 생략하면 제목 카드만 멈추고 나머지 대사는 조작만 막는다.
+    pause: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -121,6 +123,7 @@ class AdvScene:
                                      beat.checkpoint, beat.camera_focus))
                 or type(beat.unlock) is not tuple or not set(beat.unlock) <= set(TRAINING_UNLOCKS)
                 or (beat.camera_focus and beat.display != "auto")
+                or beat.pause not in (None, True, False)
                 or sum(map(bool, (beat.objective_start, beat.objective_wait, beat.objective_retry))) > 1
                 or (beat.kind == "dialogue" and not beat.speaker.strip())
                 # 제목 카드는 줄바꿈으로 나눈 각 줄이 비어 있으면 안 된다.

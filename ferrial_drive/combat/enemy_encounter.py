@@ -1,7 +1,7 @@
 """소형 근접·중형 사격·인간형 복합 교전. 거리 m·시간 초이며 창을 소유하지 않는다."""
 
 from dataclasses import dataclass, field, replace
-from math import ceil, hypot, isfinite, isqrt
+from math import ceil, hypot, inf, isfinite, isqrt
 
 from .geometry import Vec2, _segment_circle_fraction, moving_circle_touches_polygon, segment_circle
 from .enemy_spacing import EnemySpacing
@@ -13,7 +13,7 @@ from .enemy_steering import MELEE_ATTACK, pursuit, ranged_recovery
 from .numeric_runtime import configure_combat_blas
 
 
-ENEMY_KINDS = ("small", "medium", "humanoid")
+ENEMY_KINDS = ("small", "medium", "humanoid", "drone")
 MIN_BATCH_ENEMIES = 8
 # 제압 타이머를 멈출 때 보장하는 남은 시간. 갱신 한 번에 풀리지 않을 만큼 크다.
 MIN_HELD_BREAK_SECONDS = .5
@@ -85,7 +85,7 @@ class EnemyProfile:
 
     def __post_init__(self):
         if self.kind not in ENEMY_KINDS:
-            raise ValueError("적 유형은 small/medium/humanoid다.")
+            raise ValueError("적 유형은 small/medium/humanoid/drone이다.")
         for name in ("health", "melee_damage", "shot_damage"):
             if type(getattr(self, name)) is not int or getattr(self, name) <= 0:
                 raise ValueError("적 HP·피해량은 양수 정수다.")
@@ -155,11 +155,11 @@ class EnemyEncounter:
         self.knockback_seconds = reaction.get("duration_seconds", .12)
         self.death_seconds = reaction.get("death_seconds", .22)
         self.sprite_death_seconds = {}
-        self.knockback_distances = {"small": 3, "medium": 1.4, "humanoid": .7,
+        self.knockback_distances = {"small": 3, "medium": 1.4, "humanoid": .7, "drone": .7,
                                    **reaction.get("distance_m_by_kind", {})}
         gun = settings.get("gun_knockback", {})
         self.gun_knockback_seconds = gun.get("duration_seconds", .06)
-        self.gun_knockback_distances = {"small": .3, "medium": .14, "humanoid": .07,
+        self.gun_knockback_distances = {"small": .3, "medium": .14, "humanoid": .07, "drone": .07,
                                        **gun.get("distance_m_by_kind", {})}
         if not all(isfinite(value) and value > 0 for value in
                    (self.knockback_seconds, self.death_seconds, *self.knockback_distances.values(),
@@ -354,6 +354,26 @@ class EnemyEncounter:
         enemy.position_m = candidate
         if self._spacing is not None and enemy.alive:
             self._spacing.moved(enemy, candidate)
+
+    def advance_limit_m(self, origin_m, direction, *, lane_margin_m, stop_gap_m):
+        """단위 방향으로 전진할 때 진행선 위의 첫 적 앞에서 멈추기까지 남은 거리. 없으면 inf.
+
+        진행선은 적 반경에 좌우 여유를 더한 폭이다. 중심이 옆이나 뒤로 넘어간 적은 보지 않는다.
+        """
+        if self.movement_batch is not None:
+            return self.movement_batch.advance_limit_m(
+                self.enemies.storage, origin_m, direction, lane_margin_m=lane_margin_m,
+                stop_distance_m=self.player_radius_m + stop_gap_m)
+        limit = inf
+        for enemy in self.enemies.values():
+            if not enemy.alive:
+                continue
+            offset = enemy.position_m - origin_m
+            along = offset.x * direction.x + offset.y * direction.y
+            across = abs(offset.x * direction.y - offset.y * direction.x)
+            if along > 0 and across <= enemy.profile.radius_m + lane_margin_m:
+                limit = min(limit, max(0, along - enemy.profile.radius_m - self.player_radius_m - stop_gap_m))
+        return limit
 
     def knock_back(self, enemy_id, direction, *, source="sword", throw=None):
         """명중 한 번의 감속 이동. 총탄은 행동을 끊지 않으며 강한 검 넉백을 덮지 않는다."""
