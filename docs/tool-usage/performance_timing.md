@@ -138,6 +138,21 @@ HIT/DAMAGE의 정지 숫자와 라벨은 `CounterProjection.text_geometry`에서
 `total_ns`는 세 단계와 기타 조회 작업을 포함한다. 위젯의 전체 텍스트 시간에는 캐시 적중·배치 등도 포함된다.
 텍스처 페이지가 초기화된 후 같은 문자열의 패딩된 RGBA 마스크를 다시 올릴 수 있다. 이 경우 이벤트의 `mask_reused`가 참이며 `surface_ns`는 0이다. 마스크 페이로드는 아틀라스마다 최대 512KiB를 유지한다.
 
+직접 조작 보고서의 **패널 마스크 생성** 표는 `filtered_polygons`의 캐시 미스를 HUD 구성요소별로 모은다. JSON의 프레임별
+`hud_panel_masks`에 예산 이내 프레임도 포함해 생성 한 건마다 `hud`(호출 구성요소), `width`·`height`·`samples`,
+`passes`(노이즈 짝 마스크면 2), `build_ns`(렌더 타깃 그리기 wall 시간, GPU 실행 제외), `reason`, `evicted`(이 생성으로
+캐시에서 밀려난 마스크 수), `cached`를 기록한다. `reason=new`는 처음 본 모양·색·배율, `restored`는 그린 적 있으나
+캐시 상한(`FILTERED_MASK_LIMIT`·`FILTERED_MASK_CACHE_BYTES`)에 밀려 다시 그린 키다. 준비 프레임의 생성도 이력에 넣는다.
+한 구성요소의 크기 종류가 많으면 모양이 애니메이션되는 패널, 재생성이 많으면 캐시 상한 부족으로 판단한다.
+느린 프레임 표에는 해당 프레임의 생성 수·시간·구성요소를 이벤트로 붙인다.
+
+Live2D 스탠딩(`ferrial_drive/rendering/live2d_portrait.py`)이 있으면 `Live2DPortrait.update`·`draw`·`_render`·
+`_face_offset`·`_apply_camera`·`composite`, 본편 렌더러 비우기(`flush_sdl_renderer`), 전용 컨텍스트 전환
+(`context_enter`·`context_exit`)을 별도 구간으로 기록한다. 느린 프레임 표는 이 구간을 상위 5개 밖이어도 표시한다.
+`_render` 자체 시간에는 포즈 값 계산, Cubism `Update`·`Draw`, `glFlush`·`glWaitSync` 호출이 남는다.
+`glWaitSync`는 GPU 쪽 대기라 CPU를 멈추지 않으며 Live2D의 GPU 실행 시간은 이 구간에 없다. Cubism 호출을 나누려면
+`--full-call-frames` 전수 추적을 별도 실행한다. 이 하드웨어 벤치마크는 교전 장면만 측정하므로 ADV의 Live2D는 대상이 아니다.
+
 직접 조작 상세 보고서의 예산 초과 프레임은 `text_by_caller`에 HUD 호출 위치별
 최상위 텍스트 호출 수와 포함 경과 시간(ns)을 기록한다. 네온·서식 텍스트 내부의 일반 텍스트는 중복 집계하지 않는다.
 `other`는 계측한 HUD 위젯 밖에서 호출된 텍스트다. `hud_text_atlas`와 `damage_text_atlas`는 각각

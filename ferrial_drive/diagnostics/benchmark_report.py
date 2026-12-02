@@ -184,6 +184,13 @@ def slow_frame_details(benchmark):
             elif kind == "loadout_changed":
                 event_lines.append(f"로드아웃 {event['from']} → {event['to']}")
                 relevant.add("MovementHud.perform(loadout)")
+        masks = row.get("hud_panel_masks", ())
+        if masks:
+            restored = sum(e["reason"] == "restored" for e in masks)
+            callers = ", ".join(sorted({e["hud"] for e in masks}))
+            event_lines.append(f"패널 마스크 {len(masks)}개 생성 {number(sum(e['build_ns'] for e in masks) / 1e6)}ms"
+                               f" (새 키 {len(masks) - restored} · 재생성 {restored}) · {callers}")
+        relevant.update(scope for scope in row["function_timings_ns"] if scope.startswith("Live2DPortrait."))
         state = row["combat_state"]
         weapon = {"ranged": "원거리", "melee": "근접"}.get(state["weapon_kind"], state["weapon_kind"])
         transition = " · 전환 중" if state["loadout_transition"] else ""
@@ -194,6 +201,45 @@ def slow_frame_details(benchmark):
         lines.append(f"| {row['frame']} / {number(row['session_ms'] / 1000)}초 | {number(row['work_ms'])} | "
                      f"{cell('<br>'.join(event_lines))} | {cell('<br>'.join(functions))} |")
     lines += ["", "표에 자체 시간 상위 5개와 이벤트에 해당하는 함수를 표시한다. 해당 프레임의 전체 함수는 원자료에 있다."]
+    return lines
+
+
+def panel_mask_details(benchmark):
+    """보존한 프레임 표본의 패널 마스크 생성을 HUD 구성요소별로 모은다. 생성이 없으면 절을 만들지 않는다."""
+    frames = benchmark.get("frames", ())
+    rows = [row for row in frames if row.get("hud_panel_masks")]
+    if not rows:
+        return []
+    groups = {}
+    for row in rows:
+        for e in row["hud_panel_masks"]:
+            group = groups.setdefault(e["hud"], dict(count=0, restored=0, evicted=0, ns=0, frames=set(), sizes=set()))
+            group["count"] += 1
+            group["restored"] += e["reason"] == "restored"
+            group["evicted"] += e["evicted"]
+            group["ns"] += e["build_ns"]
+            group["frames"].add(row["frame"])
+            group["sizes"].add((e["width"], e["height"], e["samples"]))
+    lines = ["", "## 패널 마스크 생성", "",
+             f"보존한 표본 {len(frames)}프레임 중 {len(rows)}프레임에서 마스크를 새로 그렸다. 새 키는 처음 본 모양·색·배율이고, "
+             "재생성은 그린 적 있으나 캐시에서 밀려나 다시 그린 키다. 크기 종류가 많으면 모양이 움직이는 패널이다. "
+             "생성 시간은 렌더 타깃 그리기만이며 GPU 실행은 포함하지 않는다.", "",
+             "| HUD 구성요소 | 생성 수 | 재생성 | 밀려난 마스크 | 생성 프레임 | 크기 종류 | 합계 ms | 생성당 ms |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for name, g in sorted(groups.items(), key=lambda item: -item[1]["ns"]):
+        lines.append(f"| {cell(name)} | {g['count']} | {g['restored']} | {g['evicted']} | {len(g['frames'])} | "
+                     f"{len(g['sizes'])} | {number(g['ns'] / 1e6)} | {number(g['ns'] / 1e6 / g['count'], 3)} |")
+    worst = sorted(rows, key=lambda row: -sum(e["build_ns"] for e in row["hud_panel_masks"]))[:10]
+    lines += ["", "| 프레임 | 작업 ms | 생성 수 | 생성 ms | 구성요소 (새 키 / 재생성) |", "| ---: | ---: | ---: | ---: | --- |"]
+    for row in worst:
+        masks = row["hud_panel_masks"]
+        parts = {}
+        for e in masks:
+            pair = parts.setdefault(e["hud"], [0, 0])
+            pair[e["reason"] == "restored"] += 1
+        detail = ", ".join(f"{name} {new} / {old}" for name, (new, old) in parts.items())
+        lines.append(f"| {row['frame']} | {number(row.get('work_ms'))} | {len(masks)} | "
+                     f"{number(sum(e['build_ns'] for e in masks) / 1e6)} | {cell(detail)} |")
     return lines
 
 
@@ -391,6 +437,7 @@ def render_report(result, limits=None, *, flamegraph=False, ground_flamegraph=Fa
             lines += ["", f"화면 캡처 {number(excluded)}초는 구간·작업 시간과 실측 FPS에서 제외했다. "
                       "읽기 되돌림은 GPU를 동기화하므로 앞뒤 프레임에 영향이 남는다."]
         lines += slow_frame_details(benchmark)
+        lines += panel_mask_details(benchmark)
         lines += atlas_reset_details(benchmark)
         lines += dialogue_frame_details(benchmark)
         lines += live_combat_frame_details(live_combat_frames(benchmark))
