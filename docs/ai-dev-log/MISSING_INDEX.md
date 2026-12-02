@@ -1653,6 +1653,10 @@
 
 - [교전 로딩화면 개선과 렌더 스레드](2026-12-02-loading-screen.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-loading-boot:scope]]. 개별 발언 시각. 검색 단서: `로딩화면을 개선해봅니다`. REASON(U6) [[FDLOG_MISSING_REASON:FDLOG-20261202-loading-boot:U6]]. 멀티스레드 요청 이유. ACCEPTANCE(A2-A3) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261202-loading-boot:A2-A3]]. 렌더 스레드 구조의 수용 여부. RESULT(user-check) [[FDLOG_MISSING_RESULT:FDLOG-20261202-loading-boot:user-check]]. 직접 플레이 확인. RESULT(I6) [[FDLOG_MISSING_RESULT:FDLOG-20261202-loading-boot:I6]]. 전투 중 ESC가 타이틀로 간 장면. REASON(U10) [[FDLOG_MISSING_REASON:FDLOG-20261202-loading-boot:U10]]. 로고 위 정렬 요청 이유. REASON(U11) [[FDLOG_MISSING_REASON:FDLOG-20261202-loading-boot:U11]]. 기체·트리비아 재정렬 요청 이유.
 
+## FDLOG-20261202-adv-scene01-station
+
+- [SCENE 01 중앙역 광장 배경](2026-12-02-adv-scene01-station-background.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-adv-scene01-station:scope]]. 개별 발언 시각. 검색 단서: `1단 배경 더 만들어`, `승인, 밑그림 진행`.
+
 ## FDLOG-20261202-v078-remodel
 
 - [v078 재모델링 방향 결정](2026-12-02-v078-remodel-direction.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-v078-remodel:scope]]. 개별 발언 시각. 검색 단서: `정점 수는 더 줄이면서`, `골격 조금 바꿀까`. REASON(U2-U3) [[FDLOG_MISSING_REASON:FDLOG-20261202-v078-remodel:U2-U3]]. 리토폴로지에서 재모델링으로 넓힌 이유. TIME(U5-U7) [[FDLOG_MISSING_TIME:FDLOG-20261202-v078-remodel:U5-U7]]. 디테일 요청·붕괴 지적 시각. 검색 단서: `디테일 더 살려봐`, `점점 붕괴`.
