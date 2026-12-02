@@ -541,13 +541,17 @@ class PicoRuntimeMesh:
         return name in self.motion_paths and name not in ("back_deploy", "missile")
 
     def body(self, name, seconds, loop, angles, *, second_loadout=False, lower=None, upper_held=(), back=None,
-             group_visibility=None):
+             group_visibility=None, matrices=None):
+        """matrices가 있으면 공용 포즈 샘플러가 만든 본 행렬을 그대로 그린다."""
         with self.timings.scope("player.mesh.pose"):
             skeleton = self.geometry.skeletons["player"]
-            motion = self.motion(name)
-            if lower:
-                lower = (self.motion(lower[0]), *lower[1:])
-            matrices = skeleton.posed(motion, seconds, loop, *angles, lower=lower, upper_held=upper_held)
+            if matrices is None:
+                motion = self.motion(name)
+                if lower:
+                    lower = (self.motion(lower[0]), *lower[1:])
+                matrices = skeleton.posed(motion, seconds, loop, *angles, lower=lower, upper_held=upper_held)
+            elif matrices.shape != (len(skeleton.parents), 4, 4):
+                raise ValueError("플레이어 골격과 다른 본 행렬이다.")
             self.joint_positions = matrices[:, :3, 3].copy()
             visible = dict.fromkeys(("sword", "gun", "scabbard"), not second_loadout)
             visible.update(akimbo=second_loadout, back_weapon=back is not None, old_back_mount=back is None)

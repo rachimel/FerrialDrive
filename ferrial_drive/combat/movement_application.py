@@ -183,7 +183,7 @@ class MovementApplication:
         split = self.config.get("upper_lower", {})
         self.aim_follow = (AimFollow(AimFollowSettings(**split["follow"]), yaw_degrees=45)
                            if split.get("enabled", False) else None)
-        self.pose_catalog = self.pose_tracks = None
+        self.pose_catalog = self.pose_tracks = self.pose_sampler = None
         self.player_pipeline = "demo" if demo else "mesh"
         self.player_mesh = self.mesh_data = None
         self.world_smaa = None
@@ -415,7 +415,14 @@ class MovementApplication:
             from ferrial_drive.combat.upper_lower import PoseAttachments, PoseBladeTrajectory
 
             self.pose_catalog = self.mesh_data.poses
-            self.pose_tracks = PoseAttachments(self.pose_catalog, smooth=True)
+            self.pose_sampler = self.load_pose_sampler()
+            if self.pose_sampler is not None:
+                from ferrial_drive.combat.player_pose import LivePoseAttachments
+
+                self.pose_tracks = LivePoseAttachments(self.pose_catalog, self.pose_sampler, self.mesh_held_bones,
+                                                       smooth=True)
+            else:
+                self.pose_tracks = PoseAttachments(self.pose_catalog, smooth=True)
             self.pose_tracks.easing = self.config.get("combat", {}).get("easing", "linear")
             if self.sword_effects:
                 self.sword_effects.trajectory = PoseBladeTrajectory(self.pose_tracks, self.sword_effects.trajectory)
@@ -469,6 +476,24 @@ class MovementApplication:
 
     def world_asset_settings(self, settings):
         return replace(settings, upscale_aa="off") if self.world_smaa is not None else settings
+
+    def load_pose_sampler(self):
+        """본 앵커가 있으면 판정·이펙트·렌더가 공유할 실시간 포즈 샘플러를 만든다."""
+        anchors = self.mesh_data.path("bone_anchors.json")
+        if self.demo or not anchors.exists():
+            return None
+        from ferrial_drive.combat.player_pose import PlayerPoseSampler
+
+        source = self.mesh_catalog_path or self.relative_path(self.config["upper_lower"]["runtime_mesh"])
+        return PlayerPoseSampler(source, anchors)
+
+    def mesh_held_bones(self, name):
+        """상체 yaw를 따라 돌릴 손에 쥔 무기 본. 렌더·판정이 같은 규칙을 쓴다."""
+        if self.second_loadout:
+            return ("weapon_sword", "weapon_gun")
+        if name in HELD_GUN_MOTIONS:
+            return ("weapon_gun",)
+        return ("weapon_sword",) if name.startswith("combo_") else ()
 
     def load_player_mesh(self, settings):
         if not getattr(self.pico, "fdrive_native_gl", None):
@@ -2429,11 +2454,13 @@ class MovementApplication:
             self.draw_sword_motion_effects()
         mesh = self.player_mesh
         name, seconds, loop, angles, lower = self.mesh_motion_pose(weapon_motion)
-        held = ("weapon_sword", "weapon_gun") if self.second_loadout else (
-            ("weapon_gun",) if name in HELD_GUN_MOTIONS else ("weapon_sword",) if name.startswith("combo_") else ())
+        held = self.mesh_held_bones(name)
+        sampler = self.pose_sampler
+        matrices = (sampler.matrices(name, seconds, loop, *angles, lower=lower, upper_held=held)
+                    if sampler is not None and sampler.has_motion(name) else None)
         draws = mesh.body(name, seconds, loop, angles, second_loadout=self.second_loadout, lower=lower,
                           upper_held=held, back=self.swap_actions.back.phase if self.swap_actions else None,
-                          group_visibility=self.player_mesh_groups)
+                          group_visibility=self.player_mesh_groups, matrices=matrices)
         if self.show_shadow:
             mesh.draw_shadow(draws, x, y, scale, self.style["shadow_opacity"],
                              self.style.get("shadow_softness_pixels", 5))
