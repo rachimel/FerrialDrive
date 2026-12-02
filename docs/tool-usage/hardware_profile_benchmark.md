@@ -235,7 +235,7 @@ JSON의 `benchmark.frames[].memory_paths`에 빠른 프레임을 포함한 보�
 
 ## 표적 배열 경로 선택
 
-`FDRIVE_TARGET_BACKEND=dict|columns`로 교전 HUD의 시야·레이더 접촉 판정, 거리 교체 판정과 커서 최근접 선택 경로를 선택한다. 기본은 `columns`다. `columns`는 NumPy 배열이 교전 표적 좌표의 원본이며 적 수와 이동 배치 유무에 관계없이 동기화한다. HUD 항목에는 좌표를 쓰지 않는다. 훈련 표적은 dict 좌표를 쓴다. `dict`는 항목에 좌표를 기록하고 반복 판정하는 대조 경로다. 보고서의 `target_backend`에 기록하고, 값이 다른 실행은 반복 편차 판정에 섞지 않는다.
+교전 HUD의 시야·레이더 접촉 판정, 거리 교체 판정과 커서 최근접 선택은 `columns` 하나만 쓴다. NumPy 배열이 교전 표적 좌표의 원본이며 적 수와 관계없이 같은 경로로 동기화한다. HUD 항목에는 좌표를 쓰지 않는다. 훈련 표적은 dict 좌표를 쓴다. 항목에 좌표를 기록하던 이전 방식은 `tests/automated/legacy_target_sync.py`의 테스트 전용 기준으로만 남는다. 보고서의 `target_backend`는 항상 `columns`다.
 
 ## 생존 적 수별 구간
 

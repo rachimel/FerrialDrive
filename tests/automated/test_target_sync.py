@@ -45,8 +45,6 @@ class TargetSyncTests(unittest.TestCase):
         enemy = next(iter(app.encounter.enemies.values()))
         key = enemy.enemy_id
         old = app.find_sword_target(key)
-        if app.hud.target_columns is None:
-            app.hud.enemies[key]['body_position'] = (0., 0.)
         has_body = lambda: app.hud.target_anchor(key) != app.hud.target_position(key)
         enemy.position_m += Vec2(1, 2)
         app.bind_hud_world()
