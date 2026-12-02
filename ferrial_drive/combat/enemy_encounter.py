@@ -634,7 +634,7 @@ class EnemyEncounter:
 
     def _advance_enemies(self, step, start, end, cell_size):
         if self.movement_batch is not None:
-            return self.movement_batch.advance(self, step, start, end, cell_size=cell_size)
+            return self.movement_batch.advance(self, step, start, end, spatial=cell_size)
         else:
             for enemy in self.enemies.values():
                 self._advance_enemy(enemy, step, start, end)
