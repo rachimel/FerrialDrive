@@ -1,6 +1,6 @@
 {
   "id": "scene_00",
-  "revision": 2,
+  "revision": 3,
   "summary": {
     "ko": {
       "title": "떠나는 거리",
@@ -8,7 +8,7 @@
     },
     "en": {
       "title": "An Emptying Street",
-      "text": "News reports that Adein Empire security robots have gone out of control near the border. Neighbors begin preparing to leave.\nThe protagonist stays behind until their workplace suspends operations, then starts packing."
+      "text": "News reports that Ardein Empire security robots have gone out of control near the border. Neighbors begin preparing to leave.\nThe protagonist stays behind until their workplace suspends operations, then starts packing."
     }
   },
   "opening": {
@@ -16,8 +16,10 @@
     "beats": 6,
     "effect": "tv_news"
   },
-  "backdrop": {"art": "street_unicorn_preview.jpg", "start_beat": 6},
-  "removed_leading_beats": 2,
+  "backdrop": {
+    "art": "street_unicorn_preview.jpg",
+    "start_beat": 6
+  },
   "scripts": {
     "ko": [
       {
@@ -75,15 +77,11 @@
       },
       {
         "kind": "narration",
-        "text": "거리에는 평소보다 차량이 많았다."
-      },
-      {
-        "kind": "narration",
         "text": "마을을 떠나는 차량도, 아직 평소처럼 출근하는 사람도 있었다."
       },
       {
         "kind": "narration",
-        "text": "나는 남아있는 쪽이었다."
+        "text": "나는 남아 있는 쪽이었다."
       },
       {
         "kind": "title_card",
@@ -91,7 +89,7 @@
       },
       {
         "kind": "narration",
-        "text": "자주 들렀던 상점은 이미 셔터가 닫혀있었다."
+        "text": "자주 들렀던 상점은 이미 셔터가 닫혀 있었다."
       },
       {
         "kind": "cue",
@@ -108,7 +106,7 @@
       {
         "kind": "dialogue",
         "speaker": "주인공",
-        "text": "\"……미정?\""
+        "text": "……미정?"
       },
       {
         "kind": "narration",
@@ -121,7 +119,7 @@
       {
         "kind": "dialogue",
         "speaker": "주인공",
-        "text": "\"하아…….\""
+        "text": "하아……."
       },
       {
         "kind": "narration",
@@ -184,10 +182,6 @@
       },
       {
         "kind": "narration",
-        "text": "The roads were busier than usual."
-      },
-      {
-        "kind": "narration",
         "text": "Some vehicles were heading out of town. Others were still making their usual commute."
       },
       {
@@ -217,7 +211,7 @@
       {
         "kind": "dialogue",
         "speaker": "Protagonist",
-        "text": "“...Until further notice?”"
+        "text": "...Until further notice?"
       },
       {
         "kind": "narration",
