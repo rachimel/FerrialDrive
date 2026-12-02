@@ -22,6 +22,7 @@ class FinisherEffects:
         self.contact = GunContactEffects({**(contact_settings or {}), "sparks_per_hit": FINISHER_SPARKS_PER_HIT})
         self.debris = MetalDebris(FINISHER_DEBRIS)
         self.slashes = FinisherSlashes()
+        self.slashes_visible = True
         self.time_seconds = 0.
 
     def reset(self):
@@ -42,7 +43,7 @@ class FinisherEffects:
         length = hypot(*travel)
         axis = (travel[0] / length, travel[1] / length) if length > 1e-9 else (1., 0.)
         self.debris.spawn(origin, axis, source, self.time_seconds)
-        if source == "sword":
+        if source == "sword" and self.slashes_visible:
             self.slashes.spawn(origin, axis, cut_axis, FINISHER_SLASH_SIZE * scale, heavy, self.time_seconds)
 
     @property

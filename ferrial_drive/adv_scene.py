@@ -185,8 +185,11 @@ class AdvPreferences:
     text_speed: str = DEFAULT_ADV_TEXT_SPEED
     auto_speed: str = DEFAULT_ADV_AUTO_SPEED
     style: AdvDialogueStyle = AdvDialogueStyle()
+    screen_effects: bool = True  # 도입부 방송 화면 효과와 TV 끄기 전환
 
     def __post_init__(self):
+        if type(self.screen_effects) is not bool:
+            raise ValueError("ADV 화면 효과 설정 형식 오류")
         if (not isinstance(self.text_speed, str) or self.text_speed not in ADV_TEXT_SPEEDS
                 or not isinstance(self.auto_speed, str) or self.auto_speed not in ADV_AUTO_LINE_SECONDS):
             raise ValueError("ADV 진행 속도 오류")

@@ -8,6 +8,7 @@ from math import isfinite
 
 class CombatClock:
     def __init__(self):
+        self.hold_enabled = True  # 사용자 설정의 타격 정지·슬로
         self.reset()
 
     def reset(self):
@@ -25,6 +26,8 @@ class CombatClock:
                 or min(stop_seconds, slow_seconds, recover_seconds) < 0 or not 0 < slow_scale <= 1
                 or recover_seconds > slow_seconds):
             raise ValueError("정지·슬로 시간은 0 이상, 배율은 0 초과 1 이하, 복귀는 슬로 시간 이내다.")
+        if not self.hold_enabled:
+            return
         self.stop_remaining_seconds = max(self.stop_remaining_seconds, stop_seconds)
         if slow_seconds >= self.slow_remaining_seconds:
             self.slow_remaining_seconds = slow_seconds
