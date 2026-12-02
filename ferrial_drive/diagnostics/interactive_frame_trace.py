@@ -27,6 +27,7 @@ class InteractiveFrameTrace:
         self.text_by_caller = {}
         self.atlas_events = []
         self.current_atlas_event = None
+        self.mask_events = []
         renderer = getattr(getattr(self.app, "hud", None), "renderer", None)
         self.text_atlases = {}
         if probe.detailed:
@@ -45,6 +46,7 @@ class InteractiveFrameTrace:
         self.dialogue_ns.clear()
         self.text_by_caller.clear()
         self.atlas_events.clear()
+        self.mask_events.clear()
         self.atlas_before = {field: self._atlas_counts(atlas) for field, atlas in self.text_atlases.items()}
         self.recording = self.probe.active = True
 
@@ -86,6 +88,8 @@ class InteractiveFrameTrace:
             self.probe.memory.finish(row)
         if self.atlas_events:
             row["hud_atlas_uploads"] = list(self.atlas_events)
+        if self.mask_events:
+            row["hud_panel_masks"] = list(self.mask_events)
         if row["work_ms"] > budget_ms:
             hud = self.app.hud.state.hud
             slide = getattr(getattr(self.app.hud, "loadout_slide", None), "visual", None)
@@ -156,6 +160,88 @@ class InteractiveFrameTrace:
         self.probe.replace(atlas, "flush", wrap_flush)
         self.probe.replace(atlas, "get", wrap_get)
 
+    def _hud_caller(self):
+        """지금 그리는 HUD 구성요소. 등록 구간이 없으면 HUD 뷰의 메서드 이름이다."""
+        caller = next((item[0] for item in reversed(self.probe.stack)
+                       if item[0].startswith(("hud.draw.", "hud.probe.", "hud.panel_backgrounds"))), None)
+        if caller is not None:
+            return caller
+        view = self.app.hud.view
+        frame = sys._getframe(2)
+        while frame and frame.f_locals.get("self") is not view:
+            frame = frame.f_back
+        caller = frame.f_code.co_name if frame else "other"
+        del frame
+        return caller
+
+    def _install_panel_mask_events(self, renderer):
+        """패널 마스크를 새로 그린 호출을 프레임별로 기록한다.
+
+        캐시 미스 한 번(`_account_filtered_mask`)이 한 이벤트다. 처음 보는 키는 `new`, 그린 적 있으나
+        캐시에서 밀려나 다시 그린 키는 `restored`다. 준비 프레임의 생성도 이력에 넣어 첫 측정 프레임을
+        `new`로 잘못 세지 않는다. 미스에서만 동작하므로 캐시 적중 경로에는 비용을 더하지 않는다.
+        """
+        if not (callable(getattr(renderer, "_filtered_texture", None))
+                and callable(getattr(renderer, "_account_filtered_mask", None))):
+            return
+        seen, builds = set(), []
+
+        def wrap_texture(original):
+            def build(polygons, color, width, height, samples, **kwargs):
+                start = perf_counter_ns()
+                try:
+                    return original(polygons, color, width, height, samples, **kwargs)
+                finally:
+                    builds.append((width, height, samples, perf_counter_ns() - start))
+            return build
+
+        def wrap_account(original):
+            def account(key, texel_bytes):
+                cached = len(renderer.filtered_textures)
+                result = original(key, texel_bytes)
+                restored = key in seen
+                seen.add(key)
+                if self.recording:
+                    width, height, samples = builds[0][:3] if builds else (0, 0, 0)
+                    self.mask_events.append(dict(
+                        hud=self._hud_caller(), width=width, height=height, samples=samples,
+                        passes=len(builds), build_ns=sum(item[3] for item in builds),
+                        reason="restored" if restored else "new",
+                        evicted=cached - len(renderer.filtered_textures), cached=len(renderer.filtered_textures)))
+                builds.clear()
+                return result
+            return account
+
+        self.probe.replace(renderer, "_filtered_texture", wrap_texture)
+        self.probe.replace(renderer, "_account_filtered_mask", wrap_account)
+
+    def _install_live2d(self):
+        """Live2D 스탠딩의 갱신·그리기를 나눈다. 모듈이 없으면 아무것도 하지 않는다.
+
+        `_render` 자체 시간에는 포즈 값 계산, Cubism `Update`·`Draw`, `glFlush`·`glWaitSync` 호출이 남는다.
+        Cubism 내부는 전수 호출 추적(`--full-call-frames`)으로 나눈다. GPU 실행 시간은 포함하지 않는다.
+        """
+        try:
+            from ferrial_drive.rendering import live2d_portrait
+        except ImportError:
+            return
+        probe = self.probe
+        portrait = getattr(live2d_portrait, "Live2DPortrait", None)
+        if portrait is not None:
+            for name in ("show", "update", "draw", "_render", "_face_offset", "_apply_camera",
+                         "_create_target", "_release_target"):
+                if callable(getattr(portrait, name, None)):
+                    probe.method(portrait, name, f"Live2DPortrait.{name}")
+        composite = getattr(live2d_portrait, "_CompositePass", None)
+        if callable(getattr(composite, "composite", None)):
+            probe.method(composite, "composite", "Live2DPortrait.composite")
+        scope = getattr(live2d_portrait, "_ContextScope", None)
+        for name, label in (("__enter__", "Live2DPortrait.context_enter"), ("__exit__", "Live2DPortrait.context_exit")):
+            if callable(getattr(scope, name, None)):
+                probe.method(scope, name, label)
+        if callable(getattr(live2d_portrait, "flush_sdl_renderer", None)):
+            probe.method(live2d_portrait, "flush_sdl_renderer", "Live2DPortrait.flush_sdl_renderer")
+
     def install(self):
         from ferrial_drive.rendering.atlas_texture_cache import AtlasTextureCache
         from ferrial_drive.rendering.part_atlas_residency import PartAtlasResidency
@@ -168,6 +254,10 @@ class InteractiveFrameTrace:
         app, probe = self.app, self.probe
         if "hud_text_atlas" in self.text_atlases:
             self._install_atlas_events(self.text_atlases["hud_text_atlas"])
+        hud_renderer = getattr(getattr(app, "hud", None), "renderer", None)
+        if hud_renderer is not None:
+            self._install_panel_mask_events(hud_renderer)
+        self._install_live2d()
         probe.frame_trace = self
         probe.install_dialogue()
         groups = (

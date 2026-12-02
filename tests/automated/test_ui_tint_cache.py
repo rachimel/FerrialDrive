@@ -206,6 +206,46 @@ class TintCacheChecks:
         finally:
             probe.close()
 
+    def test_trace_records_panel_mask_builds_with_reason_and_caller(self):
+        from ferrial_drive.diagnostics.benchmark_report import panel_mask_details
+        from ferrial_drive.diagnostics.interactive_frame_trace import InteractiveFrameTrace
+        from ferrial_drive.diagnostics.render_breakdown import RenderBreakdown
+
+        r = self.renderer
+        hud = SimpleNamespace(renderer=r, view=object())
+        probe = RenderBreakdown(SimpleNamespace(hud=hud), detailed=True)
+        trace = InteractiveFrameTrace(probe, self.canvas)
+        probe.frame_trace = trace
+        first = (((10.25, 10.25), (60.25, 10.25), (40.25, 50.25)),)
+        second = (((110.25, 10.25), (190.25, 10.25), (150.25, 70.25)),)
+        rows = []
+        try:
+            trace._install_panel_mask_events(r)
+            # 준비 프레임의 생성은 기록하지 않지만 이력에 남아 다음 생성을 재생성으로 분류한다.
+            r.filtered_polygons(first, "#FFFFFF", .5)
+            with patch("ferrial_drive.ui.hud_renderer.FILTERED_MASK_LIMIT", 1):
+                for frame, polygons in ((1, second), (2, first), (3, first)):
+                    trace.begin()
+                    with probe.scope("hud.draw.weapons"):
+                        r.filtered_polygons(polygons, "#FFFFFF", .5)
+                    row = dict(frame=frame, work_ms=5)
+                    trace.finish(row, 16)
+                    rows.append(row)
+            built, = rows[0]["hud_panel_masks"]
+            self.assertEqual((built["hud"], built["reason"], built["evicted"], built["passes"]),
+                             ("hud.draw.weapons", "new", 1, 1))
+            # 도형 폭 80px에 필터 여백이 붙는다.
+            self.assertGreater(built["width"], 80)
+            self.assertEqual(built["samples"], 2)
+            self.assertGreater(built["build_ns"], 0)
+            restored, = rows[1]["hud_panel_masks"]
+            self.assertEqual((restored["reason"], restored["evicted"]), ("restored", 1))
+            self.assertNotIn("hud_panel_masks", rows[2])
+            text = "\n".join(panel_mask_details({"frames": rows}))
+            self.assertIn("| hud.draw.weapons | 2 | 1 | 2 | 2 | 2 |", text)
+        finally:
+            probe.close()
+
     def test_palette_changes_reuse_masks_without_texture_creation(self):
         r, p = self.renderer, self.canvas.pico
         self.draw_scene("#95AFC7")
