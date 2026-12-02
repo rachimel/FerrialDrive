@@ -14,6 +14,8 @@
 `objective_retry`는 그 항목을 지날 때 목표가 실패로 끝났으면 목표를 다시 열고 대기 항목으로 돌아간다.
 `checkpoint` 항목에 도착하면 `pop_checkpoints()`로 알린다. `start`로 체크포인트부터 시작하면 그 앞에서
 기다린 목표는 끝난 것으로 본다.
+`interject()`는 씬 항목과 별개로 반응 대사를 끼워 넣는다. 보여 주는 동안 현재 단계를 보관했다가 끝나면 되돌린다.
+게임 오버 끼어들기를 다 보여 주면 `game_over`가 참이 되고 단계는 `game_over`에서 멈춘다.
 """
 
 from dataclasses import dataclass
@@ -38,7 +40,7 @@ def auto_seconds(text):
 
 @dataclass(frozen=True)
 class TrainingStep:
-    """지금 실행부가 보여 줄 것. mode는 adv·auto·brief·focus·wait·finished 중 하나다."""
+    """지금 실행부가 보여 줄 것. mode는 adv·auto·brief·focus·wait·finished·game_over 중 하나다."""
 
     mode: str
     beat: object = None
@@ -62,6 +64,10 @@ class TrainingDirector:
         self._start_texts = {}
         self.auto_remaining = 0.0
         self.step = None
+        self._interjections = []  # 남은 끼어들기 항목
+        self._resume = None  # 끼어들기 전의 (단계, 남은 자동 진행 시간). 끼어들기 중이 아니면 None이다.
+        self._game_over_pending = False
+        self.game_over = False
         # 여는 항목이 없는 씬은 처음부터 모든 기능을 연다.
         self.unlocked = (set() if any(beat.unlock for beat in self.beats)
                          else set(TRAINING_UNLOCKS))
@@ -103,6 +109,46 @@ class TrainingDirector:
         """조작을 막는 동안이면 참이다. 대화창·지시·카메라 비춤이다. 교전 시간은 `stops_time`일 때만 멈춘다."""
         return self.step.mode in ("adv", "brief", "focus")
 
+    @property
+    def interjecting(self):
+        return self._resume is not None
+
+    def interject(self, beats, *, game_over=False, anywhere=False):
+        """반응 대사를 끼워 넣는다. 넣었으면 참이다.
+
+        보통은 목표를 기다리는 동안(`wait`)에만 넣는다. `anywhere`면 진행 중인 지시·대화 앞에도 넣는다.
+        `game_over`는 진행 중인 반응 대사를 대신하며, 다 보여 주면 `game_over`가 참이 된다.
+        """
+        beats = list(beats)
+        if not beats or self.game_over or self._game_over_pending or self.step.mode == "finished":
+            return False
+        if self.interjecting:
+            if not game_over:
+                return False
+        elif not (game_over or anywhere) and self.step.mode != "wait":
+            return False
+        else:
+            self._resume = (self.step, self.auto_remaining)
+        self._interjections = beats
+        self._game_over_pending = game_over
+        self._show_interjection()
+        return True
+
+    def _show_interjection(self):
+        beat = self._interjections.pop(0)
+        self.step = TrainingStep("adv" if beat_display(beat) == "adv" else "auto", beat, self._resume[0].objective)
+        self.auto_remaining = auto_seconds(beat.text)
+
+    def _next_interjection(self):
+        if self._interjections:
+            self._show_interjection()
+        elif self._game_over_pending:
+            self._game_over_pending = False
+            self.game_over = True
+            self.step = TrainingStep("game_over")
+        else:
+            (self.step, self.auto_remaining), self._resume = self._resume, None
+
     def set_flag(self, name):
         self.flags.add(name)
 
@@ -117,6 +163,12 @@ class TrainingDirector:
         self.active.pop(objective, None)
         self.completed.add(objective)
         (self.failed.add if failed else self.failed.discard)(objective)
+        if self.game_over or self._game_over_pending:
+            return
+        if self.interjecting:
+            # 목표를 끝냈으면 남은 재촉은 의미가 없다. 원래 단계로 돌아가 진행한다.
+            self._interjections = []
+            (self.step, self.auto_remaining), self._resume = self._resume, None
         if self.step.mode == "wait" and self.step.objective == objective:
             self.position += 1
             self._settle()
@@ -135,12 +187,21 @@ class TrainingDirector:
 
     def advance(self):
         """ADV 대화창이나 지시 대사를 넘긴다. 다른 상태에서는 무시한다."""
-        if self.step.mode in ("adv", "brief"):
+        if self.interjecting:
+            if self.step.mode == "adv":
+                self._next_interjection()
+        elif self.step.mode in ("adv", "brief"):
             self._leave()
 
     def update(self, seconds):
         if not isfinite(seconds) or seconds < 0:
             raise ValueError("훈련 진행 시간은 0 이상의 유한한 초다.")
+        if self.interjecting:
+            if self.step.mode == "auto":
+                self.auto_remaining -= seconds
+                if self.auto_remaining <= 1e-9:
+                    self._next_interjection()
+            return
         while self.step.mode in ("auto", "brief", "focus") and seconds > 0:
             used = min(seconds, self.auto_remaining)
             self.auto_remaining -= used
