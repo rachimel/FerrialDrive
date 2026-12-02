@@ -213,6 +213,101 @@ class SketchTests(unittest.TestCase):
             self.assertEqual(data["focus"]["id"], "left_row")
 
 
+def copy_sample(tmp):
+    """샘플을 임시 폴더로 복사하고 출력·검수 폴더를 그 안으로 돌린다."""
+    src = Path(tmp) / "scene"
+    shutil.copytree(SAMPLE.parent, src)
+    config = json.loads((src / "scene.json").read_text(encoding="utf-8"))
+    config["output"]["dir"] = "out"
+    config["review"] = {"dir": "review"}
+    (src / "scene.json").write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+    return src / "scene.json"
+
+
+class LoopTests(unittest.TestCase):
+    def test_change_flags_detect_outside_and_protected(self):
+        from Tools.adv_background.loop import change_flags
+        before = Image.new("RGB", (20, 10))
+        after = before.copy()
+        after.putpixel((2, 2), (200, 0, 0))                     # 담당 구역 안
+        after.putpixel((15, 5), (200, 0, 0))                    # 보호 요소 위
+        cover = np.zeros((10, 20), bool)
+        cover[:, :10] = True
+        protect = np.zeros((10, 20), bool)
+        protect[:, 12:] = True
+        flags, changed = change_flags(before, after, cover, protect)
+        self.assertEqual(int(changed.sum()), 2)
+        self.assertEqual(flags["must_not_cover_pixels"], 1)
+        self.assertGreater(flags["outside_cover_ratio"], 0)
+        global_flags, _ = change_flags(before, after, np.zeros((10, 20), bool), protect)
+        self.assertTrue(global_flags["global_pass"])
+        self.assertNotIn("outside_cover_ratio", global_flags)
+
+    def test_same_approach_twice_stops_and_new_approach_resets(self):
+        from Tools.adv_background.loop import record, status
+        with tempfile.TemporaryDirectory() as tmp:
+            scene = copy_sample(tmp)
+            record(scene, "buildings", "fix", "flat-windows", ["F1"], "창이 평면")
+            self.assertFalse(status(scene)["stop"])
+            record(scene, "buildings", "fix", "flat-windows", ["F1"], "여전히 평면")
+            result = status(scene)
+            self.assertTrue(result["stop"])
+            self.assertIn("flat-windows", result["signals"][0])
+            record(scene, "buildings", "fix", "recessed-frames", ["F1"], "단면이 얕다")
+            row = next(p for p in status(scene)["passes"] if p["pass"] == "buildings")
+            self.assertEqual((row["same_approach_fails"], row["approach"]), (1, "recessed-frames"))
+            record(scene, "buildings", "pass", "recessed-frames")
+            self.assertFalse(status(scene)["stop"])
+
+    def test_budget_reached_with_open_items_stops(self):
+        from Tools.adv_background.loop import record, status
+        with tempfile.TemporaryDirectory() as tmp:
+            scene = copy_sample(tmp)
+            out = scene.parent / "out"
+            out.mkdir()
+            for version in range(1, 11):
+                (out / f"basic_street_v{version:02d}_report.json").write_text("{}", encoding="utf-8")
+            record(scene, "light", "fix", "warm-wash", ["C8"])
+            result = status(scene)
+            self.assertEqual(result["versions_saved"], 10)
+            self.assertTrue(result["stop"])
+            self.assertIn("C8", " ".join(result["signals"]))
+
+    def test_record_requires_approach_and_known_verdict(self):
+        from Tools.adv_background.loop import record
+        with tempfile.TemporaryDirectory() as tmp:
+            scene = copy_sample(tmp)
+            with self.assertRaises(SystemExit):
+                record(scene, "buildings", "fix", "")
+            with self.assertRaises(SystemExit):
+                record(scene, "buildings", "maybe", "x")
+
+    def test_brief_carries_criteria_and_previous_fixes(self):
+        from Tools.adv_background.loop import brief, record
+        with tempfile.TemporaryDirectory() as tmp:
+            scene = copy_sample(tmp)
+            record(scene, "buildings", "fix", "flat-windows", ["F1"], "창 단면이 없다")
+            text = brief(scene, "buildings")
+            for needle in ("build_buildings", "left_row", "창이 벽 안에 있다", "덮으면 안 되는 요소: road",
+                           "창 단면이 없다", "flat-windows", "ctx.rng"):
+                self.assertIn(needle, text)
+
+    def test_packet_builds_review_material(self):
+        from Tools.adv_background.loop import packet
+        with tempfile.TemporaryDirectory() as tmp:
+            scene = copy_sample(tmp)
+            data = packet(scene, "buildings", width=240)
+            folder = Path(data["packet"])
+            self.assertEqual(folder.name, "attempt_01")
+            self.assertEqual(sorted(p.name for p in folder.iterdir()),
+                             ["after.png", "before.png", "checklist.md", "diff_map.png", "game_mock.png",
+                              "packet.json", "zoom_2x.png"])
+            self.assertEqual(data["flags"]["must_not_cover_pixels"], 0)
+            self.assertEqual(data["flags"]["outside_cover_ratio"], 0.0)
+            with self.assertRaises(SystemExit):                  # 기록 전 같은 시도 폴더를 덮지 않는다
+                packet(scene, "buildings", width=240)
+
+
 @unittest.skipUnless(HAS_PSD, "psd-tools가 없다: Tools/adv_background/requirements.txt")
 class BuildTests(unittest.TestCase):
     def test_sample_builds_and_round_trips(self):

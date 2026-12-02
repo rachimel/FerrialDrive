@@ -2,6 +2,7 @@
   "scene_id": "basic_street",
   "version": 1,
   "output": {"dir": "../../../output/adv_background/basic_street", "name": "{scene_id}_v{version:02d}"},
+  "review": {"dir": "../../../output/adv_background/basic_street_review"},
   "camera": {
     "base_size": [1920, 1080],
     "output_width": 1920,
