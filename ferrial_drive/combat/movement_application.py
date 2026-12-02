@@ -158,6 +158,7 @@ class MovementApplication:
                                                 world_assets=self.world_asset_settings)
         self.settings_session.add_reloader(self._effects_volume_reloader)
         self.settings_session.add_reloader(self._player_mesh_reloader)
+        self.settings_session.add_reloader(self._effects_reloader)
         self.theme_file = theme_file
         self.preview_frame_path = Path(preview_frame) if preview_frame else None
         self.preview_control_path = Path(preview_control) if preview_control else None
@@ -295,6 +296,7 @@ class MovementApplication:
 
             self.world_smaa = WorldSmaa(pico, self.timings)
         apply_output_resolution(self.game_settings.screen_resolution, self.window_size)
+        self.apply_effect_preferences(self.game_settings.effects)
         self.load_started_seconds = perf_counter()
         settings = self.config.get("loading")
         if settings:
@@ -395,6 +397,7 @@ class MovementApplication:
             self.renderer.prepare_effect_shapes()
             self.ground_effects, self.ground_effect_renderer = training_resources.ground_effects(
                 pico, self.config.get("ground_effects"), self.mesh_data, self.relative_path)
+            self.apply_effect_preferences(self.game_settings.effects)
         sword_settings = self.config.get("sword_effects")
         if sword_settings and sword_settings.get("enabled", True):
             self.sword_effects, self.sword_renderer, self.sword_targets = training_resources.sword_effects(
@@ -500,6 +503,33 @@ class MovementApplication:
                     and self.effects_volume(settings) != self.effects_volume(self.game_settings)):
                 self.sound_player.set_volume(self.effects_volume(settings))
         yield commit
+
+    @property
+    def effect_preferences(self):
+        return self.game_settings.effects
+
+    def apply_effect_preferences(self, effects):
+        """상태를 가진 효과에 사용자 연출 설정을 넣는다. 그리기 쪽은 매 프레임 설정을 읽는다."""
+        density = effects.particle_percent / 100
+        self.camera_impact.scale = self.dash_camera_kick.scale = effects.screen_shake_percent / 100
+        self.combat_clock.hold_enabled = effects.hit_stop
+        if not effects.hit_stop:
+            self.combat_clock.reset()
+        self.hit_shockwaves.set_preferences(density, effects.impact_effects)
+        self.finisher_effects.debris.density = self.finisher_effects.contact.density = density
+        self.finisher_effects.slashes_visible = effects.impact_effects
+        self.gun_contact.density = self.action_effects.density = density
+        if self.ground_effects is not None:
+            self.ground_effects.density = density
+
+    @contextmanager
+    def _effects_reloader(self, settings, quality_changed):
+        yield lambda: self.apply_effect_preferences(settings.effects)
+
+    def state_zoom(self, state):
+        if not self.effect_preferences.camera_zoom:
+            return 1
+        return self.config.get("camera_zoom", {}).get("scale_by_state", {}).get(state, 1)
 
     @contextmanager
     def _player_mesh_reloader(self, settings, quality_changed):
@@ -641,8 +671,10 @@ class MovementApplication:
         dash_x, dash_y = self.dash_camera_kick.offset_pixels
         assault_x, assault_y = (self.assault_rig.offset_pixels(self.break_assault.elapsed_seconds)
                               if self.break_assault and self.assault_rig else (0, 0))
-        self.camera.feedback_offset_pixels = (hit_x + recoil_x + dash_x + assault_x,
-                                              hit_y + recoil_y + dash_y + assault_y)
+        shake = self.effect_preferences.screen_shake_percent / 100
+        # 타격·대시 충격은 각 객체의 scale에 이미 비율이 들어 있다.
+        self.camera.feedback_offset_pixels = (hit_x + dash_x + (recoil_x + assault_x) * shake,
+                                              hit_y + dash_y + (recoil_y + assault_y) * shake)
 
     def trigger_camera_hit(self, strike_id, target_id):
         """표적 가까이의 실제 검끝 이동 방향을 화면 충격으로 전달한다."""
@@ -1169,6 +1201,8 @@ class MovementApplication:
                                  ground_particles=self.ground_effect_renderer is not None)
 
     def action_fade_opacity(self):
+        if not self.effect_preferences.screen_shade:
+            return 0
         if self.break_assault:
             return self.break_assault.settings.fade_at(self.break_assault.elapsed_seconds)
         if self.casting_ultimate:
@@ -1848,7 +1882,7 @@ class MovementApplication:
             self.finish_assault_effects(assault)
         movement_state = self.controller.presentation_state
         self.movement_vignette.update(dt, movement_state)
-        zoom = self.config.get("camera_zoom", {}).get("scale_by_state", {}).get(movement_state, 1)
+        zoom = self.state_zoom(movement_state)
         focus = None if casting else self.locked_target_position()
         cast = self.ultimate.cast if self.casting_ultimate else None
         player_world = self.projection.project(self.controller.position_m)
@@ -1873,7 +1907,8 @@ class MovementApplication:
                 if not isfinite(amplitude) or amplitude < 0:
                     raise ValueError("필살기 돌진 킥은 0 이상의 유한한 픽셀 값이다.")
                 axis = Vec2(*self.projection.project((cast.direction.x, cast.direction.y))).normalized()
-                center = Vec2(*self.camera.position) + axis * (amplitude / self.camera.zoom)
+                center = Vec2(*self.camera.position) + axis * (amplitude * self.dash_camera_kick.scale
+                                                              / self.camera.zoom)
                 self.camera.position = (center.x, center.y)
         else:
             self.camera.update(player_world, None if casting else self.mouse, dt,
@@ -2138,7 +2173,8 @@ class MovementApplication:
         """플레이어와 받아친 적의 사이를 확대해 잡는다."""
         focus = self.projection.project((self.counter_feedback.focus_m.x, self.counter_feedback.focus_m.y))
         self.camera.update(self.projection.project(self.controller.position_m), None, real_seconds,
-                           target_zoom=base_zoom * self.counter_feedback.settings.zoom_multiplier,
+                           target_zoom=base_zoom * (self.counter_feedback.settings.zoom_multiplier
+                                                    if self.effect_preferences.camera_zoom else 1),
                            focus_world=focus, quick_frame=True)
 
     def frame_assault(self, assault, real_seconds):
@@ -2147,6 +2183,8 @@ class MovementApplication:
         if rig is None:
             return
         rig.advance(real_seconds)
+        if not self.effect_preferences.camera_zoom:
+            rig.punch_amount = 0.
         player = self.projection.project(self.controller.position_m)
         ground = assault.target_ground_m
         target = player if ground is None else self.projection.project((ground.x, ground.y))
@@ -2178,7 +2216,7 @@ class MovementApplication:
 
     def world_blur_filter(self):
         """연출 중에는 카메라 워킹과 충격파의 블러를, 그 밖에는 이동 블러를 월드에만 건다."""
-        if not self.hud:
+        if not self.hud or not self.effect_preferences.motion_blur:
             return nullcontext()
         view = self.hud.view
         enabled = not self.paused and self.hud.scene == "combat"
@@ -2204,14 +2242,14 @@ class MovementApplication:
 
     def draw_finisher_impact(self):
         """결정타 강조선은 월드의 모션 블러 밖, HUD 아래에 그린다."""
-        if not self.finisher_impact.active or (self.hud and self.hud.scene != "combat"):
+        if not self.effect_preferences.impact_effects or not self.finisher_impact.active or (self.hud and self.hud.scene != "combat"):
             return
         self.finisher_renderer().draw(self.camera, self.finisher_impact)
 
     def draw_assault_letterbox(self):
         """HUD 아래, 전투 화면 위의 반투명 영화식 띠."""
         cast = self.break_assault
-        if cast is None or self.assault_rig is None:
+        if cast is None or self.assault_rig is None or not self.effect_preferences.screen_shade:
             return
         settings = self.assault_rig.settings
         band = self.window_size[1] * settings.letterbox_at(cast.elapsed_seconds, cast.settings.duration_seconds)
@@ -2224,8 +2262,7 @@ class MovementApplication:
         if self.break_assault:
             self.frame_assault(self.break_assault, real_seconds)
         elif self.counter_feedback.framing:
-            zoom = self.config.get("camera_zoom", {}).get("scale_by_state", {}).get(
-                self.controller.presentation_state, 1)
+            zoom = self.state_zoom(self.controller.presentation_state)
             self.frame_counter(real_seconds, zoom)
         self.camera_impact.update(real_seconds)
         self.sync_camera_feedback()
@@ -2328,7 +2365,8 @@ class MovementApplication:
 
     def ultimate_player_filter(self):
         cast = self.ultimate.cast if self.casting_ultimate else None
-        if not cast or not cast.attack.travel_m or not 0 < cast.action_progress < 1:
+        if (not self.effect_preferences.motion_blur
+                or not cast or not cast.attack.travel_m or not 0 < cast.action_progress < 1):
             return None
         return self.ultimate_visuals.player_filter(cast, getattr(self.renderer, "directional_blur", None),
                                                    self.camera, self.player_world_bounds(),
@@ -2386,7 +2424,8 @@ class MovementApplication:
         color = (mesh_color(self.current_energy_color()) if self.style.get("energy_mask_enabled", True)
                  else (1., 1., 1.))
         if self.sword_effects:
-            self.draw_mesh_echoes(scale, color)
+            if self.effect_preferences.motion_blur:
+                self.draw_mesh_echoes(scale, color)
             self.draw_sword_motion_effects()
         mesh = self.player_mesh
         name, seconds, loop, angles, lower = self.mesh_motion_pose(weapon_motion)
@@ -2413,6 +2452,8 @@ class MovementApplication:
         return angles[0]
 
     def draw_sword_motion_effects(self):
+        if not self.effect_preferences.sword_trail:
+            return
         self.sword_renderer.draw_trail(self.sword_effects, self.camera, "#9DDFEA")
         self.sword_renderer.draw_body_wind(self.sword_effects, self.camera,
             ground_color=(lambda point: self.ground.color_at(point, blend=1)) if self.ground.colors else None)
@@ -2469,7 +2510,7 @@ class MovementApplication:
         if self.shockwave_renderer and (self.hit_shockwaves.debris.pieces or self.hit_shockwaves.sword_bursts.items):
             self.shockwave_renderer.draw_overlay(self.camera, self.hit_shockwaves)
         self.draw_finisher_effects()
-        if self.sword_effects:
+        if self.sword_effects and self.effect_preferences.impact_effects:
             self.sword_renderer.draw_contacts(self.sword_effects, self.camera, self.shockwave_color())
     def draw(self):
         start = perf_counter() if self.report_path else None
@@ -2480,12 +2521,13 @@ class MovementApplication:
             if self.hud.overdrive_feedback.enabled:
                 self.overdrive_screen.prepare(self.renderer.draw_transform()[2])
         screen_filter = (self.overdrive_screen.frame(self.hud.overdrive_feedback,
-                            enabled=not self.paused and not self.hud.blocking
+                            enabled=self.effect_preferences.overdrive_screen and not self.paused and not self.hud.blocking
                             and self.hud.scene == "combat" and not self.encounter_finished())
                          if self.hud else nullcontext())
         with screen_filter:
             x, y, preview_renderer = self.draw_scene(preview_due=preview_due)
-        flash = max(self.ultimate_screen_flash_opacity(), self.counter_feedback.flash_opacity)
+        flash = (max(self.ultimate_screen_flash_opacity(), self.counter_feedback.flash_opacity)
+                 * (self.effect_preferences.screen_flash_percent / 100))
         if flash > 0:
             self.renderer.rect(Rect(0, 0, *self.window_size), "#FFFFFF", flash)
         if start is not None:
@@ -2502,7 +2544,8 @@ class MovementApplication:
                     if self.world_smaa is not None and self.game_settings.upscale_aa == "smaa" else nullcontext())
         with world_aa, world_filter:
             x, y = self.draw_world()
-        if not self.paused and (self.hud is None or self.hud.scene == "combat"):
+        if (self.effect_preferences.screen_shade and not self.paused
+                and (self.hud is None or self.hud.scene == "combat")):
             self.movement_vignette.draw(self.renderer)
         self.draw_finisher_impact()
         self.draw_assault_letterbox()

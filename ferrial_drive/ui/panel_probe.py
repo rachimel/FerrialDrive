@@ -26,7 +26,7 @@ class PanelProbeRenderer:
             return getattr(self.source, name)
         if name in ("clear", "text", "rich_text", "neon_text", "gradient_text", "line", "rect", "ring", "filled_triangle",
                     "warped_text", "filtered_polygons", "scanline_layer", "film_grain", "soft_line",
-                    "weapon_silhouette", "image", "metallic_rect", "particle_quads"):
+                    "weapon_silhouette", "image", "metallic_rect", "particle_quads", "effect_shape"):
             return lambda *args, **kwargs: None
         raise AttributeError(name)
 

@@ -93,6 +93,7 @@ class SwordBursts:
                 or type(self.max_heavy) is not int or not 0 <= self.max_heavy <= self.max_count):
             raise ValueError("검 충격파의 활성·동시 상한·강타 상한 설정 오류")
         self.seed = seed
+        self.density = 1  # 사용자 설정의 불티 비율 (1, 0.5, 0)
         self.reset()
 
     def reset(self):
@@ -110,6 +111,9 @@ class SwordBursts:
         # 여러 적을 한꺼번에 베면 강타 상한을 넘는 몫은 평타 강도로 낮춘다.
         heavy = bool(heavy) and sum(item.heavy for item in self.items) < self.max_heavy
         shape = _shape(self.random, along, cut, HEAVY if heavy else NORMAL)
+        if self.density < 1:
+            lances, lines, seam_sparks, embers = shape
+            shape = lances, lines, seam_sparks, embers[::2] if self.density > 0 else ()
         self.items.append(SwordBurst(tuple(origin), along, cut, now_seconds, size, heavy, *shape))
         if len(self.items) > self.max_count:
             del self.items[:-self.max_count]
