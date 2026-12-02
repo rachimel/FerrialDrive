@@ -25,8 +25,6 @@ class TargetColumnTests(unittest.TestCase):
         with patch.dict(os.environ, {"FDRIVE_TARGET_BACKEND": "columns"}):
             app.hud = app.hud_type(ROOT / "samples/ui_unit_test_v2/ui_config.json",
                                   ROOT / "samples/ui_unit_test_v2/hud_sample.json")
-        if app.encounter.movement_batch is None:
-            self.skipTest("NumPy·Numba가 필요하다.")
         app.hud.enemies = {}
         app.controller.health = app.hud.state.hud.player_health
         app.bind_hud_world()
