@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.combat.geometry import Vec2
+from tests.automated.legacy_enemy_encounter import LegacyEnemyEncounter
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -68,10 +69,14 @@ class TargetSourceParityTests(unittest.TestCase):
             self.assertNotIn("position", entry, key)
 
     def scenario(self, count, *, batch=True):
+        if batch:
+            return self.run_scenario(count)
+        # 기준 구현(배치 없는 교전)으로 교체해 같은 시나리오를 돌린다.
+        with patch("ferrial_drive.combat.encounter_application.EnemyEncounter", LegacyEnemyEncounter):
+            self.run_scenario(count)
+
+    def run_scenario(self, count):
         apps = self.make_app("dict", count), self.make_app("columns", count)
-        if not batch:
-            for app in apps:
-                app.encounter.movement_batch = None
         self.assert_array_source(apps[1])
         self.compare(apps, "시작")
         self.run_pair(apps, "이동", lambda app: None, 30)
