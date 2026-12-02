@@ -7,11 +7,12 @@ Blender에서 만든 형상은 Unreal에서 새로 리깅하고 애니메이션�
 ## 기획
 
 - [전투 테스트](../samples/combat_test_v1_5/README.md): 다수 적 교전 실행과 조작
-- [튜토리얼 맵](unit-tests/tutorial_map.md): 컨셉 배치의 금속 바닥·입체 벽·자동문·이동 충돌·미니맵과 남은 작업
+- [본편 ADV 스크립트](tutorial/README.md): 캠페인 씬 목록·대본 형식·맵 훈련 필드
+- [튜토리얼 맵](unit-tests/tutorial_map.md): 맵 구성·맵 훈련(SCENE 04)·종합 평가(SCENE 05)와 남은 작업
 - [교전 로딩화면](unit-tests/loading_boot.md): 중앙선 부팅 연출·렌더 스레드 구조와 확인 상태
+- [독립 ADV Unit Test](unit-tests/adv_scene.md): 프롤로그 재생 조작과 검증 범위
 - [초기 1대1 전투 기록](unit-tests/combat_prototype.md): 도형 기체 교전 구현과 과거 검증 범위
 - [검 이동 Unit Test](unit-tests/sword_movement.md): 실제 검 장착 기체·1km 흙바닥·눈금·달리기/대시/부스트·그림자
-
 - [사전 PRD v0.1](Ferrial_Drive_PRE_PRD_v0.1.md): 현재 게임 설계·훈련 데모 범위·검토안·미정 사항
 - 메카·군사 기술 세계관: 로컬 전용 `docs/private/`에서 관리한다. 공개 저장소에는 포함하지 않는다.
 - 후속 서사 기획: 로컬 전용으로 관리하며 Git 추적·공개 대상에서 제외한다.
@@ -20,6 +21,7 @@ Blender에서 만든 형상은 Unreal에서 새로 리깅하고 애니메이션�
 
 ## 발표
 
+- [3차 발표 HTML](presentation/Ferrial_Drive_3rd_Presentation.html): [발표 서버](../Tools/presentation_server/README.md)로 연다 · [대본](presentation/Ferrial_Drive_3rd_Script.md)
 - [발표자료 PPT](presentation/발표자료.pptx): 기존 10쪽 공개본. AI 콘셉트 이미지는 제외
 
 ## 현재 도구
@@ -61,9 +63,6 @@ AI 생성 이미지·모델과 가공 에셋은 로컬에 보관한다.
 - [이미지 보정 체크리스트](ai-asset-pipeline/image_correction_checklist.md): 손·발·겹침·비율·조명 확인에 재사용하는 품질 기준
 - [ADV 배경 그림체 요구사항](ai-asset-pipeline/art_style_requirements.md): 필수·권장·여유 등급, 배경 1개당 10판 예산 · [SCENE 00 과정 분석](ai-asset-pipeline/adv_background_scene00_review.md) · [공통 코어](../Tools/adv_background/README.md)
 - [로제 프롬프트 기록](ai-asset-pipeline/rose_art_prompts.md): 현재 기준 레퍼런스와 생성·편집 이력
-
-## 이전 자료
-
 
 ## 시험 및 개선 기록
 
