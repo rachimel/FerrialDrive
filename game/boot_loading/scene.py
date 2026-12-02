@@ -1,6 +1,6 @@
 """중앙선 부팅 로딩화면의 배치와 연출. 960×540 논리 좌표를 쓰며 GL·창에 의존하지 않는다.
 
-canvas는 `area`(창 전체의 논리 좌표 `left, top, width, height`)와 `rect`·`image`·`quads`·`clip`을 제공한다.
+canvas는 `area`(창 전체의 논리 좌표 `left, top, width, height`)와 `rect`·`image`·`quads`·`clip`·`scaled`를 제공한다.
 """
 
 from dataclasses import dataclass
@@ -20,6 +20,8 @@ CELL = 15
 GRID_LINE_STEP = 48
 LOGO_CENTER, LOGO_WIDTH = (260, 118), 410
 MECH_LEFT, MECH_TOP, MECH_WIDTH, MECH_HEIGHT = 628, 62, 270, 270 * 924 / 626
+# `ui_scale`로 줄일 때 고정하는 기준점. 로고·팁은 왼쪽 가운데, 진행률은 왼쪽 아래, 기체는 오른쪽 가운데다.
+TIP_ANCHOR, STATUS_ANCHOR, MECH_ANCHOR = (56, 270), (56, 490), (MECH_LEFT + MECH_WIDTH, 270)
 TEXT_LEFT, TIP_WIDTH, TIP_LINE_HEIGHT = 56, 470, 28
 BAR_TOP, BAR_HEIGHT = 508, 3
 
@@ -74,8 +76,8 @@ def _sprite(canvas, sprite, x, y, color, alpha):
                      color, alpha)
 
 
-def boot_screen(canvas, theme, sprites, state, k=1.0):
-    """로딩 중 화면. k는 입장 때 요소가 자리 잡는 비율이다."""
+def boot_screen(canvas, theme, sprites, state, k=1.0, ui_scale=1.0):
+    """로딩 중 화면. k는 입장 때 요소가 자리 잡는 비율, ui_scale은 배경을 뺀 구성요소의 크기 배율이다."""
     left, top, width, height = canvas.area
     canvas.rect(left, top, width, height, rgb(theme["background"]), 1)
     line = rgb(theme["line"])
@@ -91,15 +93,28 @@ def boot_screen(canvas, theme, sprites, state, k=1.0):
         # 기체는 아래에서부터 진행률만큼 채워진다.
         x = MECH_LEFT + slide
         box = (x, MECH_TOP, MECH_WIDTH, MECH_HEIGHT)
-        canvas.image(sprites["mech_body"].key, *box, surface, .45 * k)
         cut = MECH_TOP + MECH_HEIGHT * (1 - state.progress)
-        with canvas.clip(x, cut, MECH_WIDTH, MECH_TOP + MECH_HEIGHT - cut):
-            canvas.image(sprites["mech_body"].key, *box, surface, k)
-            if "mech_rim" in sprites:
-                canvas.image(sprites["mech_rim"].key, *box, rgb(theme["accent"]), k)
-        if state.progress < 1:
-            canvas.rect(x - 18, cut - 1, MECH_WIDTH + 36, 2, highlight, k)
-            canvas.rect(x - 18, cut - 9, MECH_WIDTH + 36, 8, highlight, .14 * k)
+        with canvas.scaled(*MECH_ANCHOR, ui_scale):
+            canvas.image(sprites["mech_body"].key, *box, surface, .45 * k)
+            with canvas.clip(x, cut, MECH_WIDTH, MECH_TOP + MECH_HEIGHT - cut):
+                canvas.image(sprites["mech_body"].key, *box, surface, k)
+                if "mech_rim" in sprites:
+                    canvas.image(sprites["mech_rim"].key, *box, rgb(theme["accent"]), k)
+            if state.progress < 1:
+                canvas.rect(x - 18, cut - 1, MECH_WIDTH + 36, 2, highlight, k)
+                canvas.rect(x - 18, cut - 9, MECH_WIDTH + 36, 8, highlight, .14 * k)
+    with canvas.scaled(*TIP_ANCHOR, ui_scale):
+        _tip(canvas, theme, sprites, state, k, slide)
+    with canvas.scaled(*STATUS_ANCHOR, ui_scale):
+        _status(canvas, theme, sprites, state, k, slide)
+    canvas.rect(left, BAR_TOP, width, BAR_HEIGHT, surface, 1)
+    canvas.rect(left, BAR_TOP, width * state.progress, BAR_HEIGHT, highlight, 1)
+
+
+def _tip(canvas, theme, sprites, state, k, slide):
+    """로고와 현재 팁."""
+    highlight, line = rgb(theme["highlight"]), rgb(theme["line"])
+    text, muted = rgb(theme["text"]), rgb(theme["muted"])
     logo, reveal = sprites["logo"], ease_out(k)
     if reveal > 0:
         canvas.image(logo.key, LOGO_CENTER[0] - slide - logo.width / 2, LOGO_CENTER[1] - logo.height / 2,
@@ -113,18 +128,21 @@ def boot_screen(canvas, theme, sprites, state, k=1.0):
         _sprite(canvas, state.tip.title, x, 292 + rise, text, t * k)
         for index, sprite in enumerate(state.tip.lines):
             _sprite(canvas, sprite, x, 332 + index * TIP_LINE_HEIGHT + rise, muted, t * k)
-    cursor = x
+
+
+def _status(canvas, theme, sprites, state, k, slide):
+    """진행률 숫자와 단계 이름."""
+    text, muted = rgb(theme["text"]), rgb(theme["muted"])
+    cursor = TEXT_LEFT - slide
     for digit in f"{int(state.progress * 100):03d}":
         sprite = sprites["digit" + digit]
         _sprite(canvas, sprite, cursor, 462, text, k)
         cursor += sprite.advance
     _sprite(canvas, state.label, 200 - slide, 450, text, k)
     _sprite(canvas, sprites[f"link{1 + int(state.seconds * 3) % 3}"], 200 - slide, 474, muted, k)
-    canvas.rect(left, BAR_TOP, width, BAR_HEIGHT, surface, 1)
-    canvas.rect(left, BAR_TOP, width * state.progress, BAR_HEIGHT, highlight, 1)
 
 
-def enter_screen(canvas, theme, sprites, state, seconds, previous):
+def enter_screen(canvas, theme, sprites, state, seconds, previous, ui_scale=1.0):
     """이전 화면을 어둡게 하고 중앙선을 뻗은 뒤 위아래로 연다."""
     left, top, width, height = canvas.area
     if previous is None:
@@ -141,7 +159,7 @@ def enter_screen(canvas, theme, sprites, state, seconds, previous):
     slit = height * opened
     upper = HEIGHT / 2 - slit / 2
     with canvas.clip(left, upper, width, slit):
-        boot_screen(canvas, theme, sprites, state, span(seconds, .45, .55))
+        boot_screen(canvas, theme, sprites, state, span(seconds, .45, .55), ui_scale)
     if opened < 1:
         canvas.rect(left, upper - 1, width, 2, edge, 1)
         canvas.rect(left, upper + slit - 1, width, 2, edge, 1)

@@ -45,7 +45,9 @@ class BootLoading:
         self.settings = json.loads(settings_path.read_text(encoding="utf-8"))
         self.size = tuple(native.drawable_size)
         scale = min(self.size[0] / WIDTH, self.size[1] / HEIGHT)
-        self.baker = Baker(self.settings, settings_path.parent, scale)
+        self.ui_scale = self.settings.get("ui_scale", 1.0)
+        # 글자·이미지는 줄여 표시하는 크기에 맞춰 굽는다.
+        self.baker = Baker(self.settings, settings_path.parent, scale * self.ui_scale)
         self.sprites = self.baker.sprites()
         self.tips = self.baker.tips()
         self.previous = previous
@@ -200,7 +202,7 @@ class BootLoading:
                 full_at = full_at or now
                 if now - full_at >= HOLD_SECONDS:
                     canvas.upload("behind", *self._behind)
-                    boot_screen(canvas, theme, self.sprites, state)
+                    boot_screen(canvas, theme, self.sprites, state, ui_scale=self.ui_scale)
                     canvas.flush()
                     canvas.grab("front")
                     grid = GridExit(canvas.area, theme["exit_glow"])
@@ -214,10 +216,10 @@ class BootLoading:
                 exit_screen(canvas, grid, local, "front", "behind")
             elif seconds < ENTER_SECONDS:
                 phase, local = "enter", seconds
-                enter_screen(canvas, theme, self.sprites, state, seconds, previous)
+                enter_screen(canvas, theme, self.sprites, state, seconds, previous, self.ui_scale)
             else:
                 phase, local = "load", seconds - ENTER_SECONDS
-                boot_screen(canvas, theme, self.sprites, state)
+                boot_screen(canvas, theme, self.sprites, state, ui_scale=self.ui_scale)
             faded = 0.0
             if cancel_at is not None:
                 faded = min(1.0, (now - cancel_at) / CANCEL_SECONDS)
