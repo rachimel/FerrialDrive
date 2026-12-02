@@ -2,7 +2,8 @@
 
 목표 설정은 맵 옆의 `<맵 이름>_training.json`이다. 좌표는 맵과 같은 컨셉 그림 단위다.
 판정 조건은 도착 영역(`reach`), 지점을 차례로 밟는 코스(`course`: 맵의 점 목록 이름 또는 좌표, `course_radius`), 대시 뒤 부스트(`dash_then_boost`), 지정한 적 전멸(`defeat`),
-실행부가 알리는 사건(`event`: defense·counter·break·break_assault)이다. `engage_on_start`의 적은
+실행부가 알리는 사건(`event`: guard_block·dodge·counter·break·break_assault)이다.
+`energy_on_start`는 목표가 시작될 때 실행부가 보장할 최소 일반 에너지량이다. `engage_on_start`의 적은
 목표가 시작될 때 실행부가 움직이게 한다. `drop_wave`는 목표가 시작될 때 실행부가 투입할 맵 배치의
 웨이브 이름이다(하늘에서 떨어져 등장). `gate_cycle`은 목표가 진행되는 동안 게이트를 시간차를 두고
 주기적으로 여닫는다(`gates`, `period_seconds`, `open_seconds`, `offsets_seconds`). 끝나면 `open_on_complete`로 연다.
@@ -36,6 +37,8 @@ class TrainingObjective:
     drop_wave: str = ""  # 시작할 때 투입할 맵 배치의 웨이브 이름
     recover_on_complete: tuple = ()  # 끝나면 Break 자세에서 일으켜 세울 적 id
     open_on_course: tuple = ()  # ((밟은 코스 지점 수, (게이트 id, ...)), ...) 코스 중간에 미리 열 문
+    track_melee: bool = False  # 끝날 때 근접 무장을 썼는지에 따라 MELEE_FLAGS 조건을 켠다
+    energy_on_start: float = 0.0  # 시작할 때 이만큼 일반 에너지가 없으면 채운다(가드 훈련용)
 
     def make_gate_cycle(self):
         return GateCycle(**self.gate_cycle) if self.gate_cycle else None
@@ -50,9 +53,11 @@ class TrainingObjective:
 
 
 # 실행부가 알리는 사건. 빈 문자열은 사건 조건이 없다는 뜻이다.
-TRAINING_EVENTS = ("", "defense", "counter", "break", "break_assault")
-# 방어 결과에 따라 갈리는 대사의 조건 이름(씬 데이터의 when)
-DEFENSE_FLAGS = {True: "defense_first_try", False: "defense_failed"}
+TRAINING_EVENTS = ("", "guard_block", "dodge", "counter", "break", "break_assault")
+# 결과(성공·실패 이유)로 대사 조건을 정하는 사건. 막기는 가드가 피해를 줄였는지, 피하기는 가드 없이 무피해인지다.
+GRADED_EVENTS = ("guard_block", "dodge")
+# 근접 무장 사용 여부에 따라 갈리는 대사의 조건 이름(목표의 track_melee)
+MELEE_FLAGS = {True: "melee_used", False: "melee_unused"}
 
 
 def training_path(map_path):
@@ -124,6 +129,9 @@ def load_training_objectives(map_path, gate_ids):
             course = tuple(((x - origin[0]) * scale, (y - origin[1]) * scale) for x, y in points)
             if not all(isfinite(value) for point in course for value in point):
                 raise ValueError(f"훈련 코스 지점이 유효하지 않다: {objective_id}")
+        energy = entry.get("energy_on_start", 0.0)
+        if isinstance(energy, bool) or not isinstance(energy, (int, float)) or not isfinite(energy) or energy < 0:
+            raise ValueError(f"시작 에너지가 유효하지 않다: {objective_id}")
         event = entry.get("event", "")
         if event not in TRAINING_EVENTS:
             raise ValueError(f"알 수 없는 훈련 사건: {event}")
@@ -131,15 +139,18 @@ def load_training_objectives(map_path, gate_ids):
             objective_id, entry["text"], *gates, reach, bool(entry.get("dash_then_boost", False)),
             tuple(entry.get("defeat", ())), tuple(entry.get("engage_on_start", ())), event, entry.get("enemy", ""),
             course, radius, cycle, entry.get("drop_wave", ""), tuple(entry.get("recover_on_complete", ())),
-            course_gates)
+            course_gates, bool(entry.get("track_melee", False)), energy)
         objectives[objective_id].make_gate_cycle()  # 설정 검증
     return objectives
 
 
 class TrainingRun:
-    def __init__(self, beats, objectives, language, *, start=0, flags=()):
+    def __init__(self, beats, objectives, language, *, start=0, flags=(), reactions=None):
         self.objectives = objectives
         self.language = language
+        self.reactions = reactions  # TrainingReactions 또는 None. 교관 반응 대사·분노·반항 점수
+        self._course_best = {}  # (코스 목표 id, 지점 번호) → 가장 가까웠던 거리 m
+        self.melee_used = set()  # 진행 중에 근접 무장으로 공격한 track_melee 목표
         missing = ({value for beat in beats for value in (beat.objective_start, beat.objective_wait, beat.camera_focus)}
                    - {""} - set(objectives))
         if missing:
@@ -156,6 +167,8 @@ class TrainingRun:
         self.wave_commands = []  # 실행부가 pop_wave_commands()로 가져가 투입할 웨이브 이름
         self.dropped_waves = set()  # 이미 투입을 요청한 웨이브
         self.recover_commands = []  # 실행부가 pop_recover_commands()로 가져가 Break에서 일으킬 적 id
+        self.energy_commands = []  # 실행부가 pop_energy_commands()로 가져가 보장할 최소 에너지량
+        self.failures = {}  # 막기·피하기 목표 id → 실패 횟수
         self.dashed = set()  # 대시를 쓴 dash_then_boost 목표
         self.latest = None  # 패널에 보여 줄 가장 최근에 시작한 진행 중 목표
         # 체크포인트부터 시작할 때 이미 끝난 목표의 결과: 바로 열어 둘 문과 쓰러뜨려 둘 적
@@ -179,6 +192,55 @@ class TrainingRun:
             self.director.update(seconds)
         self._take_started()
 
+    @property
+    def controllable(self):
+        """플레이어가 조작할 수 있는 상태면 참이다. 반응 판정은 이때만 한다."""
+        return not self.director.frozen and self.director.step.mode not in ("finished", "game_over")
+
+    def observe(self, seconds, controller, *, acting, shots=0, hits=0, guarding=False, attacking=False, melee=False):
+        """실행부가 매 프레임 플레이어 행동을 알린다. `melee`는 이번 프레임에 근접 무장으로 공격했는지다.
+        반응이 생기면 진행기에 끼워 넣는다."""
+        if melee:
+            self.melee_used.update(objective_id for objective_id in self.director.active
+                                   if self.objectives[objective_id].track_melee)
+        if self.reactions is None:
+            return
+        if self.controllable:
+            self._watch_course(controller)
+        self.reactions.update(seconds, tuple(self.director.active), controllable=self.controllable, acting=acting,
+                              shots=shots, hits=hits, guarding=guarding, attacking=attacking)
+        self._show_reactions()
+
+    def _watch_course(self, controller):
+        """코스 목표에서 다음 지점과 가장 가까웠던 거리보다 크게 멀어지면 이탈로 알린다."""
+        px, py = controller.position_m
+        for objective_id in tuple(self.director.active):
+            objective = self.objectives[objective_id]
+            index = self.course_index.get(objective_id, 0)
+            if not objective.course or index >= len(objective.course):
+                continue
+            x, y = objective.course[index]
+            distance = hypot(x - px, y - py)
+            key = (objective_id, index)
+            best = self._course_best.get(key)
+            if best is None or distance < best:
+                self._course_best[key] = distance
+            elif distance - best > self.reactions.config.off_course_m:
+                self._course_best[key] = distance
+                self.reactions.report("off_course", (objective_id,))
+
+    def _show_reactions(self):
+        """쌓인 반응을 차례로 진행기에 넣는다. 다른 반응 대사를 보여 주는 중이면 다음 기회에 넣는다."""
+        while self.reactions is not None and self.reactions.pending:
+            reaction = self.reactions.pending[0]
+            if not self.director.interject(reaction.beats, game_over=reaction.game_over, anywhere=True):
+                return
+            self.reactions.pending.pop(0)
+
+    @property
+    def game_over(self):
+        return self.director.game_over
+
     def advance(self):
         """ADV 대화창을 넘겼을 때 부른다."""
         self.director.advance()
@@ -188,6 +250,11 @@ class TrainingRun:
         """실행부가 목표의 끝을 알린다. 실패한 목표는 재시도 항목에서 다시 열리며 완료 시 문을 열지 않는다."""
         if objective_id in self.director.completed:
             return
+        if self.objectives[objective_id].track_melee:
+            # 완료하자마자 이어지는 대사가 조건을 판정하므로 진행기에 알리기 전에 켠다.
+            used = objective_id in self.melee_used
+            self.director.clear_flag(MELEE_FLAGS[not used])
+            self.director.set_flag(MELEE_FLAGS[used])
         self.director.complete(objective_id, failed=failed)
         self.gate_cycles.pop(objective_id, None)
         if not failed:
@@ -195,22 +262,43 @@ class TrainingRun:
             self.recover_commands += list(self.objectives[objective_id].recover_on_complete)
         if self.latest == objective_id:
             self.latest = next(reversed(self.director.active), None)
+        if self.reactions is not None:
+            # 다음 목표가 시작되며 단계가 바뀌기 전에 끝난 목표의 칭찬·반항 점수를 정한다.
+            self.reactions.complete_objective(objective_id, failed=failed)
         self._take_started()
+        self._show_reactions()
 
-    def notify(self, event, enemy_id, *, success=True):
-        """실행부가 사건을 알린다. 진행 중인 목표만 인정한다. 방어는 결과로 대사 조건을 정한다."""
+    def notify(self, event, enemy_id, *, success=True, reason=""):
+        """실행부가 사건을 알린다. 진행 중인 목표만 인정한다. 막기·피하기는 결과로 대사 조건을 정한다."""
         for objective_id in tuple(self.director.active):
             objective = self.objectives[objective_id]
             if objective.event != event or (objective.enemy and objective.enemy != enemy_id):
                 continue
-            if event == "defense":
-                # 실패하면 꾸중 대사 뒤 objective_retry 항목에서 다시 연다. 첫 시도 성공만 칭찬한다.
-                self.director.clear_flag(DEFENSE_FLAGS[False])
-                if not success:
-                    self.director.set_flag(DEFENSE_FLAGS[False])
-                elif objective_id not in self.director.retried:
-                    self.director.set_flag(DEFENSE_FLAGS[True])
+            if event in GRADED_EVENTS:
+                self._grade(objective_id, success, reason)
             self.complete(objective_id, failed=not success)
+
+    def _grade(self, objective_id, success, reason):
+        """막기·피하기 결과의 대사 조건을 켠다. 실패하면 꾸중 대사 뒤 objective_retry 항목에서 다시 연다.
+
+        성공: `<목표>_first_try`(재시도 없이 성공했을 때만). 실패: `<목표>_failed`, 이유가 있으면
+        `<목표>_failed_<이유>`, 첫 실패면 `<목표>_failed_first`, 그 뒤로는 `<목표>_failed_again`.
+        """
+        prefix = f"{objective_id}_failed"
+        for flag in tuple(self.director.flags):
+            if flag.startswith(prefix) or flag == f"{objective_id}_first_try":
+                self.director.clear_flag(flag)
+        if success:
+            if objective_id not in self.director.retried:
+                self.director.set_flag(f"{objective_id}_first_try")
+            return
+        count = self.failures[objective_id] = self.failures.get(objective_id, 0) + 1
+        self.director.set_flag(prefix)
+        self.director.set_flag(f"{prefix}_first" if count == 1 else f"{prefix}_again")
+        if reason:
+            self.director.set_flag(f"{prefix}_{reason}")
+        if self.reactions is not None:
+            self.reactions.report("defense_failed", (objective_id,))
 
     def wants(self, event):
         """진행 중인 목표가 이 사건을 기다리면 참이다."""
@@ -227,6 +315,10 @@ class TrainingRun:
 
     def pop_engage_commands(self):
         commands, self.engage_commands = self.engage_commands, []
+        return commands
+
+    def pop_energy_commands(self):
+        commands, self.energy_commands = self.energy_commands, []
         return commands
 
     def pop_recover_commands(self):
@@ -266,8 +358,12 @@ class TrainingRun:
     def _take_started(self):
         for objective_id in self.director.pop_started():
             self.latest = objective_id
+            if self.reactions is not None:
+                self.reactions.start_objective(objective_id)
             self.gate_commands += [(gate, True) for gate in self.objectives[objective_id].open_on_start]
             self.engage_commands += list(self.objectives[objective_id].engage_on_start)
+            if self.objectives[objective_id].energy_on_start > 0:
+                self.energy_commands.append(self.objectives[objective_id].energy_on_start)
             wave = self.objectives[objective_id].drop_wave
             # 재시도로 목표를 다시 열어도 웨이브는 한 번만 투입한다.
             if wave and wave not in self.dropped_waves:

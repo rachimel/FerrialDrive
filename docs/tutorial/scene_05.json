@@ -57,7 +57,7 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "누워서 떡먹기지?"
+        "text": "누워서 떡 먹기지?"
       },
       {
         "kind": "dialogue",
@@ -132,6 +132,42 @@
         ]
       },
       {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "아, 그리고. 아까 훈련 기록 봤다.",
+        "when": "rebellion_mild"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "말 안 듣는 놈한테 맞춰서 적 좀 더 붙여 놨어.",
+        "when": "rebellion_mild"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "불만 있으면 실력으로 말해.",
+        "when": "rebellion_mild"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "아, 그리고. 아까 훈련 기록 봤다. 아주 화려하더라.",
+        "when": "rebellion_severe"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "그래서 특별히 준비했어. 적 숫자, 넉넉하게 늘려 놨다.",
+        "when": "rebellion_severe"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "지시 무시하면 어떻게 되는지, 몸으로 배워 봐.",
+        "when": "rebellion_severe"
+      },
+      {
         "kind": "title_card",
         "text": "SIMULATION START"
       },
@@ -170,6 +206,20 @@
         "speaker": "로제",
         "text": "지금 널 공격할 수 있는 놈부터 확인해.",
         "when": "scripted_waves",
+        "display": "auto"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "왜, 많아? 네가 자초한 거야.",
+        "when": "rebellion_mild",
+        "display": "auto"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "아까 그 자신감 다 어디 갔어?",
+        "when": "rebellion_severe",
         "display": "auto"
       },
       {
@@ -226,6 +276,18 @@
         "speaker": "로제",
         "text": "어디 한번 잘해 봐.",
         "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "이번엔 지시대로 해. 알겠지?",
+        "when": "rebellion_mild"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "여기서 쓰러지면 오늘 기록 전부 상부에 올린다.",
+        "when": "rebellion_severe"
       },
       {
         "kind": "narration",
@@ -354,6 +416,42 @@
         ]
       },
       {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Oh, and. I looked over your training record.",
+        "when": "rebellion_mild"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "I added a few more hostiles. Tailored for someone who doesn't listen.",
+        "when": "rebellion_mild"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Got a problem with that? Say it with results.",
+        "when": "rebellion_mild"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Oh, and. I saw your training record. Quite the show.",
+        "when": "rebellion_severe"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "So I prepared something special. Plenty of extra hostiles.",
+        "when": "rebellion_severe"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Time to learn what ignoring orders gets you. The hard way.",
+        "when": "rebellion_severe"
+      },
+      {
         "kind": "title_card",
         "text": "SIMULATION START"
       },
@@ -392,6 +490,20 @@
         "speaker": "Rose",
         "text": "Watch the ones that can actually hit you.",
         "when": "scripted_waves",
+        "display": "auto"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "What, too many? You brought this on yourself.",
+        "when": "rebellion_mild",
+        "display": "auto"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Where'd all that attitude from earlier go?",
+        "when": "rebellion_severe",
         "display": "auto"
       },
       {
@@ -448,6 +560,18 @@
         "speaker": "Rose",
         "text": "Let's see how you handle it.",
         "when": "scripted_waves"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "This time, do as you're told. Got it?",
+        "when": "rebellion_mild"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Go down here and your whole record goes straight to command.",
+        "when": "rebellion_severe"
       },
       {
         "kind": "narration",

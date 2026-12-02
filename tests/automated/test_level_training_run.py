@@ -116,20 +116,22 @@ class TrainingRunTests(unittest.TestCase):
         self.run.update(1 / 60, controller(self.start), lambda enemy_id: enemy_id not in down)
         self.assertIn("gun_targets", self.run.director.completed)
 
-    def test_drone_engages_at_defense_and_events_count_only_while_active(self):
+    def test_drone_engages_at_guard_drill_and_events_count_only_while_active(self):
         self.reach_wait("melee_targets")
         self.run.pop_engage_commands()
         self.run.notify("counter", "D1")  # 카운터 훈련 전의 반격은 인정하지 않는다.
         self.run.complete("melee_targets")
         step = self.skip_dialogue(self.start)
-        self.assertEqual(step.objective, "defense")
+        self.assertEqual(step.objective, "guard_block")
         self.assertEqual(self.run.pop_engage_commands(), ["D1"])
-        self.assertTrue(self.run.wants("defense"))
-        self.run.notify("defense", "G1")  # 다른 적의 사건은 인정하지 않는다.
-        self.assertNotIn("defense", self.run.director.completed)
-        self.run.notify("defense", "D1", success=False)
-        self.assertIn("defense", self.run.director.completed)
-        self.assertNotIn("counter", self.run.director.completed)
+        # 가드 훈련은 에너지를 채워 두고 시작한다.
+        self.assertEqual(self.run.pop_energy_commands(), [99])
+        self.assertTrue(self.run.wants("guard_block"))
+        self.run.notify("guard_block", "G1")  # 다른 적의 사건은 인정하지 않는다.
+        self.assertNotIn("guard_block", self.run.director.completed)
+        self.run.notify("guard_block", "D1", success=False, reason="off")
+        self.assertIn("guard_block", self.run.director.completed)
+        self.assertNotIn("dodge", self.run.director.completed)
         texts = []
         for _ in range(20):
             step = self.run.director.step
@@ -137,19 +139,22 @@ class TrainingRunTests(unittest.TestCase):
                 break
             texts.append(step.beat.text)
             self.run.advance()
-        self.assertIn("봤는데 왜 맞아?", texts)
-        self.assertNotIn("좋아. 공격은 제대로 읽었네.", texts)
+        self.assertEqual(texts[:2], ["가드 안 켰잖아. X부터 눌러.", "가드는 맞기 전에 켜 둬야 의미가 있어. 맞고 나서 켜면 늦는다."])
+        self.assertNotIn("에너지가 바닥이면 가드도 소용없어. 계기판 봐.", texts)
 
-    def test_break_training_recovers_the_drone(self):
-        self.reach_wait("break")
+    def test_counter_recovers_the_drone_before_the_break_drill(self):
+        self.reach_wait("counter")
         self.run.pop_recover_commands()
-        self.run.notify("break", "D1")
+        self.run.notify("counter", "D1")
         self.assertEqual(self.run.pop_recover_commands(), ["D1"])
+        self.reach_wait("break")
+        self.run.notify("break", "D1")
+        # Break 뒤에는 바로 Break Assault를 하므로 일으키지 않는다.
         self.assertEqual(self.run.pop_recover_commands(), [])
 
-    def play_defense(self, results):
-        """방어 결과를 차례로 알리고, 방어 단계를 벗어날 때까지 본 ADV 대사를 반환한다."""
-        self.reach_wait("defense")
+    def play_drill(self, objective, results):
+        """(성공, 이유) 결과를 차례로 알리고, 그 목표를 벗어날 때까지 본 ADV 대사를 반환한다."""
+        self.reach_wait(objective)
         results, texts = list(results), []
         for _ in range(300):
             step = self.run.director.step
@@ -158,28 +163,33 @@ class TrainingRunTests(unittest.TestCase):
                 self.run.advance()
             elif step.mode in ("auto", "brief"):
                 self.run.update(30, controller(self.start))
-            elif step.objective == "defense":
-                self.assertTrue(self.run.wants("defense"))
-                self.run.notify("defense", "D1", success=results.pop(0))
+            elif step.objective == objective:
+                self.assertTrue(self.run.wants(objective))
+                success, reason = results.pop(0)
+                self.run.notify(objective, "D1", success=success, reason=reason)
             else:
                 break
         self.assertEqual(results, [])
-        self.assertEqual(self.run.director.step.objective, "break")
         return texts
 
-    def test_failed_defense_repeats_until_success(self):
-        texts = self.play_defense([False, False, True])
-        self.assertEqual(texts.count("봤는데 왜 맞아?"), 2)
+    def test_failed_dodge_repeats_with_shorter_scolding(self):
+        texts = self.play_drill("dodge", [(False, "guarded"), (False, "hit"), (True, "")])
         self.assertEqual(texts.count("다시."), 2)
+        self.assertIn("가드로 받았잖아. 이번엔 피하는 훈련이다. 가드 꺼.", texts)
+        self.assertIn("봤는데 왜 맞아? 예고 보이면 바로 빠져.", texts)
+        # 첫 실패만 길게 설명하고 두 번째부터는 짧게 다그친다.
+        self.assertEqual(texts.count("생각보다 빨라서……."), 1)
+        self.assertEqual(texts.count("또? 집중해."), 1)
         # 다시 해서 성공하면 첫 시도 칭찬은 하지 않는다.
         self.assertNotIn("좋아. 공격은 제대로 읽었네.", texts)
-        self.assertIn("defense", self.run.director.retried)
-        self.assertEqual(self.run.panel(self.start)[0], "드론의 자세 무너뜨리기")
+        self.assertIn("dodge", self.run.director.retried)
+        self.assertEqual(self.run.director.step.objective, "counter")
 
-    def test_first_try_defense_is_praised_without_retry(self):
-        texts = self.play_defense([True])
-        self.assertIn("좋아. 공격은 제대로 읽었네.", texts)
+    def test_first_try_guard_is_praised_without_retry(self):
+        texts = self.play_drill("guard_block", [(True, "")])
+        self.assertIn("좋아. 한 번에 받아 냈네.", texts)
         self.assertNotIn("다시.", texts)
+        self.assertEqual(self.run.director.step.objective, "dodge")
 
     def test_checkpoint_start_restores_earlier_results(self):
         beats = SCENE.scripts["ko"]

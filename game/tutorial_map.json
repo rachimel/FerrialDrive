@@ -97,15 +97,22 @@
         {"id": "A6", "profile": "eval_assault", "position": [1760, 440], "wave": "assault"},
         {"id": "A7", "profile": "eval_assault", "position": [1470, 470], "wave": "assault"},
         {"id": "A8", "profile": "eval_assault", "position": [1740, 700], "wave": "assault"},
+        {"id": "A9", "profile": "eval_assault", "position": [1500, 380], "wave": "assault", "min_rebellion": 1},
+        {"id": "A10", "profile": "eval_assault", "position": [1720, 560], "wave": "assault", "min_rebellion": 1},
+        {"id": "A11", "profile": "eval_assault", "position": [1640, 440], "wave": "assault", "min_rebellion": 2},
+        {"id": "A12", "profile": "eval_assault", "position": [1500, 680], "wave": "assault", "min_rebellion": 2},
         {"id": "S1", "profile": "eval_gunner", "position": [1760, 760], "wave": "gunner"},
         {"id": "S2", "profile": "eval_gunner", "position": [1600, 860], "wave": "gunner"},
         {"id": "S3", "profile": "eval_gunner", "position": [1780, 520], "wave": "gunner"},
         {"id": "S4", "profile": "eval_gunner", "position": [1490, 820], "wave": "gunner"},
         {"id": "S5", "profile": "eval_gunner", "position": [1690, 1020], "wave": "gunner"},
         {"id": "S6", "profile": "eval_gunner", "position": [1810, 900], "wave": "gunner"},
+        {"id": "S7", "profile": "eval_gunner", "position": [1560, 980], "wave": "gunner", "min_rebellion": 1},
+        {"id": "S8", "profile": "eval_gunner", "position": [1800, 620], "wave": "gunner", "min_rebellion": 2},
         {"id": "K1", "profile": "eval_heavy", "position": [1660, 300], "wave": "heavy"},
         {"id": "K2", "profile": "eval_heavy", "position": [1700, 940], "wave": "heavy"},
         {"id": "K3", "profile": "eval_heavy", "position": [1530, 720], "wave": "heavy"},
+        {"id": "K4", "profile": "eval_heavy", "position": [1610, 860], "wave": "heavy", "min_rebellion": 2},
         {"id": "H1", "profile": "humanoid", "position": [1600, 600], "wave": "humanoid"}
       ]
     }

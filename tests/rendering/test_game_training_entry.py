@@ -6,7 +6,10 @@ from pathlib import Path
 
 from ferrial_drive.adv_scene import AdvPlayback
 from ferrial_drive.runtime import run_application
-from game.application import GameApplication, GameRenderSession
+from game.application import CAMPAIGN_PATH, GameApplication, GameRenderSession
+from ferrial_drive.adv_campaign import AdvCampaign
+
+CAMPAIGN_SCENE04 = AdvCampaign(CAMPAIGN_PATH).routes["scene_04"].scene
 
 
 class GameTrainingEntryTests(unittest.TestCase):
@@ -85,6 +88,107 @@ class GameTrainingEntryTests(unittest.TestCase):
 
         states = self.run_entry(jump_and_reach_checkpoint, inspect)
         self.assertEqual(states[0][5], (14, "training_01", "체크포인트 저장됨", True))
+
+    def test_instructor_fail_restarts_from_the_last_checkpoint(self):
+        def fail_first_drill(app):
+            app.adv._jump_scene()
+            app._update_adv(0)
+            run = app.training
+            for _ in range(200):
+                step = run.director.step
+                if step.mode == "wait":
+                    break
+                run.advance() if step.mode == "adv" else run.update(60, app.controller)
+            for _, position in run.pop_checkpoints():
+                app._save_training_checkpoint(position)
+            # 이동 지시 뒤 가만히 있어 분노가 가득 찬 상황을 만든다.
+            run.reactions.anger = run.reactions.config.anger_max - 1
+            run.reactions.report("idle", ("move_marker",))
+            run._show_reactions()
+            for _ in range(20):
+                if not run.director.blocking:
+                    break
+                run.advance()
+            app._update_training(0.016)
+
+        def inspect(app):
+            run = app.training
+            return run.director.position, run.game_over, run.reactions.failed, app._training_restart_position
+
+        states = self.run_entry(fail_first_drill, inspect)
+        # 새 진행으로 바뀌어 TRAINING 01 제목 카드(체크포인트)부터 다시 시작한다.
+        self.assertEqual(states[0][5], (14, False, False, 14))
+
+    def test_guard_drill_counts_a_real_drone_hit_on_the_guard(self):
+        results = {}
+
+        def stand_and_take_hits(app):
+            app.adv._jump_scene()
+            app._update_adv(0)
+            app._close_training()
+            start = next(index for index, beat in enumerate(CAMPAIGN_SCENE04.scripts["ko"])
+                         if beat.checkpoint == "training_03")
+            app._start_training(app.campaign.routes["scene_04"], start=start)
+            run = app.training
+
+            def play_until(objective, seconds):
+                # 대화·지시는 넘기고, 조작할 수 있으면 제자리에 서서 드론 공격을 받는다.
+                for _ in range(int(seconds * 60)):
+                    if objective in run.director.completed:
+                        return True
+                    if run.director.blocking or run.director.step.mode == "brief":
+                        run.advance()
+                    app._update_training(1 / 60)
+                return objective in run.director.completed
+
+            # 막기 단계에 들어오면 에너지를 채우고, 가드를 켜 두면 실제 공격을 가드가 줄여 성공한다.
+            for _ in range(600):
+                if run.director.step.mode == "wait":
+                    break
+                run.advance() if run.director.blocking or run.director.step.mode == "brief" else None
+                app._update_training(1 / 60)
+            results["energy"] = app.hud.energy_amount.amount
+            app.guard_enabled = True
+            app.sync_guard_status()
+            results["guard"] = (play_until("guard_block", 30), "guard_block" in run.director.failed)
+            # 피하기 단계에서 가드를 켠 채 맞으면 '가드로 받음' 실패로 다시 시작한다.
+            for _ in range(600):
+                if run.director.step.mode == "wait" and run.director.step.objective == "dodge":
+                    break
+                run.advance() if run.director.blocking or run.director.step.mode == "brief" else None
+                app._update_training(1 / 60)
+            failed = False
+            for _ in range(30 * 60):
+                if "dodge_failed_guarded" in run.director.flags:
+                    failed = True
+                    break
+                app._update_training(1 / 60)
+            results["dodge"] = failed
+
+        self.run_entry(stand_and_take_hits)
+        self.assertGreaterEqual(results["energy"], 99)
+        self.assertEqual(results["guard"], (True, False))
+        self.assertTrue(results["dodge"])
+
+    def test_rebellion_grade_adds_evaluation_enemies_and_lines(self):
+        def evaluate_as_rebel(app):
+            app.adv._jump_scene()
+            app._update_adv(0)
+            app._close_training()
+            app._rebellion_grade = 2
+            app._start_training(app.campaign.routes["scene_05"])
+
+        def inspect(app):
+            run = app.training
+            waves = {name: len(rows) for name, rows in app.encounter.waves.items()}
+            lines = [beat.text for beat in run.director.beats if beat.when == "rebellion_severe"]
+            return waves, "rebellion_severe" in run.director.flags, len(lines)
+
+        states = self.run_entry(evaluate_as_rebel, inspect)
+        waves, flagged, lines = states[0][5]
+        self.assertEqual(waves, {"assault": 12, "gunner": 8, "heavy": 4, "humanoid": 1})
+        self.assertTrue(flagged)
+        self.assertEqual(lines, 5)
 
     def test_hud_and_controls_open_in_stages_and_limits_are_lifted_after_training(self):
         snapshots = {}
@@ -192,7 +296,10 @@ class GameTrainingEntryTests(unittest.TestCase):
     def test_auto_slot_restores_training03(self):
         def load_checkpoint(app):
             scene = app.campaign.routes["scene_04"].scene
-            app.adv.storage.save("auto", AdvPlayback(scene, "ko", position=51))
+            # 저장 위치는 조건 없는 대사만 센 ADV 재생 위치다.
+            position = next(index for index, beat in enumerate(AdvPlayback(scene, "ko").beats)
+                            if beat.checkpoint == "training_03")
+            app.adv.storage.save("auto", AdvPlayback(scene, "ko", position=position))
             app.adv._load("auto")
 
         def inspect(app):
@@ -204,7 +311,9 @@ class GameTrainingEntryTests(unittest.TestCase):
 
         states = self.run_entry(load_checkpoint, inspect)
         adv_open, training, _, position, player, restored = states[0]
-        self.assertEqual((adv_open, training, position), (False, True, 51))
+        beats = CAMPAIGN_SCENE04.scripts["ko"]
+        training03 = next(index for index, beat in enumerate(beats) if beat.checkpoint == "training_03")
+        self.assertEqual((adv_open, training, position), (False, True, training03))
         self.assertEqual(restored, ("training_03", True, True, True))
         # 체크포인트 시작점 [820, 380] 단위 = ((820 + 40) * 0.5, (380 + 53) * 0.5) 미터
         self.assertAlmostEqual(player[0], 430, delta=1)

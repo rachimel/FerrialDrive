@@ -247,8 +247,12 @@ def load_layout(path):
         if not any(contains(candidate.polygon, start) for candidate in zones):
             raise ValueError(f"교전 {name}의 플레이어 시작점이 바닥 밖이다.")
         # `wave`가 있는 출현은 교전 시작 때 만들지 않고 진행이 그 웨이브를 부를 때 만든다.
+        # `min_rebellion`이 있는 출현은 훈련 반항 등급이 그 이상일 때만 실행부가 배치한다.
+        if any(row.get("min_rebellion", 0) not in (0, 1, 2) for row in entry["spawns"]):
+            raise ValueError(f"교전 {name}의 min_rebellion은 0~2다.")
         spawns = tuple({"id": row["id"], "profile": row["profile"], "position_m": list(point(row["position"])),
-                        **({"wave": row["wave"]} if row.get("wave") else {})}
+                        **({"wave": row["wave"]} if row.get("wave") else {}),
+                        **({"min_rebellion": row["min_rebellion"]} if row.get("min_rebellion") else {})}
                        for row in entry["spawns"])
         clear_wins = entry.get("clear_wins", True)
         if type(clear_wins) is not bool or (clear_wins and not spawns):
