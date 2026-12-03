@@ -52,12 +52,32 @@ class ComboFeedbackTests(unittest.TestCase):
         self.strike(3, 3)
         self.assertGreater(self.app.combat_clock.stop_remaining_seconds, 0)
 
+    def test_kill_punch_is_bigger_and_longer_than_any_strike(self):
+        self.strike(1, 4)
+        self.app.update_combo_punch(.02)
+        self.app.start_kill_punch()
+        amount, elapsed, duration = self.app.combo_punch
+        self.assertEqual(elapsed, 0)
+        self.assertGreater(amount, max(self.settings["punch_zoom"]))
+        self.assertGreater(duration, self.settings["punch_seconds"])
+
+    def test_punch_darkens_edges_and_blurs_then_clears(self):
+        self.strike(2, 4)
+        self.app.update_combo_punch(0)
+        extra = self.settings["punch_zoom"][3]
+        self.assertAlmostEqual(self.app.movement_vignette.kick, min(1, extra * self.settings["vignette_per_zoom"]))
+        self.assertAlmostEqual(self.app.punch_blur_amount, extra * self.settings["blur_zoom_per_zoom"])
+        self.app.update_combo_punch(1)
+        self.assertEqual(self.app.movement_vignette.kick, 0)
+        self.assertEqual(self.app.punch_blur_amount, 0)
+
     def test_disabled_zoom_preference_skips_punch(self):
         from dataclasses import replace
 
         settings = self.app.game_settings
         self.app.game_settings = replace(settings, effects=replace(settings.effects, camera_zoom=False))
         self.strike(4, 4)
+        self.app.start_kill_punch()
         self.assertIsNone(self.app.combo_punch)
 
 

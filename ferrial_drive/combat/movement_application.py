@@ -783,23 +783,36 @@ class MovementApplication:
         self.last_combo_feedback = (strike_id, now)
         self.combat_clock.hold(settings["hit_stop_seconds"][index])
         if self.effect_preferences.camera_zoom:
-            self.combo_punch = (settings["punch_zoom"][index], 0.0)
+            self.combo_punch = (settings["punch_zoom"][index], 0.0, settings["punch_seconds"])
         return settings["shake_scale"][index]
+
+    def start_kill_punch(self):
+        """검으로 적을 쓰러뜨리면 지금 펀치보다 크고 긴 펀치로 바꾼다."""
+        settings = self.config.get("combo_feedback")
+        if not settings or not self.effect_preferences.camera_zoom:
+            return
+        amount = settings["kill_punch_zoom"]
+        if self.combo_punch is not None:
+            current, elapsed, duration = self.combo_punch
+            amount = max(amount, current * (1 - elapsed / duration) ** 2)
+        self.combo_punch = (amount, 0.0, settings["kill_punch_seconds"])
 
     def update_combo_punch(self, real_seconds):
         """카메라 펀치를 실제 시간으로 줄인다. 타격 정지 중에도 진행한다."""
         self.elapsed_real_seconds += real_seconds
-        if self.combo_punch is None:
-            self.camera.punch_zoom = 1.0
-            return
-        amount, elapsed = self.combo_punch
-        elapsed += real_seconds
-        duration = self.config["combo_feedback"]["punch_seconds"]
-        if elapsed >= duration:
-            self.combo_punch, self.camera.punch_zoom = None, 1.0
-            return
-        self.combo_punch = amount, elapsed
-        self.camera.punch_zoom = 1 + amount * (1 - elapsed / duration) ** 2
+        if self.combo_punch is not None:
+            amount, elapsed, duration = self.combo_punch
+            elapsed += real_seconds
+            if elapsed >= duration:
+                self.combo_punch = None
+            else:
+                self.combo_punch = amount, elapsed, duration
+        extra = 0. if self.combo_punch is None else self.combo_punch[0] * (1 - self.combo_punch[1] / self.combo_punch[2]) ** 2
+        self.camera.punch_zoom = 1 + extra
+        # 펀치로 늘어난 확대량만큼 화면 가장자리를 어둡게 하고 방사형으로 번지게 한다.
+        settings = self.config.get("combo_feedback", {})
+        self.movement_vignette.kick = min(1., extra * settings.get("vignette_per_zoom", 0))
+        self.punch_blur_amount = extra * settings.get("blur_zoom_per_zoom", 0)
 
     def on_sword_hit(self, strike_id, target_id):
         """검 명중 사건을 표현·교전에 전달한다. 피해 적용은 기존 흐름에서 수행한다."""
@@ -2048,8 +2061,12 @@ class MovementApplication:
                 self.mark_target_hit(target_id)
                 carriers = self.on_sword_hit(strike_id, target_id)
                 if self.hud:
+                    enemy = self.hud.enemies.get(target_id)
+                    alive = enemy is not None and enemy["health"].current > 0
                     damage = self.overdrive_settings.sword_damage if overdrive else self.sword_damage_by_energy_level[self.energy_level - 1]
                     self.hud.damage_target(target_id, damage, carriers=carriers)
+                    if alive and enemy["health"].current <= 0:
+                        self.start_kill_punch()
         if not self.combat or not self.combat.active:
             self.playback.update("boost" if self.controller.boost_preparing else self.controller.state,
                                  self.controller.direction, dt * animation_speed)
@@ -2343,6 +2360,13 @@ class MovementApplication:
                 return view.renderer.directional_blur(
                     Rect(0, 0, *self.window_size), displacement, 1.0, self.cinematic_blur.settings.samples,
                     zoom_amount=zoom_amount, zoom_center=center)
+        amount = getattr(self, "punch_blur_amount", 0.)
+        if enabled and amount > 1e-3 and self.ultimate_impact_frame is None:
+            # 카메라 펀치 동안 플레이어를 중심으로 주변이 방사형으로 번진다. 중심 근처는 선명하다.
+            center = self.camera.world_to_screen(self.projection.project(self.controller.position_m))
+            return view.renderer.directional_blur(Rect(0, 0, *self.window_size), (0, 0), 1.0,
+                                                  self.config["combo_feedback"].get("blur_samples", 25),
+                                                  zoom_amount=amount, zoom_center=center)
         return view.world_motion_blur(self.camera.velocity_pixels_per_second,
                                       enabled=enabled and self.ultimate_impact_frame is None)
 

@@ -20,9 +20,11 @@ class MovementVignette:
         self.texture = None
         self.pico = None
         self.opacity = 0.0
+        # 카메라 펀치 같은 순간 연출이 더하는 불투명도. 소유자가 매 프레임 정한다.
+        self.kick = 0.0
 
     def reset(self):
-        self.opacity = 0.0
+        self.opacity = self.kick = 0.0
 
     def update(self, delta_seconds, movement_state):
         if not isfinite(delta_seconds) or delta_seconds < 0:
@@ -53,13 +55,14 @@ class MovementVignette:
         self.pico = pico
 
     def draw(self, renderer):
-        if self.opacity < 1 / 255:
+        opacity = min(1., max(self.opacity, self.kick))
+        if opacity < 1 / 255:
             return
         pico = renderer.pico
         if self.texture is None:
             self._prepare(pico)
         renderer.flush_batch()
-        pico.SDL_SetTextureAlphaMod(self.texture, round(255 * self.opacity))
+        pico.SDL_SetTextureAlphaMod(self.texture, round(255 * opacity))
         pico.SDL_RenderCopy(pico.renderer, self.texture, None, None)
 
     def close(self):
