@@ -37,6 +37,17 @@ CPU가 평가한 상·하체와 무장의 본 행렬을 올리고 GPU가 스키�
 
 `upper_lower.mesh_render_scale`(기본 1.5, 1~4)은 플레이어 메시를 그리는 대상 해상도만 키운다. 대상 크기·기준점·미터당 픽셀을 함께 키우고 화면 확대 배율을 그만큼 줄여 표시 위치·크기와 앵커 투영은 유지한다. 1.5는 기본 줌에서 화면 픽셀과 거의 같고, 줌·카메라 펀치가 커지면 다시 확대된다. 적 메시에는 적용하지 않는다. 그리기 CPU 시간은 녹화 실행에서 배율 1~2 사이 차이가 없었고 GPU 비용은 측정 전이다.
 
+### 적 처치 연출
+
+교전에서 적이 사망 처리를 시작하면 `EnemyEncounter.defeat_events`에 ID가 쌓인다. `EncounterApplication`은 마지막 명중 원인(`note_kill_cause`: 검·총·Break 피니셔, 방향, 베인 선, 콤보 마지막 타 여부)으로 `kill_effects.py`의 연출을 고른다.
+
+- 검 처치 `cut`: 베인 선 섬광, 위아래로 벌어지며 식는 단면, 단면 불꽃, 검 방향 금속 파편.
+- 콤보 마지막 타 처치 `delayed`: 몸에 금이 번진 뒤 `delay_seconds` 뒤 폭발.
+- 총·원인 없음 `blast`: 즉시 폭발과 파편, 바닥 그을음.
+- `large_kinds` 기종·Break 처치 `heavy`: 파편과 먼지, `bounce_seconds`마다 착지 먼지와 흔들림, 잔해 연기.
+
+몸체는 기존 사망 동작(스프라이트·파츠·크라우드 아틀라스·인간형 메시)을 그대로 쓰고 덧그린다. 몸을 실제로 두 쪽으로 가르는 절단은 네 렌더 경로를 모두 바꿔야 해서 적용하지 않았다(사용자 결정). 폭발·파편·먼지는 기존 `gun_contact`·`hit_shockwaves.debris`·`action_effects`에 사건으로 넘기고, 그을음은 적보다 먼저, 단면·금·연기는 월드 효과를 모두 그린 뒤 `renderer.triangles`로 그린다. 수치는 `movement_config.json`의 `kill_effects`다. 작은 적도 읽히도록 반경에 `min_size_pixels` 하한과 `size_scale` 배율을 둔다.
+
 기본 실행은 원본 형상의 메시를 사용한다. 저폴리 후보는 `python main.py --mesh-catalog data/runtime/player_mesh/lod_r02_256/catalog.json --mesh-texture-size 256 --mute` 또는 `tests/part_composition_test.py`에서 확인한다. 게임 에셋 없이 실행하는 `--demo`는 공개 도형을 사용한다. [제작 절차](ai-asset-pipeline/unreal_pipeline.md#플레이어-gltf-출력과-연결) · [비교 기록](ai-dev-log/2026-11-23-player-mesh-lod.md)
 
 ## 검 Trail 정점 생성

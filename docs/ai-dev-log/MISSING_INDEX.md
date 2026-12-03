@@ -1664,3 +1664,7 @@
 ## FDLOG-20261203-eval-difficulty
 
 - [종합 모의전 난이도·반항 증원 페이즈](2026-12-03-evaluation-difficulty.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261203-eval-difficulty:scope]]. 개별 발언 시각. 검색 단서: `종합 모의전에 적이 너무 적은거 같음`. REASON(U1-U3) [[FDLOG_MISSING_REASON:FDLOG-20261203-eval-difficulty:U1-U3]]. 난이도 상향 이유.
+
+## FDLOG-20261203-kill-effects
+
+- [적 처치 연출 업그레이드](2026-12-03-kill-effects.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261203-kill-effects:scope]]. 개별 발언 시각. 검색 단서: `적들 쓰러지는 효과도 업그레이드`, `추천 조합으로`.
