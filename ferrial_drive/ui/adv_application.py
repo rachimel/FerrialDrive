@@ -1,5 +1,6 @@
 """Pico2D ADV 재생과 대화창을 표시한다."""
 
+import json
 from contextlib import nullcontext
 from ctypes import byref, create_string_buffer
 from dataclasses import replace
@@ -13,6 +14,7 @@ from ferrial_drive.adv_scene import (
 from ferrial_drive.adv_storage import AdvStorage
 from ferrial_drive.animation import smooth_step
 from ferrial_drive.audio.adv_beep import PicoAdvBeep
+from ferrial_drive.audio.adv_voice import load_adv_voices
 from ferrial_drive.ui.adv_dialogue_controls import AdvDialogueControls
 from ferrial_drive.ui.adv_fonts import DialogueFont, DialogueFonts, FontFace
 from ferrial_drive.ui.adv_title_card import (
@@ -39,6 +41,7 @@ SAVE_DIR = ROOT / "data" / "local" / "adv" / "scene_00"
 OPENING_ART_DIR = ROOT / "data" / "runtime" / "adv"
 FONT_PATH = ROOT / "data" / "fonts" / "SUITE-otf" / "SUITE-Regular.otf"
 PORTRAIT_CONFIG_PATH = ROOT / "game" / "rose_portrait.json"
+VOICE_CONFIG_PATH = ROOT / "game" / "adv_voices.json"
 DIALOGUE_FONTS = {
     "suite": DialogueFont(ADV_DIALOGUE_FONTS["suite"], FontFace(FONT_PATH),
                           FontFace(FONT_PATH.with_name("SUITE-ExtraBold.otf"))),
@@ -124,6 +127,10 @@ class AdvApplication:
         self.initial_language = language
         self.mute = mute
         self.beep = None
+        # 화자명→인물 음성. 없는 화자는 scene_00에서만 기존 비프를 쓴다.
+        self.voices = {}
+        self.comm_speakers = frozenset()
+        self._radio_opened = False
         self.running = True
         self.playback = None
         self.options = AdvSkipOptions()
@@ -180,6 +187,14 @@ class AdvApplication:
                 self.beep = PicoAdvBeep(self.renderer.pico, self.voice_gain)
             except OSError:
                 audio_unavailable = True
+            if self.beep is not None:
+                try:
+                    self.voices = load_adv_voices(VOICE_CONFIG_PATH)
+                    portrait = json.loads(PORTRAIT_CONFIG_PATH.read_text(encoding="utf-8"))
+                    self.comm_speakers = frozenset(portrait["comm_speakers"])
+                except (OSError, ValueError, KeyError):
+                    self.voices = {}
+                    self._show_notice("인물 음성 설정 읽기 실패", "Could not load character voices")
         settings_unavailable = False
         try:
             preferences = self.preferences if self.preferences is not None else self.storage.load_preferences()
@@ -453,6 +468,7 @@ class AdvApplication:
         if self.title_card is not None and complete:
             self.title_card.finish_typing()
         self.advance_hint_seconds = 0.0
+        self._radio_opened = False
         self._show_portrait()
 
     @property
@@ -521,17 +537,35 @@ class AdvApplication:
         first = int(self.visible_characters)
         speed = ADV_TEXT_SPEEDS[self.text_speed]
         self.visible_characters = min(end, self.visible_characters + delta_seconds * speed) if speed else end
-        if (speed and self.beep is not None and self.scene.scene_id == "scene_00"
-                and beat.kind == "dialogue" and beat.speaker):
-            count = sum(not char.isspace() for char in beat.text[first:int(self.visible_characters)])
-            if count:
-                try:
+        if not (speed and self.beep is not None and beat.kind == "dialogue" and beat.speaker):
+            return False
+        last = int(self.visible_characters)
+        voice = self.voices.get(beat.speaker)
+        try:
+            if voice is not None:
+                self._play_voice(voice, beat, first, last, speed)
+            elif self.scene.scene_id == "scene_00":
+                count = sum(not char.isspace() for char in beat.text[first:last])
+                if count:
                     self.beep.play(count)
-                except OSError:
-                    self.beep.close()
-                    self.beep = None
-                    self._show_notice("비프 재생 실패", "Could not play the dialogue beep")
+        except OSError:
+            self.beep.close()
+            self.beep = None
+            self._show_notice("비프 재생 실패", "Could not play the dialogue beep")
         return False
+
+    def _play_voice(self, voice, beat, first, last, speed):
+        """새로 나타난 글자의 음절을 넣는다. 통신 대사는 무전 음색과 송신 시작·끝 소리를 붙인다."""
+        voice.configure(speed, self.voice_gain)
+        radio = self.comm_portrait or beat.speaker in self.comm_speakers
+        buffers = voice.line_buffers(beat.text, first, last, radio=radio)
+        if radio and buffers and not self._radio_opened:
+            self._radio_opened = True
+            self.beep.queue((voice.radio_cue(closing=False),))
+        # 글자보다 소리가 밀리면 음절을 건너뛴다. 음절 길이는 글자 간격에 맞춘다.
+        self.beep.queue(buffers, max_backlog_seconds=voice.seconds)
+        if radio and self._radio_opened and last >= len(beat.text):
+            self.beep.queue((voice.radio_cue(closing=True),))
 
     def update(self, delta_seconds):
         self.notice_seconds = max(0, self.notice_seconds - delta_seconds)

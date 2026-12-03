@@ -1,0 +1,26 @@
+{
+  "voices": {
+    "rose": {
+      "speakers": ["로제", "로제(통신)", "로제(멀리서)", "여성", "여성의 목소리",
+                   "Rose", "Rose (Comms)", "Rose (in the distance)", "Woman", "Woman's Voice"],
+      "pitch_hz": 232,
+      "pitch_steps": [1.0],
+      "formant_scale": 1.0,
+      "syllable_seconds": [0.024, 0.034],
+      "consonant_seconds": 0.006,
+      "release_ratio": 0.3,
+      "lofi_hold": 4,
+      "lofi_bits": 6,
+      "peak": 0.2
+    }
+  },
+  "radio": {
+    "band_hz": [420, 3000],
+    "drive": 2.4,
+    "hiss": 0.06,
+    "open_seconds": 0.045,
+    "close_seconds": 0.09,
+    "click_peak": 0.14,
+    "peak": 0.21
+  }
+}

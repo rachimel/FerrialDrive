@@ -58,6 +58,20 @@ class PicoAdvBeep:
                 raise OSError("ADV 비프를 재생할 수 없다.")
         self.ends_at_seconds = max(perf_counter(), self.ends_at_seconds) + count * BEEP_DURATION_SECONDS
 
+    @property
+    def queued_seconds(self):
+        return self.pico.SDL_GetQueuedAudioSize(self.device) / 2 / BEEP_SAMPLE_RATE_HZ if self.device else 0.0
+
+    def queue(self, buffers, *, max_backlog_seconds=None):
+        """16비트 모노 PCM 조각을 차례로 넣는다. 대기열이 `max_backlog_seconds`를 넘으면 그 조각은 건너뛴다."""
+        for pcm in buffers:
+            if max_backlog_seconds is not None and self.queued_seconds > max_backlog_seconds:
+                continue
+            data = create_string_buffer(pcm, len(pcm))
+            if self.pico.SDL_QueueAudio(self.device, data, len(pcm)) != 0:
+                raise OSError("ADV 음성을 재생할 수 없다.")
+            self.ends_at_seconds = max(perf_counter(), self.ends_at_seconds) + len(pcm) / 2 / BEEP_SAMPLE_RATE_HZ
+
     def stop(self):
         self.pico.SDL_ClearQueuedAudio(self.device)
         self.ends_at_seconds = 0.0
