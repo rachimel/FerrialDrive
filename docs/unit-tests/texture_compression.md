@@ -6,14 +6,14 @@
 
 - 진입점: `tests/texture_compression_test.py`. 모듈 docstring·Runner `standalone` 규약과 자체 창/입력/시간/자원 정리를 제공한다.
 - 재사용 제작: `ferrial_drive/rendering/motion_atlas.py`, `texture_codecs.py`. 재사용 GPU 경로: `pico_motion_atlas.py`. 계측: `ferrial_drive/diagnostics/texture_metrics.py`와 공통 `TimingRecorder`.
-- 공통 자동화: `python automate/run.py texture-compare`. 기본은 두 현행 카탈로그의 160클립 전체이며 `--all`로도 명시할 수 있다. `--clip`을 반복 지정하면 부분 집합만 준비한다.
-- 실행 파일·로컬 설정·패키지는 `automate/`의 기존 경로 규칙을 따른다. 보존 원본은 기존 `data/runtime/frame_interpolation/`, 새 기체 후보는 `data/runtime/textures/`, 보고서·캡처는 해당 후보의 `benchmark/` 또는 `output/`이다. AI 에셋과 로컬 경로가 포함된 결과는 Git에서 제외한다.
+- 공통 자동화: `python automate/run.py texture-compare --catalog 보간카탈로그.json`. 비교할 보간 카탈로그를 `--catalog`로 반복 지정하며, 지정이 없으면 `--demo`가 아닌 한 시작하지 않는다. `--all`은 지정 카탈로그의 전체 클립, `--clip`을 반복 지정하면 부분 집합만 준비한다.
+- 실행 파일·로컬 설정·패키지는 `automate/`의 기존 경로 규칙을 따른다. 입력 보간 카탈로그는 `data/runtime/frame_interpolation/` 아래에 두고, 새 기체 후보는 `data/runtime/textures/`, 보고서·캡처는 해당 후보의 `benchmark/` 또는 `output/`이다. AI 에셋과 로컬 경로가 포함된 결과는 Git에서 제외한다.
 - 공개 시연은 [기본 도형 샘플](../../samples/texture_comparison/README.md)로 수행한다. KTX/Oodle 런타임을 `output/`에 의존시키지 않는다.
 
 ```text
-python automate/run.py texture-compare --all --output data/runtime/textures/sword_all_half_20261113
-python tests/texture_compression_test.py --bundle data/runtime/textures/sword_all_half_20261113/comparison.json --benchmark --frames 120
-python tests/texture_compression_test.py --bundle data/runtime/textures/sword_all_half_20261113/comparison.json
+python automate/run.py texture-compare --all --catalog 보간카탈로그.json --output data/runtime/textures/새후보
+python tests/texture_compression_test.py --bundle data/runtime/textures/새후보/comparison.json --benchmark --frames 120
+python tests/texture_compression_test.py --bundle data/runtime/textures/새후보/comparison.json
 ```
 
 `--benchmark`는 일곱 경우를 별도 프로세스로 순차 실행한다. 창을 서로 겹쳐 성능을 재거나 이전 후보의 GPU 캐시를 남기지 않는다. OS 디스크 캐시는 비우지 않으므로 cold start 결과가 아니다. `--frames`·`--clip`·`--phase`·`--capture`·`--report`로 지정 실행이 가능하다. `--benchmark --case oodle_full` 또는 `--benchmark --case oodle_75`은 같은 클립의 기존 기준 측정에 새 후보만 추가한다.

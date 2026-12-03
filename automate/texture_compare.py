@@ -68,8 +68,9 @@ def prepare(args):
         from samples.texture_comparison.fixture import write_fixture
         catalogs = [write_fixture(destination / "demo_source")]
     else:
-        catalogs = args.catalog or [ROOT / "data/runtime/frame_interpolation/player_sword_locomotion/catalog.json",
-                                    ROOT / "data/runtime/frame_interpolation/sword_movement_combo/catalog.json"]
+        if not args.catalog:
+            raise SystemExit("--catalog로 비교할 보간 카탈로그를 지정하거나 --demo를 사용한다.")
+        catalogs = args.catalog
     patterns = None if args.all or args.demo else args.clip
     selected = select_catalogs(catalogs, patterns)
     destination.mkdir(parents=True, exist_ok=True)

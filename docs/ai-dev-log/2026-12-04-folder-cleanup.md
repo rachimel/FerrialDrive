@@ -11,18 +11,21 @@
 - **사용자 제안 1 (U1):** 저장소 폴더 정리. 이유는 직접 밝히지 않았다 [[FDLOG_MISSING_REASON:FDLOG-20261204-folder-cleanup:U1]] — 대화 기록의 “폴더 정리”에서 확인한다.
 - **사용자 제안 2 (U2):** `study.txt`를 `docs/`로 옮긴다(선택지 응답). `concept/` PNG 4장은 직접 그린 그림이므로 커밋을 유지한다(사용자 답변).
 - **사용자 제안 3 (U3):** `data/runtime/part_motion`의 미사용 변형은 보관 이동 대신 바로 삭제한다.
+- **사용자 제안 4 (U4):** `frame_interpolation` 미사용분 삭제와 함께 `automate/texture_compare.py`의 기본 카탈로그도 수정한다(“지우고 기본값도 수정”).
 
 ## 2. 사용자 제안 중 AI가 수용한 것
 
 - U1 → 수용. 조사 후 위험이 낮은 순서(worktree → `output/` → 루트 → `data/`)로 나누어 단계마다 확인받고 진행했다.
 - U2 → 수용. `docs/study/real_time_rendering_particles.txt`로 이동(`1d6da3d5`). 파일명은 구현상 판단이다.
 - U3 → 수용.
+- U4 → 수용. 기본값을 다른 경로로 바꾸지 않고, `--catalog`·`--demo`가 없으면 안내 후 종료하도록 했다(구현상 판단).
 
 ## 3. AI가 제안한 것
 
 - **AI 제안 1 (A1):** 병합된 에이전트 worktree 8개와 브랜치 삭제. 미병합 `worktree-agent-a41bf5a1…`(커밋 `9a7dc35e`)은 유지.
 - **AI 제안 2 (A2):** `output/` 정리 등급 T1(검토 캡처)·T2(`output/performance` 계측)·T3a(대체된 r03·r04)를 삭제하고, T3b(런타임에 반영한 Unreal 프리렌더 원본 약 15GB)는 재렌더 비용 때문에 보류.
 - **AI 제안 3 (A3):** `part_motion`에서 현행 설정이 참조하지 않는 플레이어 2D 아틀라스 실험본(P1), `player_pbr_24`의 `profiles/`(P2, `lighting.json`·`environment.bin` 유지), 적 쪽 미사용 변형(P3) 삭제.
+- **AI 제안 5 (A5):** `data/runtime/frame_interpolation`에서 UI v2 미리보기(`ferrial_drive/ui/preview.py`)가 `samples/ui_unit_test_v2/ui_config.json`으로 읽는 `ui_v2_matched`만 남기고 11-12~11-17 보간 실험본 12개 삭제. 프리렌더 `provenance.json`의 참조는 출처 기록 필드라 로드에 쓰이지 않는다.
 - **AI 제안 4 (A4):** 루트의 `combat_balance.csv`(개발/배포 판별 기준), `audit.py`·`git-audit-report.html`(발표 iframe 참조), 실행 파일은 설계상 루트에 둔다.
 
 ## 4. AI가 제안한 것 중 사용자가 수용한 것
@@ -30,6 +33,7 @@
 - A1 → 명시 수용(“응, 1번부터”).
 - A2 → 명시 수용(“응, 진행해”, T2는 유지 목록 제시 후 “응, 지워”).
 - A3 → 명시 수용(“바로 지워”).
+- A5 → 명시 수용(“지우고 기본값도 수정”).
 - A4 → 별도 응답 없이 다음 단계로 진행. 명시 수용 근거 부족 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261204-folder-cleanup:A4]] — 대화의 3번 정리 응답에서 확인한다.
 
 ## 5. 반영 후 발견한 문제
@@ -55,4 +59,5 @@
 - 참조 검사: `game/*.json`·Combat Test 샘플·`movement_config.json`에서 시작한 재귀 참조 8,071개 중 누락 1개. 누락은 HUD 아이콘 `render_report.json`의 출처 기록 필드로, 정리 전부터 없던 파일이다.
 - 자동 검사: 아틀라스·적·런타임 관련 32개 모듈 273개 실행, 패키지 경로 import 오류 1개는 폴더 기준 재실행으로 통과(GPU·에셋 필요 37개 건너뜀).
 - 실제 창: `tests/combat_test_v1_5.py`·`tests/sword_movement_test.py`를 `--frames 240 --mute`로 실행, 정상 종료와 적·플레이어 표시를 캡처로 확인. 직접 플레이는 미검증.
-- 커밋: `1d6da3d5`(study.txt 이동), 이 기록과 문서 수정 커밋. 미푸시. `data/`·`output/`은 Git 추적 대상이 아니다.
+- `frame_interpolation`: 12개 삭제(4.3GB→112MB, `ui_v2_matched`만 유지). `automate/texture_compare.py`는 카탈로그 미지정 시 종료하며 `--demo` 준비 성공을 확인했다. `docs/unit-tests/texture_compression.md`의 실행 예시를 `--catalog` 지정 방식으로 갱신했다. 재귀 참조 재검사에서 새 누락 0개, `test_ui_v2_interpolation`·`test_texture_comparison` 통과(GPU 필요 항목 건너뜀), 이동 훈련장 240프레임 실행 화면이 삭제 전과 같음을 캡처로 확인했다.
+- 커밋: `1d6da3d5`(study.txt 이동), `16578d1c`(기록·문서), 이후 `frame_interpolation` 정리 커밋. 미푸시. `data/`·`output/`은 Git 추적 대상이 아니다.
