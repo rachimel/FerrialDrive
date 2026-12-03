@@ -8,7 +8,9 @@ from random import Random
 class MovementSoundCues:
     def __init__(self, player, active_windows, *, easing="accelerate", motion=None):
         self.player = player
-        self.active_windows = active_windows
+        # 타격마다 [시작, 끝] 하나 또는 그 목록. 구간마다 휘두르는 소리를 낸다.
+        self.active_windows = [[tuple(w)] if not isinstance(w[0], (list, tuple)) else [tuple(x) for x in w]
+                               for w in active_windows]
         self.easing = easing
         self.motion = motion or {"pebble_interval_seconds": [0.1, 0.24], "run_steps_per_cycle": 2}
         self.metal_replaces_hit = getattr(player, "bank", {}).get("hit_metal", {}).get("replaces_hit") is True
@@ -16,7 +18,7 @@ class MovementSoundCues:
         self.reset()
 
     def reset(self):
-        self.last_strike_id = -1
+        self.last_strike_id = (-1, -1)
         self.last_attack_step_id = -1
         self.boost_active = False
         self.dash_active = False
@@ -50,9 +52,11 @@ class MovementSoundCues:
                 if not step.dash and not step.boosting:
                     self.player.play("step", gain=self.motion.get("attack_step_gain", 0.3))
                 self.last_attack_step_id = step.strike_id
-            if step.strike_id > self.last_strike_id and phase >= self.active_windows[attack_index][0]:
-                self.player.play(f"swing_{attack_index + 1}", energy_level=energy_level)
-                self.last_strike_id = step.strike_id
+            for window_index, (start, _) in enumerate(self.active_windows[attack_index]):
+                key = step.strike_id, window_index
+                if key > self.last_strike_id and phase >= start:
+                    self.player.play(f"swing_{attack_index + 1}", energy_level=energy_level)
+                    self.last_strike_id = key
         if hits:
             metal_hit = any((hit_materials or {}).get(target_id) == "metal" for _, target_id in hits)
             self.play_sword_impact(energy_level, metal_hit=metal_hit)

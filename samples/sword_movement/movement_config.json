@@ -633,7 +633,7 @@
       "overdrive_range_multiplier": 1.25,
       "cooldown_seconds": 12,
       "invulnerable": true,
-      "weapon_motion": "combo_03"
+      "weapon_motion": "sword_combo_03"
     },
     {
       "progress_key": "rail",

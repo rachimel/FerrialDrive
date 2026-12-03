@@ -249,18 +249,25 @@ class SwordEffects:
         if self.contact_effects:
             self.contact_effects.reset()
 
-    def _window(self, step):
-        low, high = self.settings["active_phase_windows"][int(step.clip_name[6:8]) - 1]
+    def active_windows(self, clip_name):
+        """타격 번호의 유효 위상 구간 목록. 설정은 [시작, 끝] 하나 또는 그 목록이다."""
+        windows = self.settings["active_phase_windows"][int(clip_name[6:8]) - 1]
+        return [tuple(windows)] if not isinstance(windows[0], (list, tuple)) else [tuple(w) for w in windows]
+
+    def _windows(self, step):
         result = []
-        for boundary in (low, high):
-            a, b = 0.0, 1.0
-            for _ in range(24):
-                middle = (a + b) / 2
-                if target_phase(middle, easing=self.easing) < boundary:
-                    a = middle
-                else:
-                    b = middle
-            result.append((a + b) / 2 * step.duration_seconds)
+        for low, high in self.active_windows(step.clip_name):
+            bounds = []
+            for boundary in (low, high):
+                a, b = 0.0, 1.0
+                for _ in range(24):
+                    middle = (a + b) / 2
+                    if target_phase(middle, easing=self.easing) < boundary:
+                        a = middle
+                    else:
+                        b = middle
+                bounds.append((a + b) / 2 * step.duration_seconds)
+            result.append(tuple(bounds))
         return result
 
     def swap_trail(self, clip_name, start_seconds, end_seconds, position_m, energy_level, color, *, trajectory=None):
@@ -303,153 +310,152 @@ class SwordEffects:
         cursor = 0
         bounds_filter = TargetBoundsFilter(targets)
         for step in steps:
-            window_start, window_end = self._window(step)
-            low, high = max(step.start_seconds, window_start), min(step.end_seconds, window_end)
-            if high <= low or step.end_seconds <= step.start_seconds:
-                self.body_winds = []
-                cursor += step.real_seconds
-                continue
-            fraction_a = (low - step.start_seconds) / (step.end_seconds - step.start_seconds)
-            fraction_b = (high - step.start_seconds) / (step.end_seconds - step.start_seconds)
-            count = max(1, ceil((fraction_b - fraction_a) * step.real_seconds / self.settings["sample_seconds"]))
-            previous = None
-            for index in range(count + 1):
-                fraction = fraction_a + (fraction_b - fraction_a) * index / count
-                elapsed = step.start_seconds + (step.end_seconds - step.start_seconds) * fraction
-                position = tuple(a + (b - a) * fraction for a, b in zip(step.start_position_m, step.end_position_m))
-                origin = Vec2(*self.project(position))
-                source_seconds = target_phase(elapsed / step.duration_seconds, easing=self.easing) * step.duration_seconds
-                reach = profile["reach_scale"] * reach_multiplier * (self.settings.get("dash_reach_scale", 1) if step.dash else 1)
-                root, tip = self.trajectory.pose(step.clip_name, source_seconds, self.scale, reach)
-                root, tip = root + origin, tip + origin
-                created = frame_start + cursor + fraction * step.real_seconds
-                if previous is not None:
-                    before_root, before_tip = previous
-                    normal = Vec2(-(tip - root).y, (tip - root).x).normalized() * self.settings["half_width_pixels"]
-                    points = [p + offset for p in (before_root, before_tip, root, tip)
-                              for offset in (normal, normal * -1)]
-                    chevron = ()
-                    if step.clip_name.startswith("combo_03/"):
-                        for base, end in ((before_root, before_tip), (root, tip)):
-                            axis = end - base
-                            width = (axis.length * self.settings.get("thrust_width_ratio", 0.25)
-                                     / (2 * self.profiles[0]["reach_scale"]))
-                            side = Vec2(-axis.y, axis.x).normalized(Vec2(0, 1)) * width
-                            back = end - axis * 0.35
-                            wings = (back + side, end, back - side)
-                            points.extend(wings)
-                        chevron = wings
-                    margin_m = (self.settings.get("capsule_margin_m",self.settings.get("hit_y_margin_m",0))
-                                if self.hitbox_type == "capsule" else self.settings.get("hit_y_margin_m",0))
-                    margin_pixels = margin_m*self.y_pixels_per_meter
-                    capsule = None
+            # 한 타격에 유효 구간이 여러 개면 구간마다 같은 적을 다시 맞힐 수 있다.
+            for window_index, (window_start, window_end) in enumerate(self._windows(step)):
+                low, high = max(step.start_seconds, window_start), min(step.end_seconds, window_end)
+                if high <= low or step.end_seconds <= step.start_seconds:
+                    continue
+                fraction_a = (low - step.start_seconds) / (step.end_seconds - step.start_seconds)
+                fraction_b = (high - step.start_seconds) / (step.end_seconds - step.start_seconds)
+                count = max(1, ceil((fraction_b - fraction_a) * step.real_seconds / self.settings["sample_seconds"]))
+                previous = None
+                for index in range(count + 1):
+                    fraction = fraction_a + (fraction_b - fraction_a) * index / count
+                    elapsed = step.start_seconds + (step.end_seconds - step.start_seconds) * fraction
+                    position = tuple(a + (b - a) * fraction for a, b in zip(step.start_position_m, step.end_position_m))
+                    origin = Vec2(*self.project(position))
+                    source_seconds = target_phase(elapsed / step.duration_seconds, easing=self.easing) * step.duration_seconds
+                    reach = profile["reach_scale"] * reach_multiplier * (self.settings.get("dash_reach_scale", 1) if step.dash else 1)
+                    root, tip = self.trajectory.pose(step.clip_name, source_seconds, self.scale, reach)
+                    root, tip = root + origin, tip + origin
+                    created = frame_start + cursor + fraction * step.real_seconds
+                    if previous is not None:
+                        before_root, before_tip = previous
+                        normal = Vec2(-(tip - root).y, (tip - root).x).normalized() * self.settings["half_width_pixels"]
+                        points = [p + offset for p in (before_root, before_tip, root, tip)
+                                  for offset in (normal, normal * -1)]
+                        chevron = ()
+                        if step.clip_name.split("/")[0] in self.settings.get("thrust_motions", ("combo_03",)):
+                            for base, end in ((before_root, before_tip), (root, tip)):
+                                axis = end - base
+                                width = (axis.length * self.settings.get("thrust_width_ratio", 0.25)
+                                         / (2 * self.profiles[0]["reach_scale"]))
+                                side = Vec2(-axis.y, axis.x).normalized(Vec2(0, 1)) * width
+                                back = end - axis * 0.35
+                                wings = (back + side, end, back - side)
+                                points.extend(wings)
+                            chevron = wings
+                        margin_m = (self.settings.get("capsule_margin_m",self.settings.get("hit_y_margin_m",0))
+                                    if self.hitbox_type == "capsule" else self.settings.get("hit_y_margin_m",0))
+                        margin_pixels = margin_m*self.y_pixels_per_meter
+                        capsule = None
+                        if self.hitbox_type == "capsule":
+                            axis_start = Vec2((before_root.x+root.x)*.5,(before_root.y+root.y)*.5)
+                            axis_end = Vec2((before_tip.x+tip.x)*.5,(before_tip.y+tip.y)*.5)
+                            capsule = bounding_capsule(points,axis_start,axis_end,margin_pixels)
+                            vertices,hit_vertices = tuple(points),()
+                        else:
+                            vertices = convex_hull(points)
+                            margin = Vec2(0,margin_pixels)
+                            hit_vertices = convex_hull([p+offset for p in vertices for offset in (margin,margin*-1)])
+                        section = SwordSection(vertices, before_root, before_tip, root, tip, created,
+                                               profile["trail_seconds"], step.strike_id, energy_level, hit_vertices, chevron,capsule,
+                                               color=trail_color)
+                        self.sections.append(section)
+                        self.hit_sections.append(section)
+                        if self._hit_strike_id != (step.strike_id, window_index):
+                            self._hit_strike_id, self._hit_targets = (step.strike_id, window_index), set()
+                        if capsule is not None:
+                            bounds = (min(capsule.start.x, capsule.end.x) - capsule.radius,
+                                      min(capsule.start.y, capsule.end.y) - capsule.radius,
+                                      max(capsule.start.x, capsule.end.x) + capsule.radius,
+                                      max(capsule.start.y, capsule.end.y) + capsule.radius)
+                        else:
+                            bounds = (min(point.x for point in hit_vertices), min(point.y for point in hit_vertices),
+                                      max(point.x for point in hit_vertices), max(point.y for point in hit_vertices))
+                        for target in bounds_filter.candidates((bounds,)):
+                            if target.target_id in self._hit_targets:
+                                continue
+                            x, y = target.center_xy
+                            radius = target.radius_pixels
+                            if (x + radius < bounds[0] or y + radius < bounds[1]
+                                    or x - radius > bounds[2] or y - radius > bounds[3]):
+                                continue
+                            self.last_collision_checks += 1
+                            center = target.center
+                            contact = (capsule_touches_circle(capsule, center, radius) if capsule else
+                                       moving_circle_touches_polygon(center, center, radius, hit_vertices))
+                            if contact:
+                                self._hit_targets.add(target.target_id)
+                                self.hits.append((step.strike_id, target.target_id))
+                                # 같은 칼날 지점의 표본 간 변위로 접촉 순간의 진행축을 구한다.
+                                blade = tip - root
+                                offset = target.center - root
+                                length_sq = blade.x * blade.x + blade.y * blade.y
+                                blade_fraction = (max(0, min(1, (offset.x * blade.x + offset.y * blade.y) / length_sq))
+                                            if length_sq > 1e-9 else 1)
+                                point = root + blade * blade_fraction
+                                previous_point = before_root + (before_tip - before_root) * blade_fraction
+                                normal = point - target.center
+                                contact = target.center + normal.normalized() * min(normal.length, target.radius_pixels)
+                                self.hit_contacts[(step.strike_id, target.target_id)] = (contact, point - previous_point)
+                    if profile["echo_count"] and created + 1e-9 >= self._next_echo_seconds:
+                        self.echoes.append(AttackEcho(step.clip_name, elapsed, position, created,
+                                                    profile["echo_seconds"], profile["echo_opacity"],
+                                                    tint, profile.get("echo_tint_mix", 0),
+                                                    (self.trajectory.echo_clip_name(step.clip_name,elapsed)
+                                                     if hasattr(self.trajectory,"echo_clip_name") else None)))
+                        self._next_echo_seconds = created + profile["echo_interval_seconds"]
+                    previous = root, tip
+                wind_settings = self.settings.get("body_wind", {})
+                if wind_settings.get("enabled", False):
+                    origins = [Vec2(*self.project(tuple(a + (b - a) * fraction for a, b in
+                               zip(step.start_position_m, step.end_position_m)))) for fraction in (fraction_a, fraction_b)]
+                    winds = [body_wind_sector(origin, step.clip_name.rsplit("/", 1)[1], wind_settings, energy_level)
+                             for origin in origins]
+                    # 이동 중에도 각 삼각형만 쓸어 검사한다. 전체 볼록 외곽은 후방 빈틈을 메우므로 금지한다.
                     if self.hitbox_type == "capsule":
-                        axis_start = Vec2((before_root.x+root.x)*.5,(before_root.y+root.y)*.5)
-                        axis_end = Vec2((before_tip.x+tip.x)*.5,(before_tip.y+tip.y)*.5)
-                        capsule = bounding_capsule(points,axis_start,axis_end,margin_pixels)
-                        vertices,hit_vertices = tuple(points),()
+                        swept = []
+                        for before,after in zip(winds[0].triangles,winds[1].triangles):
+                            a = Vec2((before[0].x+after[0].x)*.5,(before[0].y+after[0].y)*.5)
+                            b = Vec2((before[1].x+before[2].x+after[1].x+after[2].x)*.25,
+                                     (before[1].y+before[2].y+after[1].y+after[2].y)*.25)
+                            swept.append(bounding_capsule(before+after,a,b))
                     else:
-                        vertices = convex_hull(points)
-                        margin = Vec2(0,margin_pixels)
-                        hit_vertices = convex_hull([p+offset for p in vertices for offset in (margin,margin*-1)])
-                    section = SwordSection(vertices, before_root, before_tip, root, tip, created,
-                                           profile["trail_seconds"], step.strike_id, energy_level, hit_vertices, chevron,capsule,
-                                           color=trail_color)
-                    self.sections.append(section)
-                    self.hit_sections.append(section)
-                    if self._hit_strike_id != step.strike_id:
-                        self._hit_strike_id, self._hit_targets = step.strike_id, set()
-                    if capsule is not None:
-                        bounds = (min(capsule.start.x, capsule.end.x) - capsule.radius,
-                                  min(capsule.start.y, capsule.end.y) - capsule.radius,
-                                  max(capsule.start.x, capsule.end.x) + capsule.radius,
-                                  max(capsule.start.y, capsule.end.y) + capsule.radius)
-                    else:
-                        bounds = (min(point.x for point in hit_vertices), min(point.y for point in hit_vertices),
-                                  max(point.x for point in hit_vertices), max(point.y for point in hit_vertices))
-                    for target in bounds_filter.candidates((bounds,)):
+                        swept = [convex_hull(before+after) for before,after in zip(winds[0].triangles,winds[1].triangles)]
+                    swept_bounds = []
+                    for volume in swept:
+                        if self.hitbox_type == "capsule":
+                            swept_bounds.append((min(volume.start.x, volume.end.x) - volume.radius,
+                                                 min(volume.start.y, volume.end.y) - volume.radius,
+                                                 max(volume.start.x, volume.end.x) + volume.radius,
+                                                 max(volume.start.y, volume.end.y) + volume.radius))
+                        else:
+                            swept_bounds.append((min(point.x for point in volume), min(point.y for point in volume),
+                                                 max(point.x for point in volume), max(point.y for point in volume)))
+                    for target in bounds_filter.candidates(swept_bounds) if swept_bounds else ():
                         if target.target_id in self._hit_targets:
                             continue
                         x, y = target.center_xy
                         radius = target.radius_pixels
-                        if (x + radius < bounds[0] or y + radius < bounds[1]
-                                or x - radius > bounds[2] or y - radius > bounds[3]):
-                            continue
-                        self.last_collision_checks += 1
-                        center = target.center
-                        contact = (capsule_touches_circle(capsule, center, radius) if capsule else
-                                   moving_circle_touches_polygon(center, center, radius, hit_vertices))
-                        if contact:
-                            self._hit_targets.add(target.target_id)
-                            self.hits.append((step.strike_id, target.target_id))
-                            # 같은 칼날 지점의 표본 간 변위로 접촉 순간의 진행축을 구한다.
-                            blade = tip - root
-                            offset = target.center - root
-                            length_sq = blade.x * blade.x + blade.y * blade.y
-                            blade_fraction = (max(0, min(1, (offset.x * blade.x + offset.y * blade.y) / length_sq))
-                                        if length_sq > 1e-9 else 1)
-                            point = root + blade * blade_fraction
-                            previous_point = before_root + (before_tip - before_root) * blade_fraction
-                            normal = point - target.center
-                            contact = target.center + normal.normalized() * min(normal.length, target.radius_pixels)
-                            self.hit_contacts[(step.strike_id, target.target_id)] = (contact, point - previous_point)
-                if profile["echo_count"] and created + 1e-9 >= self._next_echo_seconds:
-                    self.echoes.append(AttackEcho(step.clip_name, elapsed, position, created,
-                                                profile["echo_seconds"], profile["echo_opacity"],
-                                                tint, profile.get("echo_tint_mix", 0),
-                                                (self.trajectory.echo_clip_name(step.clip_name,elapsed)
-                                                 if hasattr(self.trajectory,"echo_clip_name") else None)))
-                    self._next_echo_seconds = created + profile["echo_interval_seconds"]
-                previous = root, tip
-            wind_settings = self.settings.get("body_wind", {})
-            if wind_settings.get("enabled", False):
-                origins = [Vec2(*self.project(tuple(a + (b - a) * fraction for a, b in
-                           zip(step.start_position_m, step.end_position_m)))) for fraction in (fraction_a, fraction_b)]
-                winds = [body_wind_sector(origin, step.clip_name.rsplit("/", 1)[1], wind_settings, energy_level)
-                         for origin in origins]
-                # 이동 중에도 각 삼각형만 쓸어 검사한다. 전체 볼록 외곽은 후방 빈틈을 메우므로 금지한다.
-                if self.hitbox_type == "capsule":
-                    swept = []
-                    for before,after in zip(winds[0].triangles,winds[1].triangles):
-                        a = Vec2((before[0].x+after[0].x)*.5,(before[0].y+after[0].y)*.5)
-                        b = Vec2((before[1].x+before[2].x+after[1].x+after[2].x)*.25,
-                                 (before[1].y+before[2].y+after[1].y+after[2].y)*.25)
-                        swept.append(bounding_capsule(before+after,a,b))
-                else:
-                    swept = [convex_hull(before+after) for before,after in zip(winds[0].triangles,winds[1].triangles)]
-                swept_bounds = []
-                for volume in swept:
-                    if self.hitbox_type == "capsule":
-                        swept_bounds.append((min(volume.start.x, volume.end.x) - volume.radius,
-                                             min(volume.start.y, volume.end.y) - volume.radius,
-                                             max(volume.start.x, volume.end.x) + volume.radius,
-                                             max(volume.start.y, volume.end.y) + volume.radius))
+                        for volume, bounds in zip(swept, swept_bounds):
+                            if (x + radius < bounds[0] or y + radius < bounds[1]
+                                    or x - radius > bounds[2] or y - radius > bounds[3]):
+                                continue
+                            self.last_collision_checks += 1
+                            center = target.center
+                            contact = (capsule_touches_circle(volume, center, radius)
+                                       if self.hitbox_type == "capsule" else moving_circle_touches_polygon(
+                                           center, center, radius, volume))
+                            if contact:
+                                self._hit_targets.add(target.target_id)
+                                self.hits.append((step.strike_id,target.target_id))
+                                break
+                    # 끝난 유효 구간의 검풍은 공간에 남기지 않는다.
+                    if step.end_seconds <= window_end + 1e-9:
+                        self.body_winds = [winds[1]]
                     else:
-                        swept_bounds.append((min(point.x for point in volume), min(point.y for point in volume),
-                                             max(point.x for point in volume), max(point.y for point in volume)))
-                for target in bounds_filter.candidates(swept_bounds) if swept_bounds else ():
-                    if target.target_id in self._hit_targets:
-                        continue
-                    x, y = target.center_xy
-                    radius = target.radius_pixels
-                    for volume, bounds in zip(swept, swept_bounds):
-                        if (x + radius < bounds[0] or y + radius < bounds[1]
-                                or x - radius > bounds[2] or y - radius > bounds[3]):
-                            continue
-                        self.last_collision_checks += 1
-                        center = target.center
-                        contact = (capsule_touches_circle(volume, center, radius)
-                                   if self.hitbox_type == "capsule" else moving_circle_touches_polygon(
-                                       center, center, radius, volume))
-                        if contact:
-                            self._hit_targets.add(target.target_id)
-                            self.hits.append((step.strike_id,target.target_id))
-                            break
-                # 끝난 유효 구간의 검풍은 공간에 남기지 않는다.
-                if step.end_seconds <= window_end + 1e-9:
-                    self.body_winds = [winds[1]]
-                else:
-                    self.body_winds = []
+                        self.body_winds = []
             cursor += step.real_seconds
         self.sections = [s for s in self.sections if self.time_seconds - s.created_seconds < s.lifetime_seconds]
         self.sections = self.sections[-self.settings["max_sections"]:]

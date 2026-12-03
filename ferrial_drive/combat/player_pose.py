@@ -212,6 +212,11 @@ class PlayerPoseSampler:
         if catalog["version"] != 1:
             raise ValueError("지원하지 않는 플레이어 메시 카탈로그다.")
         self.motion_paths = {name: self._package_path(path) for name, path in catalog["motions"].items()}
+        # 동작에 묶인 전투 표현(판정 위상 구간·찌르기/마무리 타격). 있으면 전투 설정보다 우선한다.
+        self.combat_overrides = dict(catalog.get("combat", {}))
+        unknown = set(self.combat_overrides) - {"active_phase_windows", "thrust_motions", "finishing_motion"}
+        if unknown:
+            raise ValueError("메시 카탈로그의 전투 항목을 알 수 없다: " + ", ".join(sorted(unknown)))
         player, = catalog["meshes"]["player"][:1]
         self.skeleton = MeshSkeleton(GltfAsset(self._package_path(player)))
         data = read_json(anchors_path)

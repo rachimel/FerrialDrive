@@ -79,6 +79,8 @@ SWAP_TRAIL_START_FRACTION = .18
 
 # 4타 콤보의 마지막 동작 이름
 FINISHING_STRIKE_CLIP = "combo_04"
+# 검 필살기의 돌진 찌르기. 콤보 3타와 분리한 별칭이라 콤보를 다시 만들어도 필살기 자세는 유지된다.
+ULTIMATE_THRUST_MOTION = "sword_combo_03"
 
 
 class MovementApplication:
@@ -185,6 +187,7 @@ class MovementApplication:
                            if split.get("enabled", False) else None)
         self.pose_catalog = self.pose_tracks = self.pose_sampler = None
         self.pose_events = []
+        self.finishing_motion = FINISHING_STRIKE_CLIP
         self.player_pipeline = "demo" if demo else "mesh"
         self.player_mesh = self.mesh_data = None
         self.world_smaa = None
@@ -390,6 +393,12 @@ class MovementApplication:
             clips = self.mesh_data.movement.clips
             self.pose_sampler = self.load_pose_sampler()
             if self.pose_sampler is not None:
+                overrides = self.pose_sampler.combat_overrides
+                self.finishing_motion = overrides.get("finishing_motion", FINISHING_STRIKE_CLIP)
+                sword = {key: value for key, value in overrides.items() if key != "finishing_motion"}
+                if sword and "sword_effects" in self.config:
+                    # 판정 구간·찌르기 표현은 동작의 속성이다. 카탈로그 값이 전투 설정보다 우선한다.
+                    self.config["sword_effects"] = {**self.config["sword_effects"], **sword}
                 # 타격 길이는 실제로 그리는 메시 동작의 길이를 따른다. 동작을 다시 만들어도 판정·재생이 잘리지 않는다.
                 motions = {name.split("/")[0] for name in self.mesh_data.attacks.clips}
                 self.mesh_data.attacks = self.mesh_data.attacks.retimed(
@@ -771,7 +780,7 @@ class MovementApplication:
     def is_finishing_strike(self, strike_id):
         """콤보 마지막 타의 명중만 강한 충격파를 낸다."""
         steps = self.combat.attack_steps if self.combat else ()
-        return any(step.strike_id == strike_id and step.clip_name.startswith(FINISHING_STRIKE_CLIP) for step in steps)
+        return any(step.strike_id == strike_id and step.clip_name.startswith(self.finishing_motion) for step in steps)
 
     def slash_axis(self, strike_id, target_id):
         """화면에 그리는 베임선의 방향. 없으면 충격파는 검의 이동 방향을 쓴다."""
@@ -1340,7 +1349,7 @@ class MovementApplication:
             if sheath_progress is not None and "sword_sheath" in self.weapon_durations:
                 duration = self.weapon_durations["sword_sheath"]
                 return WeaponMotion("sword_sheath", sheath_progress * duration, direction=direction)
-            if cast.attack.travel_m and name == "combo_03" and f"{name}/{direction}" in self.attack_resources:
+            if cast.attack.travel_m and name == ULTIMATE_THRUST_MOTION and f"{name}/{direction}" in self.attack_resources:
                 # 12fps 원본의 0, 2, 4, 5번 키를 준비, 돌진, 찌르기 유지, 회수에 쓴다.
                 if elapsed < timing.action_start_seconds:
                     frame = 2 * elapsed / timing.action_start_seconds
@@ -1560,7 +1569,7 @@ class MovementApplication:
             self.part_angles = interpolate_angles(previous_angles, angles, weight)
 
     def part_render_angles(self, motion=None):
-        if motion == "combo_03" and self.casting_ultimate:
+        if motion == ULTIMATE_THRUST_MOTION and self.casting_ultimate:
             direction = self.ultimate.cast.direction
             yaw = degrees(atan2(direction.y, direction.x))
             return yaw, yaw

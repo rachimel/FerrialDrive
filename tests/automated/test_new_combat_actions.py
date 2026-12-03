@@ -294,13 +294,13 @@ class NewCombatActionsTests(unittest.TestCase):
         timing = cast.timing
         self.assertEqual(app.current_weapon_motion().name, "sword_draw")
 
-        app.attack_resources["combo_03/w"] = Mock()
+        app.attack_resources["sword_combo_03/w"] = Mock()
         for time, source_frame in ((0, 0), (timing.action_start_seconds, 2),
                                    (timing.action_start_seconds + timing.attack_seconds / 2, 3),
                                    (timing.action_end_seconds, 4), (timing.sheath_start_seconds - .01, 4)):
             cast.elapsed_seconds = time
             motion = app.current_weapon_motion()
-            self.assertEqual(motion.clip_name, "combo_03/w")
+            self.assertEqual(motion.clip_name, "sword_combo_03/w")
             self.assertAlmostEqual(motion.elapsed_seconds, source_frame / 12)
             self.assertEqual(app.part_render_angles(motion.name), (180, 180))
 

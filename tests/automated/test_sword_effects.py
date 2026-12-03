@@ -412,3 +412,27 @@ class SwordEffectTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SwordMultiWindowTests(unittest.TestCase):
+    """한 타격의 여러 유효 구간은 구간마다 같은 표적을 다시 맞힌다."""
+
+    def target(self):
+        # 칼날은 0→1초 동안 0°→45°를 쓴다. 0.5초 무렵(약 27°)에 지나는 길목의 표적.
+        return SwordTarget("t", Vec2(80, 40), 12, "generic", None)
+
+    def run_windows(self, windows):
+        config = settings()
+        config["active_phase_windows"] = [windows] + [[0, 1]] * 3
+        effects = make_effects(config)
+        effects.update(1, [step()], 1, [self.target()])
+        return [target for _, target in effects.hits]
+
+    def test_single_window_hits_once(self):
+        self.assertEqual(self.run_windows([0, 1]), ["t"])
+
+    def test_two_windows_covering_the_target_hit_twice(self):
+        self.assertEqual(self.run_windows([[0, .6], [.4, 1]]), ["t", "t"])
+
+    def test_window_that_misses_the_target_adds_no_hit(self):
+        self.assertEqual(self.run_windows([[0, .6], [.95, 1]]), ["t"])
