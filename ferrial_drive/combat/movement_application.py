@@ -388,6 +388,13 @@ class MovementApplication:
                                           acceleration=self.config.get("combat", {}).get("acceleration", "smoothstep"))
         else:
             clips = self.mesh_data.movement.clips
+            self.pose_sampler = self.load_pose_sampler()
+            if self.pose_sampler is not None:
+                # 타격 길이는 실제로 그리는 메시 동작의 길이를 따른다. 동작을 다시 만들어도 판정·재생이 잘리지 않는다.
+                motions = {name.split("/")[0] for name in self.mesh_data.attacks.clips}
+                self.mesh_data.attacks = self.mesh_data.attacks.retimed(
+                    {name: self.pose_sampler.motion(name).duration_seconds
+                     for name in motions if self.pose_sampler.has_motion(name)})
             self.clip_resources = self.mesh_data.movement.lookup()
             self.attack_resources = self.mesh_data.attacks.lookup()
             settings = self.config["combat"]
@@ -416,7 +423,6 @@ class MovementApplication:
             from ferrial_drive.combat.upper_lower import PoseAttachments, PoseBladeTrajectory
 
             self.pose_catalog = self.mesh_data.poses
-            self.pose_sampler = self.load_pose_sampler()
             if self.pose_sampler is not None:
                 from ferrial_drive.combat.player_pose import LivePoseAttachments
 

@@ -326,8 +326,9 @@ class LivePoseAttachments(PoseAttachments):
         if not self.live(motion, label):
             return super().point(motion, seconds, label, fraction=fraction)
         spec = self.tracks[motion]
-        seconds = (seconds % spec["duration_seconds"] if spec["loop"]
-                   else min(spec["duration_seconds"], max(0, seconds)))
+        # 구운 트랙이 아니라 실제 메시 동작의 길이로 자른다. 다시 만든 동작의 길이가 달라도 끝까지 읽는다.
+        duration = self.sampler.motion(motion).duration_seconds
+        seconds = seconds % duration if spec["loop"] else min(duration, max(0, seconds))
         upper, lower = self.angles_at(fraction)
         matrices = self.sampler.matrices(motion, seconds, spec["loop"], upper, lower,
                                          upper_held=self.held_bones(motion))

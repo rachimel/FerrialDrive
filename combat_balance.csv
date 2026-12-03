@@ -3,7 +3,7 @@ sword.damage_lv1,60,카타나 에너지 레벨 1 피해
 sword.damage_lv2,80,카타나 에너지 레벨 2 피해
 sword.damage_lv3,100,카타나 에너지 레벨 3 피해
 sword.overdrive_damage,150,카타나 오버드라이브 피해
-sword.attack_speed_multiplier,1.5,카타나 기본 공격 애니메이션 속도 배율
+sword.attack_speed_multiplier,1.25,카타나 기본 공격 애니메이션 속도 배율
 smg.damage_lv1,15,SMG 에너지 레벨 1 탄당 피해
 smg.damage_lv2,20,SMG 에너지 레벨 2 탄당 피해
 smg.damage_lv3,25,SMG 에너지 레벨 3 탄당 피해

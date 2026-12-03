@@ -290,7 +290,7 @@
     "minimum_strength_ratio": 0.65
   },
   "combat": {
-    "playback_speed": 1.5,
+    "playback_speed": 1.25,
     "damage_by_energy_level": [
       60,
       80,

@@ -22,6 +22,22 @@ class PlayerClipResource:
     def lookup(self):
         return dict.fromkeys(self.clips, self)
 
+    def retimed(self, durations_seconds):
+        """{동작 이름: 초}에 맞춰 방향별 클립의 프레임 시간을 비례 조정한 사본. 없는 동작은 그대로 둔다."""
+        clips = {}
+        for name, clip in self.clips.items():
+            seconds = durations_seconds.get(name.split("/")[0])
+            if seconds is None:
+                clips[name] = clip
+                continue
+            if not seconds > 0:
+                raise ValueError(f"동작 길이는 양수 초여야 한다. {name}")
+            ratio = seconds * 1000 / clip.duration_ms
+            clips[name] = SpriteClip(clip.fps / ratio, tuple(
+                SpriteFrame(frame.rect, frame.pivot, None if frame.duration_ms is None else frame.duration_ms * ratio)
+                for frame in clip.frames))
+        return PlayerClipResource(clips)
+
 
 class PlayerMeshData:
     def __init__(self, root):

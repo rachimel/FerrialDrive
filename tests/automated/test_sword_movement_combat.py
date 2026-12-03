@@ -66,7 +66,7 @@ class MovementCombatTests(unittest.TestCase):
                         bridge.controller = LocomotionController(LocomotionSettings(**config["movement"]))
                         bridge.speed = config["combat"]["playback_speed"]
                         bridge.acceleration = config["combat"]["acceleration"]
-                        self.assertEqual(bridge.speed, 1.5)
+                        self.assertEqual(bridge.speed, 1.25)
                         self.assertEqual(bridge.acceleration, "constant")
                         bridge.request_attack((1, 0))
                         bridge.combo.attack_index = index
