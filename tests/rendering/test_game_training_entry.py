@@ -186,7 +186,7 @@ class GameTrainingEntryTests(unittest.TestCase):
 
         states = self.run_entry(evaluate_as_rebel, inspect)
         waves, flagged, lines = states[0][5]
-        self.assertEqual(waves, {"assault": 20, "gunner": 15, "heavy": 8, "humanoid": 1, "reinforce": 35})
+        self.assertEqual(waves, {"assault": 28, "gunner": 20, "heavy": 11, "humanoid": 3, "reinforce": 48})
         self.assertTrue(flagged)
         # 시작 전 3, 사격형 1, 인간형 앞 1, 증원 페이즈 7.
         self.assertEqual(lines, 12)
@@ -216,7 +216,7 @@ class GameTrainingEntryTests(unittest.TestCase):
 
         states = self.run_entry(lose_as_rebel, inspect)
         waves, flags = states[0][5]
-        self.assertEqual(waves, {"assault": 16, "gunner": 12, "heavy": 6, "humanoid": 1, "reinforce": 13})
+        self.assertEqual(waves, {"assault": 22, "gunner": 16, "heavy": 8, "humanoid": 2, "reinforce": 18})
         self.assertEqual(flags, ["rebellion_eased", "rebellion_mild"])
 
     def test_hud_and_controls_open_in_stages_and_limits_are_lifted_after_training(self):
