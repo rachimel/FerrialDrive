@@ -392,6 +392,14 @@
         1.5
       ]
     },
+    "smear": {
+      "enabled": true,
+      "min_sweep_pixels": 28,
+      "opacity": 0.5,
+      "core_opacity": 0.85,
+      "previous_opacity": 0.4,
+      "color": "#E8FBFF"
+    },
     "thrust_width_ratio": 0.46153846153846156,
     "thrust_visual_scale": 2.5,
     "thrust_outer_half_width_pixels": 7.384615384615384,

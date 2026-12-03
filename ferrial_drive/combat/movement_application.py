@@ -191,6 +191,8 @@ class MovementApplication:
         self.pose_catalog = self.pose_tracks = self.pose_sampler = None
         self.pose_events = []
         self.finishing_motion = FINISHING_STRIKE_CLIP
+        self.sword_smear_settings = None
+        self.smear_frames = ((None, ()), ())  # ((프레임, 이번 쓸기), 직전 쓸기)
         self.player_pipeline = "demo" if demo else "mesh"
         self.player_mesh = self.mesh_data = None
         self.world_smaa = None
@@ -425,6 +427,11 @@ class MovementApplication:
                 style=self.style, projection=self.projection, easing=self.config["combat"].get("easing", "accelerate"),
                 renderer=self.renderer, timings=self.timings, progress=self.loading_progress)
             self.target_hits = {target.target_id: 0 for target in self.sword_targets}
+            smear = sword_settings.get("smear")
+            if smear and smear.get("enabled", True):
+                from ferrial_drive.combat.sword_smear import SmearSettings
+
+                self.sword_smear_settings = SmearSettings.load({k: v for k, v in smear.items() if k != "enabled"})
         self.bind_hud_world()
         self.playback = LocomotionPlayback(clips, transition_seconds=self.style["transition_seconds"])
         self.weapon_durations = {name.rsplit("/", 1)[0]: clip.duration_ms / 1000 for name, clip in clips.items()}
@@ -2553,6 +2560,7 @@ class MovementApplication:
         with self.ultimate_player_filter() or nullcontext():
             self.player_mesh.paint(draws, x, y, scale, energy_color=color,
                                    rim=self.current_rim_light(), fade=self.weapon_fade())
+        self.draw_sword_smear()
         self.draw_movement_effects(direction, foreground=True)
         self.draw_fallback_tonfa_ribbon(x, y, scale)
         if self.trace and self.trace[-1]["frame"] == self.frame:
@@ -2598,6 +2606,25 @@ class MovementApplication:
                            opacity=settings["opacity"] * strength * order / len(poses))
         finally:
             mesh.joint_positions = saved
+
+    def draw_sword_smear(self):
+        """이번 프레임과 직전 프레임에 칼날이 쓸고 간 면을 밝은 덩어리로 몸 위에 그린다."""
+        settings = self.sword_smear_settings
+        if settings is None or not self.sword_effects or not self.effect_preferences.sword_trail:
+            return
+        from ferrial_drive.combat.sword_smear import frame_sweep, smear_triangles
+
+        (frame, current), previous = self.smear_frames
+        if frame != self.frame:
+            level = self.hud.state.energy_level if self.hud else self.energy_level
+            reach = self.sword_effects.profiles[level - 1]["reach_scale"]
+            previous, current = current, frame_sweep(self.sword_effects.hit_sections, length_scale=1 / reach)
+            self.smear_frames = (self.frame, current), previous
+        to_screen = lambda point: self.camera.world_to_screen((point.x, point.y))
+        triangles = smear_triangles(previous, settings, scale=settings.previous_opacity, to_screen=to_screen)
+        triangles += smear_triangles(current, settings, to_screen=to_screen)
+        if triangles:
+            self.renderer.triangles(triangles)
 
     def draw_sword_motion_effects(self):
         if not self.effect_preferences.sword_trail:
