@@ -23,10 +23,12 @@ class LookAheadCamera:
         self.velocity_pixels_per_second = (0, 0)
         self.feedback_offset_pixels = (0, 0)
         self.zoom_animation = ScalarAnimation(1, 1, 0)
+        # 타격 순간의 짧은 확대(카메라 펀치). 확대 애니메이션 값에 곱하며 1이면 영향이 없다.
+        self.punch_zoom = 1.0
 
     @property
     def zoom(self):
-        return self.zoom_animation.value
+        return self.zoom_animation.value * self.punch_zoom
 
     def world_to_screen(self, point, *, include_feedback=True):
         """월드 표현은 충격을 포함한다. 고정 HUD 기준점에는 포함하지 않을 수 있다."""
@@ -69,7 +71,7 @@ class LookAheadCamera:
         if target_zoom != self.zoom_animation.end_value:
             duration = .085 if quick_frame else self.zoom_transition_seconds
             easing = exponential_out if quick_frame else smooth_step
-            self.zoom_animation = ScalarAnimation(self.zoom, target_zoom, duration, easing=easing)
+            self.zoom_animation = ScalarAnimation(self.zoom_animation.value, target_zoom, duration, easing=easing)
         self.zoom_animation.update(delta_seconds)
         dx, dy = (0, 0) if mouse_screen is None else tuple(a - b for a, b in zip(mouse_screen, self.screen_center))
         distance = hypot(dx, dy)

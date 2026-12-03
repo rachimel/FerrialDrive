@@ -147,6 +147,9 @@ class MovementApplication:
         self.gun_recoil = CameraImpact(**fire_recoil)
         self.gun_contact = GunContactEffects(weapon_settings.get("contact_effects"))
         self.last_sword_orb_strike = None
+        self.combo_punch = None  # (확대량, 경과 초)
+        self.elapsed_real_seconds = 0.0
+        self.last_combo_feedback = (None, -1.0)
         self.hit_shockwaves = HitShockwaves(self.config.get("hit_shockwaves"))
         self.shockwave_renderer = None
         gun_settings = CombatConfig(**self.config.get("weapons", {}).get("gun", {}))
@@ -613,6 +616,9 @@ class MovementApplication:
         self.guard_broken_seconds = 0.0
         self.break_assault = None
         self.last_sword_orb_strike = None
+        self.combo_punch = None
+        self.last_combo_feedback = (None, -1.0)
+        self.camera.punch_zoom = 1.0
         if self.ultimate:
             self.ultimate.reset_cast()
         self.action_effects.reset()
@@ -733,7 +739,7 @@ class MovementApplication:
         self.camera.feedback_offset_pixels = (hit_x + dash_x + (recoil_x + assault_x) * shake,
                                               hit_y + dash_y + (recoil_y + assault_y) * shake)
 
-    def trigger_camera_hit(self, strike_id, target_id):
+    def trigger_camera_hit(self, strike_id, target_id, *, shake_scale=1.0):
         """표적 가까이의 실제 검끝 이동 방향을 화면 충격으로 전달한다."""
         target = self.find_sword_target(target_id)
         if target is None:
@@ -748,13 +754,49 @@ class MovementApplication:
             movement = section.tip_b - section.tip_a
             if movement.length > 1e-6:
                 direction = (movement.x, movement.y)
-        self.camera_impact.trigger(strike_id, direction, overdrive=bool(self.hud and self.hud.state.overdrive))
+        overdrive = bool(self.hud and self.hud.state.overdrive)
+        base = self.camera_impact.overdrive_amplitude_pixels if overdrive else self.camera_impact.amplitude_pixels
+        self.camera_impact.trigger(strike_id, direction, overdrive=overdrive, amplitude_pixels=base * shake_scale)
         self.sync_camera_feedback()
         return target, direction
 
+    def start_combo_feedback(self, strike_id):
+        """타수가 뒤로 갈수록 타격 정지·카메라 펀치를 키운다. 같은 유효 구간의 다중 명중은 한 번만 반응한다."""
+        settings = self.config.get("combo_feedback")
+        steps = self.combat.attack_steps if self.combat else ()
+        step = next((item for item in steps if item.strike_id == strike_id), None)
+        if not settings or step is None or not step.clip_name.startswith("combo_0"):
+            return 1.0
+        index = int(step.clip_name[6:8]) - 1
+        last_strike, last_seconds = self.last_combo_feedback
+        now = self.elapsed_real_seconds
+        if last_strike == strike_id and now - last_seconds < settings["repeat_after_seconds"]:
+            return settings["shake_scale"][index]
+        self.last_combo_feedback = (strike_id, now)
+        self.combat_clock.hold(settings["hit_stop_seconds"][index])
+        if self.effect_preferences.camera_zoom:
+            self.combo_punch = (settings["punch_zoom"][index], 0.0)
+        return settings["shake_scale"][index]
+
+    def update_combo_punch(self, real_seconds):
+        """카메라 펀치를 실제 시간으로 줄인다. 타격 정지 중에도 진행한다."""
+        self.elapsed_real_seconds += real_seconds
+        if self.combo_punch is None:
+            self.camera.punch_zoom = 1.0
+            return
+        amount, elapsed = self.combo_punch
+        elapsed += real_seconds
+        duration = self.config["combo_feedback"]["punch_seconds"]
+        if elapsed >= duration:
+            self.combo_punch, self.camera.punch_zoom = None, 1.0
+            return
+        self.combo_punch = amount, elapsed
+        self.camera.punch_zoom = 1 + amount * (1 - elapsed / duration) ** 2
+
     def on_sword_hit(self, strike_id, target_id):
         """검 명중 사건을 표현·교전에 전달한다. 피해 적용은 기존 흐름에서 수행한다."""
-        camera_hit = self.trigger_camera_hit(strike_id, target_id)
+        shake = self.start_combo_feedback(strike_id)
+        camera_hit = self.trigger_camera_hit(strike_id, target_id, shake_scale=shake)
         if camera_hit is None:
             return
         target, direction = camera_hit
@@ -1973,6 +2015,7 @@ class MovementApplication:
                                target_zoom=1.5 if casting else zoom,
                                focus_world=(focus.x, focus.y) if focus is not None else None)
         self.camera_impact.update(real_dt)
+        self.update_combo_punch(real_dt)
         if missile_shake is not None:
             self.camera_impact.trigger(("missile", self.frame), missile_shake, amplitude_pixels=MISSILE_BLAST_SHAKE_PIXELS)
         self.gun_recoil.update(dt)
@@ -2326,6 +2369,7 @@ class MovementApplication:
             zoom = self.state_zoom(self.controller.presentation_state)
             self.frame_counter(real_seconds, zoom)
         self.camera_impact.update(real_seconds)
+        self.update_combo_punch(real_seconds)
         self.sync_camera_feedback()
         self.track_cinematic_blur()
         self.update_hud(0)
