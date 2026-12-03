@@ -13,6 +13,7 @@ from .enemy_encounter import BreakSettings, EnemyEncounter, crowd_spawns
 from .enemy_sprites import load_enemy_part_sprites, load_enemy_sprites
 from .encounter_view import EncounterView
 from .geometry import Vec2, segment_circle
+from .kill_effects import KillEffects, choose_style
 from .movement_application import MovementApplication
 from .session_gc import CombatCollection
 from .sword_effects import SwordTarget
@@ -155,6 +156,7 @@ class EncounterApplication(MovementApplication):
         self.target_hit_membership = None
         self.target_geometry_context = None
         self.combat_collection = None
+        self.kill_effects = KillEffects(self.config.get("kill_effects"))
 
     def prepare_combat_collection(self):
         import pico2d.pico2d as pico
@@ -386,6 +388,7 @@ class EncounterApplication(MovementApplication):
         self.encounter.reset()
         self.melee_cue_ids = set()
         self.counter_landings, self.primary_landing_id = [], None
+        self.kill_effects.reset()
         super().reset()
         if self.practice_shotgun:
             self.equip_practice_shotgun()
@@ -804,6 +807,7 @@ class EncounterApplication(MovementApplication):
         if not along_push and screen_axis.x < 0:
             angle = pi - angle
         cut_axis = cos(angle), sin(angle)
+        self.note_kill_cause(cast.target_id, "finisher", direction, cut_axis)
         self.finisher_effects.hit((point.x, point.y), direction, cut_axis, source="gun" if shotgun else "sword",
                                   heavy=heavy, scale=scale)
         self.finisher_effects.contact.emit(point, screen_axis, "metal", seed=self.frame + index)
@@ -873,6 +877,10 @@ class EncounterApplication(MovementApplication):
         if enemy is None or not enemy.alive:
             return
         primary = enemy_id == cast.target_id
+        if not primary:
+            offset = enemy.position_m - center_m
+            away = self.projection.project((offset.x, offset.y))
+            self.note_kill_cause(enemy_id, "finisher", away)
         # 주 대상은 연출이 베어 낸 방향으로 날리고, 휩쓸린 적은 주 대상에서 바깥으로 밀린다.
         if primary:
             cast.throw_from_m = enemy.position_m
@@ -949,6 +957,8 @@ class EncounterApplication(MovementApplication):
             self.encounter.advance_reactions(seconds)
             self.gun_contact.update(seconds)
         self.sync_encounter_health()
+        if not self.paused:
+            self.update_kill_effects(1 / 60 if self.script else min(delta_seconds, .1))
         self.retire_defeated_enemies()
         if self.encounter_finished() and not self.casting_ultimate:
             self.keys.clear()
@@ -970,6 +980,75 @@ class EncounterApplication(MovementApplication):
                     "break_remaining_seconds": enemy.remaining_seconds if enemy.phase == "break" and enemy.alive else 0,
                     "death_remaining_seconds": enemy.death_remaining_seconds}
                     for key, enemy in self.encounter.enemies.all_items()}})
+
+    def kill_effect_points(self, enemy):
+        """적의 몸통 중심과 발 위치 (월드 px)."""
+        ground = Vec2(*self.projection.project((enemy.position_m.x, enemy.position_m.y)))
+        target = self.targets_by_id.get(enemy.enemy_id)
+        center = target.center if target is not None else ground - Vec2(0, enemy.profile.height_pixels * .5)
+        return (center.x, center.y), (ground.x, ground.y)
+
+    def update_kill_effects(self, seconds):
+        """새로 쓰러진 적의 연출을 시작하고, 진행 중인 연출의 사건을 기존 효과에 넘긴다."""
+        effects = self.kill_effects
+        events = []
+        for enemy_id in self.encounter.defeat_events:
+            enemy = self.encounter.enemies.get(enemy_id)
+            if enemy is None:
+                continue
+            source, direction, cut_axis, finishing = self.kill_causes.pop(enemy_id, (None, (0., 1.), None, False))
+            style = choose_style(source, enemy.profile.kind, finishing=finishing, large_kinds=effects.large_kinds)
+            center, ground = self.kill_effect_points(enemy)
+            events += effects.spawn(style, center, ground, direction, cut_axis, enemy.profile.hit_radius_pixels,
+                                    key=enemy_id)
+        self.encounter.defeat_events.clear()
+        for effect in effects.items:
+            enemy = self.encounter.enemies.get(effect.key)
+            if enemy is not None:
+                effects.follow(effect.key, *self.kill_effect_points(enemy))
+        events += effects.update(seconds)
+        for name, effect in events:
+            self.fire_kill_event(name, effect)
+
+    def fire_kill_event(self, name, effect):
+        origin, ground, axis = Vec2(*effect.origin), Vec2(*effect.ground), effect.axis
+        debris = self.hit_shockwaves.debris
+        if name == "split":
+            debris.spawn(effect.origin, effect.cut, "sword", self.hit_shockwaves.time_seconds)
+            self.play_sound("debris")
+        elif name == "explode":
+            delayed = effect.style == "delayed"
+            scale = 1.9 if delayed else 1.5
+            self.gun_contact.emit_explosion(origin, (effect.size * scale, effect.size * scale * .75),
+                                            seed=effect.seed)
+            debris.spawn(effect.origin, axis, "sword", self.hit_shockwaves.time_seconds)
+            self.camera_impact.trigger(("kill", effect.seed), axis, amplitude_pixels=26 if delayed else 16)
+            if self.sound_player:
+                self.sound_player.play("gun_explosion")
+            self.play_sound("debris")
+        elif name == "launch":
+            debris.spawn(effect.origin, axis, "sword", self.hit_shockwaves.time_seconds)
+            self.action_effects.emit("debris", origin)
+            self.play_sound("debris")
+        elif name.startswith("bounce_"):
+            first = name == "bounce_0"
+            self.action_effects.emit("landing_dust" if first else "landing_dust_small", ground)
+            self.camera_impact.trigger(("kill_bounce", effect.seed, name), (0, 1),
+                                       amplitude_pixels=14 if first else 8)
+            self.play_sound("enemy_landing", fallback=("step", .6), gain=1 if first else .6)
+
+    def draw_kill_effects(self, *, floor):
+        """floor는 적 아래 그을음, 아니면 다른 월드 효과 위의 단면·금·연기다."""
+        effects = self.kill_effects
+        to_screen = self.camera.world_to_screen
+        triangles = effects.floor_triangles(to_screen) if floor else effects.body_triangles(to_screen)
+        if triangles:
+            self.renderer.triangles(triangles)
+
+    def draw_world(self):
+        position = super().draw_world()
+        self.draw_kill_effects(floor=False)
+        return position
 
     def handle_event(self, event):
         if self.encounter_finished() and not (self.hud and self.hud.blocking) and not self.paused:
@@ -1003,6 +1082,7 @@ class EncounterApplication(MovementApplication):
         self.enemy_stream_budget.reset()
         if self.encounter_view:
             self.sync_held_enemy()
+            self.draw_kill_effects(floor=True)
             with self.timings.scope("combat.enemies.draw"):
                 self.encounter_view.draw(
                     self.encounter, self.target_flash, self.window_size,

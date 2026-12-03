@@ -158,6 +158,14 @@
     "blur_zoom_per_zoom": 0.4,
     "blur_samples": 25
   },
+  "kill_effects": {
+    "large_kinds": ["humanoid"],
+    "cut_seconds": 0.42,
+    "delay_seconds": 0.28,
+    "bounce_seconds": [0.2, 0.42],
+    "scorch_seconds": 1.6,
+    "smoke_seconds": 2.6
+  },
   "camera_dash_kick": {
     "amplitude_pixels": 38,
     "duration_seconds": 0.18

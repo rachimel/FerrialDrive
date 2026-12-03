@@ -152,6 +152,8 @@ class EnemyEncounter:
         self.knockback_seconds = reaction.get("duration_seconds", .12)
         self.death_seconds = reaction.get("death_seconds", .22)
         self.sprite_death_seconds = {}
+        # 사망 처리를 시작한 적 ID. 표현 계층이 처치 연출을 고른 뒤 비운다.
+        self.defeat_events = []
         self.knockback_distances = {"small": 3, "medium": 1.4, "humanoid": .7, "drone": .7,
                                    **reaction.get("distance_m_by_kind", {})}
         gun = settings.get("gun_knockback", {})
@@ -227,6 +229,7 @@ class EnemyEncounter:
         self.projectiles.clear()
         self.hit_events = []
         self.counter_events = []
+        self.defeat_events = []
         self._pending_throws = []
         self._held_breaks = {}
         self.elapsed_seconds = 0
@@ -252,6 +255,7 @@ class EnemyEncounter:
         return before, enemy.health
 
     def _begin_death(self, enemy):
+        self.defeat_events.append(enemy.enemy_id)
         self.break_gauges.pop(enemy.enemy_id, None)
         self.broken_ids.discard(enemy.enemy_id)
         self.break_immune_until.pop(enemy.enemy_id, None)

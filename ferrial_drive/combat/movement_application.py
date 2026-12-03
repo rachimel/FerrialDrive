@@ -122,6 +122,8 @@ class MovementApplication:
         self.finisher_effects = FinisherEffects(self.config.get("weapons", {}).get("contact_effects"))
         self.finisher_slash_renderer = self.finisher_debris_renderer = None
         self.finisher_impact_renderer = None
+        # 적 ID → 마지막 명중 원인. 처치 연출이 무기·방향을 고르는 데 쓴다.
+        self.kill_causes = {}
         self.swap_actions = SwapActions(self.config["swap_actions"]) if "swap_actions" in self.config else None
         self.sword_swap_trajectory = None
         self.akimbo_muzzle_tracks = None
@@ -642,6 +644,7 @@ class MovementApplication:
         if self.swap_actions:
             self.swap_actions.reset()
         self.hit_shockwaves.reset()
+        self.kill_causes.clear()
         self.weapon_animation.reset()
         self.gun_contact.reset()
         self.gun_recoil.reset()
@@ -825,6 +828,8 @@ class MovementApplication:
         origin, movement = contacts.get((strike_id, target_id), (target.center, Vec2()))
         if movement.length > 1e-6:
             direction = (movement.x, movement.y)
+        self.note_kill_cause(target_id, "sword", direction, self.slash_axis(strike_id, target_id),
+                             finishing=self.is_finishing_strike(strike_id))
         color = self.shockwave_color()
         carriers = ()
         if strike_id != self.last_sword_orb_strike:
@@ -839,6 +844,11 @@ class MovementApplication:
                                  cut_axis=self.slash_axis(strike_id, target_id))
 
         return carriers
+
+    def note_kill_cause(self, target_id, source, direction, cut_axis=None, *, finishing=False):
+        """source는 sword·gun·finisher다. 방향과 베인 선은 화면 방향이다."""
+        self.kill_causes[target_id] = (source, tuple(direction), None if cut_axis is None else tuple(cut_axis),
+                                       finishing)
 
     def is_finishing_strike(self, strike_id):
         """콤보 마지막 타의 명중만 강한 충격파를 낸다."""
@@ -1574,6 +1584,7 @@ class MovementApplication:
                     if target.material in ("metal", "steel"):
                         self.sound_player.play("gun_hit_metal")
                 carriers = self.on_gun_hit(target_id, impact)
+                self.note_kill_cause(target_id, "gun", (impact.direction.x, impact.direction.y))
                 self.camera_impact.trigger(("gun", self.guns.index(gun), shot_id),
                     (impact.direction.x, impact.direction.y), amplitude_pixels=(self.gun_settings.overdrive_hit_camera_pixels
                     if overdrive else self.gun_settings.hit_camera_pixels))
@@ -1589,6 +1600,7 @@ class MovementApplication:
                             self.hud.damage_target(nearby.target_id, impact.explosion_damage)
                             self.apply_break_impact(nearby.target_id, impact_kind)
                             blast = (nearby.center - impact.position).normalized(impact.direction)
+                            self.note_kill_cause(nearby.target_id, "gun", (blast.x, blast.y))
                             self.hit_shockwaves.emit((nearby.center.x, nearby.center.y), direction=(blast.x, blast.y),
                                 color=self.shockwave_color(), key=("enemy", nearby.target_id))
         self.single_shot_requested = False
