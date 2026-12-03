@@ -574,6 +574,8 @@ class EncounterIntegrationTests(unittest.TestCase):
                     self.assertEqual([call.args[0] for call in target_text.call_args_list],
                                      [program.hud.enemies["S1"]["name"]])
                 program.draw_targets()
+                # 안내 띠는 월드 블러 밖 단계에서 그린다.
+                program.draw_world_overlays()
                 stats = program.encounter_view.primitives.stats
                 self.assertGreater(stats["placed_enemies"], 1)
                 self.assertEqual(stats["text_submits"], 1)

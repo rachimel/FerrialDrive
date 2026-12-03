@@ -264,8 +264,7 @@ class EncounterView:
             r.stats.update(crowd_frame_uploads=0, crowd_frame_instances=0, crowd_frame_submits=0,
                            crowd_compute_dispatches=0, crowd_compute_input_bytes=0, crowd_layered_body_submits=0,
                            humanoid_mesh_draws=0)
-            if self.show_test_status and self.show_result:
-                self._draw_test_status(encounter, width, break_assault_hint)
+            self.pending_overlay = encounter, width, break_assault_hint
             return
         if humanoids:
             mesh.prepare_all(humanoids)
@@ -502,6 +501,16 @@ class EncounterView:
                    "small", color, align="center")
         for x, top in break_labels:
             r.text("Break", x, top, "small", "#FFE1B0", align="center")
+        # 안내 띠와 결과 문구는 월드 블러 밖에서 그린다(draw_overlay).
+        self.pending_overlay = encounter, width, break_assault_hint
+
+    def draw_overlay(self):
+        """월드 필터가 끝난 뒤 테스트 안내 띠와 결과 문구를 선명하게 그린다."""
+        pending, self.pending_overlay = getattr(self, "pending_overlay", None), None
+        if pending is None:
+            return
+        encounter, width, break_assault_hint = pending
+        r = self.primitives
         if self.show_test_status and self.show_result:
             self._draw_test_status(encounter, width, break_assault_hint)
         if encounter.result != "running" and self.show_result:
@@ -509,6 +518,8 @@ class EncounterView:
             text = "훈련 완료 · 적 전멸" if encounter.result == "victory" else "기체 파괴 · 훈련 종료"
             r.text(text, width / 2, 240, "body", "#F1DBB2", align="center")
             r.text("F5 재시작 · Esc 메뉴 · F10 종료", width / 2, 282, "small", "#CADAE4", align="center")
+        # 묶음은 flush에서 제출된다. 월드 필터 밖에서 바로 내보낸다.
+        r.flush()
 
     def _draw_melee_cues(self, encounter, zoom, window_size=None):
         """카운터할 수 있는 근접 공격의 센서 섬광. 신호 직후 크게 터지고 타격까지 서서히 꺼진다.

@@ -2790,6 +2790,9 @@ class MovementApplication:
                 self.frame_times.pop(0)
         self.capture_draw(preview_due, x, y, preview_renderer)
 
+    def draw_world_overlays(self):
+        """월드 블러·AA 밖에서 그릴 월드 좌표 표시. 기본은 없다."""
+
     def draw_scene(self, *, preview_due=False):
         width, height = self.window_size
         preview_renderer = None
@@ -2798,6 +2801,7 @@ class MovementApplication:
                     if self.world_smaa is not None and self.game_settings.upscale_aa == "smaa" else nullcontext())
         with world_aa, world_filter:
             x, y = self.draw_world()
+        self.draw_world_overlays()
         if (self.effect_preferences.screen_shade and not self.paused
                 and (self.hud is None or self.hud.scene == "combat")):
             self.movement_vignette.draw(self.renderer)

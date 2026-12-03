@@ -995,6 +995,10 @@ class EncounterApplication(MovementApplication):
             mesh.held_enemy_id = cast.target_id if paired or height is not None else None
             mesh.held_motion_seconds = cast.motion_seconds if paired else None
 
+    def draw_world_overlays(self):
+        if self.encounter_view:
+            self.encounter_view.draw_overlay()
+
     def draw_targets(self):
         self.enemy_stream_budget.reset()
         if self.encounter_view:

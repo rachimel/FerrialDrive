@@ -154,7 +154,7 @@
     "repeat_after_seconds": 0.12,
     "kill_punch_zoom": 0.45,
     "kill_punch_seconds": 0.35,
-    "vignette_per_zoom": 1.5,
+    "vignette_per_zoom": 0,
     "blur_zoom_per_zoom": 0.4,
     "blur_samples": 25
   },
