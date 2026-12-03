@@ -592,7 +592,7 @@ class EncounterApplication(MovementApplication):
         if not started or not self.sound_player:
             return
         player = Vec2(*self.controller.position_m)
-        if any((enemy.position_m - player).length <= enemy.profile.melee_reach_m + MELEE_CUE_AUDIBLE_MARGIN_M
+        if any((enemy.position_m - player).length <= enemy.profile.melee_trigger_m + MELEE_CUE_AUDIBLE_MARGIN_M
                for enemy in started):
             # 전용 음원을 정하기 전까지 기존 점화음을 높은 음으로 쓴다.
             self.sound_player.play("dash_ignite", rate=MELEE_CUE_SOUND_RATE)

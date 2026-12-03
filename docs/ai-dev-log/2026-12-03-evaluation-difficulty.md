@@ -11,6 +11,7 @@
 - **사용자 제안 4 (U4):** 반항 결과를 알릴 때 로제가 웃으면서 "네가 자초한 결과야" 식으로 말한다. 이후 `~`는 빼라고 정정.
 - **사용자 선택 5 (U5):** A1에 대해 패배 시 반항 등급을 한 단계 내리기를 선택.
 - **사용자 제안 6 (U6):** 적을 더 늘리고, 적 공격 범위·행동 패턴을 강화한다.
+- **사용자 선택 7 (U7):** A2에 대해 "사격 수정+연사·돌진"을 선택.
 - 이유: U4는 플레이어 입장에서 그게 좋다고 밝힘. U1~U3은 직접 밝히지 않음 [[FDLOG_MISSING_REASON:FDLOG-20261203-eval-difficulty:U1-U3]] — 같은 대화 원문.
 
 ## 2. 사용자 제안 중 AI가 수용한 것
@@ -28,6 +29,12 @@
   - 중형: 이동 20→26, 유지 거리 36→45, 사격 개시 95→120, 탄속 80→110, 탄 사거리 180→220, 준비 0.5→0.4, 회복 0.8→0.55.
   - 인간형: 이동 32→40, 근접 거리 11→13, 사격 개시 85→110, 탄속 105→130, 탄 사거리 190→230, 준비 0.3→0.25, 회복 0.5→0.35.
   - 근접 준비 시간(카운터 예고)은 `test_counter_telegraph` 규격이라 바꾸지 않음.
+
+- U7 수용·구현(세부 수치는 구현상 판단):
+  - `EnemyProfile`에 `attacks`·`burst_count`·`lunge_range_m`·`lunge_speed_mps` 추가. 비우면 기존 동작 그대로.
+  - 사격 수정: 공격 가능 여부를 kind 대신 `uses_melee`·`uses_ranged`로 판정(`enemy_storage.py`). `eval_gunner`는 근접+사격.
+  - 연사: `_advance_attack`에서 첫 탄 뒤 `active_seconds`마다 플레이어를 다시 겨눠 추가 탄. 사격형 3·중형 2·인간형 2.
+  - 돌진: 근접 시작 거리를 돌진 거리로, 타격 구간에 커널(`enemy_movement_batch.py`)과 기준 구현이 `lunge_step`으로 플레이어 몸 앞까지 이동. 밀림(push)은 렌더러가 피격 자세로 그려 쓰지 않음. 인간형 30m·110m/s.
 
 ## 3. AI가 제안한 것
 
@@ -60,6 +67,7 @@
 - I4: 목표 목록을 R1~R48로 갱신.
 - I5: 근접 준비 시간을 원래 값으로 되돌림.
 - U6 확인: `tests/automated`의 관련 검사, `tests/rendering/test_game_training_entry.py` 11개 통과. 프레임 시간은 측정하지 않음.
+- U7 확인: `tests/automated/test_enemy_attack_patterns.py` 8개 추가(배치·기준 구현 매 틱 대조). `tests/automated` 1893개 통과, 실제 창 진입 11개·렌더러 유지 1개 통과. GPU `test_enemy_batch` 3개 실패는 변경 전 코드에서도 같게 실패(무관). 화면상 사격형 발사 자세·돌진 외관·직접 플레이 난이도·프레임 시간은 미검증.
 - U5 확인: `tests/rendering/test_game_training_entry.py`에 실제 창 검사 추가. 심함 등급 패배 → 등급 1·완화 플래그 → 재도전 배치(본 웨이브 35기·증원 13기)와 `rebellion_eased`·`rebellion_mild` 조건을 확인. 해당 파일 검사 11개 통과.
 - 확인: `tests/automated` 1878개 중 이번 변경 관련 검사 통과. 동시에 진행 중인 다른 작업(처치 효과 `defeat_events`)의 미커밋 변경으로 `test_enemy_movement_batch` 2개·`test_setup_env` 1개 오류가 남음 — 이번 변경과 무관.
 - 미검증: 직접 플레이 난이도·조작감, 증원 35기 동시 출현 때 프레임 시간.

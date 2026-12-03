@@ -79,8 +79,38 @@ class EnemyProfile:
     finisher_result: str = "kill"
     # 참이면 움직이거나 공격하지 않는다(훈련 표적, 깨우기 전의 훈련 드론). 피해·Break는 받는다.
     passive: bool = False
+    # 쓰는 공격 종류("melee"·"ranged"). 비우면 종류 규칙(소형 근접만, 중형 사격만, 나머지 둘 다)을 쓴다.
+    attacks: tuple = ()
+    # 사격 한 번에 쏘는 탄 수. 이어지는 탄은 active_seconds 간격으로 플레이어를 다시 겨눠 쏜다.
+    burst_count: int = 1
+    # 돌진: 이 거리 안이면 근접 준비를 시작하고, 타격 구간에 lunge_speed_mps로 플레이어에게 다가간다. 0이면 쓰지 않는다.
+    lunge_range_m: float = 0
+    lunge_speed_mps: float = 0
+
+    @property
+    def uses_melee(self):
+        return "melee" in self.attacks if self.attacks else self.kind != "medium"
+
+    @property
+    def uses_ranged(self):
+        return "ranged" in self.attacks if self.attacks else self.kind != "small"
+
+    @property
+    def melee_trigger_m(self):
+        """근접 공격을 시작하는 거리. 돌진하면 돌진 거리다."""
+        return self.lunge_range_m if self.lunge_range_m else self.melee_reach_m
 
     def __post_init__(self):
+        object.__setattr__(self, "attacks", tuple(self.attacks))
+        if not set(self.attacks) <= {"melee", "ranged"}:
+            raise ValueError("공격 종류는 melee·ranged다.")
+        if type(self.burst_count) is not int or self.burst_count < 1:
+            raise ValueError("연사 수는 1 이상의 정수다.")
+        lunge = (self.lunge_range_m, self.lunge_speed_mps)
+        if not all(isfinite(value) and value >= 0 for value in lunge) or (
+                any(lunge) and not (self.lunge_range_m > self.melee_reach_m and self.lunge_speed_mps > 0
+                                    and self.uses_melee)):
+            raise ValueError("돌진 거리는 근접 거리보다 길고 속도는 양수이며 근접 공격을 써야 한다.")
         if self.kind not in ENEMY_KINDS:
             raise ValueError("적 유형은 small/medium/humanoid/drone이다.")
         for name in ("health", "melee_damage", "shot_damage"):
@@ -230,6 +260,7 @@ class EnemyEncounter:
         self.hit_events = []
         self.counter_events = []
         self.defeat_events = []
+        self._burst_left = {}
         self._pending_throws = []
         self._held_breaks = {}
         self.elapsed_seconds = 0
@@ -463,6 +494,16 @@ class EnemyEncounter:
         enemy.phase = "windup"
         enemy.remaining_seconds = phase_duration_seconds(enemy.profile, "windup", kind)
         enemy.hit_player = False
+        # 이번 사격에서 첫 탄 뒤에 더 쏠 탄 수.
+        self._burst_left[enemy.enemy_id] = enemy.profile.burst_count - 1 if kind == "ranged" else 0
+
+    def _fire(self, enemy, direction):
+        profile = enemy.profile
+        muzzle = enemy.position_m + direction * (profile.radius_m + .5)
+        self.projectiles.spawn(enemy.eid, owner=enemy.enemy_id, position_m=muzzle, previous_m=muzzle,
+            direction=direction, remaining_m=profile.projectile_range_m,
+            speed_mps=profile.projectile_speed_mps, damage=profile.shot_damage)
+        self.shots_fired += 1
 
     def melee_cues(self):
         """신호 구간에 있는 근접 준비 적. 상태만 읽으며 Break·넉백으로 끊긴 공격은 빠진다."""
@@ -498,12 +539,17 @@ class EnemyEncounter:
             enemy.phase = "active"
             enemy.remaining_seconds += profile.active_seconds
             if enemy.attack_kind == "ranged":
-                muzzle = enemy.position_m + enemy.facing * (profile.radius_m + .5)
-                self.projectiles.spawn(enemy.eid, owner=enemy.enemy_id, position_m=muzzle, previous_m=muzzle,
-                    direction=enemy.facing, remaining_m=profile.projectile_range_m,
-                    speed_mps=profile.projectile_speed_mps, damage=profile.shot_damage)
-                self.shots_fired += 1
+                self._fire(enemy, enemy.facing)
         elif enemy.phase == "active":
+            left = self._burst_left.get(enemy.enemy_id, 0) if enemy.attack_kind == "ranged" else 0
+            if left > 0:
+                # 연사: 플레이어를 다시 겨눠 쏘고 타격 구간을 한 번 더 이어 간다.
+                self._burst_left[enemy.enemy_id] = left - 1
+                aim = (end - enemy.position_m).normalized(enemy.facing)
+                enemy.facing = aim
+                enemy.remaining_seconds += profile.active_seconds
+                self._fire(enemy, aim)
+                return
             enemy.phase = "recovery"
             enemy.remaining_seconds += profile.recovery_seconds
         else:

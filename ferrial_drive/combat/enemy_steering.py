@@ -23,6 +23,17 @@ def pursuit(dx, dy, facing_x, facing_y, max_step, radius, player_radius, melee_d
     return facing_x, facing_y, facing_x * step, facing_y * step, NO_ATTACK
 
 
+def lunge_step(dx, dy, max_step, radius, player_radius):
+    """돌진 타격 구간의 한 스텝. 플레이어와 몸이 닿기 전까지만 다가간다. (방향 x, y, 이동 x, y)"""
+    distance = movement_length(dx, dy)
+    if distance <= 1e-9:
+        return 0., 0., 0., 0.
+    inverse = 1 / distance
+    fx, fy = dx * inverse, dy * inverse
+    step = min(max_step, max(0., distance - radius - player_radius))
+    return fx, fy, fx * step, fy * step
+
+
 def ranged_recovery(dx, dy, max_step, preferred_distance):
     distance = movement_length(dx, dy)
     if distance <= 1e-9:

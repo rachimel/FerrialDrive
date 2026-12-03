@@ -11,13 +11,14 @@ from numba import njit, types
 from numba.extending import intrinsic, overload, register_jitable
 
 from .candidate_bits import first_set_bit as _first_set_bit
-from .enemy_steering import MELEE_ATTACK, NO_ATTACK, movement_length, pursuit, ranged_recovery
+from .enemy_steering import MELEE_ATTACK, NO_ATTACK, lunge_step, movement_length, pursuit, ranged_recovery
 from .enemy_storage import EnemyRecord, ACTIVE, BREAK, MELEE, MOVE, RANGED, RECOVERY, WINDUP
 from .projectile_storage import ProjectileRecord
 from .geometry import _segment_circle_fraction
 
 
 register_jitable(pursuit)
+register_jitable(lunge_step)
 register_jitable(ranged_recovery)
 register_jitable(_segment_circle_fraction)
 
@@ -297,6 +298,15 @@ def _make_step(move):
             if remaining > 0 and body.interrupts:
                 continue
             attack = NO_ATTACK
+            if (body.lunge_speed > 0 and body.phase == ACTIVE and body.attack_kind == MELEE
+                    and not body.hit_player):
+                # 돌진: 근접 타격 구간에 플레이어 쪽으로 빠르게 다가간다. 명중 판정은 Python 공격 갱신이 한다.
+                fx, fy, mx, my = lunge_step(player_x - body.x, player_y - body.y, body.lunge_speed * seconds,
+                                            body.radius, player_radius)
+                if fx != 0. or fy != 0.:
+                    body.fx, body.fy = fx, fy
+                if mx != 0. or my != 0.:
+                    move(bodies, spatial_data, i, mx, my, bounds)
             pursues = body.phase == MOVE
             if pursues or (body.phase == RECOVERY and body.attack_kind == RANGED):
                 dx, dy = player_x - body.x, player_y - body.y

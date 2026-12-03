@@ -7,7 +7,7 @@
 from math import ceil, hypot, inf, isfinite
 
 from ferrial_drive.combat.enemy_encounter import EnemyEncounter, EnemyHit
-from ferrial_drive.combat.enemy_steering import MELEE_ATTACK, pursuit, ranged_recovery
+from ferrial_drive.combat.enemy_steering import MELEE_ATTACK, lunge_step, pursuit, ranged_recovery
 from ferrial_drive.combat.geometry import Vec2, _segment_circle_fraction, moving_circle_touches_polygon
 
 from tests.automated.legacy_enemy_spacing import EnemySpacing
@@ -40,6 +40,8 @@ class LegacyEnemyEncounter(EnemyEncounter):
         self.projectiles.clear()
         self.hit_events = []
         self.counter_events = []
+        self.defeat_events = []
+        self._burst_left = {}
         self._pending_throws = []
         self._held_breaks = {}
         self.elapsed_seconds = 0
@@ -178,6 +180,15 @@ class LegacyEnemyEncounter(EnemyEncounter):
                 enemy.phase = "move"
             return
         profile = enemy.profile
+        body = enemy._record
+        if (body.lunge_speed > 0 and enemy.phase == "active" and enemy.attack_kind == "melee"
+                and not enemy.hit_player):
+            fx, fy, mx, my = lunge_step(end.x - body.x, end.y - body.y, body.lunge_speed * seconds,
+                                        body.radius, self.player_radius_m)
+            if fx != 0. or fy != 0.:
+                body.fx, body.fy = fx, fy
+            if mx != 0. or my != 0.:
+                self._move(enemy, Vec2(mx, my))
         if enemy.phase == "move":
             self._think(enemy, seconds, end)
         elif enemy.phase == "recovery":
