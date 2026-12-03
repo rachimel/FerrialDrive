@@ -186,9 +186,38 @@ class GameTrainingEntryTests(unittest.TestCase):
 
         states = self.run_entry(evaluate_as_rebel, inspect)
         waves, flagged, lines = states[0][5]
-        self.assertEqual(waves, {"assault": 12, "gunner": 8, "heavy": 4, "humanoid": 1})
+        self.assertEqual(waves, {"assault": 20, "gunner": 15, "heavy": 8, "humanoid": 1, "reinforce": 35})
         self.assertTrue(flagged)
-        self.assertEqual(lines, 5)
+        # 시작 전 3, 사격형 1, 인간형 앞 1, 증원 페이즈 7.
+        self.assertEqual(lines, 12)
+
+    def test_evaluation_defeat_lowers_the_rebellion_grade_once(self):
+        def lose_as_rebel(app):
+            app.adv._jump_scene()
+            app._update_adv(0)
+            app._close_training()
+            app._rebellion_grade = 2
+            app._start_training(app.campaign.routes["scene_05"])
+            # 기체가 쓰러진 판정을 만들고 결과 대기 시간을 넘긴다.
+            for _ in range(600):
+                if app.training is None:
+                    break
+                app.encounter.result = "defeat"
+                app._update_training(1 / 60)
+            self.assertIsNone(app.training)
+            self.assertEqual((app._rebellion_grade, app._rebellion_eased), (1, True))
+            # 패배 씬 뒤 재도전: 약간 등급 배치와 완화 대사 조건.
+            app._start_training(app.campaign.routes["scene_05"])
+
+        def inspect(app):
+            run = app.training
+            waves = {name: len(rows) for name, rows in app.encounter.waves.items()}
+            return waves, sorted(flag for flag in run.director.flags if flag.startswith("rebellion"))
+
+        states = self.run_entry(lose_as_rebel, inspect)
+        waves, flags = states[0][5]
+        self.assertEqual(waves, {"assault": 16, "gunner": 12, "heavy": 6, "humanoid": 1, "reinforce": 13})
+        self.assertEqual(flags, ["rebellion_eased", "rebellion_mild"])
 
     def test_hud_and_controls_open_in_stages_and_limits_are_lifted_after_training(self):
         snapshots = {}

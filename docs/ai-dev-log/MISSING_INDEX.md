@@ -1663,4 +1663,4 @@
 
 ## FDLOG-20261203-eval-difficulty
 
-- [종합 모의전 난이도·반항 증원 페이즈](2026-12-03-evaluation-difficulty.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261203-eval-difficulty:scope]]. 개별 발언 시각. 검색 단서: `종합 모의전에 적이 너무 적은거 같음`. REASON(U1-U3) [[FDLOG_MISSING_REASON:FDLOG-20261203-eval-difficulty:U1-U3]]. 난이도 상향 이유. ACCEPTANCE(A1) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261203-eval-difficulty:A1]]. 심함 등급 무한 재도전 처리.
+- [종합 모의전 난이도·반항 증원 페이즈](2026-12-03-evaluation-difficulty.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261203-eval-difficulty:scope]]. 개별 발언 시각. 검색 단서: `종합 모의전에 적이 너무 적은거 같음`. REASON(U1-U3) [[FDLOG_MISSING_REASON:FDLOG-20261203-eval-difficulty:U1-U3]]. 난이도 상향 이유.

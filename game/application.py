@@ -48,6 +48,8 @@ TRAINING_ADV_SCENE_ID = "scene_04_training"
 MAP_SCRIPT_FLAGS = ("scripted_waves",)
 # 훈련 반항 등급(1 약간, 2 심함)에 따라 맵 씬 대본에서 켜는 조건 이름. 평가장 추가 적은 맵 스폰의 min_rebellion이다.
 REBELLION_FLAGS = {1: "rebellion_mild", 2: "rebellion_severe"}
+# 모의전 패배로 반항 등급을 내린 뒤 재도전할 때 켜는 조건 이름.
+REBELLION_EASED_FLAG = "rebellion_eased"
 # 교전을 멈추지 않는 자동 진행 대사에서 대화창 배경 그라데이션 진하기 배율
 TRAINING_AUTO_SHADE = 0.45
 # 체크포인트 저장 알림의 표시 시간과 끝에서 사라지는 시간(초)
@@ -269,6 +271,8 @@ class GameApplication(EncounterApplication):
         # 교관 반응: 끝낸 훈련 단계의 반항 점수와 등급, 불합격 때 다시 시작할 항목 위치,
         # 이번 프레임의 조작·공격 입력 여부, 이미 센 발사 수
         self._training_rebellion = self._rebellion_grade = 0
+        # 직전 모의전 패배로 반항 등급을 한 단계 내렸는지. 재도전 대본의 완화 대사 조건이다.
+        self._rebellion_eased = False
         self._training_restart_position = 0
         self._training_input = self._training_attacked = False
         self._training_shots_seen = 0
@@ -564,6 +568,7 @@ class GameApplication(EncounterApplication):
         if route.reactions is not None and start == 0:
             # 반응을 쓰는 훈련을 처음부터 하면 반항 기록을 새로 센다.
             self._training_rebellion = self._rebellion_grade = 0
+            self._rebellion_eased = False
         # 반항 등급보다 높은 등급에서만 나오는 적은 배치하지 않는다.
         self.encounter.settings["spawns"] = [row for row in self.encounter.settings["spawns"]
                                              if row.get("min_rebellion", 0) <= self._rebellion_grade]
@@ -588,6 +593,8 @@ class GameApplication(EncounterApplication):
                                           rebellion=self._training_rebellion)
         flags = MAP_SCRIPT_FLAGS + tuple(flag for grade, flag in REBELLION_FLAGS.items()
                                          if grade == self._rebellion_grade)
+        if self._rebellion_eased:
+            flags += (REBELLION_EASED_FLAG,)
         self.training = TrainingRun(route.scene.scripts[language], load_training_objectives(TUTORIAL_MAP, gates),
                                     language, start=start, flags=flags, reactions=reactions)
         self.training_route = route
@@ -850,6 +857,9 @@ class GameApplication(EncounterApplication):
             # 기체가 쓰러지면 잠시 뒤 패배 씬으로 간다.
             self.result_seconds += delta_seconds
             if self.result_seconds >= ENCOUNTER_RESULT_SECONDS:
+                # 지면 반항 등급을 한 단계 내려 재도전이 끝없이 막히지 않게 한다.
+                self._rebellion_eased = self._rebellion_grade > 0
+                self._rebellion_grade = max(0, self._rebellion_grade - 1)
                 self._close_training()
                 self._enter_adv(route.on_defeat)
             return

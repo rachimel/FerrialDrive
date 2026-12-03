@@ -147,6 +147,20 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
+        "text": "지난번엔 내가 좀 과했나.",
+        "when": "rebellion_eased",
+        "portrait": "smirk"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "이번엔 조금 줄여 줄게. 이것도 못 깨면 그땐 진짜 네 실력이고.",
+        "when": "rebellion_eased",
+        "portrait": "smile"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
         "text": "아, 그리고. 아까 훈련 기록 봤어.",
         "when": "rebellion_mild",
         "portrait": "smile"
@@ -546,6 +560,20 @@
           "overdrive"
         ],
         "portrait": "smirk"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Maybe I overdid it last time.",
+        "when": "rebellion_eased",
+        "portrait": "smirk"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "I'll ease off a little. If you can't clear this, that's all on you.",
+        "when": "rebellion_eased",
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
