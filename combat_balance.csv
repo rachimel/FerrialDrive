@@ -86,7 +86,7 @@ rail_ultimate.lv3.radius_m,9,레일 Lv3 빔 반경(m)
 rail_ultimate.lv3.hit_count,1,레일 Lv3 타수
 rail_ultimate.lv3.damage_per_hit,520,레일 Lv3 타격당 시험 피해
 guard.reduction_ratio,0.5,가드 피해 경감률(0 초과 1 이하)
-guard.energy_cost_per_damage,1,경감한 피해 1당 소모 에너지
+guard.energy_cost_per_damage,2,경감한 피해 1당 소모 에너지
 guard.limit_lv1,25,에너지 레벨 1의 가드 1타 경감 상한
 guard.limit_lv2,35,에너지 레벨 2의 가드 1타 경감 상한
 guard.limit_lv3,50,에너지 레벨 3의 가드 1타 경감 상한

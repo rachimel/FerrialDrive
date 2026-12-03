@@ -78,7 +78,8 @@ class GuardApplicationTests(unittest.TestCase):
         before = self.hp()
         self.app.apply_player_damage(75)
         self.assertEqual(before - self.hp(), 38)
-        self.assertAlmostEqual(self.app.hud.energy_amount.amount, 699 - 37)
+        # 경감한 피해 37에 1당 에너지 2를 쓴다.
+        self.assertAlmostEqual(self.app.hud.energy_amount.amount, 699 - 37 * 2)
 
     def test_toggle_off_takes_full_damage(self):
         self.charge(500)

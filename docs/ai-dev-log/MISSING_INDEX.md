@@ -1660,3 +1660,7 @@
 ## FDLOG-20261202-v078-remodel
 
 - [v078 재모델링 방향 결정](2026-12-02-v078-remodel-direction.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-v078-remodel:scope]]. 개별 발언 시각. 검색 단서: `정점 수는 더 줄이면서`, `골격 조금 바꿀까`. REASON(U2-U3) [[FDLOG_MISSING_REASON:FDLOG-20261202-v078-remodel:U2-U3]]. 리토폴로지에서 재모델링으로 넓힌 이유. TIME(U5-U7) [[FDLOG_MISSING_TIME:FDLOG-20261202-v078-remodel:U5-U7]]. 디테일 요청·붕괴 지적 시각. 검색 단서: `디테일 더 살려봐`, `점점 붕괴`.
+
+## FDLOG-20261203-eval-difficulty
+
+- [종합 모의전 난이도·반항 증원 페이즈](2026-12-03-evaluation-difficulty.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261203-eval-difficulty:scope]]. 개별 발언 시각. 검색 단서: `종합 모의전에 적이 너무 적은거 같음`. REASON(U1-U3) [[FDLOG_MISSING_REASON:FDLOG-20261203-eval-difficulty:U1-U3]]. 난이도 상향 이유. ACCEPTANCE(A1) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261203-eval-difficulty:A1]]. 심함 등급 무한 재도전 처리.

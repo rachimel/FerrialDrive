@@ -214,7 +214,7 @@ Trail 결은 실행 전에 `python automate/run.py trail-texture`로 파일을 �
 ## 검 Trail과 Standby 림
 
 - 실제 에너지 용량은 LV1/LV2/LV3 각각 100/200/400, Overdrive 추가 200이다. `energy.level_capacities`·`overdrive_capacity`로 설정하고 `EnergyAmount`에서 실제 양과 화면 비율을 변환한다. 훈련장 명중 흡수에는 `energy.absorption_gain_multiplier=0.5`를 적용하며 본편의 최종 밸런싱과 구분한다.
-- 마지막 실제 회복 후 2초(`energy.decay_margin_seconds`)부터 일반 에너지를 초당 0.5(`decay_per_second`) 줄인다. 입자 생성이나 감소만으로 유예를 재시작하지 않는다. 추가 Overdrive 충전량은 보존하며 Standby·Overdrive 발동·일시정지·설정·메뉴 중에는 자연 감소와 유예 시계를 멈춘다. Standby 만료 시 2초 유예를 다시 시작한다. 레벨 하락은 이전 레벨 게이지 최대치−1 규칙을 적용하고 LV1·0 아래로 내리지 않는다. 반영·검증 범위는 [에너지 용량·자연 감소 기록](../ai-dev-log/2026-11-16-energy-capacity-decay.md)을 따른다.
+- 마지막 실제 회복 후 2초(`energy.decay_margin_seconds`)부터 일반 에너지를 초당 3(`decay_per_second`) 줄인다. 입자 생성이나 감소만으로 유예를 재시작하지 않는다. 추가 Overdrive 충전량은 보존하며 Standby·Overdrive 발동·일시정지·설정·메뉴 중에는 자연 감소와 유예 시계를 멈춘다. Standby 만료 시 2초 유예를 다시 시작한다. 레벨 하락은 이전 레벨 게이지 최대치−1 규칙을 적용하고 LV1·0 아래로 내리지 않는다. 반영·검증 범위는 [에너지 용량·자연 감소 기록](../ai-dev-log/2026-11-16-energy-capacity-decay.md)을 따른다.
 - Trail 색은 레벨별 하늘색 `#50B8F2`·밝은 하늘색 `#78D0FF`·연한 하늘색 `#A0E6FF`, 기본 알파는 0.50·0.65·0.80이다. 색상과 밝기를 함께 구분하며 흰색 코어를 사용하지 않는다. `flow_strands=18`·`flow_softness=0.018`은 진행축에 길게 겹치는 가닥 수와 폭 방향 번짐을 조절한다. `trail_inner_ratio=0.62`는 검빛 띠의 안쪽 경계이며 판정 면의 축소 비율이 아니다.
 - 몸 주변 검풍은 `sword_effects.body_wind.enabled=false`로 표시와 추가 판정을 끈다. 검날 Trail과 검날 궤적의 명중 판정은 유지한다.
 - Trail 표시 곡선은 타격별로 분리해 완만하게 연결한다. 표시 보간은 실제 명중 면을 수정하지 않으며 서로 다른 타격이나 찌르기 날개를 연결하지 않는다.

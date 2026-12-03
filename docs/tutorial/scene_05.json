@@ -147,35 +147,35 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "아, 그리고. 아까 훈련 기록 봤다.",
+        "text": "아, 그리고. 아까 훈련 기록 봤어.",
         "when": "rebellion_mild",
-        "portrait": "cold"
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "말 안 듣는 놈한테 맞춰서 적 좀 더 붙여 놨어.",
+        "text": "말 안 듣는 애한테 맞춰서 적 좀 더 붙여 놨어.",
         "when": "rebellion_mild",
         "portrait": "smirk"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "불만 있으면 실력으로 말해.",
+        "text": "불만 있으면 실력으로 말해 봐.",
         "when": "rebellion_mild",
-        "portrait": "contempt"
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "아, 그리고. 아까 훈련 기록 봤다. 아주 화려하더라.",
+        "text": "아, 그리고. 아까 훈련 기록 봤어. 아주 화려하더라.",
         "when": "rebellion_severe",
-        "portrait": "smirk"
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "그래서 특별히 준비했어. 적 숫자, 넉넉하게 늘려 놨다.",
+        "text": "그래서 특별히 준비했어. 적 숫자, 넉넉하게 늘려 놨지.",
         "when": "rebellion_severe",
         "portrait": "smirk"
       },
@@ -184,7 +184,7 @@
         "speaker": "로제",
         "text": "지시 무시하면 어떻게 되는지, 몸으로 배워 봐.",
         "when": "rebellion_severe",
-        "portrait": "contempt"
+        "portrait": "smile"
       },
       {
         "kind": "title_card",
@@ -232,10 +232,10 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "왜, 많아? 네가 자초한 거야.",
+        "text": "왜, 많아? 네가 자초한 결과야.",
         "when": "rebellion_mild",
         "display": "auto",
-        "portrait": "contempt"
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
@@ -309,20 +309,110 @@
         "speaker": "로제",
         "text": "이번엔 지시대로 해. 알겠지?",
         "when": "rebellion_mild",
-        "portrait": "cold"
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "여기서 쓰러지면 오늘 기록 전부 상부에 올린다.",
+        "text": "여기서 쓰러지면 오늘 기록 전부 상부에 올릴 거야.",
         "when": "rebellion_severe",
-        "portrait": "glare"
+        "portrait": "smile"
       },
       {
         "kind": "narration",
         "text": "마지막 교전.",
         "when": "scripted_waves",
         "objective_wait": "wave_humanoid"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "어머, 끝난 줄 알았어?",
+        "when": "rebellion_mild",
+        "portrait": "smile"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "말 안 들은 값은 치러야지.",
+        "when": "rebellion_mild",
+        "portrait": "smirk"
+      },
+      {
+        "kind": "narration",
+        "text": "증원 병력이 투입된다.",
+        "when": "rebellion_mild",
+        "objective_start": "wave_reinforce"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "……이건 예정에 없던 거잖습니까.",
+        "when": "rebellion_mild",
+        "display": "auto"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "응, 네가 자초한 결과야.",
+        "when": "rebellion_mild",
+        "display": "auto",
+        "portrait": "smile"
+      },
+      {
+        "kind": "narration",
+        "text": "증원 병력과 교전한다.",
+        "when": "rebellion_mild",
+        "objective_wait": "wave_reinforce"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "끝? 누가 끝이래.",
+        "when": "rebellion_severe",
+        "portrait": "smile"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "네 훈련 기록만큼 화려하게 준비했어. 하나도 남김없이 받아 가.",
+        "when": "rebellion_severe",
+        "portrait": "smirk"
+      },
+      {
+        "kind": "narration",
+        "text": "평가장 전역에 증원 병력이 쏟아진다.",
+        "when": "rebellion_severe",
+        "objective_start": "wave_reinforce"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "주인공",
+        "text": "이건 모의전이 아니라……!",
+        "when": "rebellion_severe",
+        "display": "auto"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "응, 전부 네가 자초한 결과야.",
+        "when": "rebellion_severe",
+        "display": "auto",
+        "portrait": "smile"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "로제",
+        "text": "힘내. 버틸 수 있으면 말이지.",
+        "when": "rebellion_severe",
+        "display": "auto",
+        "portrait": "smirk"
+      },
+      {
+        "kind": "narration",
+        "text": "증원 병력과 교전한다.",
+        "when": "rebellion_severe",
+        "objective_wait": "wave_reinforce"
       }
     ],
     "en": [
@@ -462,7 +552,7 @@
         "speaker": "Rose",
         "text": "Oh, and. I looked over your training record.",
         "when": "rebellion_mild",
-        "portrait": "cold"
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
@@ -476,14 +566,14 @@
         "speaker": "Rose",
         "text": "Got a problem with that? Say it with results.",
         "when": "rebellion_mild",
-        "portrait": "contempt"
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Oh, and. I saw your training record. Quite the show.",
         "when": "rebellion_severe",
-        "portrait": "smirk"
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
@@ -497,7 +587,7 @@
         "speaker": "Rose",
         "text": "Time to learn what ignoring orders gets you. The hard way.",
         "when": "rebellion_severe",
-        "portrait": "contempt"
+        "portrait": "smile"
       },
       {
         "kind": "title_card",
@@ -548,7 +638,7 @@
         "text": "What, too many? You brought this on yourself.",
         "when": "rebellion_mild",
         "display": "auto",
-        "portrait": "contempt"
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
@@ -622,20 +712,110 @@
         "speaker": "Rose",
         "text": "This time, do as you're told. Got it?",
         "when": "rebellion_mild",
-        "portrait": "cold"
+        "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
         "text": "Go down here and your whole record goes straight to command.",
         "when": "rebellion_severe",
-        "portrait": "glare"
+        "portrait": "smile"
       },
       {
         "kind": "narration",
         "text": "Final engagement.",
         "when": "scripted_waves",
         "objective_wait": "wave_humanoid"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Oh my, did you think it was over?",
+        "when": "rebellion_mild",
+        "portrait": "smile"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Not listening comes with a price.",
+        "when": "rebellion_mild",
+        "portrait": "smirk"
+      },
+      {
+        "kind": "narration",
+        "text": "Reinforcements deploy.",
+        "when": "rebellion_mild",
+        "objective_start": "wave_reinforce"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "...This wasn't part of the plan.",
+        "when": "rebellion_mild",
+        "display": "auto"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Mm-hm, You brought this on yourself.",
+        "when": "rebellion_mild",
+        "display": "auto",
+        "portrait": "smile"
+      },
+      {
+        "kind": "narration",
+        "text": "Engage the reinforcements.",
+        "when": "rebellion_mild",
+        "objective_wait": "wave_reinforce"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Over? Who said anything about over?",
+        "when": "rebellion_severe",
+        "portrait": "smile"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "I prepared something as flashy as your training record. Take every last one.",
+        "when": "rebellion_severe",
+        "portrait": "smirk"
+      },
+      {
+        "kind": "narration",
+        "text": "Reinforcements flood the entire arena.",
+        "when": "rebellion_severe",
+        "objective_start": "wave_reinforce"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Protagonist",
+        "text": "This isn't a simulation, it's...!",
+        "when": "rebellion_severe",
+        "display": "auto"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Mm-hm, You brought every bit of this on yourself.",
+        "when": "rebellion_severe",
+        "display": "auto",
+        "portrait": "smile"
+      },
+      {
+        "kind": "dialogue",
+        "speaker": "Rose",
+        "text": "Do your best. If you can hold out, that is.",
+        "when": "rebellion_severe",
+        "display": "auto",
+        "portrait": "smirk"
+      },
+      {
+        "kind": "narration",
+        "text": "Engage the reinforcements.",
+        "when": "rebellion_severe",
+        "objective_wait": "wave_reinforce"
       }
     ]
   }

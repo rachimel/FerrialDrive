@@ -60,11 +60,11 @@
     ],
     "overdrive_capacity": 200,
     "decay_margin_seconds": 2,
-    "decay_per_second": 0.5
+    "decay_per_second": 3
   },
   "guard": {
     "reduction_ratio": 0.5,
-    "energy_cost_per_damage": 1,
+    "energy_cost_per_damage": 2,
     "limit_lv1": 25,
     "limit_lv2": 35,
     "limit_lv3": 50,

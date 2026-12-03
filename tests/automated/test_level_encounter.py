@@ -49,7 +49,8 @@ class EvaluationPlacementTests(unittest.TestCase):
                                    bounds_m=self.placement.enemy_bounds_m)
         # 평가 적은 모두 웨이브다. 대본 순서대로 투입하며 출현 위치는 평가장 안이어야 한다.
         self.assertEqual(len(encounter.enemies), 0)
-        self.assertEqual(list(encounter.waves), ["assault", "gunner", "heavy", "humanoid"])
+        # 증원 웨이브는 반항 등급이 있을 때만 있다.
+        self.assertEqual(list(encounter.waves), ["assault", "gunner", "heavy", "humanoid"] + ["reinforce"] * (grade > 0))
         for wave in list(encounter.waves):
             encounter.spawn_wave(wave)
         return encounter
@@ -57,14 +58,26 @@ class EvaluationPlacementTests(unittest.TestCase):
     def test_game_encounter_spawns_fit_the_arena(self):
         encounter = self.spawned(0)
         self.assertEqual(set(encounter.enemies),
-                         {*(f"A{n}" for n in range(1, 9)), *(f"S{n}" for n in range(1, 7)), "K1", "K2", "K3", "H1"})
+                         {*(f"A{n}" for n in range(1, 13)), *(f"S{n}" for n in range(1, 10)),
+                          *(f"K{n}" for n in range(1, 5)), "H1"})
         self.assertEqual({enemy.profile.kind for enemy in encounter.enemies.values()},
                          {"small", "medium", "humanoid"})
 
     def test_rebellion_grades_add_enemies(self):
         base = set(self.spawned(0).enemies)
-        self.assertEqual(set(self.spawned(1).enemies) - base, {"A9", "A10", "S7"})
-        self.assertEqual(set(self.spawned(2).enemies) - base, {"A9", "A10", "A11", "A12", "S7", "S8", "K4"})
+        mild = set(self.spawned(1).enemies) - base
+        severe = set(self.spawned(2).enemies) - base
+        self.assertEqual({key for key in mild if not key.startswith("R")},
+                         {*(f"A{n}" for n in range(13, 17)), "S10", "S11", "S12", "K5", "K6"})
+        self.assertEqual({key for key in severe - mild if not key.startswith("R")},
+                         {*(f"A{n}" for n in range(17, 21)), "S13", "S14", "S15", "K7", "K8"})
+        # 증원 페이즈는 등급 1에서 13기, 등급 2에서 35기다.
+        self.assertEqual((sum(key.startswith("R") for key in mild), sum(key.startswith("R") for key in severe)),
+                         (13, 35))
+        # 증원은 등급 1에서 인간형 1기, 등급 2에서 3기다.
+        humanoids = [enemy for key, enemy in self.spawned(2).enemies.items()
+                     if key.startswith("R") and enemy.profile.kind == "humanoid"]
+        self.assertEqual(len(humanoids), 3)
         objectives = json.loads((ROOT / "game/tutorial_map_training.json").read_text(encoding="utf-8"))["objectives"]
         listed = {enemy for objective in objectives.values() for enemy in objective.get("defeat", ())}
         # 추가 적도 웨이브 격파 목표에 들어 있어야 등급이 있을 때 남겨 두고 넘어가지 않는다.

@@ -282,9 +282,10 @@ class CampaignStageTests(unittest.TestCase):
 
     def test_scene05_waves_follow_the_script_only_on_the_map(self):
         scene = AdvScene.load(Path(__file__).resolve().parents[2] / "docs/tutorial/scene_05.json")
-        for language in ("ko", "en"):
-            with self.subTest(language=language):
-                director = TrainingDirector(scene.scripts[language], flags={"scripted_waves"})
+        cases = ((), ("rebellion_mild",), ("rebellion_severe",))
+        for language, extra in ((language, extra) for language in ("ko", "en") for extra in cases):
+            with self.subTest(language=language, flags=extra):
+                director = TrainingDirector(scene.scripts[language], flags={"scripted_waves", *extra})
                 started = []
                 for _ in range(200):
                     started += director.pop_started()
@@ -298,8 +299,9 @@ class CampaignStageTests(unittest.TestCase):
                     else:
                         director.complete(step.objective)
                 self.assertTrue(director.finished)
+                # 반항 등급이 있으면 인간형 뒤에 증원 페이즈가 붙는다.
                 self.assertEqual(started, ["arena_entry", "wave_assault", "wave_gunner", "wave_heavy",
-                                           "wave_humanoid"])
+                                           "wave_humanoid"] + ["wave_reinforce"] * bool(extra))
                 # ADV로 재생하면 웨이브 항목은 건너뛴다.
                 plain = TrainingDirector(scene.scripts[language])
                 self.assertEqual(plain.active, {})
