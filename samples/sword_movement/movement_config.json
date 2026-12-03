@@ -34,7 +34,13 @@
       "opacity": 0.28,
       "over_body": true,
       "min_degrees_per_second": 360,
-      "full_degrees_per_second": 1200
+      "full_degrees_per_second": 1200,
+      "stretch": {
+        "max_length_pixels": 90,
+        "strength": 0.85,
+        "samples": 25,
+        "warp_amount": 0.3
+      }
     },
     "direction_sample_fps": 24,
     "follow": {

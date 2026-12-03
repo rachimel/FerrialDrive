@@ -5,7 +5,7 @@ from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import asdict, replace
 from functools import lru_cache
 import json
-from math import atan2, cos, degrees, dist, floor, isfinite, radians, sin
+from math import atan2, cos, degrees, dist, floor, hypot, isfinite, radians, sin
 from pathlib import Path
 from time import perf_counter
 
@@ -2557,10 +2557,10 @@ class MovementApplication:
         direction = direction_name((cos(radians(angles[1])), sin(radians(angles[1]))))
         self.draw_movement_effects(direction)
         self.draw_arm_motion_blur(name, seconds, loop, angles, lower, held, x, y, scale, color)
-        with self.ultimate_player_filter() or nullcontext():
+        with self.ultimate_player_filter() or self.spin_stretch_filter() or nullcontext():
             self.player_mesh.paint(draws, x, y, scale, energy_color=color,
                                    rim=self.current_rim_light(), fade=self.weapon_fade())
-        self.draw_arm_motion_blur(name, seconds, loop, angles, lower, held, x, y, scale, color, over_body=True)
+            self.draw_arm_motion_blur(name, seconds, loop, angles, lower, held, x, y, scale, color, over_body=True)
         self.draw_sword_smear()
         self.draw_movement_effects(direction, foreground=True)
         self.draw_fallback_tonfa_ribbon(x, y, scale)
@@ -2599,6 +2599,8 @@ class MovementApplication:
 
         current = sampler.matrices(name, seconds, loop, *angles, lower=lower, upper_held=held).copy()
         chosen = None
+        if not over_body:
+            self.spin_blur_strength = 0.
         spin = config.get("spin_motion_blur")
         if spin and spin.get("enabled", True):
             poses, step = self.blur_samples(spin, name, seconds, loop, angles, lower, held, "회전")
@@ -2610,6 +2612,8 @@ class MovementApplication:
                 if strength > 0:
                     # 회전 중에는 몸 전체를 겹친다. 무장 표시 상태는 본 그림과 같다.
                     chosen = spin, poses, strength, self.player_mesh_groups
+                    if not over_body:
+                        self.spin_blur_strength = strength
         arm = config.get("arm_motion_blur")
         if chosen is None and arm and arm.get("enabled", True):
             poses, step = self.blur_samples(arm, name, seconds, loop, angles, lower, held, "팔")
@@ -2635,6 +2639,27 @@ class MovementApplication:
                            opacity=settings["opacity"] * strength * order / len(poses))
         finally:
             mesh.joint_positions = saved
+
+    def spin_stretch_filter(self):
+        """빠르게 도는 동안 기체를 타격 진행 반대 방향으로 끌어 늘어뜨린다. 조건이 아니면 None."""
+        settings = (self.config["upper_lower"].get("spin_motion_blur") or {}).get("stretch")
+        strength = getattr(self, "spin_blur_strength", 0.)
+        blur = getattr(self.renderer, "directional_blur", None)
+        if not settings or strength <= 0 or blur is None or not self.effect_preferences.motion_blur:
+            return None
+        direction = self.combat.strike_direction if self.combat and self.combat.active else self.controller.facing
+        dx, dy = self.projection.project(direction)
+        axis = hypot(dx, dy)
+        if axis < 1e-6:
+            return None
+        zoom = self.camera.zoom
+        length = settings["max_length_pixels"] * strength * zoom
+        left, top, width, height = self.player_world_bounds()
+        x, y = self.camera.world_to_screen((left, top))
+        # 끌려 나간 꼬리가 잘리지 않도록 끄는 길이만큼 영역을 넓힌다.
+        bounds = Rect(x - length, y - length, width * zoom + 2 * length, height * zoom + 2 * length)
+        return blur(bounds, (-dx / axis * length, -dy / axis * length), settings["strength"], settings["samples"],
+                    forward_bias=1, warp_amount=settings.get("warp_amount", 0))
 
     def draw_sword_smear(self):
         """이번 프레임과 직전 프레임에 칼날이 쓸고 간 면을 밝은 덩어리로 몸 위에 그린다."""
