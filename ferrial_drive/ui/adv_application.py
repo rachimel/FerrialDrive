@@ -131,6 +131,7 @@ class AdvApplication:
         self.voices = {}
         self.comm_speakers = frozenset()
         self._radio_opened = False
+        self._radio_wait_seconds = 0.0
         self.running = True
         self.playback = None
         self.options = AdvSkipOptions()
@@ -190,6 +191,8 @@ class AdvApplication:
             if self.beep is not None:
                 try:
                     self.voices = load_adv_voices(VOICE_CONFIG_PATH)
+                    for voice in set(self.voices.values()):
+                        voice.warm(ADV_TEXT_SPEEDS[DEFAULT_ADV_TEXT_SPEED], self.voice_gain)
                     portrait = json.loads(PORTRAIT_CONFIG_PATH.read_text(encoding="utf-8"))
                     self.comm_speakers = frozenset(portrait["comm_speakers"])
                 except (OSError, ValueError, KeyError):
@@ -469,6 +472,7 @@ class AdvApplication:
             self.title_card.finish_typing()
         self.advance_hint_seconds = 0.0
         self._radio_opened = False
+        self._radio_wait_seconds = 0.0
         self._show_portrait()
 
     @property
@@ -534,6 +538,8 @@ class AdvApplication:
             return self.visible_characters >= end
         if self.visible_characters >= end:
             return True
+        if self._radio_hold(beat, delta_seconds):
+            return False
         first = int(self.visible_characters)
         speed = ADV_TEXT_SPEEDS[self.text_speed]
         self.visible_characters = min(end, self.visible_characters + delta_seconds * speed) if speed else end
@@ -554,14 +560,36 @@ class AdvApplication:
             self._show_notice("비프 재생 실패", "Could not play the dialogue beep")
         return False
 
-    def _play_voice(self, voice, beat, first, last, speed):
-        """새로 나타난 글자의 음절을 넣는다. 통신 대사는 무전 음색과 송신 시작·끝 소리를 붙인다."""
+    def _radio_line(self, beat):
+        return self.comm_portrait or beat.speaker in self.comm_speakers
+
+    def _radio_hold(self, beat, delta_seconds):
+        """통신 대사는 송신 시작음(치익)을 먼저 내고, 그 소리가 끝날 때까지 글자를 멈춘다."""
+        if self._radio_wait_seconds > 0:
+            self._radio_wait_seconds -= delta_seconds
+            return self._radio_wait_seconds > 0
+        speed = ADV_TEXT_SPEEDS[self.text_speed]
+        voice = self.voices.get(beat.speaker)
+        if (self._radio_opened or self.visible_characters > 0 or not speed or self.beep is None
+                or voice is None or beat.kind != "dialogue" or not self._radio_line(beat)):
+            return False
         voice.configure(speed, self.voice_gain)
-        radio = self.comm_portrait or beat.speaker in self.comm_speakers
-        buffers = voice.line_buffers(beat.text, first, last, radio=radio)
-        if radio and buffers and not self._radio_opened:
-            self._radio_opened = True
+        self._radio_opened = True
+        try:
             self.beep.queue((voice.radio_cue(closing=False),))
+        except OSError:
+            self.beep.close()
+            self.beep = None
+            self._show_notice("비프 재생 실패", "Could not play the dialogue beep")
+            return False
+        self._radio_wait_seconds = voice.radio.open_seconds
+        return True
+
+    def _play_voice(self, voice, beat, first, last, speed):
+        """새로 나타난 글자의 음절을 넣는다. 통신 대사는 무전 음색과 송신 끝 소리를 붙인다."""
+        voice.configure(speed, self.voice_gain)
+        radio = self._radio_line(beat)
+        buffers = voice.line_buffers(beat.text, first, last, radio=radio)
         # 글자보다 소리가 밀리면 음절을 건너뛴다. 음절 길이는 글자 간격에 맞춘다.
         self.beep.queue(buffers, max_backlog_seconds=voice.seconds)
         if radio and self._radio_opened and last >= len(beat.text):

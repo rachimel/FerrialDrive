@@ -6,7 +6,7 @@
 
 import json
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -22,8 +22,10 @@ VOWEL_FORMANTS_HZ = {
 }
 FORMANT_BANDWIDTHS_HZ = (90, 120, 180)
 HARMONIC_LIMIT_HZ = 4_200
-PITCH_GLIDE_RATIO = 0.04  # 음절 안에서 끝으로 갈수록 내리는 음높이 비율
-ATTACK_SECONDS = 0.004
+PITCH_GLIDE_RATIO = 0.03  # 음절 안에서 끝으로 갈수록 내리는 음높이 비율
+ATTACK_SECONDS = 0.005
+NEUTRAL_FORMANTS_HZ = (500, 1500, 2500)  # 자음에서 모음으로 넘어가기 전의 중립 공명
+VIBRATO_HZ = 5.3
 
 HANGUL_FIRST, HANGUL_LAST = 0xAC00, 0xD7A3
 # 중성 21자: ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ
@@ -51,6 +53,16 @@ class VoiceProfile:
     release_ratio: float = 0.45  # 음절 뒤쪽에서 줄어드는 구간의 비율
     lofi_hold: int = 1  # 같은 값을 유지할 샘플 수. 1이면 끈다.
     lofi_bits: int = 16  # 진폭 양자화 비트. 16이면 끈다.
+    spectral_tilt: float = 1.0  # k번째 배음 크기를 1/k^tilt로 줄인다. 클수록 부드럽다.
+    pitch_wobble: float = 0.0  # 비브라토·흔들림의 음높이 비율
+    breath: float = 0.0  # 숨소리 잡음의 상대 크기
+    transition_seconds: float = 0.0  # 중립 공명에서 모음 공명으로 옮겨 가는 시간
+    question_rise: float = 1.0  # 물음표·느낌표 바로 앞 음절의 음높이 배율
+    blip_vowel: str = ""  # 지정하면 모든 글자가 이 모음 하나로 나는 단일 블립(언더테일식)이 된다.
+    blip_every: int = 1  # 소리 나는 글자 N개마다 한 번 울린다.
+    ensemble_count: int = 1  # 음높이·공명을 조금씩 벌린 사본 수. 1이면 겹치지 않는다.
+    ensemble_pitch_spread: float = 0.0  # 사본 음높이를 ±이 비율까지 고르게 벌린다.
+    ensemble_formant_spread: float = 0.0  # 사본 공명을 ±이 비율까지 고르게 벌린다.
 
 
 @dataclass(frozen=True)
@@ -75,10 +87,20 @@ def load_voice_profiles(path):
                                float(row.get("formant_scale", 1.0)), (low, high),
                                float(row["consonant_seconds"]), float(row["peak"]),
                                float(row.get("release_ratio", 0.45)), int(row.get("lofi_hold", 1)),
-                               int(row.get("lofi_bits", 16)))
+                               int(row.get("lofi_bits", 16)), float(row.get("spectral_tilt", 1.0)),
+                               float(row.get("pitch_wobble", 0.0)), float(row.get("breath", 0.0)),
+                               float(row.get("transition_seconds", 0.0)), float(row.get("question_rise", 1.0)),
+                               str(row.get("blip_vowel", "")), int(row.get("blip_every", 1)),
+                               int(row.get("ensemble_count", 1)), float(row.get("ensemble_pitch_spread", 0.0)),
+                               float(row.get("ensemble_formant_spread", 0.0)))
         if not (steps and 0 < low <= high and profile.pitch_hz > 0 and 0 < profile.peak <= 1
                 and 0 <= profile.consonant_seconds < low and 0 < profile.release_ratio <= 1
-                and profile.lofi_hold >= 1 and 2 <= profile.lofi_bits <= 16):
+                and profile.lofi_hold >= 1 and 2 <= profile.lofi_bits <= 16 and profile.spectral_tilt >= 0
+                and 0 <= profile.pitch_wobble < 0.2 and 0 <= profile.breath <= 1
+                and profile.transition_seconds >= 0 and profile.question_rise > 0
+                and (not profile.blip_vowel or profile.blip_vowel in VOWEL_FORMANTS_HZ)
+                and profile.blip_every >= 1 and profile.ensemble_count >= 1
+                and 0 <= profile.ensemble_pitch_spread < 0.5 and 0 <= profile.ensemble_formant_spread < 0.5):
             raise ValueError(f"음성 설정 '{name}'의 값이 범위를 벗어났다.")
         for speaker in profile.speakers:
             if speaker in by_speaker:
@@ -95,7 +117,10 @@ def load_voice_profiles(path):
 
 
 def syllable_at(text, index, step_count):
-    """`text[index]`의 (모음, 자음 잡음 여부, 음높이 단계) 또는 소리 없는 글자면 None."""
+    """`text[index]`의 (모음, 자음 잡음 여부, 음높이 단계) 또는 소리 없는 글자면 None.
+
+    음높이 단계는 0..step_count-1이 문장 안 위치(앞→끝)이고, step_count는 물음표·느낌표 앞 상승이다.
+    """
     char = text[index]
     code = ord(char)
     if HANGUL_FIRST <= code <= HANGUL_LAST:
@@ -124,13 +149,20 @@ def _neighbor_vowel(text, index):
 
 
 def _pitch_step(text, index, step_count):
-    """글자 코드로 단계를 고르되, 문장 부호 바로 앞 음절은 억양에 맞춰 올리거나 내린다."""
+    """문장 안 위치로 단계를 고른다. 끝으로 갈수록 내려가고, 물음표·느낌표 바로 앞은 올린다."""
     following = next((char for char in text[index + 1:] if not char.isspace()), "")
     if following in RISING_MARKS:
-        return step_count - 1
-    if following in FALLING_MARKS:
-        return 0
-    return ord(text[index]) % step_count
+        return step_count
+    marks = RISING_MARKS | FALLING_MARKS
+    start = max((cursor for cursor in range(index) if text[cursor] in marks), default=-1) + 1
+    while start < index and text[start].isspace():
+        start += 1
+    end = next((cursor for cursor in range(index + 1, len(text)) if text[cursor] in marks), len(text))
+    return min(step_count - 1, (index - start) * step_count // max(1, end - start))
+
+
+def pitch_ratio(profile, pitch_step):
+    return profile.question_rise if pitch_step >= len(profile.pitch_steps) else profile.pitch_steps[pitch_step]
 
 
 def _seed(*parts):
@@ -162,32 +194,72 @@ def _radio_color(samples, radio, seed):
     return np.tanh(radio.drive * shaped) / np.tanh(radio.drive)
 
 
+def _resonance(freqs, formants_hz, scale):
+    """직렬 2극 공명기의 크기 응답. 직류 이득은 1이고 각 포먼트에서 F/B배로 솟는다."""
+    envelope = np.ones_like(freqs, dtype=float)
+    for formant, width in zip(formants_hz, FORMANT_BANDWIDTHS_HZ):
+        formant *= scale
+        envelope *= formant ** 2 / np.sqrt((formant ** 2 - freqs ** 2) ** 2 + (freqs * width) ** 2)
+    return envelope
+
+
 def synthesize_syllable(profile, vowel, noisy, pitch_step, seconds):
-    """최대치 1의 float64 음절 하나. 배음마다 성도 공명 크기를 곱하는 가산 합성이다."""
+    """최대치 1의 float64 음절 하나. `ensemble_count`가 2 이상이면 음높이·공명을 벌린 사본을 겹친다."""
+    count = profile.ensemble_count
+    if count == 1:
+        return _lofi(_voice_layer(profile, vowel, noisy, pitch_step, seconds), profile)
+    total = 0
+    for copy in range(count):
+        offset = copy / (count - 1) * 2 - 1  # -1..1 고르게
+        layer = replace(profile, pitch_hz=profile.pitch_hz * (1 + profile.ensemble_pitch_spread * offset),
+                        formant_scale=profile.formant_scale * (1 + profile.ensemble_formant_spread * offset))
+        total = total + _voice_layer(layer, vowel, noisy, pitch_step, seconds)
+    return _lofi(_normalize(total), profile)
+
+
+def _voice_layer(profile, vowel, noisy, pitch_step, seconds):
+    """최대치 1의 float64 음절 한 겹. 배음마다 성도 공명 크기를 곱하는 가산 합성이다."""
     count = max(1, round(VOICE_SAMPLE_RATE_HZ * seconds))
+    rng = np.random.default_rng(_seed(profile.name, vowel, noisy, pitch_step, count))
+    time = np.arange(count) / VOICE_SAMPLE_RATE_HZ
     position = np.arange(count) / count
-    f0_hz = profile.pitch_hz * profile.pitch_steps[pitch_step]
-    phase = np.cumsum(2 * np.pi * f0_hz * (1 - PITCH_GLIDE_RATIO * position) / VOICE_SAMPLE_RATE_HZ)
+    f0_hz = profile.pitch_hz * pitch_ratio(profile, pitch_step)
+    # 비브라토와 느린 흔들림. 위상은 음절마다 달라 같은 모음도 기계처럼 반복되지 않는다.
+    drift = np.interp(position, np.linspace(0, 1, 4), rng.uniform(-1, 1, 4))
+    wobble = profile.pitch_wobble * (np.sin(2 * np.pi * VIBRATO_HZ * time + rng.uniform(0, 2 * np.pi)) + drift) / 2
+    phase = np.cumsum(2 * np.pi * f0_hz * (1 - PITCH_GLIDE_RATIO * position) * (1 + wobble) / VOICE_SAMPLE_RATE_HZ)
     harmonics = np.arange(1, max(2, int(HARMONIC_LIMIT_HZ / f0_hz)) + 1)
     freqs = harmonics * f0_hz
-    # 직렬 2극 공명기의 크기 응답. 직류 이득은 1이고 각 포먼트에서 F/B배로 솟는다.
-    envelope = np.ones_like(freqs)
-    for formant, width in zip(VOWEL_FORMANTS_HZ[vowel], FORMANT_BANDWIDTHS_HZ):
-        formant *= profile.formant_scale
-        envelope *= formant ** 2 / np.sqrt((formant ** 2 - freqs ** 2) ** 2 + (freqs * width) ** 2)
-    voiced = ((envelope / harmonics)[:, None] * np.sin(harmonics[:, None] * phase[None, :])).sum(axis=0)
+    target = _resonance(freqs, VOWEL_FORMANTS_HZ[vowel], profile.formant_scale)
+    source = harmonics ** -profile.spectral_tilt
+    transition_count = round(VOICE_SAMPLE_RATE_HZ * profile.transition_seconds)
+    if transition_count:
+        # 자음 위치의 중립 공명에서 모음 공명으로 미끄러진다.
+        start = _resonance(freqs, NEUTRAL_FORMANTS_HZ, profile.formant_scale)
+        blend = np.clip(np.arange(count) / transition_count, 0, 1)
+        amplitudes = (start[:, None] * (1 - blend) + target[:, None] * blend) * source[:, None]
+    else:
+        amplitudes = (target * source)[:, None]
+    offsets = rng.uniform(0, 2 * np.pi, len(harmonics))
+    voiced = _normalize((amplitudes * np.sin(harmonics[:, None] * phase[None, :] + offsets[:, None])).sum(axis=0))
+    if profile.breath:
+        spectrum = np.fft.rfft(rng.standard_normal(count))
+        bins = np.fft.rfftfreq(count, 1 / VOICE_SAMPLE_RATE_HZ)
+        aspiration = _normalize(np.fft.irfft(spectrum * _resonance(bins, VOWEL_FORMANTS_HZ[vowel],
+                                                                    profile.formant_scale), count))
+        voiced = voiced + profile.breath * aspiration
     noise_count = min(count - 1, round(VOICE_SAMPLE_RATE_HZ * profile.consonant_seconds)) if noisy else 0
     attack_count = max(1, round(VOICE_SAMPLE_RATE_HZ * ATTACK_SECONDS))
     release_count = max(1, round(count * profile.release_ratio))
     index = np.arange(count)
-    gate = (np.clip((index - noise_count // 2) / attack_count, 0, 1)
-            * np.clip((count - 1 - index) / release_count, 0, 1) ** 1.5)
+    rise = np.clip((index - noise_count // 2) / attack_count, 0, 1)
+    fall = np.clip((count - 1 - index) / release_count, 0, 1)
+    gate = np.sin(rise * np.pi / 2) ** 2 * np.sin(fall * np.pi / 2) ** 2
     samples = _normalize(voiced) * gate
     if noise_count:
-        rng = np.random.default_rng(_seed(profile.name, vowel, pitch_step, count))
         burst = np.diff(rng.standard_normal(noise_count + 1))
         samples[:noise_count] += 0.35 * burst * np.exp(-np.arange(noise_count) / (noise_count / 3))
-    return _lofi(_normalize(samples), profile)
+    return _normalize(samples)
 
 
 def _lofi(samples, profile):
@@ -202,16 +274,21 @@ def _lofi(samples, profile):
 
 
 def synthesize_radio_cue(radio, closing):
-    """송신 시작(짧은 클릭+잡음)과 끝(잡음 꼬리+클릭). 최대치 1."""
+    """송신 시작(클릭+밝은 스퀠치 '치익')과 끝(잡음 꼬리+클릭). 최대치 1."""
     seconds = radio.close_seconds if closing else radio.open_seconds
     count = max(2, round(VOICE_SAMPLE_RATE_HZ * seconds))
     rng = np.random.default_rng(_seed("radio", closing, count))
     time = np.arange(count) / VOICE_SAMPLE_RATE_HZ
     if closing:
         burst = np.clip(time / 0.006, 0, 1) * np.exp(-time / (seconds * 0.45))
+        noise = rng.standard_normal(count)
     else:
-        burst = np.exp(-time / (seconds * 0.3))
-    samples = rng.standard_normal(count) * burst * 0.5
+        # 치익: 빠르게 솟아 잠깐 유지한 뒤 잦아든다. 차분해 고역을 강조한다.
+        hold_seconds = seconds * 0.35
+        burst = np.clip(time / 0.004, 0, 1) * np.where(
+            time < hold_seconds, 1.0, np.exp(-(time - hold_seconds) / (seconds * 0.25)))
+        noise = np.diff(rng.standard_normal(count + 1))
+    samples = noise * burst * 0.5
     click_count = min(count, round(VOICE_SAMPLE_RATE_HZ * 0.0015))
     click = np.linspace(1, -0.6, click_count)
     if closing:
@@ -247,14 +324,31 @@ class AdvVoice:
             self._cache.clear()
 
     def line_buffers(self, text, first, last, *, radio=False):
-        """`text[first:last]`에서 소리 나는 글자마다 PCM 하나."""
+        """`text[first:last]`에서 울릴 글자마다 PCM 하나. `blip_every`가 N이면 소리 나는 글자 N개에 하나다."""
         steps = len(self.profile.pitch_steps)
+        blip = self.profile.blip_vowel
+        every = self.profile.blip_every
+        # 대사 처음부터 센 소리 나는 글자 순번으로 N개마다 울린다. 글자가 나뉘어 들어와도 같은 글자에서 울린다.
+        voiced = sum(syllable_at(text, index, steps) is not None for index in range(first)) if every > 1 else 0
         buffers = []
         for index in range(first, last):
             syllable = syllable_at(text, index, steps)
-            if syllable is not None:
-                buffers.append(self._syllable(*syllable, radio))
+            if syllable is None:
+                continue
+            voiced += 1
+            if (voiced - 1) % every == 0:
+                # 단일 블립은 소리 나는 글자인지만 보고 같은 음을 쓴다.
+                buffers.append(self._syllable(blip, False, 0, radio) if blip else self._syllable(*syllable, radio))
         return buffers
+
+    def warm(self, chars_per_second, gain):
+        """단일 블립과 송신음을 미리 만들어 첫 대사에서 프레임이 끊기지 않게 한다. 음절 모드는 미리 만들지 않는다."""
+        self.configure(chars_per_second, gain)
+        if self.profile.blip_vowel:
+            for radio in (False, True):
+                self._syllable(self.profile.blip_vowel, False, 0, radio)
+        self.radio_cue(False)
+        self.radio_cue(True)
 
     def radio_cue(self, closing):
         key = ("cue", closing)
