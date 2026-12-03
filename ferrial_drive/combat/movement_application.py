@@ -5,7 +5,7 @@ from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import asdict, replace
 from functools import lru_cache
 import json
-from math import atan2, cos, degrees, floor, isfinite, radians, sin
+from math import atan2, cos, degrees, dist, floor, isfinite, radians, sin
 from pathlib import Path
 from time import perf_counter
 
@@ -2505,6 +2505,7 @@ class MovementApplication:
             mesh.shadowed = None
         direction = direction_name((cos(radians(angles[1])), sin(radians(angles[1]))))
         self.draw_movement_effects(direction)
+        self.draw_arm_motion_blur(name, seconds, loop, angles, lower, held, x, y, scale, color)
         with self.ultimate_player_filter() or nullcontext():
             self.player_mesh.paint(draws, x, y, scale, energy_color=color,
                                    rim=self.current_rim_light(), fade=self.weapon_fade())
@@ -2514,6 +2515,45 @@ class MovementApplication:
             self.trace[-1].update(player_mesh_motion=name, part_lighting="mesh", part_seconds=seconds,
                                   part_angles_degrees=angles)
         return angles[0]
+
+    def draw_arm_motion_blur(self, name, seconds, loop, angles, lower, held, x, y, scale, color):
+        """휘두르는 팔과 검만 직전 셔터 구간의 자세로 겹쳐 그린다. 몸체 위에 덮이도록 먼저 그린다."""
+        settings = self.config["upper_lower"].get("arm_motion_blur")
+        sampler, mesh = self.pose_sampler, self.player_mesh
+        if (not settings or not settings.get("enabled", True) or sampler is None or mesh is None
+                or not self.effect_preferences.motion_blur or not sampler.has_motion(name)):
+            return
+        count, shutter = settings["samples"], settings["shutter_seconds"]
+        if type(count) is not int or count < 1 or not shutter > 0:
+            raise ValueError("팔 모션 블러는 1 이상의 정수 표본과 양수 셔터 시간이 필요하다.")
+        hand = sampler.skeleton.indices["hand_r"]
+        current = sampler.matrices(name, seconds, loop, *angles, lower=lower, upper_held=held)[hand, :3, 3].copy()
+        poses = []
+        for index in range(1, count + 1):
+            moment = seconds - shutter * index / count
+            if moment < 0 and not loop:
+                break
+            poses.append(sampler.matrices(name, moment, loop, *angles, lower=lower, upper_held=held).copy())
+        if not poses:
+            return
+        speed = dist(current.tolist(), poses[0][hand, :3, 3].tolist()) / (shutter / count)
+        low, high = settings["min_hand_speed_mps"], settings["full_hand_speed_mps"]
+        strength = min(1., max(0., (speed - low) / (high - low)))
+        if strength <= 0:
+            return
+        from ferrial_drive.rendering.pico_runtime_mesh import VISIBILITY_GROUPS
+
+        visible = {group: group in ("arm_r", "arm_l", "sword") for group in VISIBILITY_GROUPS}
+        saved = mesh.joint_positions
+        try:
+            # 오래된 자세부터 옅게 그려 현재 자세 쪽으로 진해지게 한다.
+            for order, matrices in enumerate(reversed(poses), start=1):
+                draws = mesh.body(name, seconds, loop, angles, lower=lower, upper_held=held,
+                                  group_visibility=visible, matrices=matrices)
+                mesh.paint(draws, x, y, scale, energy_color=color,
+                           opacity=settings["opacity"] * strength * order / len(poses))
+        finally:
+            mesh.joint_positions = saved
 
     def draw_sword_motion_effects(self):
         if not self.effect_preferences.sword_trail:

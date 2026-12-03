@@ -19,6 +19,14 @@
     "runtime_mesh": "../../data/runtime/player_mesh/r01/catalog.json",
     "mesh_gameplay": "../../data/runtime/player_mesh/gameplay_r02",
     "pose_dynamics": "pose_dynamics.json",
+    "arm_motion_blur": {
+      "enabled": true,
+      "samples": 4,
+      "shutter_seconds": 0.035,
+      "opacity": 0.4,
+      "min_hand_speed_mps": 8,
+      "full_hand_speed_mps": 30
+    },
     "direction_sample_fps": 24,
     "follow": {
       "upper_response_seconds": 0.12,

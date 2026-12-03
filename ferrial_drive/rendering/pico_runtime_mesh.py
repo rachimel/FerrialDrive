@@ -162,8 +162,21 @@ void main() { outColor=groundShadow(texel); }
 QUALITY_SIZE = {"low": 256, "medium": 256, "high": 512}
 SHADOW_SIZE = {"low": 192, "medium": 320, "high": 512}
 VISIBILITY_GROUPS = {name: 1 << index for index, name in enumerate(
-    ("sword", "gun", "scabbard", "akimbo", "back_weapon", "old_back_mount"))}
+    ("sword", "gun", "scabbard", "akimbo", "back_weapon", "old_back_mount", "arm_r", "arm_l", "body"))}
 BODY_GROUP_BONES = {"weapon_sword": "sword", "weapon_gun": "gun", "scabbard": "scabbard", "subarm": "old_back_mount"}
+# 팔 모션 블러가 팔만 따로 그릴 수 있게 상완·하완·손·손가락을 묶는다. 나머지 플레이어 본은 body다.
+ARM_GROUP_PREFIXES = {"arm_r": ("arm_upper_r", "arm_lower_r", "hand_r", "finger_"),
+                      "arm_l": ("arm_upper_l", "arm_lower_l", "hand_l", "finger_")}
+
+
+def player_bone_group(bone):
+    if bone in BODY_GROUP_BONES:
+        return BODY_GROUP_BONES[bone]
+    for group, prefixes in ARM_GROUP_PREFIXES.items():
+        side = group[-2:]
+        if bone.endswith(side) and bone.startswith(prefixes):
+            return group
+    return "body"
 ATTRIBUTES = ("POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0")
 VERTEX_LAYOUT = (
     ("position", "<f4", 3, gl.GL_FLOAT),
@@ -253,11 +266,10 @@ def _geometry(asset, materials, skeleton, group):
     mesh, = asset.data["meshes"]
     vertices, indices = [], []
     base = 0
-    labels = np.zeros(len(skeleton.indices), dtype=np.uint8)
+    labels = np.zeros(len(skeleton.indices), dtype=np.uint16)
     if group == "player":
-        for bone, name in BODY_GROUP_BONES.items():
-            if bone in skeleton.indices:
-                labels[skeleton.indices[bone]] = VISIBILITY_GROUPS[name]
+        for bone, index in skeleton.indices.items():
+            labels[index] = VISIBILITY_GROUPS[player_bone_group(bone)]
     else:
         labels.fill(VISIBILITY_GROUPS.get("back_weapon" if group == "back" else group, 0))
     for primitive in mesh["primitives"]:
