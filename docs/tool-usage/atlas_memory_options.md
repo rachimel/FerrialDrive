@@ -35,7 +35,7 @@ python automate/run.py atlas-compact verify --manifest 새_기본아틀라스_�
 높음·보통·낮음 품질 폴더의 Material·Coat 타일을 각 축 50%로 박스 필터링한다. 홀수 크기는 올림한다. 색상·노멀/에너지·벡터·깊이 페이지는 원본을 참조한다. 이 변환은 반사 특성의 공간 해상도를 낮춘다.
 
 ```text
-python automate/run.py part-surface-downsample --profiles data/runtime/part_motion/player_pbr_24/profiles --output data/runtime/part_motion/player_pbr_24/profiles/material_coat_half_r01
+python automate/run.py part-surface-downsample --profiles <품질 폴더가 든 profiles 경로> --output <profiles 경로>/material_coat_half_r01
 ```
 
 Python에 NumPy와 Pillow가 필요하다. 출력에는 품질별 카탈로그와 재질·코팅 페이지, 변환한 채널의 GPU 논리 크기와 디스크 크기를 담은 `statistics.json`이 포함된다.
