@@ -545,7 +545,8 @@ class MovementApplication:
         renderer = PicoRuntimeMesh(self.pico, source, self.mesh_data.path("lighting.json"),
                                    self.mesh_data.projection, settings.texture_quality, self.timings,
                                    texture_size=self.mesh_texture_size, upscale_aa=settings.upscale_aa,
-                                   bicubic_upscale=self.world_smaa is not None)
+                                   bicubic_upscale=self.world_smaa is not None,
+                                   render_scale=config.get("mesh_render_scale", 1.0))
         required = self.required_part_motions() | self.mesh_data.combat_motions.keys()
         missing = sorted(name for name in required if not renderer.has_body_motion(name))
         if missing:

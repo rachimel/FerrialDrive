@@ -5,7 +5,7 @@ import ctypes as ct
 from dataclasses import dataclass
 import hashlib
 import json
-from math import ceil
+from math import ceil, isfinite
 from pathlib import Path
 
 import numpy as np
@@ -375,7 +375,8 @@ class RuntimeMeshPose:
 
 class PicoRuntimeMesh:
     def __init__(self, pico, catalog, lighting, projection, quality, timings, *, texture_size=None, upscale_aa="off",
-                 enemy=False, bicubic_upscale=False):
+                 enemy=False, bicubic_upscale=False, render_scale=1.0):
+        """render_scale은 화면 크기를 유지한 채 자세를 그리는 대상 해상도만 키운다. 1이면 카탈로그 크기다."""
         self.pico = pico
         self.timings = timings
         self.mesh_scope = "enemy.mesh" if enemy else "player.mesh"
@@ -412,10 +413,15 @@ class PicoRuntimeMesh:
         right = (-self.forward[1], self.forward[0], 0)
         self.right = right / np.linalg.norm(right)
         self.up = np.cross(self.forward, self.right)
-        self.pixel_scale = data["pixel_scale"]
-        self.pixels_per_meter = data["size"][0] * 100 / camera["width_cm"]
-        self.size = tuple(data["size"])
-        self.pivot = tuple(data["pivot_top_left"])
+        if not isfinite(render_scale) or not 1 <= render_scale <= 4:
+            raise ValueError("메시 렌더 배율은 1 이상 4 이하다.")
+        # 정수 크기로 맞춘 실제 배율로 미터당 픽셀·기준점을 함께 키우고 화면 확대는 그만큼 줄인다.
+        self.size = tuple(round(value * render_scale) for value in data["size"])
+        render_scale = self.size[0] / data["size"][0]
+        self.render_scale = render_scale
+        self.pixel_scale = data["pixel_scale"] / render_scale
+        self.pixels_per_meter = self.size[0] * 100 / camera["width_cm"]
+        self.pivot = tuple(value * render_scale for value in data["pivot_top_left"])
         cm_per_pixel = 100 / self.pixels_per_meter
         right = self.right * cm_per_pixel
         down = -self.up * cm_per_pixel

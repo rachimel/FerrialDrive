@@ -19,6 +19,7 @@
     "runtime_mesh": "../../data/runtime/player_mesh/r01/catalog.json",
     "mesh_gameplay": "../../data/runtime/player_mesh/gameplay_r02",
     "pose_dynamics": "pose_dynamics.json",
+    "mesh_render_scale": 1.5,
     "arm_motion_blur": {
       "enabled": true,
       "samples": 6,
