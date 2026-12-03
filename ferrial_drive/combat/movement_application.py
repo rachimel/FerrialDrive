@@ -2560,6 +2560,7 @@ class MovementApplication:
         with self.ultimate_player_filter() or nullcontext():
             self.player_mesh.paint(draws, x, y, scale, energy_color=color,
                                    rim=self.current_rim_light(), fade=self.weapon_fade())
+        self.draw_arm_motion_blur(name, seconds, loop, angles, lower, held, x, y, scale, color, over_body=True)
         self.draw_sword_smear()
         self.draw_movement_effects(direction, foreground=True)
         self.draw_fallback_tonfa_ribbon(x, y, scale)
@@ -2568,40 +2569,68 @@ class MovementApplication:
                                   part_angles_degrees=angles)
         return angles[0]
 
-    def draw_arm_motion_blur(self, name, seconds, loop, angles, lower, held, x, y, scale, color):
-        """휘두르는 팔과 검만 직전 셔터 구간의 자세로 겹쳐 그린다. 몸체 위에 덮이도록 먼저 그린다."""
-        settings = self.config["upper_lower"].get("arm_motion_blur")
-        sampler, mesh = self.pose_sampler, self.player_mesh
-        if (not settings or not settings.get("enabled", True) or sampler is None or mesh is None
-                or not self.effect_preferences.motion_blur or not sampler.has_motion(name)):
-            return
+    def blur_samples(self, settings, name, seconds, loop, angles, lower, held, label):
+        """셔터 구간 안의 직전 자세들을 최근 것부터 돌려준다."""
         count, shutter = settings["samples"], settings["shutter_seconds"]
         if type(count) is not int or count < 1 or not shutter > 0:
-            raise ValueError("팔 모션 블러는 1 이상의 정수 표본과 양수 셔터 시간이 필요하다.")
-        hand = sampler.skeleton.indices["hand_r"]
-        current = sampler.matrices(name, seconds, loop, *angles, lower=lower, upper_held=held)[hand, :3, 3].copy()
+            raise ValueError(f"{label} 모션 블러는 1 이상의 정수 표본과 양수 셔터 시간이 필요하다.")
         poses = []
         for index in range(1, count + 1):
             moment = seconds - shutter * index / count
             if moment < 0 and not loop:
                 break
-            poses.append(sampler.matrices(name, moment, loop, *angles, lower=lower, upper_held=held).copy())
-        if not poses:
-            return
-        speed = dist(current.tolist(), poses[0][hand, :3, 3].tolist()) / (shutter / count)
-        low, high = settings["min_hand_speed_mps"], settings["full_hand_speed_mps"]
-        strength = min(1., max(0., (speed - low) / (high - low)))
-        if strength <= 0:
+            poses.append(self.pose_sampler.matrices(name, moment, loop, *angles, lower=lower, upper_held=held).copy())
+        return poses, shutter / count
+
+    @staticmethod
+    def blur_strength(value, low, high):
+        return min(1., max(0., (value - low) / (high - low)))
+
+    def draw_arm_motion_blur(self, name, seconds, loop, angles, lower, held, x, y, scale, color, *, over_body=False):
+        """직전 셔터 구간의 자세를 겹쳐 그린다. 몸이 빠르게 돌면 전신, 아니면 휘두르는 팔과 검만 그린다.
+
+        설정의 over_body가 참인 블러는 몸 위(over_body=True 호출)에, 아니면 몸 아래에 그린다."""
+        config = self.config["upper_lower"]
+        sampler, mesh = self.pose_sampler, self.player_mesh
+        if (sampler is None or mesh is None or not self.effect_preferences.motion_blur
+                or not sampler.has_motion(name)):
             return
         from ferrial_drive.rendering.pico_runtime_mesh import VISIBILITY_GROUPS
 
-        visible = {group: group in ("arm_r", "arm_l", "sword") for group in VISIBILITY_GROUPS}
+        current = sampler.matrices(name, seconds, loop, *angles, lower=lower, upper_held=held).copy()
+        chosen = None
+        spin = config.get("spin_motion_blur")
+        if spin and spin.get("enabled", True):
+            poses, step = self.blur_samples(spin, name, seconds, loop, angles, lower, held, "회전")
+            if poses:
+                pelvis = sampler.skeleton.indices["pelvis"]
+                yaw = lambda m: degrees(atan2(m[pelvis, 2, 0], m[pelvis, 0, 0]))
+                turn = abs((yaw(current) - yaw(poses[0]) + 180) % 360 - 180) / step
+                strength = self.blur_strength(turn, spin["min_degrees_per_second"], spin["full_degrees_per_second"])
+                if strength > 0:
+                    # 회전 중에는 몸 전체를 겹친다. 무장 표시 상태는 본 그림과 같다.
+                    chosen = spin, poses, strength, self.player_mesh_groups
+        arm = config.get("arm_motion_blur")
+        if chosen is None and arm and arm.get("enabled", True):
+            poses, step = self.blur_samples(arm, name, seconds, loop, angles, lower, held, "팔")
+            if poses:
+                hand = sampler.skeleton.indices["hand_r"]
+                speed = dist(current[hand, :3, 3].tolist(), poses[0][hand, :3, 3].tolist()) / step
+                strength = self.blur_strength(speed, arm["min_hand_speed_mps"], arm["full_hand_speed_mps"])
+                if strength > 0:
+                    chosen = arm, poses, strength, {group: group in ("arm_r", "arm_l", "sword") for group in VISIBILITY_GROUPS}
+        if chosen is None:
+            return
+        settings, poses, strength, visible = chosen
+        if bool(settings.get("over_body", False)) != over_body:
+            return
+        back = self.swap_actions.back.phase if self.swap_actions else None
         saved = mesh.joint_positions
         try:
             # 오래된 자세부터 옅게 그려 현재 자세 쪽으로 진해지게 한다.
             for order, matrices in enumerate(reversed(poses), start=1):
-                draws = mesh.body(name, seconds, loop, angles, lower=lower, upper_held=held,
-                                  group_visibility=visible, matrices=matrices)
+                draws = mesh.body(name, seconds, loop, angles, lower=lower, upper_held=held, back=back,
+                                  second_loadout=self.second_loadout, group_visibility=visible, matrices=matrices)
                 mesh.paint(draws, x, y, scale, energy_color=color,
                            opacity=settings["opacity"] * strength * order / len(poses))
         finally:

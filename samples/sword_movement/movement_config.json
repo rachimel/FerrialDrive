@@ -21,11 +21,20 @@
     "pose_dynamics": "pose_dynamics.json",
     "arm_motion_blur": {
       "enabled": true,
-      "samples": 4,
-      "shutter_seconds": 0.035,
+      "samples": 6,
+      "shutter_seconds": 0.07,
       "opacity": 0.4,
       "min_hand_speed_mps": 8,
       "full_hand_speed_mps": 30
+    },
+    "spin_motion_blur": {
+      "enabled": true,
+      "samples": 10,
+      "shutter_seconds": 0.1,
+      "opacity": 0.28,
+      "over_body": true,
+      "min_degrees_per_second": 360,
+      "full_degrees_per_second": 1200
     },
     "direction_sample_fps": 24,
     "follow": {
