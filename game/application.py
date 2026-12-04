@@ -61,7 +61,7 @@ BRIEF_SKIP_INTERVAL_SECONDS = 0.1
 # 맵 훈련에서 단계별로 드러내는 HUD 부분. 필살기와 로드아웃 전환 표시는 훈련 내내 숨긴다.
 TRAINING_UNLOCK_PARTS = {
     "core": {"resources"},
-    "ranged": {"weapons", "ranged_card", "targets", "counters", "damage", "cursor"},
+    "ranged": {"weapons", "ranged_card", "targets", "counters", "damage"},
     "melee": {"melee_card", "swap_slot", "minimap", "radar"},
     "move": set(), "guard": set(), "counter": set(), "assault": set(), "overdrive": set(),
 }
@@ -666,7 +666,8 @@ class GameApplication(EncounterApplication):
     def _apply_training_hud(self):
         """진행기가 연 단계에 맞춰 HUD 부분을 숨긴다."""
         unlocked = self.training.director.unlocked
-        shown = set().union(*(TRAINING_UNLOCK_PARTS[name] for name in unlocked))
+        # 교전 중에는 OS 커서를 숨기므로 크로스헤어는 해금과 무관하게 보인다.
+        shown = {"cursor"}.union(*(TRAINING_UNLOCK_PARTS[name] for name in unlocked))
         hidden = frozenset(set(HUD_PARTS) - shown | TRAINING_LOCKED_PARTS)
         if self.hud.view.hidden_parts != hidden:
             self.hud.view.hidden_parts = hidden

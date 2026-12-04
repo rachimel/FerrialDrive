@@ -14,8 +14,9 @@ def make_program(cls=MovementApplication):
     program.paused = False
     program.hud = SimpleNamespace(blocking=False)
     calls = []
-    program.pico = SimpleNamespace(window="window", SDL_TRUE=1, SDL_FALSE=0,
-                                   SDL_SetWindowGrab=lambda window, grabbed: calls.append(grabbed))
+    program.pico = SimpleNamespace(window="window", SDL_TRUE=1, SDL_FALSE=0, SDL_ENABLE="show", SDL_DISABLE="hide",
+                                   SDL_SetWindowGrab=lambda window, grabbed: calls.append(grabbed),
+                                   SDL_ShowCursor=calls.append)
     return program, calls
 
 
@@ -26,7 +27,14 @@ class MouseCaptureTest(unittest.TestCase):
         program.after_present()
         program.paused = True
         program.after_present()
-        self.assertEqual(calls, [1, 0])
+        self.assertEqual(calls, [1, "hide", 0, "show"])
+
+    def test_keeps_cursor_without_hud(self):
+        program, calls = make_program()
+        program.hud = None
+        program.encounter_finished = lambda: False
+        program.after_present()
+        self.assertEqual(calls, [1, "show"])
 
     def test_released_while_hud_blocks_or_input_is_automated(self):
         for name, value in (("hud", SimpleNamespace(blocking=True)), ("script", ({"frame": 1},)),

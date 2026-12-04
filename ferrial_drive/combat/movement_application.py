@@ -2947,6 +2947,8 @@ class MovementApplication:
             return
         p = self.pico
         p.SDL_SetWindowGrab(p.window, p.SDL_TRUE if captured else p.SDL_FALSE)
+        # HUD가 없으면 크로스헤어도 없으므로 OS 커서를 남긴다.
+        p.SDL_ShowCursor(p.SDL_DISABLE if captured and self.hud else p.SDL_ENABLE)
         self.mouse_captured = captured
 
     def after_present(self):
