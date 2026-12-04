@@ -56,6 +56,7 @@ from ferrial_drive.rendering.movement_vignette import MovementVignette
 from ferrial_drive.diagnostics import TimingRecorder
 from ferrial_drive.json_io import read_json
 from ferrial_drive.rendering.motion_vectors import target_phase
+from ferrial_drive.rendering.muzzle_flash import MuzzleFlashes
 from ferrial_drive.settings import GameSettingsStore
 from ferrial_drive.ui.components import Rect
 from ferrial_drive.ui.crosshair import CrosshairState
@@ -84,6 +85,9 @@ SWAP_TRAIL_START_FRACTION = .18
 FINISHING_STRIKE_CLIP = "combo_04"
 # 검 필살기의 돌진 찌르기. 콤보 3타와 분리한 별칭이라 콤보를 다시 만들어도 필살기 자세는 유지된다.
 ULTIMATE_THRUST_MOTION = "sword_combo_03"
+
+# 총구 화염이 발사 위치에서 이 거리(투영 월드 픽셀) 안의 총신만 따라간다.
+MUZZLE_FOLLOW_PIXELS = 90
 
 
 class MovementApplication:
@@ -154,6 +158,8 @@ class MovementApplication:
         self.burst_tails = (BurstTail(), BurstTail())
         self.ricochet_gate = RicochetGate()
         self.gun_contact = GunContactEffects(weapon_settings.get("contact_effects"))
+        self.muzzle_flashes = MuzzleFlashes(effects.get("muzzle_flash"))
+        self.drawn_player_pose = None  # (동작 이름, 이번 프레임에 그린 본 행렬)
         self.last_sword_orb_strike = None
         self.combo_punch = None  # (확대량, 경과 초)
         self.elapsed_real_seconds = 0.0
@@ -523,6 +529,8 @@ class MovementApplication:
         config = self.config["upper_lower"]
         source = self.mesh_catalog_path or self.relative_path(config["runtime_mesh"])
         sampler = PlayerPoseSampler(source, anchors)
+        for hand, row in config.get("shotgun_muzzles", {}).items():
+            sampler.add_anchor(f"muzzle_shotgun_{hand}", row)
         if config.get("pose_dynamics"):
             sampler.configure(read_json(self.relative_path(config["pose_dynamics"])))
         return sampler
@@ -655,6 +663,7 @@ class MovementApplication:
         self.kill_causes.clear()
         self.weapon_animation.reset()
         self.gun_contact.reset()
+        self.muzzle_flashes.reset()
         self.gun_recoil.reset()
         for gun, tail in zip(self.guns, self.burst_tails):
             gun.reset()
@@ -1565,6 +1574,9 @@ class MovementApplication:
 
                 def akimbo_muzzle(offset):
                     hand = "l" if gun.shots_fired % 2 else "r"
+                    live = self.shotgun_barrel_offset(hand, aiming or overdrive)
+                    if live is not None:
+                        return position_at(offset) + live
                     if self.akimbo_muzzle_tracks:
                         position = position_at(offset)
                         clip = f"shotgun_fire_{hand}/{self.controller.direction}"
@@ -1601,7 +1613,7 @@ class MovementApplication:
                     self.shotgun_reload_hand = "l" if self.shotgun_reload_hand == "r" else "r"
                     self.shotgun_reload_seconds = min(.32, self.shotgun["reload_interval_seconds"])
                 for muzzle, direction in gun.shot_events:
-                    self.action_effects.emit("shotgun", muzzle, muzzle + direction)
+                    self.muzzle_flashes.emit("shotgun", muzzle, direction)
             else:
                 gun.update(seconds, muzzle_at, self.ranged_aim_position(), targets,
                            firing=firing and gun is self.gun, aiming=aiming, rate=fire_rate,
@@ -1612,7 +1624,12 @@ class MovementApplication:
             if gun.shots_fired != previous_shots:
                 self.gun_recoil.trigger((self.guns.index(gun), gun.shots_fired),
                                        (-gun.shot_direction.x, -gun.shot_direction.y), overdrive=overdrive)
-                self.pose_events.append("shotgun_fire" if self.shotgun and gun is self.guns[1] else "gun_fire")
+                if self.shotgun and gun is self.guns[1]:
+                    # 발사 직후의 발 수로 방금 쏜 손을 고른다. 발사 동작 선택과 같은 규칙이다.
+                    self.pose_events += ["shotgun_fire", f"shotgun_fire_{'r' if gun.shots_fired % 2 else 'l'}"]
+                else:
+                    self.pose_events.append("gun_fire")
+                    self.muzzle_flashes.emit("smg", gun.muzzle, gun.shot_direction)
             if self.sound_player:
                 shotgun_gun = bool(self.shotgun) and gun is self.guns[1]
                 for event in gun.trigger_events:
@@ -1672,6 +1689,60 @@ class MovementApplication:
         if self.pose_tracks and selection.name in self.pose_tracks.tracks:
             return root + self.pose_tracks.projected(selection.name, time, "muzzle") * self.style["sprite_scale"]
         return root + self.muzzle_tracks.sample(selection.clip_name, time, loop=selection.loop) * self.style["sprite_scale"]
+
+    def shotgun_barrel_offset(self, hand, panning):
+        """화면의 몸과 같은 각도에서 발사 동작 첫 자세의 총신 끝을 읽는다. 메시 자세가 없으면 None이다."""
+        label = f"muzzle_shotgun_{hand}"
+        sampler = self.pose_sampler
+        if sampler is None or label not in sampler.anchors:
+            return None
+        motion = f"shotgun_pan_{hand}" if panning and sampler.has_motion(f"shotgun_pan_{hand}") else f"shotgun_fire_{hand}"
+        if not sampler.has_motion(motion):
+            return None
+        matrices = sampler.matrices(motion, 0, False, *self.mesh_angles(self.part_render_angles(motion)),
+                                    upper_held=self.mesh_held_bones(motion))
+        return self.pose_tracks.project_matrices(matrices, label) * self.style["sprite_scale"]
+
+    def muzzle_anchor(self, flash):
+        """총구 화염이 따라갈, 이번 프레임에 그린 자세의 총신 끝. 읽을 수 없으면 None(발사 위치 유지)."""
+        root = Vec2(*self.projection.project(self.controller.position_m))
+        if self.drawn_player_pose is None:
+            selection = self.current_weapon_motion()
+            if flash.kind != "smg" or self.muzzle_tracks is None or not selection or selection.name not in HELD_GUN_MOTIONS:
+                return None
+            return self.muzzle_position(selection, root)
+        name, matrices = self.drawn_player_pose
+        if flash.kind == "smg":
+            labels = ("muzzle",) if name in HELD_GUN_MOTIONS else ()
+        else:
+            labels = ("muzzle_shotgun_r", "muzzle_shotgun_l") if self.second_loadout else ()
+        labels = tuple(label for label in labels if label in self.pose_sampler.anchors)
+        if not labels:
+            return None
+        def position(label):
+            return root + self.pose_tracks.project_matrices(matrices, label) * self.style["sprite_scale"]
+        if flash.anchor is None:
+            # 처음 표시할 때 발사 위치에 가까운 총신을 고른다. 멀면 다른 동작의 발사이므로 고정한다.
+            nearest = min(labels, key=lambda label: (position(label) - flash.origin).length)
+            flash.anchor = nearest if (position(nearest) - flash.origin).length <= MUZZLE_FOLLOW_PIXELS else ""
+        return position(flash.anchor) if flash.anchor in labels else None
+
+    def muzzle_body_light(self, color):
+        """가장 밝은 총구 화염을 기체 메시의 점광원으로 바꾼다. 화염이나 총신을 읽을 수 없으면 None."""
+        flash = self.muzzle_flashes.strongest()
+        if (flash is None or self.casting_ultimate or self.drawn_player_pose is None
+                or self.muzzle_anchor(flash) is None):
+            return None
+        style = self.muzzle_flashes.styles[flash.kind]
+        return (self.pose_sampler.anchor_cm(self.drawn_player_pose[1], flash.anchor),
+                style["body_light_radius_m"] * 100, color,
+                style["body_light_strength"] * self.muzzle_flashes.light_level(flash))
+
+    def draw_muzzle_ground_light(self):
+        if self.weapons_enabled and self.gun_renderer is not None and not self.casting_ultimate:
+            self.gun_renderer.muzzle_renderer.draw_ground(
+                self.camera, self.muzzle_flashes, self.renderer.rgba(self.current_energy_color())[:3],
+                Vec2(*self.projection.project(self.controller.position_m)), self.projection.y_scale)
 
     def upper_lower_angles(self):
         if self.aim_follow:
@@ -1971,6 +2042,7 @@ class MovementApplication:
         dt = 1 / 60 if self.script else min(delta_seconds, 0.1)
         if not self.paused and not (self.hud and self.hud.blocking):
             self.gun_contact.update(dt)
+            self.muzzle_flashes.update(dt)
             self.hit_shockwaves.update(dt)
             self.action_effects.update(dt)
             self.finisher_impact.update(dt)
@@ -2638,6 +2710,8 @@ class MovementApplication:
         sampler = self.pose_sampler
         matrices = (sampler.matrices(name, seconds, loop, *angles, lower=lower, upper_held=held, display=True)
                     if sampler is not None and sampler.has_motion(name) else None)
+        # 모션 블러가 샘플러 캐시를 덮어쓰므로 총구 화염이 읽을 표시 자세를 따로 남긴다.
+        self.drawn_player_pose = None if matrices is None else (name, matrices.copy())
         draws = mesh.body(name, seconds, loop, angles, second_loadout=self.second_loadout, lower=lower,
                           upper_held=held, back=self.swap_actions.back.phase if self.swap_actions else None,
                           group_visibility=self.player_mesh_groups, matrices=matrices,
@@ -2652,7 +2726,8 @@ class MovementApplication:
         self.draw_arm_motion_blur(name, seconds, loop, angles, lower, held, x, y, scale, color)
         with self.ultimate_player_filter() or self.spin_stretch_filter() or nullcontext():
             self.player_mesh.paint(draws, x, y, scale, energy_color=color,
-                                   rim=self.current_rim_light(), fade=self.weapon_fade())
+                                   rim=self.current_rim_light(), fade=self.weapon_fade(),
+                                   muzzle_light=self.muzzle_body_light(color))
             self.draw_arm_motion_blur(name, seconds, loop, angles, lower, held, x, y, scale, color, over_body=True)
         self.draw_sword_smear()
         self.draw_movement_effects(direction, foreground=True)
@@ -2785,6 +2860,7 @@ class MovementApplication:
         zoom = self.camera.zoom
         sprite_scale = self.style["sprite_scale"] * zoom
         self.ground.draw(self.camera, self.window_size, c.settings.map_size_m, grid=self.grid)
+        self.draw_muzzle_ground_light()
         x, y = self.camera.world_to_screen(self.projection.project(c.position_m))
         if self.player_mesh is not None:
             self.draw_targets()
@@ -2819,12 +2895,9 @@ class MovementApplication:
                 self.shockwave_renderer = PicoHitShockwaves(self.renderer)
             self.shockwave_renderer.draw(self.camera, self.hit_shockwaves)
         if self.weapons_enabled and self.gun_renderer is not None:
-            selection = self.current_weapon_motion()
-            muzzle = (self.muzzle_position(selection, Vec2(*self.projection.project(self.controller.position_m)))
-                      if self.weapon_animation.kind == "ranged" and not self.weapon_animation.switching
-                      and selection and selection.name in HELD_GUN_MOTIONS
-                      and not self.casting_ultimate and (not self.shotgun or not self.second_loadout) else None)
-            self.gun_renderer.draw(self.camera, self.guns, active_gun=self.gun if muzzle is not None else None, muzzle=muzzle,
+            self.gun_renderer.draw(self.camera, self.guns,
+                                   flashes=None if self.casting_ultimate else self.muzzle_flashes,
+                                   anchor=self.muzzle_anchor, density=self.action_effects.density,
                                    color=self.current_energy_color(), contact=self.gun_contact,
                                    energy_level=self.energy_level)
         elif self.gun_renderer is not None and self.gun_contact.melee_impacts:

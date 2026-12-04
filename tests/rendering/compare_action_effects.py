@@ -80,7 +80,6 @@ def band_case(effects_class, length, width, color, opacity):
 
 def cases(effects_class):
     return {
-        "shotgun": draw_emitted(effects_class, lambda fx: fx.emit("shotgun", Vec2(-60, 20), Vec2(60, -30))),
         "rail_ultimate": draw_emitted(effects_class, lambda fx: fx.emit("rail_ultimate", Vec2(-300, 60),
                                                                           Vec2(300, -80))),
         "tonfa_ribbon": ribbon_case(effects_class),

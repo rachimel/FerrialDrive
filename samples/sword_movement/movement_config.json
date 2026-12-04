@@ -19,6 +19,10 @@
     "runtime_mesh": "../../data/runtime/player_mesh/r01/catalog.json",
     "mesh_gameplay": "../../data/runtime/player_mesh/gameplay_r02",
     "pose_dynamics": "pose_dynamics.json",
+    "shotgun_muzzles": {
+      "r": {"bone": "weapon_gun", "local_m": [1.24, 0.3, 0.0]},
+      "l": {"bone": "weapon_sword", "local_m": [1.24, 0.3, 0.0]}
+    },
     "mesh_render_scale": 1.5,
     "arm_motion_blur": {
       "enabled": true,
@@ -747,8 +751,16 @@
     },
     "effects": {
       "fire_recoil": {"amplitude_pixels": 2, "overdrive_amplitude_pixels": 6, "duration_seconds": 0.09},
-        "muzzle_flash": {"length_pixels": 84, "width_pixels": 90, "lifetime_seconds": 0.045,
-                         "size_scale_range": [0.8, 1.2]},
+        "muzzle_flash": {
+          "smg": {"length_pixels": 98, "width_pixels": 66, "lifetime_seconds": 0.05, "size_scale_range": [0.85, 1.18],
+                  "glow_radius_pixels": 116, "glow_opacity": 0.55, "bloom_opacity": 0.7,
+                  "ground_light_radius_pixels": 210, "ground_light_strength": 0.85,
+                  "body_light_radius_m": 3.2, "body_light_strength": 4.5},
+          "shotgun": {"length_pixels": 132, "width_pixels": 118, "lifetime_seconds": 0.065, "size_scale_range": [0.92, 1.12],
+                      "glow_radius_pixels": 195, "glow_opacity": 0.62, "bloom_opacity": 0.6,
+                      "ground_light_radius_pixels": 330, "ground_light_strength": 1.0,
+                      "body_light_radius_m": 4.5, "body_light_strength": 7.0}
+        },
       "length_pixels": 156,
       "length_scales_by_energy_level": [1.0, 1.25, 1.5],
       "hit_camera_pixels": 16,

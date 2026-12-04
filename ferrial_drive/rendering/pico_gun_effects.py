@@ -3,12 +3,12 @@
 from ctypes import byref, c_int, memmove, sizeof
 from math import cos, exp, hypot, isfinite, pi, sin, tau
 from pathlib import Path
-from random import Random
 
 from ferrial_drive.combat.geometry import Vec2
 from .canvas import renderer_name
 from .gun_contact_instances import GunContactInstances
 from .index_buffers import quad_index_array
+from .muzzle_flash import MuzzleFlashRenderer
 from .pico_gun_hit_effects import PicoGunHitEffects
 from .pico_overdrive_blast import PicoOverdriveBlast
 
@@ -52,26 +52,6 @@ def enemy_slash_pixels(width=128, height=32):
     return bytes(pixels)
 
 
-def muzzle_flash_pixels(width=96, height=64):
-    """총구를 왼쪽 7%에 둔 화염·곁불의 RGBA를 로딩 중 생성한다."""
-    pixels = bytearray()
-    for y in range(height):
-        across = (y + .5) / height * 2 - 1
-        for x in range(width):
-            along = (x + .5) / width - .07
-            flame = 0.0
-            for length, slope, radius in ((.86, 0, .30), (.57, .42, .18), (.65, -.34, .17)):
-                t = along / length
-                if 0 < t < 1:
-                    span = radius * sin(pi * t) ** .65
-                    edge = max(0, 1 - ((across - slope * t) / span) ** 2)
-                    flame = max(flame, edge ** 1.4 * min(1, t * 16) * (1 - t) ** .35)
-            heat = exp(-((across / .16) ** 2) - ((along - .18) / .34) ** 2)
-            brightness = round(170 + 85 * heat)
-            pixels.extend((brightness, brightness, brightness, round(255 * flame)))
-    return bytes(pixels)
-
-
 class PicoGunEffects:
     def __init__(self, renderer, settings=None):
         self.renderer = renderer
@@ -84,22 +64,8 @@ class PicoGunEffects:
         if (len(self.length_scales_by_energy_level) != 3
                 or any(not isfinite(v) or v <= 0 for v in self.length_scales_by_energy_level)):
             raise ValueError("총탄 Trail 길이 배율은 에너지 1~3단계별 양수 유한값이어야 한다.")
-        flash = settings.get("muzzle_flash", {})
-        self.flash_length_pixels = flash.get("length_pixels", 84)
-        self.flash_width_pixels = flash.get("width_pixels", 90)
-        self.flash_lifetime_seconds = flash.get("lifetime_seconds", .045)
-        self.flash_size_scale_range = tuple(flash.get("size_scale_range", (.8, 1.2)))
-        if any(not isfinite(v) or v <= 0 for v in
-               (self.flash_length_pixels, self.flash_width_pixels, self.flash_lifetime_seconds)):
-            raise ValueError("총구 화염의 길이·폭·표시 시간은 양수 유한값이어야 한다.")
-        if (len(self.flash_size_scale_range) != 2
-                or any(not isfinite(v) or v <= 0 for v in self.flash_size_scale_range)
-                or self.flash_size_scale_range[0] > self.flash_size_scale_range[1]):
-            raise ValueError("총구 화염 크기 변주는 양수 최소·최대 배율이어야 한다.")
-        self.flash_random = Random(0)
-        self.flash_shot_key = None
-        self.flash_size_scale = 1
-        self.texture = self.flash_texture = self.slash_texture = None
+        self.texture = self.slash_texture = None
+        self.muzzle_renderer = None
         self.hit_effects = None
         self.overdrive_blasts = None
         self.contact_vertices = None
@@ -108,10 +74,6 @@ class PicoGunEffects:
         self.tracer_capacity = 0
         self.tracer_vertices = self.tracer_indices = None
         self.tracer_views = []
-        self.muzzle_vertices = (renderer.pico.SDL_Vertex * 4)()
-        self.quad_indices = (c_int * 6)(0, 1, 2, 0, 2, 3)
-        for vertex, uv in zip(self.muzzle_vertices, ((0, 0), (1, 0), (1, 1), (0, 1))):
-            vertex.tex_coord.x, vertex.tex_coord.y = uv
         self.default_color = settings.get("tail_color", "#FFB843")
         p = renderer.pico
         # 색상은 정점으로 공급하고 텍스처는 Trail의 알파 형상만 공유한다.
@@ -122,6 +84,7 @@ class PicoGunEffects:
         try:
             if renderer_name(p) == "opengl":
                 self.contact_instances = GunContactInstances(p)
+            self.muzzle_renderer = MuzzleFlashRenderer(renderer)
             atlas = settings.get("hit_atlas_directory")
             self.hit_effects = PicoGunHitEffects(renderer, atlas_directory=Path(atlas) if atlas else None)
             blast_atlas = settings.get("overdrive_blast_atlas_directory")
@@ -133,16 +96,6 @@ class PicoGunEffects:
                 raise RuntimeError("총탄 알파 혼합 설정 실패")
             if p.SDL_SetTextureScaleMode(self.texture, p.SDL_ScaleModeLinear) != 0:
                 raise RuntimeError("총탄 필터 설정 실패")
-            self.flash_texture = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGBA32,
-                                                    p.SDL_TEXTUREACCESS_STATIC, 96, 64)
-            if not self.flash_texture:
-                raise RuntimeError("총구 화염 텍스처 생성 실패")
-            if p.SDL_UpdateTexture(self.flash_texture, None, muzzle_flash_pixels(), 96 * 4) != 0:
-                raise RuntimeError("총구 화염 텍스처 전송 실패")
-            if p.SDL_SetTextureBlendMode(self.flash_texture, p.SDL_BLENDMODE_ADD) != 0:
-                raise RuntimeError("총구 화염 가산 혼합 설정 실패")
-            if p.SDL_SetTextureScaleMode(self.flash_texture, p.SDL_ScaleModeLinear) != 0:
-                raise RuntimeError("총구 화염 필터 설정 실패")
             self.slash_texture = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGBA32,
                                                      p.SDL_TEXTUREACCESS_STATIC, 128, 32)
             if not self.slash_texture or p.SDL_UpdateTexture(self.slash_texture, None, enemy_slash_pixels(), 128 * 4):
@@ -161,21 +114,24 @@ class PicoGunEffects:
         if self.overdrive_blasts is not None:
             self.overdrive_blasts.close()
             self.overdrive_blasts = None
+        if self.muzzle_renderer is not None:
+            self.muzzle_renderer.close()
+            self.muzzle_renderer = None
         if self.contact_instances is not None:
             self.contact_instances.close()
             self.contact_instances = None
         self.contact_vertices = None
         self.contact_vertex_views.clear()
-        self.tracer_vertices = self.tracer_indices = self.muzzle_vertices = None
+        self.tracer_vertices = self.tracer_indices = None
         self.tracer_views.clear()
         self.tracer_capacity = 0
-        for name in ("texture", "flash_texture", "slash_texture"):
+        for name in ("texture", "slash_texture"):
             texture = getattr(self, name, None)
             if texture:
                 self.renderer.pico.SDL_DestroyTexture(texture)
                 setattr(self, name, None)
 
-    def draw(self, camera, guns, *, active_gun=None, muzzle=None, color=None, contact=None, energy_level=1):
+    def draw(self, camera, guns, *, flashes=None, anchor=None, density=1, color=None, contact=None, energy_level=1):
         if type(energy_level) is not int or not 1 <= energy_level <= 3:
             raise ValueError("총탄 Trail 에너지 레벨은 1~3 정수여야 한다.")
         renderer, zoom = self.renderer, camera.zoom
@@ -197,8 +153,8 @@ class PicoGunEffects:
         self._submit_tracers(tracer_count)
         if contact is not None:
             self.draw_contacts(camera, contact, rgb)
-        if active_gun is not None and muzzle is not None:
-            self.draw_muzzle(camera, active_gun, muzzle, rgb)
+        if flashes is not None:
+            self.muzzle_renderer.draw(camera, flashes, rgb, anchor, density)
 
     def draw_enemy_projectiles(self, segments, flush):
         count = 0
@@ -255,30 +211,6 @@ class PicoGunEffects:
             if p.SDL_RenderGeometry(p.renderer, self.texture if texture is None else texture, self.tracer_vertices, tracer_count * 4,
                                     self.tracer_indices, tracer_count * 6) != 0:
                 raise RuntimeError("총탄 텍스처 표시 실패")
-
-    def draw_muzzle(self, camera, gun, muzzle, rgb):
-        """실제 발사 직후에만 미리 만든 화염을 탄도 방향으로 표시한다."""
-        age = gun.shot_age_seconds
-        if not 0 <= age < self.flash_lifetime_seconds:
-            return
-        renderer, p = self.renderer, self.renderer.pico
-        shot_key = (gun, gun.shots_fired, gun.last_shot_seconds)
-        if shot_key != self.flash_shot_key:
-            self.flash_shot_key = shot_key
-            self.flash_size_scale = self.flash_random.uniform(*self.flash_size_scale_range)
-        progress = age / self.flash_lifetime_seconds
-        scale = self.flash_size_scale * (1 - .3 * progress)
-        direction = gun.shot_direction.normalized(Vec2(1, 0))
-        side = Vec2(-direction.y, direction.x) * (self.flash_width_pixels * scale / 2)
-        length = self.flash_length_pixels * scale
-        start, end = muzzle - direction * (length * .07), muzzle + direction * (length * .93)
-        for vertex, point in zip(self.muzzle_vertices, (start - side, end - side, end + side, start + side)):
-            x, y = camera.world_to_screen((point.x, point.y))
-            vertex.position.x, vertex.position.y = x, y
-            vertex.color.r, vertex.color.g, vertex.color.b, vertex.color.a = *rgb, round(255 * (1 - progress))
-        renderer.flush_batch()
-        if p.SDL_RenderGeometry(p.renderer, self.flash_texture, self.muzzle_vertices, 4, self.quad_indices, 6) != 0:
-            raise RuntimeError("총구 화염 표시 실패")
 
     def draw_contacts(self, camera, contact, energy_rgb):
         """OpenGL에는 효과 데이터만 넘기고 호환 경로는 SDL 도형으로 그린다."""

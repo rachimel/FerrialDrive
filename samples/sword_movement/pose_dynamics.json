@@ -21,6 +21,14 @@
     "frequency_hz": 6,
     "damping_ratio": 0.4
   },
+  "recoils": {
+    "gun_fire": {"bones": ["shoulder_upper_l", "shoulder_upper_r", "weapon_gun"], "pivot": "hand_r",
+                 "back_m": 0.22, "climb_degrees": 3.5, "decay_seconds": 0.035},
+    "shotgun_fire_r": {"bones": ["shoulder_upper_r", "weapon_gun"], "pivot": "hand_r",
+                       "back_m": 0.38, "climb_degrees": 7, "decay_seconds": 0.065},
+    "shotgun_fire_l": {"bones": ["shoulder_upper_l", "weapon_sword"], "pivot": "hand_l",
+                       "back_m": 0.38, "climb_degrees": 7, "decay_seconds": 0.065}
+  },
   "kicks": {
     "boost_start": {"bone": "chest", "pitch_degrees_per_second": -300},
     "boost_end": {"bone": "waist", "pitch_degrees_per_second": 260},

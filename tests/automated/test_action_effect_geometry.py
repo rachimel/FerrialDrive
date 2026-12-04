@@ -70,9 +70,6 @@ class ActionEffectGeometryTests(unittest.TestCase):
                 self.assertEqual(new.lines, old.lines)
                 self.assertEqual(new.circles, old.circles)
 
-    def test_shotgun_bands_keep_triangle_vertices_colors_alpha_and_order(self):
-        self.assert_same_triangles(lambda fx: fx.emit("shotgun", Vec2(10, 20), Vec2(110, 60)))
-
     def test_rail_bands_keep_triangle_vertices_colors_alpha_and_order(self):
         self.assert_same_triangles(lambda fx: fx.emit("rail_ultimate", Vec2(), Vec2(500, -80)))
 

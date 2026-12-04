@@ -89,14 +89,6 @@ SPARK_AXES = ((1, 0), (0, .78), (.42, .42), (.42, -.42))
 SPARK_CORE_RATIO = .14
 SPARK_CORE_COLOR = "#FFFFFF"
 
-# 샷건 총구 섬광
-SHOTGUN_FLASH_RAYS = (-2, -1, 0, 1, 2)
-SHOTGUN_RAY_SPREAD = .23
-SHOTGUN_RAY_LENGTH, SHOTGUN_RAY_GROWTH = 34, 35
-SHOTGUN_RAY_WIDTH = 3                   # 가장 바깥에서 한 칸마다 1씩 줄어든다.
-SHOTGUN_INNER_COLOR, SHOTGUN_OUTER_COLOR = "#FFF3BD", "#FF8848"
-SHOTGUN_SPARK_RADIUS, SHOTGUN_SPARK_COLOR = 12, "#FFD88A"
-
 # 레일 필살기 빔. 층은 (폭 비율, 색, 알파)
 RAIL_MIN_WIDTH, RAIL_FADING_WIDTH = 4, 11
 RAIL_BANDS = ((2, "#6859F5", .38), (1, "#85D9FF", .78), (.23, "#F7FFFF", 1))
@@ -138,7 +130,7 @@ class ActionEffect:
 
 
 class CombatActionEffects:
-    DURATIONS = {"shotgun": .14, "tonfa": .18, "rail_ultimate": .36,
+    DURATIONS = {"tonfa": .18, "rail_ultimate": .36,
                  "counter": .45, "counter_wave": .42, "landing_dust": .5, "landing_dust_small": .4,
                  "debris": .7, "break": .36, "missile_launch": .15}
 
@@ -351,18 +343,7 @@ class CombatActionEffects:
             opacity = 1 - phase
             start, end = (Vec2(*camera.world_to_screen((p.x, p.y))) for p in (effect.origin, effect.end))
             axis = (end - start).normalized(Vec2(1, 0))
-            if effect.kind == "shotgun":
-                side = Vec2(-axis.y, axis.x)
-                bands = []
-                for index in SHOTGUN_FLASH_RAYS:
-                    tip = start + (axis + side * (SHOTGUN_RAY_SPREAD * index)) * (
-                        (SHOTGUN_RAY_LENGTH + phase * SHOTGUN_RAY_GROWTH) * zoom)
-                    color = SHOTGUN_INNER_COLOR if abs(index) < 2 else SHOTGUN_OUTER_COLOR
-                    bands.append((start, tip, max(1, (SHOTGUN_RAY_WIDTH - abs(index)) * zoom * opacity),
-                                  color, opacity))
-                self.submit_bands(renderer, bands)
-                self.spark(renderer, start.x, start.y, SHOTGUN_SPARK_RADIUS * zoom, opacity, SHOTGUN_SPARK_COLOR)
-            elif effect.kind == "tonfa":
+            if effect.kind == "tonfa":
                 edge = [Vec2(*camera.world_to_screen((p.x, p.y))) for p in effect.edge]
                 outline = (end, *edge, end)
                 for a, b in zip(outline, outline[1:]):

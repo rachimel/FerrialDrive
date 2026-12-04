@@ -8,6 +8,7 @@ import numpy as np
 
 from ferrial_drive.json_io import read_json
 from ferrial_drive.rendering.runtime_mesh import GltfAsset, MeshSkeleton, SkinMotion, blend_skin_pose
+from .geometry import Vec2
 from .upper_lower import PoseAttachments
 
 M_TO_CM = 100.0
@@ -98,6 +99,40 @@ def _model_rotation(pitch_degrees, roll_degrees):
     return roll @ pitch
 
 
+class Recoil:
+    """발사 순간 총을 쥔 팔을 총신 뒤로 밀고 총구를 들었다가 지수 감쇠로 되돌린다."""
+
+    MINIMUM_LEVEL = .02
+
+    def __init__(self, row, skeleton):
+        self.back_m = _positive(row, "back_m")
+        self.climb_degrees = _positive(row, "climb_degrees")
+        self.decay_seconds = _positive(row, "decay_seconds", allow_zero=False)
+        names = (*row["bones"], row["pivot"])
+        missing = [name for name in names if name not in skeleton.indices]
+        if missing:
+            raise ValueError("골격에 없는 반동 본이다. " + ", ".join(missing))
+        self.pivot = skeleton.indices[row["pivot"]]
+        self.joints = np.asarray(sorted(set().union(*(skeleton.descendants(name) for name in row["bones"]))),
+                                 dtype=np.int64)
+        self.level = 0.0
+
+    def step(self, delta_seconds, fired):
+        self.level = 1.0 if fired else self.level * exp(-delta_seconds / self.decay_seconds)
+        if self.level < self.MINIMUM_LEVEL:
+            self.level = 0.0
+
+    def apply(self, model):
+        """모델 공간(x 전방)의 팔·무기 행렬을 제자리에서 고친다."""
+        rotation = _model_rotation(-self.climb_degrees * self.level, 0)
+        pivot = model[self.pivot, :3, 3].copy()
+        transform = np.eye(4, dtype=np.float32)
+        transform[:3, :3] = rotation
+        transform[:3, 3] = pivot - rotation @ pivot
+        transform[0, 3] -= self.back_m * self.level
+        model[self.joints] = transform @ model[self.joints]
+
+
 class PoseDynamics:
     """이동 가속·부스트·사격에 반응하는 스프링 회전을 yaw 전 모델 공간에 더한다."""
 
@@ -118,6 +153,7 @@ class PoseDynamics:
         kick_spring = settings["kick_spring"]
         kick_spring = (_positive(kick_spring, "frequency_hz", allow_zero=False),
                        _positive(kick_spring, "damping_ratio"))
+        self.recoils = {event: Recoil(row, skeleton) for event, row in settings.get("recoils", {}).items()}
         self.kicks = {}
         self.kick_channels = {}
         for event, row in settings["kicks"].items():
@@ -138,6 +174,8 @@ class PoseDynamics:
         self.acceleration = np.zeros(2)
         for channel in (self.pitch, self.roll, *self.kick_channels.values()):
             channel.reset()
+        for recoil in self.recoils.values():
+            recoil.level = 0.0
 
     def observe(self, delta_seconds, velocity_mps, lower_yaw_degrees, events=()):
         if delta_seconds <= 0:
@@ -164,6 +202,9 @@ class PoseDynamics:
                 self.kick_channels[bone].velocity += speed
         for channel in self.kick_channels.values():
             channel.step(delta_seconds)
+        # 발사한 프레임에는 감쇠 없이 최대 반동을 보인다.
+        for event, recoil in self.recoils.items():
+            recoil.step(delta_seconds, event in events)
 
     def rotations(self):
         """본별 (pitch, roll) 도. 아주 작은 값은 생략한다."""
@@ -184,7 +225,8 @@ class PoseDynamics:
     def adjuster(self, upper_held=()):
         """회전이 있으면 모델 공간 행렬을 고치는 함수를, 없으면 None을 돌려준다."""
         rotations = self.rotations()
-        if not rotations:
+        recoils = [recoil for recoil in self.recoils.values() if recoil.level > 0]
+        if not rotations and not recoils:
             return None
         held = tuple(upper_held)
         order = sorted(rotations, key=lambda bone: self.skeleton.indices[bone])
@@ -200,6 +242,8 @@ class PoseDynamics:
                 transform[:3, 3] = pivot - rotation @ pivot
                 joints = self.joints(bone, held)
                 model[joints] = transform @ model[joints]
+            for recoil in recoils:
+                recoil.apply(model)
         return adjust
 
 
@@ -265,6 +309,15 @@ class PlayerPoseSampler:
             raise ValueError("메시 카탈로그 밖의 경로다.")
         return path
 
+    def add_anchor(self, label, row):
+        """설정이 정한 본 로컬 앵커를 더한다. 카탈로그 자료에 없는 부착 총신 끝에 쓴다."""
+        if row["bone"] not in self.skeleton.indices:
+            raise ValueError(f"골격에 없는 앵커 본이다. {label}/{row['bone']}")
+        local = np.asarray(row["local_m"], dtype=np.float32)
+        if local.shape != (3,) or not np.isfinite(local).all():
+            raise ValueError(f"앵커 오프셋은 유한한 3축 m 값이어야 한다. {label}")
+        self.anchors[label] = (self.skeleton.indices[row["bone"]], local)
+
     def has_motion(self, name):
         return name in self.motion_paths
 
@@ -323,6 +376,12 @@ class LivePoseAttachments(PoseAttachments):
         super().__init__(catalog, smooth=smooth)
         self.sampler = sampler
         self.held_bones = held_bones
+
+    def project_matrices(self, matrices, label):
+        """이미 계산한 자세의 앵커를 root 기준 화면 픽셀(배율 적용 전)로 옮긴다."""
+        point = self.sampler.anchor_cm(matrices, label)
+        return Vec2(sum(a*b for a, b in zip(point, self.right)) * self.pixels_per_cm,
+                    -sum(a*b for a, b in zip(point, self.up)) * self.pixels_per_cm)
 
     def live(self, motion, label):
         return label in self.sampler.anchors and self.sampler.has_motion(motion) and motion in self.tracks

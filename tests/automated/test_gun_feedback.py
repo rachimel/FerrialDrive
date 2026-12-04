@@ -8,6 +8,7 @@ import unittest
 from ctypes import byref, c_int, c_ubyte
 from unittest.mock import patch
 
+from ferrial_drive.rendering.muzzle_flash import MuzzleFlashes
 from ferrial_drive.assets.hit_vfx import HIT_ATLAS_NAMES
 from ferrial_drive.combat.gun_contact import GunContactEffects
 from ferrial_drive.combat.geometry import Vec2
@@ -102,7 +103,7 @@ class GunFeedbackTests(unittest.TestCase):
                 effects.close()
                 renderer.close()
 
-    def test_muzzle_flash_reuses_texture_follows_shot_and_expires(self):
+    def test_muzzle_flash_reuses_textures_follows_barrel_and_expires(self):
         import pico2d.pico2d as pico
 
         with patch.dict(os.environ, SDL_VIDEODRIVER='dummy'), PicoCanvas(128, 128, '총구 화염 재사용'):
@@ -111,69 +112,84 @@ class GunFeedbackTests(unittest.TestCase):
             try:
                 camera = LookAheadCamera(128, 128)
                 camera.reset((64, 64))
-                camera.zoom_animation.start_value = camera.zoom_animation.end_value = .85
-                gun, muzzle = RangedCombat(), Vec2(64, 64)
+                camera.zoom_animation.start_value = camera.zoom_animation.end_value = 1
+                flashes, textures = MuzzleFlashes(), effects.muzzle_renderer
                 with patch.object(pico, 'SDL_CreateTexture', side_effect=AssertionError('표시 중 텍스처 생성')), \
                      patch.object(pico, 'SDL_UpdateTexture', side_effect=AssertionError('표시 중 픽셀 전송')):
-                    for direction in (Vec2(1, 0), Vec2(0, 1), Vec2(-1, 0), Vec2(0, -1), Vec2(1, 1)):
-                        gun.reset()
-                        gun.update(.01, muzzle, muzzle + direction * 1000, firing=True, aiming=True, max_shots=1)
+                    flashes.emit('smg', Vec2(64, 64), Vec2(1, 0))
+                    barrel = [Vec2(60, 64)]
+                    drawn = []
+                    original = pico.SDL_RenderGeometry
+
+                    def submit(target, image, vertices, count, indices, index_count):
+                        drawn.append((image, [(v.position.x, v.position.y, v.color.r, v.color.g, v.color.b)
+                                              for v in vertices]))
+                        return original(target, image, vertices, count, indices, index_count)
+
+                    def paint():
+                        drawn.clear()
                         renderer.clear('#000000')
-                        with patch.object(pico, 'SDL_RenderGeometry', wraps=pico.SDL_RenderGeometry) as draw:
-                            effects.draw(camera, (), active_gun=gun, muzzle=muzzle, color='#50B8F2')
-                            self.assertEqual(draw.call_count, 1)
-                            self.assertEqual(draw.call_args.args[1], effects.flash_texture)
-                            vertices = draw.call_args.args[2]
-                            a, b = vertices[0].position, vertices[1].position
-                            delta = Vec2(b.x - a.x, b.y - a.y)
-                            self.assertGreater(delta.x * gun.shot_direction.x + delta.y * gun.shot_direction.y, 0)
-                            self.assertAlmostEqual(delta.length,
-                                84 * effects.flash_size_scale * (1 - .3 * .01 / .045) * .85, places=4)
-                            c = vertices[3].position
-                            across = Vec2(c.x - a.x, c.y - a.y)
-                            self.assertAlmostEqual(across.length,
-                                90 * effects.flash_size_scale * (1 - .3 * .01 / .045) * .85, places=4)
-                            self.assertAlmostEqual(across.x * gun.shot_direction.x
-                                                   + across.y * gun.shot_direction.y, 0, places=4)
-                            self.assertTrue(all((v.color.r, v.color.g, v.color.b) == (80, 184, 242)
-                                                for v in vertices))
-                        pixels = (c_ubyte * (128 * 128 * 4))()
-                        self.assertEqual(pico.SDL_RenderReadPixels(pico.renderer, None,
-                            pico.SDL_PIXELFORMAT_RGBA32, pixels, 128 * 4), 0)
-                        self.assertGreater(sum(pixels[i] > 40 for i in range(0, len(pixels), 4)), 10)
-                        gun.update(0, muzzle, muzzle + direction * 1000)
-                        self.assertAlmostEqual(gun.shot_age_seconds, .01)
-                        scale = effects.flash_size_scale
-                        effects.draw(camera, (), active_gun=gun, muzzle=muzzle, color='#FF4044')
-                        self.assertEqual(effects.flash_size_scale, scale)
-                        gun.update(.04, muzzle, muzzle + direction * 1000)
-                        with patch.object(pico, 'SDL_RenderGeometry') as draw:
-                            effects.draw(camera, (), active_gun=gun, muzzle=muzzle)
-                            draw.assert_not_called()
-                    gun.reset()
-                    gun.update(.001, muzzle, Vec2(1000, 64), firing=True)
-                    scales = []
-                    for _ in range(8):
-                        gun.update(gun.interval_seconds, muzzle, Vec2(1000, 64), firing=True)
-                        with patch.object(pico, 'SDL_RenderGeometry', wraps=pico.SDL_RenderGeometry) as draw:
-                            effects.draw(camera, (), active_gun=gun, muzzle=muzzle, color='#FF4044')
-                            self.assertTrue(all((v.color.r, v.color.g, v.color.b) == (255, 64, 68)
-                                                for v in draw.call_args.args[2]))
-                        scales.append(effects.flash_size_scale)
-                    self.assertTrue(all(.8 <= scale <= 1.2 for scale in scales))
-                    self.assertGreater(len(set(scales)), 1)
-                    gun.reset()
-                    gun.ammo = 0
-                    gun.update(.01, muzzle, Vec2(1000, 64), firing=True)
-                    with patch.object(pico, 'SDL_RenderGeometry') as draw:
-                        effects.draw(camera, (), active_gun=gun, muzzle=muzzle)
-                        draw.assert_not_called()
+                        with patch.object(pico, 'SDL_RenderGeometry', side_effect=submit):
+                            effects.draw(camera, (), flashes=flashes, anchor=lambda flash: barrel[0],
+                                         color='#50B8F2')
+                        return [row for image, row in drawn if image == textures.flame]
+
+                    outer, core = paint()
+                    self.assertTrue(all(v[2:] == (80, 184, 242) for v in outer))
+                    # 심지는 에너지색을 거의 흰색까지 올린다.
+                    self.assertTrue(all(min(v[2:]) >= 230 for v in core))
+                    first_x = min(v[0] for v in outer)
+                    pixels = (c_ubyte * (128 * 128 * 4))()
+                    self.assertEqual(pico.SDL_RenderReadPixels(pico.renderer, None,
+                        pico.SDL_PIXELFORMAT_RGBA32, pixels, 128 * 4), 0)
+                    self.assertGreater(sum(pixels[i] > 200 for i in range(0, len(pixels), 4)), 10)
+                    barrel[0] = Vec2(40, 64)
+                    flashes.update(.001)
+                    self.assertAlmostEqual(min(v[0] for v in paint()[0]), first_x - 20, places=3)
+                    held = min(v[0] for v in paint()[0])
+                    flashes.update(.033)
+                    barrel[0] = Vec2(10, 20)
+                    last = paint()
+                    self.assertEqual(len(last), 1)  # 마지막 단계에는 심지가 없다.
+                    self.assertGreater(min(v[0] for v in last[0]), held - 8)  # 터진 자리에 남는다.
+                    flashes.update(.02)
+                    self.assertFalse(flashes.flashes)
+                    self.assertFalse(paint())
             finally:
-                owned = 3 + len(effects.hit_effects.textures) + bool(effects.overdrive_blasts.texture)
+                owned = 5 + bool(effects.muzzle_renderer.ground) + len(effects.hit_effects.textures) + bool(effects.overdrive_blasts.texture)
                 with patch.object(pico, 'SDL_DestroyTexture', wraps=pico.SDL_DestroyTexture) as destroy:
                     effects.close()
                     effects.close()
                     self.assertEqual(destroy.call_count, owned)
+                renderer.close()
+
+    def test_muzzle_ground_light_scales_with_floor_colour(self):
+        import pico2d.pico2d as pico
+
+        with PicoCanvas(128, 128, '총구 바닥 조명', driver='native_gl'):
+            renderer = PicoRenderer({}, {})
+            effects = PicoGunEffects(renderer)
+            try:
+                camera = LookAheadCamera(128, 128)
+                camera.reset((64, 64))
+                camera.zoom_animation.start_value = camera.zoom_animation.end_value = 1
+                flashes = MuzzleFlashes()
+                flashes.emit('smg', Vec2(64, 64), Vec2(1, 0))
+                sample = (c_ubyte * 4)()
+                spot = pico.SDL_Rect(64, 64, 1, 1)
+                lit = []
+                for ground in ('#000000', '#404040'):
+                    renderer.clear(ground)
+                    effects.muzzle_renderer.draw_ground(camera, flashes, (80, 184, 242), Vec2(9, 64), .5)
+                    renderer.flush_batch()
+                    self.assertEqual(pico.SDL_RenderReadPixels(pico.renderer, spot,
+                        pico.SDL_PIXELFORMAT_RGBA32, sample, 4), 0)
+                    lit.append(tuple(sample)[:3])
+                # 바닥색에 비례해 밝히므로 검은 틈은 검게 남는다.
+                self.assertEqual(lit[0], (0, 0, 0))
+                self.assertTrue(64 < lit[1][0] < lit[1][1] < lit[1][2] <= 128, lit[1])
+            finally:
+                effects.close()
                 renderer.close()
 
     def test_level_trail_length_grows_without_extending_behind_muzzle(self):

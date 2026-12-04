@@ -85,6 +85,7 @@ uniform vec3 forwardAxis, energyColor;
 uniform vec4 rimLight, weaponEffect;
 uniform vec4 echoColor;
 uniform float echoBrightness;
+uniform vec4 muzzleLight, muzzleColor;
 uniform int depthOnly;
 layout(std430,binding=1) readonly buffer Materials { vec4 properties[]; };
 in vec3 surfacePosition, surfaceNormal;
@@ -123,6 +124,15 @@ void main() {
                       vec2(coatWeight,coatRough),surfaceVisibilityAt(surfacePosition),view);
     vec3 glow=emission.rgb*emission.w*fetchMap(colorMaps,layers.w,vec4(1.0)).rgb;
     if (effects.x>0.0) glow=max(glow.r,max(glow.g,glow.b))*srgbToLinear(energyColor);
+    if (muzzleColor.a>0.0) {
+        vec3 toLight=muzzleLight.xyz-surfacePosition;
+        float reach=max(1.0-length(toLight)/muzzleLight.w,0.0);
+        vec3 l=normalize(toLight);
+        float facing=max(dot(n,l)*0.8+0.2,0.0);
+        float shine=pow(max(dot(n,normalize(l+view)),0.0),24.0);
+        glow+=srgbToLinear(muzzleColor.rgb)*muzzleColor.a*reach*reach
+              *((albedo+0.04)*facing+0.12*shine);
+    }
     lit=linearToSrgb(srgbToLinear(lit)+glow);
     lit+=rimLight.rgb*rimLight.a*pow(1.0-max(dot(n,view),0.0),3.0);
     if (effects.y>0.0) lit=mix(lit,weaponEffect.rgb,weaponEffect.a);
@@ -192,7 +202,7 @@ VERTEX_DTYPE = np.dtype([(name, dtype, width) if width > 1 else (name, dtype)
                          for name, dtype, width, _ in VERTEX_LAYOUT], align=True)
 UNIFORMS = ("pivot", "pixelsPerMeter", "rightAxis", "upAxis", "forwardAxis", "colorMaps", "dataMaps",
             "energyColor", "rimLight", "weaponEffect", "echoColor", "echoBrightness", "depthOnly", "hiddenGroups",
-            "instanceBones", "instanceTile", "instanceSheet",
+            "instanceBones", "instanceTile", "instanceSheet", "muzzleLight", "muzzleColor",
             *PBR_UNIFORMS, *SHADOW_UNIFORMS)
 
 
@@ -742,7 +752,7 @@ class PicoRuntimeMesh:
             shader.draw(None, size, self.pico.SDL_Rect(0, 0, *size), self._destination(x, y, scale))
 
     def _color_state(self, energy_color, *, self_shadow=False, rim=(0., 0., 0., 0.), fade=None,
-                     tint=(1., 1., 1.), tint_mix=0., brightness=1.):
+                     tint=(1., 1., 1.), tint_mix=0., brightness=1., muzzle_light=None):
         uniforms = self.pass_.uniforms
         gl.glColorMask(True, True, True, True)
         gl.glClearBufferfv(gl.GL_COLOR, 0, (0., 0., 0., 0.))
@@ -755,6 +765,10 @@ class PicoRuntimeMesh:
         gl.glBindTexture(gl.GL_TEXTURE_2D, self.light_depth)
         gl.glUniform3f(uniforms["energyColor"], *energy_color)
         gl.glUniform4f(uniforms["rimLight"], *rim)
+        position, radius, light_color, strength = muzzle_light or ((0., 0., 0.), 1., (0., 0., 0.), 0.)
+        # 총구 바로 뒤의 면도 카메라 쪽에서 받도록 광원을 살짝 앞으로 당긴다.
+        gl.glUniform4f(uniforms["muzzleLight"], *(np.subtract(position, self.forward * 40)), radius)
+        gl.glUniform4f(uniforms["muzzleColor"], *light_color, strength)
         color, effect, *_ = fade or ((0., 0., 0.), 0., 0.)
         gl.glUniform4f(uniforms["weaponEffect"], *color, effect)
         for i, texture in enumerate(self.maps):
@@ -764,12 +778,13 @@ class PicoRuntimeMesh:
         gl.glBindTexture(gl.GL_TEXTURE_2D, self.environment)
 
     def paint(self, draws, x, y, scale, *, energy_color=(1., 1., 1.), rim=(0., 0., 0., 0.), fade=None,
-              opacity=1., tint=(1., 1., 1.), tint_mix=0., brightness=1.):
+              opacity=1., tint=(1., 1., 1.), tint_mix=0., brightness=1., muzzle_light=None):
+        """muzzle_light는 (표면 좌표 cm 위치, 반경 cm, RGB 0~1, 세기)인 점광원 하나다."""
         p = self.pico
         with self.timings.scope(self.mesh_scope + ".submit"), self.pass_.batch(), _mesh_bindings(self):
             self._begin_target(self.fbo, self.size)
             self._color_state(energy_color, self_shadow=draws is self.shadowed, rim=rim, fade=fade,
-                              tint=tint, tint_mix=tint_mix, brightness=brightness)
+                              tint=tint, tint_mix=tint_mix, brightness=brightness, muzzle_light=muzzle_light)
             submissions = self._draw_pose(draws)
             self.draws += submissions
             if draws.palettes[0][0] == "missile":
