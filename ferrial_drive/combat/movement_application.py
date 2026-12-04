@@ -86,6 +86,7 @@ ULTIMATE_THRUST_MOTION = "sword_combo_03"
 class MovementApplication:
     hud_type = MovementHud
     debug_controls = True
+    mouse_captured = False
 
     def __init__(self, config_path, *, demo=False, capture=None, capture_frame=1, report=None, script=None, profile=None,
                  record_directory=None, record_step=2, settings_file=None, mute=False, theme_file=None,
@@ -2932,8 +2933,29 @@ class MovementApplication:
                 p.SDL_FreeSurface(cropped)
             p.SDL_FreeSurface(surface)
 
+    def wants_mouse_capture(self):
+        """직접 조작하는 교전이 진행 중일 때만 커서를 창 안에 가둔다."""
+        if self.script or self.preview_hidden or self.preview_control_path or self.stream_paths:
+            return False
+        if self.paused or (self.hud and self.hud.blocking):
+            return False
+        return not self.encounter_finished()
+
+    def set_mouse_capture(self, captured):
+        # 조준이 창 좌표를 쓰므로 상대 마우스 모드가 아니라 창 가두기를 쓴다.
+        if captured == self.mouse_captured:
+            return
+        p = self.pico
+        p.SDL_SetWindowGrab(p.window, p.SDL_TRUE if captured else p.SDL_FALSE)
+        self.mouse_captured = captured
+
+    def after_present(self):
+        # 장면에 따라 update·draw가 생략되므로 매 프레임 거치는 지점에서 맞춘다.
+        self.set_mouse_capture(self.wants_mouse_capture())
+
     def exit(self):
-        resources = (self.player_mesh, self.ultimate_effects, self.missile_effect_renderer, self.shockwave_renderer,
+        self.set_mouse_capture(False)
+        resources = (self.player_mesh,self.ultimate_effects, self.missile_effect_renderer, self.shockwave_renderer,
                      getattr(self, "movement_vignette", None),
                      self.overdrive_screen, self.world_smaa, self.sound_player, self.gun_renderer, self.sword_renderer,
                      self.ground_effect_renderer, self.ground, self.hud or self.renderer)

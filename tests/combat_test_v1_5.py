@@ -87,6 +87,7 @@ def main():
             return scene
 
         def after_present(self):
+            super().after_present()
             if self.system_status is not None:
                 self.system_status.after_present()
 

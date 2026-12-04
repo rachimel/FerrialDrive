@@ -1299,6 +1299,12 @@ class GameApplication(EncounterApplication):
             return True
         return event.type in (p.SDL_MOUSEMOTION, p.SDL_MOUSEBUTTONUP)
 
+    def wants_mouse_capture(self):
+        # 타이틀·ADV는 교전 자원이 남아 있어도 커서를 풀어 둔다.
+        if self.adv is not None or self.encounter_view is None or self.new_game_started_at is not None:
+            return False
+        return super().wants_mouse_capture()
+
     def draw_scene(self, *, preview_due=False):
         if self.hud.scene == "menu" and not self.hud.transition.active:
             w, h = self.window_size
