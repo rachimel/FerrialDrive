@@ -1,0 +1,287 @@
+{
+ "rework_hit_a": {
+  "processor": "layered_burst",
+  "duration_seconds": 0.7,
+  "peak": 0.85,
+  "drive": 2.0,
+  "sources": [
+   "primeval_metal_door_slam/160612_2827474-hq.mp3",
+   "cpawsmusic_sword_clang/437116_5599242-hq.mp3",
+   "benboncan_anvil_hammer/103630_634166-hq.mp3"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.128,
+    "source_end_seconds": 0.618,
+    "duration_seconds": 0.58,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": 1200,
+    "attack_seconds": 0.001,
+    "hold_seconds": 0.03,
+    "decay_seconds": 0.14,
+    "fade_out_seconds": 0.03,
+    "gain": 0.7
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.128,
+    "source_end_seconds": 0.468,
+    "duration_seconds": 0.55,
+    "offset_seconds": 0,
+    "highpass_hz": 35,
+    "lowpass_hz": 120,
+    "attack_seconds": 0.002,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.12,
+    "fade_out_seconds": 0.03,
+    "gain": 0.35
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 0.038,
+    "source_end_seconds": 0.218,
+    "duration_seconds": 0.18,
+    "offset_seconds": 0,
+    "highpass_hz": 2000,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0005,
+    "hold_seconds": 0.005,
+    "decay_seconds": 0.05,
+    "fade_out_seconds": 0.03,
+    "gain": 1.4
+   },
+   {
+    "source_index": 2,
+    "source_start_seconds": 0.098,
+    "source_end_seconds": 0.343,
+    "duration_seconds": 0.26,
+    "offset_seconds": 0,
+    "highpass_hz": 600,
+    "lowpass_hz": null,
+    "attack_seconds": 0.001,
+    "hold_seconds": 0.01,
+    "decay_seconds": 0.08,
+    "fade_out_seconds": 0.03,
+    "gain": 1.1
+   }
+  ]
+ },
+ "rework_hit_b": {
+  "processor": "layered_burst",
+  "duration_seconds": 0.7,
+  "peak": 0.85,
+  "drive": 2.5,
+  "sources": [
+   "fm_audio_low_metal_thud/620830_7805242-hq.mp3",
+   "dslrguide_metal_scrape/321485_5485024-hq.mp3",
+   "oga_27_metal_samples/27-Metal-Audio-Samples-blacklodgegames.com/dull_metal_collision_14_44k_32bit_stereo.wav"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.028,
+    "source_end_seconds": 0.318,
+    "duration_seconds": 0.36,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": 2500,
+    "attack_seconds": 0.001,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.12,
+    "fade_out_seconds": 0.03,
+    "gain": 1.0
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.028,
+    "source_end_seconds": 0.268,
+    "duration_seconds": 0.4,
+    "offset_seconds": 0,
+    "highpass_hz": 35,
+    "lowpass_hz": 140,
+    "attack_seconds": 0.002,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.12,
+    "fade_out_seconds": 0.03,
+    "gain": 0.35
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 0.328,
+    "source_end_seconds": 0.578,
+    "duration_seconds": 0.2,
+    "offset_seconds": 0.0,
+    "highpass_hz": 1200,
+    "lowpass_hz": null,
+    "attack_seconds": 0.002,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.07,
+    "fade_out_seconds": 0.03,
+    "gain": 1.2
+   },
+   {
+    "source_index": 2,
+    "source_start_seconds": 0.118,
+    "source_end_seconds": 0.318,
+    "duration_seconds": 0.2,
+    "offset_seconds": 0,
+    "highpass_hz": 1200,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0005,
+    "hold_seconds": 0.004,
+    "decay_seconds": 0.05,
+    "fade_out_seconds": 0.03,
+    "gain": 1.5
+   }
+  ]
+ },
+ "rework_hit_c": {
+  "processor": "layered_burst",
+  "duration_seconds": 0.7,
+  "peak": 0.85,
+  "drive": 2.2,
+  "sources": [
+   "lunardrive_metal_door_slam/48980_120830-hq.mp3",
+   "primeval_metal_door_slam/160612_2827474-hq.mp3",
+   "kinoton_angle_grinder/347446_2247456-hq.mp3",
+   "oga_27_metal_samples/27-Metal-Audio-Samples-blacklodgegames.com/dull_metal_collision_08_44k_32bit_stereo.wav"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.138,
+    "source_end_seconds": 0.438,
+    "duration_seconds": 0.36,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": 3000,
+    "attack_seconds": 0.001,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.1,
+    "fade_out_seconds": 0.03,
+    "gain": 1.0
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 0.128,
+    "source_end_seconds": 0.468,
+    "duration_seconds": 0.55,
+    "offset_seconds": 0,
+    "highpass_hz": 35,
+    "lowpass_hz": 120,
+    "attack_seconds": 0.002,
+    "hold_seconds": 0.02,
+    "decay_seconds": 0.12,
+    "fade_out_seconds": 0.03,
+    "gain": 0.4
+   },
+   {
+    "source_index": 2,
+    "source_start_seconds": 36.45,
+    "source_end_seconds": 36.57,
+    "duration_seconds": 0.12,
+    "offset_seconds": 0,
+    "highpass_hz": 1500,
+    "lowpass_hz": null,
+    "attack_seconds": 0.001,
+    "hold_seconds": 0.03,
+    "decay_seconds": 0.05,
+    "fade_out_seconds": 0.03,
+    "gain": 1.2
+   },
+   {
+    "source_index": 3,
+    "source_start_seconds": 0.098,
+    "source_end_seconds": 0.258,
+    "duration_seconds": 0.16,
+    "offset_seconds": 0,
+    "highpass_hz": 900,
+    "lowpass_hz": null,
+    "attack_seconds": 0.0005,
+    "hold_seconds": 0.005,
+    "decay_seconds": 0.07,
+    "fade_out_seconds": 0.03,
+    "gain": 1.0
+   }
+  ]
+ },
+ "rework_swing_a": {
+  "processor": "layered_burst",
+  "duration_seconds": 0.65,
+  "peak": 0.8,
+  "sources": [
+   "qubodup_fast_sword_swing/60004_71257-hq.mp3"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.03,
+    "source_end_seconds": 0.38,
+    "duration_seconds": 0.35,
+    "offset_seconds": 0,
+    "highpass_hz": 300,
+    "lowpass_hz": null,
+    "attack_seconds": 0.01,
+    "hold_seconds": 0.06,
+    "decay_seconds": 0.08,
+    "fade_out_seconds": 0.03,
+    "gain": 0.9
+   },
+   {
+    "source_index": 0,
+    "source_start_seconds": 0.03,
+    "source_end_seconds": 0.38,
+    "duration_seconds": 0.56,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": 900,
+    "attack_seconds": 0.02,
+    "hold_seconds": 0.1,
+    "decay_seconds": 0.12,
+    "fade_out_seconds": 0.03,
+    "gain": 0.7
+   }
+  ]
+ },
+ "rework_swing_b": {
+  "processor": "layered_burst",
+  "duration_seconds": 0.65,
+  "peak": 0.8,
+  "sources": [
+   "katana_swing_gym/403235_7801107-hq.mp3",
+   "qubodup_fast_sword_swing/60004_71257-hq.mp3"
+  ],
+  "layers": [
+   {
+    "source_index": 0,
+    "source_start_seconds": 14.95,
+    "source_end_seconds": 15.35,
+    "duration_seconds": 0.4,
+    "offset_seconds": 0,
+    "highpass_hz": 180,
+    "lowpass_hz": null,
+    "attack_seconds": 0.01,
+    "hold_seconds": 0.08,
+    "decay_seconds": 0.08,
+    "fade_out_seconds": 0.03,
+    "gain": 1.0
+   },
+   {
+    "source_index": 1,
+    "source_start_seconds": 0.03,
+    "source_end_seconds": 0.38,
+    "duration_seconds": 0.56,
+    "offset_seconds": 0,
+    "highpass_hz": null,
+    "lowpass_hz": 900,
+    "attack_seconds": 0.02,
+    "hold_seconds": 0.1,
+    "decay_seconds": 0.12,
+    "fade_out_seconds": 0.03,
+    "gain": 0.6
+   }
+  ]
+ }
+}

@@ -143,8 +143,8 @@ def main():
                 source_group = ROOT / "data/source/audio/sources" / Path(value).parts[0]
                 record = json.loads((source_group / "source.json").read_text(encoding="utf-8"))
                 user_provided = record.get("license") == "USER-PROVIDED" and record.get("source_type") == "user_provided"
-                if (record["license"] not in ("CC0-1.0","CC-BY-4.0") and not user_provided) or (
-                        record["license"] == "CC-BY-4.0" and not record.get("attribution")):
+                if (record["license"] not in ("CC0-1.0", "CC-BY-4.0", "CC-BY-3.0") and not user_provided) or (
+                        record["license"].startswith("CC-BY") and not record.get("attribution")):
                     raise ValueError(f"지원 라이선스·출처 문구가 없는 원본이다: {source}")
                 sound = pico.load_wav(str(source))
                 pcm = array("h", string_at(sound.wav.contents.abuf, sound.wav.contents.alen))

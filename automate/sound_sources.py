@@ -56,9 +56,11 @@ def main():
         page = fetch(source["page"])
         text = page.decode("utf-8")
         marks = {"CC0-1.0":("creativecommons.org/publicdomain/zero","license_images/cc0.png"),
-                 "CC-BY-4.0":("creativecommons.org/licenses/by/4.0",)}
+                 "CC-BY-4.0":("creativecommons.org/licenses/by/4.0",),
+                 "CC-BY-3.0":("creativecommons.org/licenses/by/3.0",)}
+        # CC BY 계열은 크레딧·사운드 안내에 옮길 출처 문구가 명세에 있어야 받는다.
         if (source["license"] not in marks or not any(mark in text.lower() for mark in marks[source["license"]])
-                or source["license"] == "CC-BY-4.0" and not source.get("attribution")):
+                or source["license"].startswith("CC-BY") and not source.get("attribution")):
             raise ValueError(f"라이선스 표시·출처 문구를 확인할 수 없다: {source['page']}")
         links = Links()
         links.feed(text)

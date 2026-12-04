@@ -1,0 +1,126 @@
+[
+ {
+  "id": "fm_audio_low_metal_thud",
+  "author": "F.M.Audio",
+  "page": "https://freesound.org/s/620830/",
+  "license": "CC-BY-4.0",
+  "file_suffix": ".mp3",
+  "representation": "public_hq_preview",
+  "attribution": "\"Low Metal Thud 2.wav\" by F.M.Audio (https://freesound.org/s/620830/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). 가공해 사용.",
+  "purpose": "검 명중의 무거운 몸통·고역 클릭"
+ },
+ {
+  "id": "primeval_metal_door_slam",
+  "author": "primeval_polypod",
+  "page": "https://freesound.org/people/primeval_polypod/sounds/160612/",
+  "license": "CC-BY-3.0",
+  "file_suffix": ".mp3",
+  "representation": "public_hq_preview",
+  "attribution": "\"door_slam.wav\" by primeval_polypod (https://freesound.org/people/primeval_polypod/sounds/160612/), licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). 가공해 사용.",
+  "purpose": "검 명중의 무거운 몸통"
+ },
+ {
+  "id": "benboncan_anvil_hammer",
+  "author": "Benboncan",
+  "page": "https://freesound.org/people/Benboncan/sounds/103630/",
+  "license": "CC-BY-4.0",
+  "file_suffix": ".mp3",
+  "representation": "public_hq_preview",
+  "attribution": "\"Large Anvil & Steel Hammer 2.wav\" by Benboncan (https://freesound.org/people/Benboncan/sounds/103630/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). 가공해 사용.",
+  "purpose": "검 명중의 금속 몸통·어택"
+ },
+ {
+  "id": "lunardrive_metal_door_slam",
+  "author": "Lunardrive",
+  "page": "https://freesound.org/people/Lunardrive/sounds/48980/",
+  "license": "CC0-1.0",
+  "file_suffix": ".mp3",
+  "representation": "public_hq_preview",
+  "purpose": "검 명중의 무거운 몸통"
+ },
+ {
+  "id": "dslrguide_metal_scrape",
+  "author": "dslrguide",
+  "page": "https://freesound.org/people/dslrguide/sounds/321485/",
+  "license": "CC0-1.0",
+  "file_suffix": ".mp3",
+  "representation": "public_hq_preview",
+  "purpose": "장갑을 긁어 찢는 어택"
+ },
+ {
+  "id": "kinoton_angle_grinder",
+  "author": "Kinoton",
+  "page": "https://freesound.org/people/Kinoton/sounds/347446/",
+  "license": "CC0-1.0",
+  "file_suffix": ".mp3",
+  "representation": "public_hq_preview",
+  "purpose": "금속 절삭 질감·꼬리"
+ },
+ {
+  "id": "benboncan_angle_grinder",
+  "author": "Benboncan",
+  "page": "https://freesound.org/people/Benboncan/sounds/82932/",
+  "license": "CC-BY-4.0",
+  "file_suffix": ".mp3",
+  "representation": "public_hq_preview",
+  "attribution": "\"Angle Grinder Cutting.wav\" by Benboncan (https://freesound.org/people/Benboncan/sounds/82932/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). 가공해 사용.",
+  "purpose": "금속 절삭 질감"
+ },
+ {
+  "id": "shpira_scraping_metal",
+  "author": "shpira",
+  "page": "https://freesound.org/people/shpira/sounds/656207/",
+  "license": "CC0-1.0",
+  "file_suffix": ".mp3",
+  "representation": "public_hq_preview",
+  "purpose": "금속 긁힘 질감"
+ },
+ {
+  "id": "shpira_scraping_metal_004",
+  "author": "shpira",
+  "page": "https://freesound.org/people/shpira/sounds/656203/",
+  "license": "CC0-1.0",
+  "file_suffix": ".mp3",
+  "representation": "public_hq_preview",
+  "purpose": "금속 긁힘 질감"
+ },
+ {
+  "id": "cpawsmusic_sword_clang",
+  "author": "CpawsMusic",
+  "page": "https://freesound.org/people/CpawsMusic/sounds/437116/",
+  "license": "CC-BY-3.0",
+  "file_suffix": ".mp3",
+  "representation": "public_hq_preview",
+  "attribution": "\"Sword 1.wav\" by CpawsMusic (https://freesound.org/people/CpawsMusic/sounds/437116/), licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). 가공해 사용.",
+  "purpose": "검 명중 고역 보조"
+ },
+ {
+  "id": "qubodup_fast_sword_swing",
+  "author": "qubodup",
+  "page": "https://freesound.org/people/qubodup/sounds/60004/",
+  "license": "CC0-1.0",
+  "file_suffix": ".mp3",
+  "representation": "public_hq_preview",
+  "purpose": "검 휘두르기의 빠른 공기층"
+ },
+ {
+  "id": "katana_swing_gym",
+  "author": "crawfordjohnb (Freesound 사용자명의 앞부분)",
+  "page": "https://freesound.org/s/403235/",
+  "license": "CC0-1.0",
+  "file_suffix": ".mp3",
+  "representation": "public_hq_preview",
+  "purpose": "검 휘두르기"
+ },
+ {
+  "id": "oga_27_metal_samples",
+  "author": "blacklodgegames",
+  "page": "https://opengameart.org/content/27-metal-audio-samples-sfx",
+  "license": "CC0-1.0",
+  "file_suffix": ".zip",
+  "purpose": "금속 타격·구부림 재료",
+  "download_urls": [
+   "https://opengameart.org/sites/default/files/27-Metal-Audio-Samples-blacklodgegames.com_.zip"
+  ]
+ }
+]
