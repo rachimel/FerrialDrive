@@ -37,6 +37,12 @@ CPU가 평가한 상·하체와 무장의 본 행렬을 올리고 GPU가 스키�
 
 `upper_lower.mesh_render_scale`(기본 1.5, 1~4)은 플레이어 메시를 그리는 대상 해상도만 키운다. 대상 크기·기준점·미터당 픽셀을 함께 키우고 화면 확대 배율을 그만큼 줄여 표시 위치·크기와 앵커 투영은 유지한다. 1.5는 기본 줌에서 화면 픽셀과 거의 같고, 줌·카메라 펀치가 커지면 다시 확대된다. 적 메시에는 적용하지 않는다. 그리기 CPU 시간은 녹화 실행에서 배율 1~2 사이 차이가 없었고 GPU 비용은 측정 전이다.
 
+### 적 아틀라스·탄환 제출
+
+적 군집 아틀라스는 로딩 때 타일 UV를 저장한다. 근거리 파츠의 텍스처 단위·크기와 PBR 환경 uniform은 셰이더 프로그램별로 마지막 값을 재사용하고, 실제 텍스처 바인딩은 매 패스의 바인딩 관리자에서 처리한다.
+
+기본 교전 카메라에서 적 탄환 24발 이상을 그릴 때는 시뮬레이션의 발사 순서 인덱스를 사용해 탄두·꼬리를 함께 투영한다. 화면 경계 3px 판정과 탄환별 선→탄두 합성 순서를 유지한다. 상세 계측의 `world.enemies.projectile_projection`은 이 경로의 좌표 준비와 가시 판정 시간이다.
+
 ### 적 처치 연출
 
 교전에서 적이 사망 처리를 시작하면 `EnemyEncounter.defeat_events`에 ID가 쌓인다. `EncounterApplication`은 마지막 명중 원인(`note_kill_cause`: 검·총·Break 피니셔, 방향, 베인 선, 콤보 마지막 타 여부)으로 `kill_effects.py`의 연출을 고른다.
@@ -68,6 +74,10 @@ OpenGL 4.3 기능이 없는 경로는 CPU 표시로 돌아간다. Compute 컴파
 
 셰이더와 일반 6발 분량의 버퍼는 로딩에서 준비한다. Compute 쓰기와 그리기 읽기 사이에는 SSBO 메모리 배리어를 둔다. SDL에 돌아가기 전에 뷰포트·프로그램·텍스처·SSBO 바인딩을 복원한다. 지원 기능이 없으면 기존 SDL 메시를 그리며, CPU 대조는 `PicoMissileEffects(..., smoke_backend="cpu")`로 선택한다. 폭발 불꽃과 연기는 기존 폭발 렌더러가 그린다. [전후 검증](ai-dev-log/2026-11-23-missile-smoke-compute.md) · [OpenGL 4.3 사양](https://registry.khronos.org/OpenGL/specs/gl/glspec43.core.pdf)
 
+## 효과 도형 제출
+
+띠·리본 효과는 `PicoRenderer.triangles`로, 연결 선분은 `polyline`으로 제출한다(규칙은 [그래픽스 가이드라인](graphics_guidelines.md#렌더-상태와-제출)). 이전의 가로줄 채우기는 `native_gl`의 선 끝점 규칙 때문에 줄 오른쪽 끝 픽셀이 빠졌다. 그래서 현재 경로에서는 얇은 띠가 더 이어지고 가장자리 1px가 다르다. 전후 대조는 `tests/rendering/compare_action_effects.py`로 `output/visual_compare/w6_action_effects/`에 만들며, 비교 기준 구현은 `tests/automated/legacy_action_effects.py`다.
+
 ## 본편 연결
 
 일반적인 실행은 `ferrial_drive.runtime.run_application(program, width=..., height=..., title=...)`을 호출한다. `program`은 다음 규약을 제공한다.
@@ -85,7 +95,7 @@ OpenGL 4.3 기능이 없는 경로는 CPU 표시로 돌아간다. Compute 컴파
 
 `accept_text = True`이면 UTF-8 입력·IME 조합·반복 키를 전달한다. `render_driver` 속성으로 기본 OpenGL 요청을 바꿀 수 있다. `None`이면 SDL이 선택한다. 실제 드라이버가 OpenGL이 아니면 에셋 Bicubic은 Linear로 대체된다. GLSL 컴파일 실패는 오류로 보고한다.
 
-SDL 종료 입력은 루프가 처리한다. 시작·입력·갱신·그리기와 단계 계측에서 예외가 발생해도 `exit()` 다음에 캔버스를 닫는다. 본편은 ADV·음악·HUD·배경 정리 중 하나가 실패해도 나머지 자원과 교전 자원의 종료를 시도한다. 한 프로세스에서 창과 캔버스 하나만 사용하며 멀티 윈도우 구조가 아니다. 게임 그리기와 GPU 업로드는 메인 스레드(이 문서의 렌더 스레드)가 맡는다. 예외로 `native_gl`의 교전 로딩화면은 자원을 공유하지 않는 두 번째 GL 컨텍스트의 스레드가 같은 창에 그리고, 그동안 메인은 화면에 그리지 않는다. [교전 로딩화면](unit-tests/loading_boot.md#렌더-스레드) 경과 시간 전달은 가변 주기이며 고정 주기 게임 시뮬레이션은 아직 포함하지 않는다.
+SDL 종료 입력은 루프가 처리한다. 시작·입력·갱신·그리기와 단계 계측에서 예외가 발생해도 `exit()` 다음에 캔버스를 닫는다. 본편은 ADV·음악·HUD·배경 정리 중 하나가 실패해도 나머지 자원과 교전 자원의 종료를 시도한다. 한 프로세스에서 창과 캔버스 하나만 사용하며 멀티 윈도우 구조가 아니다. 게임 그리기와 GPU 업로드는 메인 스레드(이 문서의 렌더 스레드)가 맡는다. 예외로 `native_gl`의 교전 로딩화면은 자원을 공유하지 않는 두 번째 GL 컨텍스트의 스레드가 같은 창에 그리고, 그동안 메인은 화면에 그리지 않는다. [교전 로딩화면](unit-tests/loading_boot.md#렌더-스레드) Live2D 인물은 메인 스레드에서 본편과 텍스처를 공유하는 호환 프로필 컨텍스트에 그린다. [다중 GL 컨텍스트](graphics_guidelines.md#다중-gl-컨텍스트) 경과 시간 전달은 가변 주기이며 고정 주기 게임 시뮬레이션은 아직 포함하지 않는다.
 
 ## 별도 루프와 자원 수명
 

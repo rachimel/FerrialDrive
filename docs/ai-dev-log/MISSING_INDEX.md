@@ -1,5 +1,7 @@
 # 대화 기록의 누락 인덱스
 
+- [그래픽스 가이드라인 점검](2026-12-04-graphics-guidelines-review.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261204-graphics-guidelines-review:scope]], U1의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261204-graphics-guidelines-review:U1]], A1~A3 제시 시각 [[FDLOG_MISSING_TIME:FDLOG-20261204-graphics-guidelines-review:A1-A3]]. 검색 단서: “그래픽 가이드라인에서 더 추가하거나 빼거나”, “전부 반영”.
+
 - [검 콤보 연결 대기·효과 리워크 논의](2026-12-04-sword-link-wait-swap.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261204-sword-link-wait-swap:scope]], U3의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261204-sword-link-wait-swap:U3]], A1의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261204-sword-link-wait-swap:A1]]. 검색 단서: “그 콤보에서 정지하고 그 때 E키 누르면 스왑이 안되고”, “둘 다, 0.5초”.
 - [저장소 폴더 정리](2026-12-04-folder-cleanup.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261204-folder-cleanup:scope]], U1의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261204-folder-cleanup:U1]], A4의 명시 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261204-folder-cleanup:A4]]. 검색 단서: “폴더 정리를 해야할듯”, “바로 지워”.
 - [로제 대사 음성 SE](2026-12-03-rose-voice.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261203-rose-voice:scope]], U1~U3의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261203-rose-voice:U1-U3]], A2의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261203-rose-voice:A2]], I2에서 들은 파일 [[FDLOG_MISSING_SOURCE:FDLOG-20261203-rose-voice:I2]]. U8의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261203-rose-voice:U8]], A5의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261203-rose-voice:A5]]. 검색 단서: “로제 대사에 음성 SE”, “웃음벨”, “언더테일식 효과 ㄱㄱ”.
