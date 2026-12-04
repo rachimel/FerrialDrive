@@ -30,11 +30,16 @@ def average_smoothstep(start, end):
 
 
 class MovementCombat:
-    def __init__(self, controller, clips, *, speed=1.25, acceleration="smoothstep"):
+    def __init__(self, controller, clips, *, speed=1.25, acceleration="smoothstep", link_wait_seconds=None):
         if not isfinite(speed) or speed <= 0:
             raise ValueError("공격 재생 속도는 양수여야 한다.")
         if acceleration not in ("constant", "smoothstep", "quint_in"):
             raise ValueError("공격 전진은 constant/smoothstep/quint_in 중 하나다.")
+        if link_wait_seconds is not None and (not isfinite(link_wait_seconds) or link_wait_seconds < 0):
+            raise ValueError("연결 대기 시간은 0 이상의 유한한 초 단위다.")
+        # 연결 대기를 유지하는 실시간_s. None이면 다음 입력·이동까지 무기한 유지한다.
+        self.link_wait_seconds = link_wait_seconds
+        self.link_wait_elapsed_seconds = 0.0
         self.controller = controller
         self.combo = ComboPlayback(clips)
         self.speed = speed
@@ -90,6 +95,8 @@ class MovementCombat:
         while True:
             if auto_swing:
                 self.request_attack(aim, automatic=True)
+            if not self.combo.waiting_for_input:
+                self.link_wait_elapsed_seconds = 0.0
             if not self.combo.active:
                 self.controller.update(remaining, movement, aim, dash=dash)
                 return
@@ -97,6 +104,16 @@ class MovementCombat:
                 if any(movement) and not self.boosting:
                     self.combo.reset()
                     continue
+                if self.link_wait_seconds is not None:
+                    # 대기는 재생 배율과 무관한 실시간으로 센다. 한도를 넘은 시간은 일반 이동에 쓴다.
+                    until_timeout = max(0.0, self.link_wait_seconds - self.link_wait_elapsed_seconds)
+                    if remaining >= until_timeout:
+                        self.controller.update(until_timeout, (0, 0), self.strike_direction, dash=dash,
+                                               movement_speed_mps=0, face_movement=False)
+                        remaining -= until_timeout
+                        self.combo.reset()
+                        continue
+                    self.link_wait_elapsed_seconds += remaining
                 self.controller.update(remaining, (0, 0), self.strike_direction, dash=dash,
                                        movement_speed_mps=0, face_movement=False)
                 return

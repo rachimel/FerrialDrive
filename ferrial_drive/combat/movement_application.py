@@ -395,7 +395,8 @@ class MovementApplication:
             clips, attack_clips = training_resources.demo_clips(self.config.get("weapons", {}), self.weapons_enabled)
             self.combat = MovementCombat(self.controller, attack_clips,
                                           speed=self.config.get("combat", {}).get("playback_speed", 1.25),
-                                          acceleration=self.config.get("combat", {}).get("acceleration", "smoothstep"))
+                                          acceleration=self.config.get("combat", {}).get("acceleration", "smoothstep"),
+                                          link_wait_seconds=self.config.get("combat", {}).get("link_wait_seconds"))
         else:
             clips = self.mesh_data.movement.clips
             self.pose_sampler = self.load_pose_sampler()
@@ -415,7 +416,8 @@ class MovementApplication:
             self.attack_resources = self.mesh_data.attacks.lookup()
             settings = self.config["combat"]
             self.combat = MovementCombat(self.controller, self.mesh_data.attacks.clips,
-                speed=settings["playback_speed"], acceleration=settings.get("acceleration", "smoothstep"))
+                speed=settings["playback_speed"], acceleration=settings.get("acceleration", "smoothstep"),
+                link_wait_seconds=settings.get("link_wait_seconds"))
         if not self.demo:
             self.loading_progress(0.87, "효과 준비")
             self.renderer.prepare_effect_shapes()
@@ -1674,7 +1676,8 @@ class MovementApplication:
         target_position = self.hud.target_position(target_id) if target_id is not None else None
         if self.weapons_enabled and action in ("swap", "loadout"):
             if (self.loadout_fade_seconds > 0 or self.weapon_animation.switching
-                    or (self.combat and self.combat.active and not self.combat.boosting)
+                    or (self.combat and self.combat.active and not self.combat.boosting
+                        and not self.combat.combo.waiting_for_input)
                     or (self.tonfa and self.tonfa.active and not self.tonfa.combo.waiting_for_input)):
                 return
             if self.tonfa:

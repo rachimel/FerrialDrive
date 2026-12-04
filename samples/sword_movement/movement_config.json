@@ -342,6 +342,7 @@
     ],
     "easing": "linear",
     "acceleration": "constant",
+    "link_wait_seconds": 0.5,
     "approach_stop": {
       "lane_margin_m": 2.5,
       "stop_gap_m": 1.0

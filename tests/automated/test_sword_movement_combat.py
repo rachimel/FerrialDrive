@@ -18,11 +18,12 @@ from ferrial_drive.ui.hud_view import UiV2View
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def combat(*, acceleration="smoothstep"):
+def combat(*, acceleration="smoothstep", link_wait_seconds=None):
     frames = tuple(SpriteFrame((0, 0, 1, 1), (0, 0)) for _ in range(8))
     clips = {f"combo_{index:02}/{direction}": SpriteClip(12, frames[:count])
              for index, count in enumerate((6, 6, 6, 8), 1) for direction in SCREEN_DIRECTIONS}
-    return MovementCombat(LocomotionController(), clips, acceleration=acceleration)
+    return MovementCombat(LocomotionController(), clips, acceleration=acceleration,
+                          link_wait_seconds=link_wait_seconds)
 
 
 class MovementCombatTests(unittest.TestCase):
@@ -173,6 +174,36 @@ class MovementCombatTests(unittest.TestCase):
         bridge.update(0.1, (0, -1), (1, 0))
         self.assertFalse(bridge.active)
         self.assertAlmostEqual(bridge.controller.position_m[1], 499.0625)
+
+    def test_link_wait_returns_to_idle_after_its_real_time_limit(self):
+        # 한 타는 실시간 0.4초(0.5초 클립 ÷ 배속 1.25)다.
+        bridge = combat(link_wait_seconds=0.5)
+        bridge.request_attack((1, 0))
+        bridge.update(0.4, (0, 0), (1, 0))
+        self.assertTrue(bridge.combo.waiting_for_input)
+        bridge.update(0.3, (0, 0), (1, 0))
+        self.assertTrue(bridge.combo.waiting_for_input)
+        bridge.update(0.3, (0, 0), (1, 0))
+        self.assertFalse(bridge.active)
+
+    def test_link_wait_limit_restarts_for_each_strike(self):
+        bridge = combat(link_wait_seconds=0.5)
+        bridge.request_attack((1, 0))
+        bridge.update(0.4, (0, 0), (1, 0))
+        bridge.update(0.4, (0, 0), (1, 0))
+        self.assertTrue(bridge.request_attack((1, 0)))
+        bridge.update(0.4, (0, 0), (1, 0))
+        self.assertTrue(bridge.combo.waiting_for_input)
+        bridge.update(0.4, (0, 0), (1, 0))
+        self.assertTrue(bridge.combo.waiting_for_input)
+        self.assertEqual(bridge.combo.attack_index, 1)
+
+    def test_link_wait_without_limit_holds_until_input(self):
+        bridge = combat()
+        bridge.request_attack((1, 0))
+        bridge.update(0.4, (0, 0), (1, 0))
+        bridge.update(60, (0, 0), (1, 0))
+        self.assertTrue(bridge.combo.waiting_for_input)
 
     def test_fourth_strike_returns_leftover_time_to_dash(self):
         bridge = combat()

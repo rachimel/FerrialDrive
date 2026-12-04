@@ -581,6 +581,24 @@ class MovementGunIntegrationTests(unittest.TestCase):
         # 카운터가 준비된 총→검 스왑은 총 넣기를 생략하고 발검부터 재생한다.
         self.assertEqual(app.current_weapon_motion().name, 'sword_draw')
 
+    def test_sword_link_wait_accepts_swap_but_active_strike_does_not(self):
+        app = self.app
+        app.perform_hud_action('swap')
+        for _ in range(60):
+            app.update(1/60)
+        self.assertEqual(app.weapon_animation.kind, 'melee')
+        app.combat.request_attack((1, 0))
+        app.update(0.1)
+        self.assertTrue(app.combat.active and not app.combat.combo.waiting_for_input)
+        app.perform_hud_action('swap')
+        self.assertFalse(app.weapon_animation.switching)
+        for _ in range(3):
+            app.update(0.1)
+        self.assertTrue(app.combat.combo.waiting_for_input)
+        app.perform_hud_action('swap')
+        self.assertFalse(app.combat.active)
+        self.assertTrue(app.weapon_animation.switching)
+
     def test_pause_freezes_ammo_projectiles_and_equip_clock(self):
         app = self.app
         app.attack_held = True
