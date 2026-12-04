@@ -56,6 +56,7 @@ from ferrial_drive.json_io import read_json
 from ferrial_drive.rendering.motion_vectors import target_phase
 from ferrial_drive.settings import GameSettingsStore
 from ferrial_drive.ui.components import Rect
+from ferrial_drive.ui.crosshair import CrosshairState
 from ferrial_drive.ui.damage import UltimateDamageGroups
 from ferrial_drive.ui.energy import energy_color
 from ferrial_drive.ui.pico_renderer import PicoRenderer
@@ -738,6 +739,27 @@ class MovementApplication:
                 root += offset * self.style["sprite_scale"]
         delta = target - root
         return self.projection.unproject((delta.x, delta.y))
+
+    def crosshair_state(self):
+        """현재 무기의 탄퍼짐·조준 거리·남은 탄약을 크로스헤어 표현에 넘긴다."""
+        ranged = (self.weapon_animation.kind == "ranged" if self.weapons_enabled
+                  else self.hud.state.hud.active_weapon_kind == "ranged")
+        if not ranged or not self.weapons_enabled:
+            return CrosshairState("smg" if ranged else "melee")
+        gun = self.gun
+        aiming = self.hud.aiming
+        if self.shotgun and gun is self.guns[1]:
+            kind = "shotgun"
+            spread = self.shotgun_settings.fire_plan(self.energy_level, aiming=aiming,
+                                                     overdrive=self.hud.state.overdrive).pattern.spread_degrees
+        else:
+            kind = "smg"
+            spread = gun.settings.aim_spread_degrees if aiming else gun.settings.hip_spread_degrees
+        target = self.ranged_aim_position()
+        x, y = self.camera.world_to_screen((target.x, target.y))
+        root_x, root_y = self.camera.world_to_screen(self.projection.project(self.controller.position_m))
+        return CrosshairState(kind, spread, hypot(x - root_x, y - root_y),
+                              (gun.ammo + gun.recovery_fraction) / gun.settings.magazine_rounds)
 
     def find_sword_target(self, target_id):
         return next((target for target in self.sword_targets if target.target_id == target_id), None)
@@ -2826,6 +2848,7 @@ class MovementApplication:
         if self.hud:
             if self.shockwave_renderer and self.hud.collecting_orbs and self.hud.scene == "combat":
                 self.shockwave_renderer.energy_particles.draw_collecting(self.camera, self.hud.collecting_orbs)
+            self.hud.crosshair = self.crosshair_state()
             if preview_due:
                 from ferrial_drive.diagnostics.theme_preview import ThemePreviewRenderer
                 view = self.hud.view

@@ -189,15 +189,24 @@ class PicoRenderer:
         """(첫째, 둘째, 셋째 꼭짓점, 색, 불투명도) 삼각형을 SDL_RenderGeometry 한 번으로 제출한다.
 
         입력 순서가 겹침 순서다. 블렌드 모드는 렌더러의 현재 상태를 따른다."""
-        live = [triangle for triangle in triangles if triangle[4] > 0]
-        if not live:
-            return
-        count = len(live) * 3
-        self._reserve_geometry(count)
         rows = []
-        for first, second, third, color, opacity in live:
+        for first, second, third, color, opacity in triangles:
+            if opacity <= 0:
+                continue
             rgba = self.rgba(color, opacity)
             rows.extend((x, y, *rgba, 0., 0.) for x, y in (first, second, third))
+        self._submit_geometry(rows)
+
+    @batch_barrier
+    def vertex_triangles(self, vertices):
+        """(x, y, 색, 불투명도) 꼭짓점 셋씩을 한 번에 제출한다. 불투명도는 삼각형 안에서 보간한다."""
+        self._submit_geometry([(x, y, *self.rgba(color, opacity), 0., 0.) for x, y, color, opacity in vertices])
+
+    def _submit_geometry(self, rows):
+        if not rows:
+            return
+        count = len(rows)
+        self._reserve_geometry(count)
         np.ndarray((count,), dtype=GEOMETRY_VERTEX_DTYPE, buffer=self.geometry_vertices)[:] = np.array(
             rows, dtype=GEOMETRY_VERTEX_DTYPE)
         pico = self.pico

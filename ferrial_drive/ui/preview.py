@@ -75,6 +75,8 @@ class HudPreview:
         self.player_interpolator = None
         self.inputs = ButtonInput()
         self.mouse = None
+        # 전투 실행부가 넣는 크로스헤어 상태. 없으면 장착 무기 종류의 기본 모양이다.
+        self.crosshair = None
         self.capture_path = Path(capture_path) if capture_path else None
         self.transition = SceneTransition("menu", "combat", initial_scene or self.config.window["initial_scene"],
                                           self.config.data["animation"]["duration_seconds"], 0)
@@ -991,7 +993,7 @@ class HudPreview:
                 self.view.combat(self.state, tuple(damage_visuals), pose.opacity,
                                  counter_visual=self.damage_counter.visual,
                                  counter_motion_visual=self.counter_motion.visual,
-                                 combo_visual=self.hit_counter.visual, cursor_position=self.mouse,
+                                 combo_visual=self.hit_counter.visual, cursor_position=self.mouse, crosshair=self.crosshair,
                                  player_trailing_ratio=self.player_health.trailing_ratio,
                                  target_trailing_ratio=self.target_health.trailing_ratio,
                                  absorption_trails=self.absorption.trails,

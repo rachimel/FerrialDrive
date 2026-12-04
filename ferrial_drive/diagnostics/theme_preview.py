@@ -15,7 +15,7 @@ class ThemePreviewRenderer:
     """실제 렌더러에 위임한다. 미리보기 캡처 프레임에서만 연결한다."""
 
     DRAW_METHODS = {"rect", "metallic_rect", "line", "soft_line", "ring", "filled_triangle",
-                    "text", "rich_text", "neon_text", "gradient_text", "warped_text", "filtered_polygons",
+                    "text", "rich_text", "neon_text", "gradient_text", "warped_text", "filtered_polygons", "vertex_triangles",
                     "scanline_layer", "weapon_silhouette", "image"}
 
     def __init__(self, source):
@@ -41,7 +41,9 @@ class ThemePreviewRenderer:
         return draw
 
     def record(self, method, values):
-        colors = [value for value in values.values() if isinstance(value, PreviewColor)]
+        candidates = ([vertex[2] for vertex in values["vertices"]] if method == "vertex_triangles"
+                      else values.values())
+        colors = {(c.widget, c.role, c.palette): c for c in candidates if isinstance(c, PreviewColor)}.values()
         if not colors or values.get("opacity", 1) <= 0:
             return
         points = self.points(method, values)
@@ -71,6 +73,8 @@ class ThemePreviewRenderer:
         if method in ("rect", "metallic_rect", "image", "weapon_silhouette"):
             rect = v["rect"]
             return ((rect.x, rect.y), (rect.x + rect.width, rect.y + rect.height))
+        if method == "vertex_triangles":
+            return tuple((x, y) for x, y, _, opacity in v["vertices"] if opacity > 0)
         if method == "line":
             return ((min(v["x1"], v["x2"]) - 1, min(v["y1"], v["y2"]) - 1),
                     (max(v["x1"], v["x2"]) + 1, max(v["y1"], v["y2"]) + 1))

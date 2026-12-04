@@ -8,6 +8,7 @@ from functools import lru_cache
 
 from ferrial_drive.ui.components import Rect
 from ferrial_drive.ui.counter import CounterVisual
+from ferrial_drive.ui.crosshair import CrosshairState, crosshair_vertices
 from ferrial_drive.ui.energy import energy_color
 from ferrial_drive.ui.theme import WIDGET_LABELS, resolve_widget_colors, themed_widget, widget_colors
 from ferrial_drive.ui.view import UiView
@@ -1469,7 +1470,8 @@ class UiV2View(UiView):
                player_hit_visual=HealthHitVisual(), target_hit_visual=HealthHitVisual(), particle_system=None,
                defeated_targets=(), break_visuals=(), selected_target_id=None, energy_flash=0, level_visual=None,
                overdrive_visual=None, ultimate_visual=None,
-                 energy_tint_ratio=None, energy_visual=None, minimap_player_position=None, minimap_player_facing=None):
+                 energy_tint_ratio=None, energy_visual=None, minimap_player_position=None, minimap_player_facing=None,
+                 crosshair=None):
         if self._panel_layout_only:
             collect_combat_panels(self, state, opacity, offset_x,
                 counter_visual=counter_visual, combo_visual=combo_visual,
@@ -1593,11 +1595,12 @@ class UiV2View(UiView):
             self.dialogue(state.dialogue, opacity, scanline_visual, panel_visual=dialogue_visual)
         if cursor_position is not None and self.shows("cursor"):
             x, y = cursor_position
+            aim = crosshair or CrosshairState("smg" if hud.active_weapon_kind == "ranged" else "melee")
+            # 벌어짐은 화면 거리로 계산하므로 HUD 배율을 미리 나눈다.
+            aim = replace(aim, distance_pixels=aim.distance_pixels / scale)
             with r.scaled(scale, (x, y)):
-                r.ring(x, y, hm.CROSSHAIR_RING_RADIUS, hm.CROSSHAIR_RING_WIDTH, c["crosshair"], opacity)
-                inner, outer = hm.CROSSHAIR_TICK_INNER, hm.CROSSHAIR_TICK_OUTER
-                r.line(x - outer, y, x - inner, y, c["crosshair"], opacity)
-                r.line(x + inner, y, x + outer, y, c["crosshair"], opacity)
+                r.vertex_triangles(crosshair_vertices(x, y, aim, color=c["crosshair"], outline_color=c["background"],
+                                                      low_color=c["damage_number"], opacity=opacity))
 
     def combat_counters(self, hud, alpha, combo_visual, counter_visual, counter_motion_visual):
         """배치 계산과 실제 표시가 같은 카운터 폭·이동·클립을 사용한다."""
