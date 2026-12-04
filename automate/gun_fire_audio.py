@@ -199,23 +199,70 @@ def highpass(audio, corner_hz):
     return np.fft.irfft(np.fft.rfft(padded, axis=0) * gain[:, None], len(padded), axis=0)[:len(audio)]
 
 
+def strongest(audio, times, gap_seconds=1.0):
+    """서로 gap_seconds 넘게 떨어진 발생 지점을 센 순서로 고른다."""
+    ranked = sorted(times, key=lambda t: -np.abs(audio[int(t * RATE):int((t + .05) * RATE)]).max())
+    found = []
+    for time in ranked:
+        if all(abs(time - other) > gap_seconds for other in found):
+            found.append(time)
+    return found
+
+
+def resample(piece, ratio):
+    """재생 속도를 ratio배로 바꾼다. 1보다 작으면 음높이가 내려가고 길어진다."""
+    position = np.arange(int(len(piece) / ratio)) * ratio
+    return np.stack([np.interp(position, np.arange(len(piece)), channel) for channel in piece.T], 1)
+
+
+def lowpass(piece, frequency_hz, passes):
+    channels = []
+    for channel in piece.T:
+        samples = channel.tolist()
+        for _ in range(passes):
+            samples = biquad(samples, RATE, "lowpass", frequency_hz)
+        channels.append(samples)
+    return np.array(channels).T
+
+
+def shaped_hit(audio, time, settings, corner_hz):
+    """킥·폭발 층 하나를 만든다. 음높이와 대역을 정한 뒤 끝을 닫고 필요하면 피크를 1로 맞춘다."""
+    ratio = settings.get("pitch_ratio", 1)
+    whole = cut(audio, time, settings["seconds"] * ratio + .01, .01)
+    piece = resample(highpass(whole, settings.get("highpass_hz", corner_hz)), ratio)[:int(settings["seconds"] * RATE)]
+    if "lowpass_hz" in settings:
+        piece = lowpass(piece, settings["lowpass_hz"], settings.get("lowpass_passes", 1))
+    piece = fade_out(piece, settings["fade_seconds"])
+    piece[:48] *= np.linspace(0, 1, 48)[:, None]
+    if "limiter_drive_db" in settings:
+        # 층마다 순간 피크만 눌러 폭발 몸통을 올린다. 긴 꼬리는 누른 뒤 다시 닫는다.
+        piece = limit(piece, settings["limiter_drive_db"], settings.get("limiter_release_seconds", .05), 1.0)
+        if "refade_seconds" in settings:
+            piece = fade_out(piece, settings["refade_seconds"])
+    return piece / np.abs(piece).max() if settings.get("peak_each") else piece
+
+
 def build_layer(audio, settings, corner_hz):
     """한 녹음의 발생 지점마다 변주 하나를 만든다. delay_seconds는 파일 앞 무음이다."""
     hits = onsets(audio)
+    if settings.get("select") == "strongest":
+        hits = strongest(audio, hits)
     if len(hits) < settings["count"]:
         raise ValueError(f"층의 발생 지점이 부족하다: {settings['name']} {len(hits)}개")
     offset = settings.get("offset_seconds", 0)
     pieces = []
     for time in hits[:settings["count"]]:
-        whole = cut(audio, time, offset + settings["seconds"], settings["fade_seconds"])
-        piece = whole[int(offset * RATE):].copy()
-        piece[:96] *= np.linspace(0, 1, 96)[:, None]
-        piece = highpass(piece, corner_hz)
-        if "lowpass_hz" in settings:
-            # 저음 층은 중저음·고음을 덮지 않도록 위를 덜어낸 뒤 줄어든 길이를 다시 닫는다.
-            piece = np.array([biquad(channel.tolist(), RATE, "lowpass", settings["lowpass_hz"])
-                              for channel in piece.T]).T
-            piece = fade_out(piece, settings["fade_seconds"])
+        if "pitch_ratio" in settings or settings.get("peak_each") or "limiter_drive_db" in settings:
+            piece = shaped_hit(audio, time, settings, corner_hz)
+        else:
+            whole = cut(audio, time, offset + settings["seconds"], settings["fade_seconds"])
+            piece = whole[int(offset * RATE):].copy()
+            piece[:96] *= np.linspace(0, 1, 96)[:, None]
+            piece = highpass(piece, corner_hz)
+            if "lowpass_hz" in settings:
+                # 저음 층은 중저음·고음을 덮지 않도록 위를 덜어낸 뒤 줄어든 길이를 다시 닫는다.
+                piece = lowpass(piece, settings["lowpass_hz"], 1)
+                piece = fade_out(piece, settings["fade_seconds"])
         silence = np.zeros((int(settings.get("delay_seconds", 0) * RATE), 2))
         pieces.append(np.concatenate([silence, piece]))
     return pieces
@@ -263,6 +310,9 @@ def build(recipe, sources_root, output):
     shotgun = recipe["shotgun"]
     shots = scaled(build_shotgun([load(source_root / row["source"]) for row in shotgun["layers"]], shotgun),
                    recipe["peak"])
+    if "final_limiter_drive_db" in smg:
+        # 폭발 층을 올릴 여유를 만들도록 총성 본체의 순간 피크를 한 번 더 누른다.
+        smg_shots = [limit(piece, smg["final_limiter_drive_db"], .04, recipe["peak"]) for piece in smg_shots]
     files = {"gun_fire": [f"smg_shot_{i + 1:02}.wav" for i in range(len(smg_shots))],
              "shotgun_fire": [f"shotgun_shot_{i + 1}.wav" for i in range(len(shots))]}
     for names, pieces in zip(files.values(), (smg_shots, shots)):
@@ -290,6 +340,10 @@ def build(recipe, sources_root, output):
             if "cooldown_seconds" in row:
                 entry["cooldown_seconds"] = row["cooldown_seconds"]
             events[event].append(entry)
+    for event, settings in recipe["events"].items():
+        # 층을 모두 합친 뒤의 크기를 맞추는 사건 전체 배율이다.
+        for layer in events.get(event, []):
+            layer["volume"] = round(layer["volume"] * settings.get("master_gain", 1), 4)
     return events
 
 

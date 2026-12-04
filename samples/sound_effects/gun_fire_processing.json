@@ -24,7 +24,8 @@
   ],
   "limiter_drive_db": 6,
   "limiter_release_seconds": 0.06,
-  "limiter_ceiling": 0.95
+  "limiter_ceiling": 0.95,
+  "final_limiter_drive_db": 4
  },
  "shotgun": {
   "layers": [
@@ -53,9 +54,12 @@
  },
  "events": {
   "gun_fire": {
-   "volume": 1.0
+   "volume": 0.5155,
+   "master_gain": 0.795
   },
-  "gun_fire_tail": {},
+  "gun_fire_tail": {
+   "master_gain": 0.795
+  },
   "shotgun_fire": {
    "volume": 1.0
   },
@@ -72,7 +76,7 @@
     "count": 1,
     "seconds": 0.7,
     "fade_seconds": 0.45,
-    "volume": 0.3,
+    "volume": 0.2157,
     "offset_seconds": 0.1
    },
    {
@@ -81,28 +85,79 @@
     "count": 4,
     "seconds": 0.12,
     "fade_seconds": 0.06,
-    "volume": 0.14,
+    "volume": 0.1007,
     "delay_seconds": 0.09,
     "cooldown_seconds": 0.19
    },
    {
-    "name": "smg_low",
+    "name": "smg_kick",
     "source": "sonniss_gdc2026/libraries/344 Audio - Cinematic Fight Vol. 1/FGHTImpt_4 x Punch, Body 02_344 Audio_Cinematic Fight Vol 1.wav",
+    "count": 3,
+    "select": "strongest",
+    "pitch_ratio": 0.8,
+    "seconds": 0.06,
+    "fade_seconds": 0.035,
+    "lowpass_hz": 140,
+    "lowpass_passes": 2,
+    "peak_each": true,
+    "volume": 0.1237
+   },
+   {
+    "name": "smg_blast",
+    "source": "red_library_explosions/R30-12-Large Gun Shells Fly By and Explode.wav",
     "count": 4,
-    "seconds": 0.12,
-    "fade_seconds": 0.08,
-    "volume": 0.15,
-    "lowpass_hz": 170
+    "select": "strongest",
+    "seconds": 0.22,
+    "fade_seconds": 0.15,
+    "peak_each": true,
+    "volume": 0.3918,
+    "limiter_drive_db": 14
+   },
+   {
+    "name": "smg_debris",
+    "source": "red_library_explosions/R30-01-Large Explosions with Debris.wav",
+    "count": 4,
+    "select": "strongest",
+    "highpass_hz": 250,
+    "seconds": 0.2,
+    "fade_seconds": 0.14,
+    "limiter_drive_db": 12,
+    "peak_each": true,
+    "volume": 0.1856
+   },
+   {
+    "name": "smg_crack",
+    "source": "free_firearm_library/Prepared SFX/Nova/O_21P.wav",
+    "count": 2,
+    "highpass_hz": 1800,
+    "seconds": 0.11,
+    "fade_seconds": 0.07,
+    "limiter_drive_db": 16,
+    "peak_each": true,
+    "volume": 0.4639
    }
   ],
   "gun_fire_tail": [
+   {
+    "name": "smg_blast_tail",
+    "source": "red_library_explosions/R30-12-Large Gun Shells Fly By and Explode.wav",
+    "count": 1,
+    "select": "strongest",
+    "seconds": 0.9,
+    "fade_seconds": 0.7,
+    "peak_each": true,
+    "volume": 0.4124,
+    "limiter_drive_db": 12,
+    "limiter_release_seconds": 0.12,
+    "refade_seconds": 0.7
+   },
    {
     "name": "smg_casing_last",
     "source": "sonniss_gdc2026/libraries/344 Audio - Antique Small Metals/METLMvmt_  Tinkering Antique Lock_344 Audio_Antique Small Metals.wav",
     "count": 4,
     "seconds": 0.12,
     "fade_seconds": 0.06,
-    "volume": 0.14,
+    "volume": 0.1007,
     "delay_seconds": 0.09,
     "cooldown_seconds": 0.19
    }
