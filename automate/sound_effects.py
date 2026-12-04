@@ -136,14 +136,16 @@ def main():
     pico.audio_on = True
     preview = []
     try:
-        for name, row in selected.items():
+        def load_sources(values):
             inputs = []
-            for value in row.get("sources", [row.get("source")]):
+            for value in values:
                 source = ROOT / "data/source/audio/sources" / value
                 source_group = ROOT / "data/source/audio/sources" / Path(value).parts[0]
                 record = json.loads((source_group / "source.json").read_text(encoding="utf-8"))
                 user_provided = record.get("license") == "USER-PROVIDED" and record.get("source_type") == "user_provided"
-                if (record["license"] not in ("CC0-1.0", "CC-BY-4.0", "CC-BY-3.0") and not user_provided) or (
+                # Sonniss GDC 번들은 게임 내 사용만 허용하고 효과음 파일 배포를 금지한다. 원본·결과를 로컬에만 둔다.
+                sonniss = record.get("license") == "SONNISS-GDC-2.0" and record.get("license_url")
+                if (record["license"] not in ("CC0-1.0", "CC-BY-4.0", "CC-BY-3.0") and not user_provided and not sonniss) or (
                         record["license"].startswith("CC-BY") and not record.get("attribution")):
                     raise ValueError(f"지원 라이선스·출처 문구가 없는 원본이다: {source}")
                 sound = pico.load_wav(str(source))
@@ -152,6 +154,10 @@ def main():
                     pcm.byteswap()
                 del sound
                 inputs.append([value/32768 for value in pcm])
+            return inputs
+
+        for name, row in selected.items():
+            inputs = load_sources(row.get("sources", [row.get("source")]))
             if row.get("processor") == "extract_region":
                 samples = extract_region(inputs[0], row)
             elif row.get("processor") == "continuous_friction":
@@ -162,6 +168,10 @@ def main():
                 samples = layered_burst(inputs, SAMPLE_RATE, row)
             else:
                 samples = process_samples(inputs[0], row)
+            if row.get("post"):
+                # 덧씌우기 원본도 같은 라이선스 검사를 거친다.
+                from ferrial_drive.audio.processing import post_process
+                samples = post_process(samples, SAMPLE_RATE, row["post"], load_sources(row.get("overlay_sources", [])))
             WRITERS[args.format](directory / f"{name}.{args.format}", samples)
             preview.extend(samples)
             preview.extend([0] * round(SAMPLE_RATE * 0.4))

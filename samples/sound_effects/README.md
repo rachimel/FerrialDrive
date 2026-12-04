@@ -10,13 +10,24 @@
 
 ## 검 금속 피격음
 
-로컬 `hit_metal`은 사용자가 조합한 `hit-metal.ogg`에 본체음 `thud.wav`를 겹친다. 레이어 게인은 순서대로 0.8·0.35이며 훈련장 사건 게인 0.75를 곱한다. 재생률 변주는 ±4.5%·±5%다. 사건 최소 간격은 0.06초, 본체음 레이어의 `cooldown_seconds`는 0.2초다. 간격 제한은 필살기처럼 타격이 몰릴 때 본체음이 쌓이는 것을 막는다. `replaces_hit: true`로 금속 명중 시 일반 명중 `hit`를 대신한다. 훈련장은 시작할 때 음원과 게인을 읽는다.
+로컬 검 명중음은 Sonniss GDC 2026 번들 재료로 만든 역할별 파일을 bank에서 따로 재생한다. 원본·레시피·가공 음원은 Sonniss 라이선스(v2.0, 게임 내 사용 허용·효과음 파일 배포 금지)에 따라 `data/`에만 두고 공개 저장소에 올리지 않는다.
+
+| 사건 | 레이어 | 용도 |
+| --- | --- | --- |
+| `hit` | 베이스(무게층) a·b·c 중 무작위 | 일반 표적 |
+| `hit_metal` | 베이스 + 검 금속음 a·b·c 각각 무작위 + 파편 | 금속 표적, 궁극기·Break Assault |
+| `hit_cut_light`·`hit_cut_heavy` | 써는 소리. 콤보 1~3타 light(−3반음·1.3배), 4타 heavy(−5반음·1.5배) | 콤보 금속 명중 |
+| `hit_metal_combo` | 찢김 + 0.06초 지연한 베이스·검 금속음·파편 | 콤보 금속 명중 |
+
+- 콤보 금속 명중 순서: 써는 소리 시작 → 0.04초 써는 소리 피크 → 0.06초 찢김·금속 피격음. 지연은 파일 앞 무음으로 둔다. 써는 소리는 피크 앞 0.04초만 남긴다. 써는 소리·찢김·지연 피격음 파일에는 잔향(0.6초, wet 0.25)을 넣는다.
+- `MovementSoundCues`가 명중한 타격 번호로 써는 소리를 고른다. 세 사건이 bank에 없거나 타격 번호가 없는 직접 호출(궁극기·Break Assault)은 `hit_metal`을 쓴다. `replaces_hit: true`로 금속 명중 시 `hit`를 대신한다.
+- 음량: `hit_metal`은 사건 게인 0.75, 콤보 사건은 레이어 음량으로 세 소리 합 피크를 1 아래로 맞춘다. a·b·c 파일 차이는 `audio.sample_gains`로 보정한다.
+- 재생성: `python automate/run.py sound-effects --recipe data/runtime/audio/sword_hit_v3_stems_recipe.json --output data/runtime/audio/sword_hit_v3 --format ogg`, 콤보 파일은 `sword_combo_v1_recipe.json`. 가공 단계(`post`)는 피킹 EQ·필터·리샘플·템포(WSOLA)·피크 기준 자르기·지연·덧씌우기·리미터·잔향·정규화를 지원한다. 이전 bank는 `user_audio/history/bank_before_sword_hit_v3_20261204.json`에 보존한다.
+- 확인 상태: 자동 검사와 실제 창 1타 명중의 사건·파일 재생까지 확인했다. 4타 heavy의 실제 창 재생과 사용자 직접 플레이 청취는 확인 전이다.
 
 검 필살기의 타격은 일반 검과 같은 `hit`·`hit_metal` 재생 규칙을 사용한다. 한 프레임에 여러 타격이 발생하면 한 번 묶어 호출하며 음원별 최소 재생 간격도 적용한다. 검 필살기의 마지막 타격 프레임에는 `ultimate_finisher`를 한 번 더 겹친다. 로컬 bank는 `thud.wav`(게인 0.6·재생률 0.72), `hit-metal.ogg`(0.45·0.72), `gun_explosion`(0.18·1.25)을 섞고, 공개 bank는 CC0 음원 세 레이어를 사용한다.
 
 검 필살기 시전 확정에는 기존 시전음을 재생한다. 실제 돌진이 시작되는 프레임에 로컬 뱅크의 `sword_ultimate_dash`로 `sword_ultimate_dash.wav`를 재생한다. 샘플 게인은 0.6이며 원래 재생률을 사용한다.
-
-준비 명령은 `python automate/run.py sound-import --source data/runtime/audio/hit-metal.ogg --kind hit_metal --preserve-source --event-volume 0.8`이다. 원본 복사본은 `data/runtime/audio/user_audio/originals/`, 출처와 해시는 `data/runtime/audio/user_audio/hit_metal_source.json`에 저장한다.
 
 단발·반복 명중의 믹서 출력은 `python automate/run.py sound-preview --only contact --channels 48 --output output/audio/metal_hit_ogg_20261118`로 기록한다.
 
@@ -102,10 +113,8 @@ python automate/run.py sound-preview
 ## 현재 소리 기준
 
 - 대시: `dash_ignite.wav`의 약 0.34초 상승 가속을 진입 때 한 번 재생한다. 마찰음 위에 `dash_jet.wav`를 독립 루프로 겹치며 재생률 1.8로 높은 분사음을 낸다. 피치와 속도가 함께 변한다. 부스트·준비 중에는 지속 분사를 끄고, 대시 복귀에는 다시 진입음을 재생한다.
-- 현재 로컬 명중: `data/source/audio/sources/hit/`의 sword hit·thud·knock·clang을 각각 독립 채널로 재생한다. **sword hit → 0.03초 뒤 thud+knock → 0.08초 뒤 clang** 순서다. 0.03초·0.08초는 명중 시점 기준이며, 각 파일의 앞 무음으로 시작을 나눈다. 합쳐진 금속 파일을 사용하지 않는다. clang 음량은 knock 대비 **90%**다. 일반 표적은 sword hit과 0.03초 뒤 thud만 사용한다.
-- 현재 파일은 `hit_v1/sword_hit.wav`와 `hit_layers_v3/thud.wav`·`knock.wav`·`clang.wav`이며 `data/runtime/audio/user_audio/bank.json`에서 연결한다. thud의 사건별 음량은 0.85의 시험값이고 sword hit 0.9·knock 0.8·clang 0.72다. 뒤쪽 세 층의 재생률 변주는 0으로 맞춘다. 독립 채널 상한은 기본 24개이며 훈련장 `audio.channels`에서 조정한다.
+- 현재 로컬 명중: [검 금속 피격음](#검-금속-피격음)의 역할별 레이어를 사용한다. 이전 `hit_v1`·`hit_layers_v3`·`heavy_impacts_v2` 조합은 이전 bank 백업과 원본으로 보존한다.
 - 로컬 선택 bank에서 이전 `cut_puff.wav`·`blade_stop.wav`·`blade_pipe.wav`·`blade_metal_scrape.wav`는 재생하지 않는다. 원본은 보존한다. 독립 CC0 시연용 기본 bank와 실제 로컬 선택 bank를 구분한다. 헛스윙에는 명중음을 재생하지 않으며 애니메이션의 hit stop을 추가한 것은 아니다.
-- 로컬 명중 준비: `python automate/run.py sound-effects --recipe data/runtime/audio/user_audio/hit_processing_v1.json --output data/runtime/audio/user_audio/hit_v1 --only sword_hit`, `python automate/run.py sound-effects --recipe data/runtime/audio/user_audio/hit_layers_processing_v3.json --output data/runtime/audio/user_audio/hit_layers_v3`. 실제 재생기 청취 자료는 `python automate/run.py sound-preview --only contact --output output/audio/hit_layers_thud_20261116`으로 만든다. 녹음 WAV는 청취용 출력이며 게임에서는 네 원음을 별도 재생한다. 별도 사용자 제공 원본이 필요한 로컬 작업이며 기본 CC0 시연의 필수 입력은 아니다.
 - 달리기: 낮은 금속 충격의 무게와 흙 발걸음을 혼합한다. 달리기 모션 한 주기에 두 번 발생한다. 실제 발 접지 프레임의 정밀 조정은 남아 있다.
 - 일반 검 공격: 각 타격마다 발 디딤을 한 번 재생한다. 달리기와 같은 재료에 음량 배율 0.3을 적용해 희미하게 재생한다. `sound_bank.json`의 `motion.attack_step_phases`는 1~4타의 임시 위상 `[0.18, 0.18, 0.2, 0.18]`이며 원본 모션의 진행률을 사용한다. 활주 대시·부스트 구간은 제외하고 해당 타격이 끝나기 전에 보행으로 돌아와도 뒤늦게 발 소리를 추가하지 않는다. 실제 접지 프레임의 정밀 조정은 남아 있다.
 - 쓸림: 눈 밟기 재료를 짧게 겹쳐 만든 고른 스키 마찰과, 고역 공기 재료의 치이익 증기음을 독립 채널에서 동시에 혼합한다. 각각 6초의 연속 재료이며 에너지 공진층은 사용하지 않는다. 시작 0.05초·종료 0.1초만 페이드하며 재료 반복마다 다시 시작하지 않는다. 자갈은 작은 음량의 별도 사건이다. 눈 재료는 마찰 질감용이며 훈련장의 지형을 눈으로 바꾸지 않는다. 여러 지형 재질의 자동 판별은 미연결이다.
@@ -142,6 +151,8 @@ CC0 여부는 각 원본 페이지에서 확인한다. 원본 페이지와 해�
 - BMacZero / Brian MacIntosh, [Mechanical Sounds](https://opengameart.org/content/mechanical-sounds), CC0.
 - qubodup, [Jet Turbine Noise.flac](https://freesound.org/people/qubodup/sounds/205581/), CC0. 제트 엔진 시험 녹음이며 페이지에 공개된 HQ MP3 미리듣기 표현을 사용한다. 로그인 다운로드용 FLAC 원본과 구분한다.
 - m_cel, [Jet Engine](https://freesound.org/people/m_cel/sounds/534856/), CC0. 공개 HQ MP3를 보존하며 대시 지속 분사와 진입 가속에 사용한다.
+
+로컬 검 명중음은 [Sonniss GDC 2026 Game Audio Bundle](https://gdc.sonniss.com/) 재료를 사용한다. 라이선스 v2.0은 상업 게임 내 사용을 허용하고 출처 표기를 요구하지 않는다. 원본·가공 음원을 효과음 파일로 배포하는 것과 AI 학습 사용은 금지하므로 `data/`에만 둔다. 사용한 라이브러리·파일 경로와 구간은 로컬 레시피(`data/runtime/audio/sword_*_recipe.json`)에 남긴다.
 
 사용자 선택 원본은 CC0로 표시하지 않는다. [Pixabay Content License](https://pixabay.com/service/license-summary/)를 별도로 따른다. 아래 음원 ID·작성자 연결은 사용자가 제공한 출처 문구를 근거로 하며 개별 작품 페이지 주소는 아직 확인하지 않았다.
 

@@ -35,6 +35,172 @@ def biquad(samples, sample_rate, kind, frequency, *, end_frequency=None, q=0.707
     return output
 
 
+def peaking_eq(samples, sample_rate, frequency, gain_db, q=0.7):
+    """RBJ/W3C Audio EQ Cookbook의 peakingEQ로 frequency 주변을 gain_db만큼 올리거나 내린다."""
+    if sample_rate <= 0 or q <= 0 or not isfinite(gain_db) or not (isfinite(frequency) and 0 < frequency < sample_rate/2):
+        raise ValueError("피킹 EQ 주파수·게인·Q 범위 오류")
+    amplitude = 10 ** (gain_db/40)
+    omega = 2*pi*frequency/sample_rate
+    c, alpha = cos(omega), sin(omega)/(2*q)
+    a0 = 1 + alpha/amplitude
+    b0, b1, b2 = (1+alpha*amplitude)/a0, -2*c/a0, (1-alpha*amplitude)/a0
+    a1, a2 = -2*c/a0, (1-alpha/amplitude)/a0
+    z1 = z2 = 0.0
+    output = []
+    for value in samples:
+        y = b0*value + z1
+        z1, z2 = b1*value - a1*y + z2, b2*value - a2*y
+        output.append(y)
+    return output
+
+
+def resample(samples, rate):
+    """rate배 속도로 선형 보간 재생한다. rate<1이면 피치가 내려가고 길이가 늘어난다."""
+    if not isfinite(rate) or rate <= 0 or len(samples) < 2:
+        raise ValueError("재생률은 양의 유한값이고 원본은 2샘플 이상이어야 한다.")
+    output = []
+    for index in range(int(len(samples)/rate)):
+        position = index*rate
+        left = min(len(samples)-2, int(position))
+        output.append(samples[left] + (samples[left+1]-samples[left]) * min(1.0, position-left))
+    return output
+
+
+def time_stretch(samples, speed, frame=1024, hop=256, tolerance=128):
+    """WSOLA로 피치를 유지한 채 speed배 빠르게(길이 1/speed) 재생한다.
+
+    다음 분석 창을 이전 창과 파형이 가장 잘 이어지는 위치로 ±tolerance 안에서 골라 겹쳐 더한다.
+    """
+    import numpy as np
+    if not isfinite(speed) or speed <= 0 or len(samples) < frame + tolerance + 1:
+        raise ValueError("템포 배율은 양의 유한값이고 원본은 분석 창보다 길어야 한다.")
+    source = np.asarray(samples, dtype=float)
+    window = np.hanning(frame)
+    output = np.zeros(int(len(source)/speed) + frame)
+    weight = np.zeros_like(output)
+    position, previous, write = 0.0, None, 0
+    while int(position) + frame + tolerance < len(source) and write + frame <= len(output):
+        center = int(position)
+        if previous is None:
+            best = center
+        else:
+            target = source[previous+hop:previous+hop+frame]
+            low, high = max(0, center-tolerance), min(len(source)-frame, center+tolerance)
+            if len(target) == frame and high > low:
+                scores = np.correlate(source[low:high+frame-1], target, mode="valid")
+                best = low + int(np.argmax(scores))
+            else:
+                best = center
+        output[write:write+frame] += source[best:best+frame] * window
+        weight[write:write+frame] += window
+        previous, write, position = best, write + hop, position + hop*speed
+    weight[weight < 1e-3] = 1
+    return list((output/weight)[:write])
+
+
+def _peak_index(samples, sample_rate, smoothing_seconds=0.005):
+    import numpy as np
+    window = max(1, round(smoothing_seconds*sample_rate))
+    energy = np.convolve(np.square(np.asarray(samples, dtype=float)), np.ones(window), "same")
+    return int(np.argmax(energy))
+
+
+def _fade_out(samples, sample_count):
+    count = max(1, min(len(samples), round(sample_count)))
+    return [value * min(1, (len(samples)-1-index)/count) for index, value in enumerate(samples)]
+
+
+def _rms(samples):
+    return sqrt(sum(value*value for value in samples) / max(1, len(samples)))
+
+
+def limit(samples, sample_rate, gain_db, ceiling=0.97, lookahead_seconds=0.003, release_seconds=0.06):
+    """gain_db만큼 키우고 ceiling을 넘는 피크만 미리 줄인다. 파형을 접지 않아 배음을 더하지 않는다."""
+    if not isfinite(gain_db) or not 0 < ceiling < 1 or lookahead_seconds < 0 or release_seconds <= 0:
+        raise ValueError("리미터 게인·한계·시간 범위 오류")
+    boosted = [value * 10 ** (gain_db/20) for value in samples]
+    lookahead = round(lookahead_seconds*sample_rate)
+    needed = [ceiling/abs(value) if abs(value) > ceiling else 1.0 for value in boosted]
+    # 앞쪽 lookahead 구간의 최소 게인을 같은 길이로 이동평균하면 피크 시점에 이미 필요한 만큼 내려가 있다.
+    # 시작 전 구간은 첫 값으로 채워 파일 첫머리의 어택도 넘치지 않는다.
+    window = lookahead + 1
+    minimum = [min(needed[index:index+window]) for index in range(len(needed))]
+    padded = [minimum[0]]*lookahead + minimum
+    running, smoothed = sum(padded[:window]), []
+    for index in range(len(minimum)):
+        smoothed.append(running/window)
+        if index + window < len(padded):
+            running += padded[index+window] - padded[index]
+    recover = 1 - exp(-1/(release_seconds*sample_rate))
+    gain, output = 1.0, []
+    for value, wanted in zip(boosted, smoothed):
+        gain = wanted if wanted < gain else gain + (wanted-gain)*recover
+        output.append(value*gain)
+    return output
+
+
+def post_process(samples, sample_rate, steps, overlay_sources=()):
+    """완성된 합성음에 EQ·전체 리샘플·덧씌우기·피크 정규화를 순서대로 적용한다.
+
+    overlay의 relative_db는 앞쪽 reference_seconds 구간 RMS를 기준으로 한 덧씌울 소리의 상대 음량이다.
+    """
+    output = list(samples)
+    for step in steps:
+        kind = step["type"]
+        if kind == "peaking_eq":
+            output = peaking_eq(output, sample_rate, step["frequency_hz"], step["gain_db"], step.get("q", 0.7))
+        elif kind == "resample":
+            output = resample(output, step["rate"])
+            output = _fade_out(output, sample_rate*step.get("fade_out_seconds", 0.03))
+        elif kind == "overlay":
+            source = overlay_sources[step["source_index"]]
+            start = round(step["source_start_seconds"]*sample_rate)
+            length = round(step["duration_seconds"]*sample_rate)
+            delay = round(step.get("delay_seconds", 0)*sample_rate)
+            if start < 0 or length < 2 or start+length > len(source) or delay < 0:
+                raise ValueError("덧씌우기 원본 구간·지연 오류")
+            layer = source[start:start+length]
+            if step.get("rate", 1) != 1:
+                layer = resample(layer, step["rate"])
+            fade = step.get("fade_out_seconds", min(0.15, 0.4*len(layer)/sample_rate))
+            layer = _fade_out(layer, sample_rate*fade)
+            reference = round(step.get("reference_seconds", 0.4)*sample_rate)
+            layer_rms = _rms(layer[:reference])
+            if layer_rms <= 1e-10:
+                raise ValueError("덧씌우기 구간이 무음이다.")
+            scale = _rms(output[:reference]) / layer_rms * 10 ** (step["relative_db"]/20)
+            output = output + [0.0] * max(0, delay+len(layer)-len(output))
+            for index, value in enumerate(layer):
+                output[delay+index] += value*scale
+        elif kind == "time_stretch":
+            output = time_stretch(output, step["speed"])
+        elif kind == "trim_to_peak":
+            # 최대 에너지 지점 앞을 lead_seconds만 남기고 자른다. 시작은 짧게 페이드인한다.
+            start = max(0, _peak_index(output, sample_rate) - round(step["lead_seconds"]*sample_rate))
+            output = output[start:]
+            fade = max(1, round(step.get("fade_in_seconds", 0.01)*sample_rate))
+            output = [value*min(1, index/fade) for index, value in enumerate(output)]
+        elif kind == "delay":
+            if step["seconds"] < 0:
+                raise ValueError("지연은 0 이상이어야 한다.")
+            output = [0.0]*round(step["seconds"]*sample_rate) + output
+        elif kind == "reverb":
+            output = diffuse_tail(output, sample_rate, step)
+        elif kind == "filter":
+            output = biquad(output, sample_rate, step["kind"], step["frequency_hz"], q=step.get("q", 0.70710678))
+        elif kind == "limit":
+            output = limit(output, sample_rate, step["gain_db"], step.get("ceiling", 0.97),
+                           step.get("lookahead_seconds", 0.003), step.get("release_seconds", 0.06))
+        elif kind == "normalize":
+            peak = max(map(abs, output), default=0)
+            if peak <= 1e-10 or not 0 < step["peak"] < 1:
+                raise ValueError("정규화 대상이 무음이거나 피크 범위 오류")
+            output = [value*step["peak"]/peak for value in output]
+        else:
+            raise ValueError(f"지원하지 않는 후처리: {kind}")
+    return output
+
+
 def diffuse_tail(samples, sample_rate, recipe):
     """원음의 시작을 보존하고 감쇠하는 불규칙 반사를 잔향으로 더한다."""
     tail = recipe["duration_seconds"]

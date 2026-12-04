@@ -15,7 +15,8 @@ import wave
 
 from automate.sound_effects import SAMPLE_RATE, process_samples, write_wav
 from ferrial_drive.audio.effects import SoundEffects
-from ferrial_drive.audio.processing import continuous_friction, diffuse_tail, focused_whoosh, layered_burst
+from ferrial_drive.audio.processing import (continuous_friction, diffuse_tail, focused_whoosh, layered_burst,
+                                            limit, peaking_eq, post_process)
 from ferrial_drive.combat.movement_audio import MovementSoundCues
 from ferrial_drive.combat.movement_combat import AttackStep
 
@@ -157,6 +158,24 @@ class SoundCueTests(unittest.TestCase):
         self.player.reset_mock()
         cues.update(.1, self.controller, [], [(1, "A"), (1, "B")], hit_materials={"A": "metal"})
         self.player.play.assert_called_once_with("hit_metal", energy_level=1)
+
+    def test_combo_metal_hit_plays_cut_by_attack_then_combo_impact(self):
+        self.player.bank = {"hit_metal": {"replaces_hit": True}, "hit_metal_combo": {},
+                            "hit_cut_light": {}, "hit_cut_heavy": {}}
+        cues = MovementSoundCues(self.player, [[.3, .8]] * 4)
+        impacts = lambda: [call.args[0] for call in self.player.play.call_args_list if "hit" in call.args[0]]
+        cues.update(.1, self.controller, [self.step(0, .1, 1, "combo_01/e")], [(1, "A")], hit_materials={"A": "metal"})
+        self.assertEqual(impacts(), ["hit_cut_light", "hit_metal_combo"])
+        self.player.reset_mock()
+        cues.update(.1, self.controller, [self.step(0, .1, 2, "combo_04/e")], [(2, "A")], hit_materials={"A": "metal"})
+        self.assertEqual(impacts(), ["hit_cut_heavy", "hit_metal_combo"])
+        self.player.reset_mock()
+        # 일반 표적, 타격 번호를 모르는 직접 호출(궁극기·Break Assault)은 기존 사건을 쓴다.
+        cues.update(.1, self.controller, [self.step(0, .1, 3, "combo_02/e")], [(3, "B")], hit_materials={"B": "generic"})
+        self.assertEqual(impacts(), ["hit"])
+        self.player.reset_mock()
+        cues.play_sword_impact(2, metal_hit=True)
+        self.assertEqual(impacts(), ["hit_metal"])
 
     def test_dash_ignition_plays_once_per_entry_and_restarts_after_leaving(self):
         for _ in range(5):
@@ -619,6 +638,67 @@ class SoundProcessingTests(unittest.TestCase):
                 layered_burst([source], SAMPLE_RATE, invalid)
         with self.assertRaises(ValueError):
             layered_burst([[0] * 1000], SAMPLE_RATE, recipe)
+
+    def test_peaking_eq_boosts_only_near_center_frequency(self):
+        def gain_db(frequency):
+            tone = [sin(2 * pi * frequency * index / SAMPLE_RATE) for index in range(SAMPLE_RATE // 4)]
+            boosted = peaking_eq(tone, SAMPLE_RATE, 220, 8, 0.7)
+            rms = lambda values: sqrt(sum(value * value for value in values[2000:]) / len(values[2000:]))
+            return 20 * log10(rms(boosted) / rms(tone))
+        self.assertAlmostEqual(gain_db(220), 8, delta=0.2)
+        self.assertLess(abs(gain_db(8000)), 0.3)
+        with self.assertRaises(ValueError):
+            peaking_eq([0.0] * 10, SAMPLE_RATE, SAMPLE_RATE, 4)
+
+    def test_post_process_time_stretch_trim_delay_and_reverb(self):
+        tone = [sin(2 * pi * 440 * index / SAMPLE_RATE) * min(1, index / 4410) for index in range(SAMPLE_RATE)]
+        faster = post_process(tone, SAMPLE_RATE, [{"type": "time_stretch", "speed": 2}])
+        self.assertLess(abs(len(faster) - len(tone) / 2), 600)
+        # 피치는 유지된다: 영교차 간격이 원래 주기(약 100샘플)와 같다.
+        middle = faster[len(faster) // 4:len(faster) // 4 + 4410]
+        crossings = sum(1 for a, b in zip(middle, middle[1:]) if a < 0 <= b)
+        self.assertAlmostEqual(crossings, 44, delta=2)
+        burst = [0.0] * 4410 + [1.0, -1.0] * 100 + [0.0] * 4410
+        trimmed = post_process(burst, SAMPLE_RATE, [{"type": "trim_to_peak", "lead_seconds": 0.01, "fade_in_seconds": 0.001}])
+        self.assertAlmostEqual(len(burst) - len(trimmed), 4410 - 441, delta=150)
+        delayed = post_process(burst, SAMPLE_RATE, [{"type": "delay", "seconds": 0.05}])
+        self.assertEqual(delayed[:2205], [0.0] * 2205)
+        self.assertEqual(len(delayed), len(burst) + 2205)
+        wet = post_process(burst, SAMPLE_RATE, [{"type": "reverb", "duration_seconds": 0.3, "wet": 0.3, "damping_hz": 2000}])
+        self.assertGreater(len(wet), len(burst))
+        with self.assertRaises(ValueError):
+            post_process(burst, SAMPLE_RATE, [{"type": "delay", "seconds": -1}])
+
+    def test_limit_raises_average_level_and_holds_peaks_near_ceiling(self):
+        decay = [sin(2 * pi * 300 * index / SAMPLE_RATE) * 0.9 * (0.2 + 0.8 * (index < 200))
+                 for index in range(SAMPLE_RATE // 4)]
+        limited = limit(decay, SAMPLE_RATE, 9, ceiling=0.9)
+        rms = lambda values: sqrt(sum(value * value for value in values) / len(values))
+        self.assertGreater(20 * log10(rms(limited) / rms(decay)), 6)
+        self.assertLess(max(map(abs, limited)), 1.0)
+        self.assertLess(max(map(abs, limited[1000:])), 0.91)
+        with self.assertRaises(ValueError):
+            limit(decay, SAMPLE_RATE, 6, ceiling=1.2)
+
+    def test_post_process_resamples_overlays_at_relative_level_and_normalizes(self):
+        body = [sin(2 * pi * 200 * index / SAMPLE_RATE) * 0.5 for index in range(SAMPLE_RATE // 2)]
+        lowered = post_process(body, SAMPLE_RATE, [{"type": "resample", "rate": 0.5, "fade_out_seconds": 0.01}])
+        self.assertEqual(len(lowered), len(body) * 2)
+        self.assertEqual(lowered[-1], 0)
+        overlay = [sin(2 * pi * 3000 * index / SAMPLE_RATE) for index in range(SAMPLE_RATE)]
+        step = {"type": "overlay", "source_index": 0, "source_start_seconds": 0.1, "duration_seconds": 0.2,
+                "delay_seconds": 0.1, "relative_db": -6, "reference_seconds": 0.1, "fade_out_seconds": 0.001}
+        mixed = post_process(body, SAMPLE_RATE, [step], [overlay])
+        delay = round(0.1 * SAMPLE_RATE)
+        self.assertEqual(mixed[:delay], body[:delay])
+        added = [after - before for after, before in zip(mixed[delay:delay + 4410], body[delay:delay + 4410])]
+        rms = lambda values: sqrt(sum(value * value for value in values) / len(values))
+        self.assertAlmostEqual(20 * log10(rms(added) / rms(body[:4410])), -6, delta=0.2)
+        normalized = post_process(body, SAMPLE_RATE, [{"type": "normalize", "peak": 0.9}])
+        self.assertAlmostEqual(max(map(abs, normalized)), 0.9)
+        for invalid in ({"type": "echo"}, step | {"source_start_seconds": 0.9}, {"type": "normalize", "peak": 1.2}):
+            with self.assertRaises(ValueError):
+                post_process(body, SAMPLE_RATE, [invalid], [overlay])
 
     def test_whoosh_keeps_core_and_rejects_high_frequency_hiss(self):
         recipe = json.loads((ROOT / "samples/sound_effects/boost_processing.json").read_text(encoding="utf-8"))

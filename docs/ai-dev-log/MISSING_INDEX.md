@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [검 명중음 리워크](2026-12-04-sword-hit-sfx-rework.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261204-sword-hit-sfx-rework:scope]], U3~U6의 세부 이유 [[FDLOG_MISSING_REASON:FDLOG-20261204-sword-hit-sfx-rework:U3-U6]], 구현상 판단의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261204-sword-hit-sfx-rework:implementation]]. 검색 단서: “아직 너무 깡 소리만남”, “따로 재생하는게 가공하는데 쉬울거임”, “괜찮아, 넣어줘”.
 - [그래픽스 가이드라인 점검](2026-12-04-graphics-guidelines-review.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261204-graphics-guidelines-review:scope]], U1의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261204-graphics-guidelines-review:U1]], A1~A3 제시 시각 [[FDLOG_MISSING_TIME:FDLOG-20261204-graphics-guidelines-review:A1-A3]]. 검색 단서: “그래픽 가이드라인에서 더 추가하거나 빼거나”, “전부 반영”.
 
 - [검 콤보 연결 대기·효과 리워크 논의](2026-12-04-sword-link-wait-swap.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261204-sword-link-wait-swap:scope]], U3의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261204-sword-link-wait-swap:U3]], A1의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261204-sword-link-wait-swap:A1]]. 검색 단서: “그 콤보에서 정지하고 그 때 E키 누르면 스왑이 안되고”, “둘 다, 0.5초”.

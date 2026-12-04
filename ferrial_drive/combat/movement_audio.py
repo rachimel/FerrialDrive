@@ -13,7 +13,11 @@ class MovementSoundCues:
                                for w in active_windows]
         self.easing = easing
         self.motion = motion or {"pebble_interval_seconds": [0.1, 0.24], "run_steps_per_cycle": 2}
-        self.metal_replaces_hit = getattr(player, "bank", {}).get("hit_metal", {}).get("replaces_hit") is True
+        bank = getattr(player, "bank", {})
+        self.metal_replaces_hit = bank.get("hit_metal", {}).get("replaces_hit") is True
+        # 콤보 금속 명중 전용 구성: 써는 소리(약·강) 뒤에 찢김과 지연된 금속 피격음이 이어진다. 없으면 hit_metal을 쓴다.
+        self.combo_metal = isinstance(bank, dict) and all(
+            name in bank for name in ("hit_metal_combo", "hit_cut_light", "hit_cut_heavy"))
         self.random = Random(61)
         self.reset()
 
@@ -26,9 +30,16 @@ class MovementSoundCues:
         self.pebble_remaining_seconds = 0
         self.player.reset()
 
-    def play_sword_impact(self, energy_level, *, metal_hit, gain=1):
-        """gain은 전용 타격층이 겹치는 연출(Break Assault)에서 기본 피격음을 낮출 때 쓴다."""
+    def play_sword_impact(self, energy_level, *, metal_hit, gain=1, attack_index=None):
+        """gain은 전용 타격층이 겹치는 연출(Break Assault)에서 기본 피격음을 낮출 때 쓴다.
+
+        attack_index는 콤보 타격 번호(0부터)다. 콤보 금속 명중이면 마지막 타격(4타)은 강한 써는 소리를 쓴다.
+        """
         options = {"energy_level": energy_level} | ({"gain": gain} if gain != 1 else {})
+        if metal_hit and attack_index is not None and self.combo_metal:
+            self.player.play("hit_cut_heavy" if attack_index >= 3 else "hit_cut_light", **options)
+            self.player.play("hit_metal_combo", **options)
+            return
         if not (metal_hit and self.metal_replaces_hit):
             self.player.play("hit", **options)
         if metal_hit:
@@ -59,7 +70,10 @@ class MovementSoundCues:
                     self.last_strike_id = key
         if hits:
             metal_hit = any((hit_materials or {}).get(target_id) == "metal" for _, target_id in hits)
-            self.play_sword_impact(energy_level, metal_hit=metal_hit)
+            # 같은 프레임의 타격 단계에서 명중한 타격 번호를 찾는다. 여러 개면 가장 뒤 타격을 쓴다.
+            attack_indices = {step.strike_id: int(step.clip_name[6:8]) - 1 for step in steps}
+            found = [attack_indices[strike_id] for strike_id, _ in hits if strike_id in attack_indices]
+            self.play_sword_impact(energy_level, metal_hit=metal_hit, attack_index=max(found) if found else None)
         dash_active = dashing and not boost_active and prepare_before_seconds <= 0
         if dash_active and not self.dash_active:
             self.player.play("dash_ignite")
