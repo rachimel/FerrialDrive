@@ -27,7 +27,7 @@ class Links(HTMLParser):
 
 
 def fetch(url):
-    with urlopen(Request(url, headers={"User-Agent": "FerrialDrive-CC0-audio/1.0"}), timeout=45) as response:
+    with urlopen(Request(url, headers={"User-Agent": "cc0-audio-fetch/1.0"}), timeout=45) as response:
         return response.read()
 
 

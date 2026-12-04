@@ -9,6 +9,8 @@ from math import atan2, cos, degrees, dist, floor, hypot, isfinite, radians, sin
 from pathlib import Path
 from time import perf_counter
 
+from ferrial_drive.audio.burst_tail import BurstTail
+from ferrial_drive.audio.ricochet_gate import RicochetGate
 from ferrial_drive.animation import PLAYER_MOTION_FPS
 from ferrial_drive.assets.directional import SCREEN_DIRECTIONS
 from ferrial_drive.combat.camera import LookAheadCamera
@@ -149,6 +151,8 @@ class MovementApplication:
         fire_recoil = {"amplitude_pixels": 2, "duration_seconds": .09, **effects.get("fire_recoil", {})}
         fire_recoil.setdefault("overdrive_amplitude_pixels", fire_recoil["amplitude_pixels"] * 3)
         self.gun_recoil = CameraImpact(**fire_recoil)
+        self.burst_tails = (BurstTail(), BurstTail())
+        self.ricochet_gate = RicochetGate()
         self.gun_contact = GunContactEffects(weapon_settings.get("contact_effects"))
         self.last_sword_orb_strike = None
         self.combo_punch = None  # (확대량, 경과 초)
@@ -652,8 +656,9 @@ class MovementApplication:
         self.weapon_animation.reset()
         self.gun_contact.reset()
         self.gun_recoil.reset()
-        for gun in self.guns:
+        for gun, tail in zip(self.guns, self.burst_tails):
             gun.reset()
+            tail.reset()
         self.shotgun_reload_seconds = 0.0
         self.shotgun_step = None
         if self.tonfa:
@@ -1609,8 +1614,15 @@ class MovementApplication:
                                        (-gun.shot_direction.x, -gun.shot_direction.y), overdrive=overdrive)
                 self.pose_events.append("shotgun_fire" if self.shotgun and gun is self.guns[1] else "gun_fire")
             if self.sound_player:
+                shotgun_gun = bool(self.shotgun) and gun is self.guns[1]
                 for event in gun.trigger_events:
-                    self.sound_player.play("gun_fire" if event == "shot" else "gun_empty")
+                    self.sound_player.play(("shotgun_fire" if shotgun_gun else "gun_fire")
+                                           if event == "shot" else "gun_empty")
+                if not shotgun_gun and self.burst_tails[self.guns.index(gun)].update(
+                        gun.shots_fired, gun.shot_age_seconds, gun.interval_seconds):
+                    self.sound_player.play("gun_fire_tail")
+                if not shotgun_gun and self.ricochet_gate.update(gun.shots_fired - previous_shots):
+                    self.sound_player.play("gun_ricochet")
             for shot_id, target_id, impact in gun.impact_events:
                 # 관통마다 독립 명중점을 보존하며 이미 생성된 폭발은 직격 적 사망 뒤에도 처리한다.
                 if self.hud and self.hud.enemies[target_id]["health"].current <= 0 and not impact.explosion_damage:

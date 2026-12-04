@@ -827,7 +827,7 @@ class EncounterApplication(MovementApplication):
 
     def apply_assault_weak_hit(self, cast, index):
         if self.sound_player:
-            self.sound_player.play("gun_fire" if cast.motion == SHOTGUN_MOTION else f"swing_{index + 1}",
+            self.sound_player.play("shotgun_fire" if cast.motion == SHOTGUN_MOTION else f"swing_{index + 1}",
                                    energy_level=self.energy_level)
         # 마지막 약타에서 결정타 직전까지 차오르는 상승음을 건다. 파일 앞 무음으로 결정타에 정점을 맞춘다.
         if index == len(cast.settings.hits) - 2:
@@ -845,7 +845,7 @@ class EncounterApplication(MovementApplication):
 
     def apply_assault_final_hit(self, cast, index):
         if self.sound_player:
-            self.sound_player.play("gun_fire" if cast.motion == SHOTGUN_MOTION else "swing_4",
+            self.sound_player.play("shotgun_fire" if cast.motion == SHOTGUN_MOTION else "swing_4",
                                    energy_level=self.energy_level)
         hit_target = self.assault_target_in_reach(cast, index)
         if hit_target is None:

@@ -413,6 +413,7 @@ class MovementGunIntegrationTests(unittest.TestCase):
             with self.subTest(material=material):
                 app, root = self.place_two_targets()
                 app.gun.reset()
+                app.burst_tails[0].reset()
                 app.sword_targets = [replace(target, material=material) for target in app.sword_targets]
                 app.hud.apply_target("A")
                 app.sound_player = Mock()
@@ -430,7 +431,8 @@ class MovementGunIntegrationTests(unittest.TestCase):
                 self.assertEqual(app.gun.hits[-1][1], "A")
                 app.sound_player.reset_mock()
                 app.update_guns(.03, (root.x, root.y))
-                app.sound_player.play.assert_not_called()
+                # 단발 뒤에는 명중음 없이 총성 울림만 한 번 이어진다.
+                app.sound_player.play.assert_called_once_with("gun_fire_tail")
 
     def test_empty_and_missed_shots_do_not_play_impact_audio(self):
         app, root = self.place_two_targets()
@@ -444,7 +446,8 @@ class MovementGunIntegrationTests(unittest.TestCase):
         app.gun.last_shot_seconds = app.gun.elapsed_seconds
         app.request_primary_attack()
         app.update_guns(.1, (root.x, root.y))
-        self.assertEqual([call.args[0] for call in app.sound_player.play.call_args_list], ["gun_empty"])
+        self.assertEqual([call.args[0] for call in app.sound_player.play.call_args_list],
+                         ["gun_empty", "gun_fire_tail"])
 
     def test_audio_plays_for_actual_shots_and_empty_attempts_only(self):
         app = self.app
@@ -458,8 +461,8 @@ class MovementGunIntegrationTests(unittest.TestCase):
         app.gun.last_shot_seconds = app.gun.elapsed_seconds
         app.update_guns(.1, root)
         calls = app.sound_player.play.call_args_list
-        self.assertTrue(calls)
-        self.assertTrue(all(c.args == ("gun_empty",) for c in calls))
+        self.assertIn(("gun_empty",), [c.args for c in calls])
+        self.assertEqual([c.args[0] for c in calls if c.args != ("gun_empty",)], ["gun_fire_tail"])
         app.sound_player.reset_mock()
         app.attack_held = False
         app.update_guns(.1, root)

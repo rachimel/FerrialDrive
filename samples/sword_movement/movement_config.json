@@ -93,7 +93,6 @@
     "directory": "../../data/runtime/audio/training_cc0_v1",
     "demo_directory": "../sound_effects/generated",
     "tail_mix_budgets": {
-      "smg_01.wav": 0.6,
       "user_gun_explosion.wav": 0.55,
       "missile_blast": 1.0,
       "missile_launch": 1.0,

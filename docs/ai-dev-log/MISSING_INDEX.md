@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [총기 발사 효과음 교체](2026-12-04-gun-fire-sfx.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261204-gun-fire-sfx:scope]], U1~U2의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261204-gun-fire-sfx:U1-U2]]. 검색 단서: “총기 피격 SFX, VFX”, “샷건 보단 멀리서”.
 - [부스트 강화와 펀치 블러 완화](2026-12-04-boost-feel.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261204-boost-feel:scope]], U2의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261204-boost-feel:U2]], A3의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261204-boost-feel:A3]]. 검색 단서: “부스트가 약하긴 했음”, “3 (둘 다)”.
 - [전투 중 마우스 처리와 크로스헤어](2026-12-04-crosshair-mouse.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261204-crosshair-mouse:scope]], U1~U5의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261204-crosshair-mouse:U1-U5]], 구현상 판단의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261204-crosshair-mouse:implementation]]. 검색 단서: “마우스 캡쳐”, “크로스헤어도 손보자”, “테마에 맞게 색상”.
 - [검 명중음 리워크](2026-12-04-sword-hit-sfx-rework.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261204-sword-hit-sfx-rework:scope]], U3~U6의 세부 이유 [[FDLOG_MISSING_REASON:FDLOG-20261204-sword-hit-sfx-rework:U3-U6]], 구현상 판단의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261204-sword-hit-sfx-rework:implementation]], 대시 −3dB 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261204-sword-hit-sfx-rework:dash-gain]]. 검색 단서: “아직 너무 깡 소리만남”, “따로 재생하는게 가공하는데 쉬울거임”, “괜찮아, 넣어줘”.

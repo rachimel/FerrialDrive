@@ -1,0 +1,187 @@
+{
+ "source_group": "free_firearm_library",
+ "output_directory": "data/runtime/audio/gun_fire_v1",
+ "peak": 0.97,
+ "smg": {
+  "sources": [
+   "Prepared SFX/Carl Gustav M45/G_35P.wav",
+   "Prepared SFX/Carl Gustav M45/G_33P.wav"
+  ],
+  "seconds": 0.45,
+  "fade_seconds": 0.25,
+  "eq": [
+   {
+    "type": "low_shelf",
+    "frequency_hz": 160,
+    "gain_db": 17
+   },
+   {
+    "type": "peak",
+    "frequency_hz": 260,
+    "gain_db": 6,
+    "q": 0.8
+   }
+  ],
+  "limiter_drive_db": 6,
+  "limiter_release_seconds": 0.06,
+  "limiter_ceiling": 0.95
+ },
+ "shotgun": {
+  "layers": [
+   {
+    "source": "Prepared SFX/Nova/O_21P.wav",
+    "delay_seconds": 0.0,
+    "gain": 1.0
+   },
+   {
+    "source": "Prepared SFX/Mossberg/N_30P.wav",
+    "delay_seconds": 0.004,
+    "gain": 0.8
+   },
+   {
+    "source": "Prepared SFX/Model 12/K_22P.wav",
+    "delay_seconds": 0.009,
+    "gain": 0.7
+   }
+  ],
+  "variants": 2,
+  "seconds": 0.9,
+  "fade_seconds": 0.6,
+  "limiter_drive_db": 20,
+  "limiter_release_seconds": 0.09,
+  "limiter_ceiling": 0.9
+ },
+ "events": {
+  "gun_fire": {
+   "volume": 1.0
+  },
+  "gun_fire_tail": {},
+  "shotgun_fire": {
+   "volume": 1.0
+  },
+  "gun_ricochet": {
+   "volume": 0.9
+  }
+ },
+ "highpass_hz": 40,
+ "layers": {
+  "gun_fire": [
+   {
+    "name": "smg_air",
+    "source": "free_firearm_library/Prepared SFX/Carl Gustav M45/G_20P.wav",
+    "count": 1,
+    "seconds": 0.7,
+    "fade_seconds": 0.45,
+    "volume": 0.3,
+    "offset_seconds": 0.1
+   },
+   {
+    "name": "smg_casing",
+    "source": "sonniss_gdc2026/libraries/344 Audio - Antique Small Metals/METLMvmt_  Tinkering Antique Lock_344 Audio_Antique Small Metals.wav",
+    "count": 4,
+    "seconds": 0.12,
+    "fade_seconds": 0.06,
+    "volume": 0.14,
+    "delay_seconds": 0.09,
+    "cooldown_seconds": 0.19
+   },
+   {
+    "name": "smg_low",
+    "source": "sonniss_gdc2026/libraries/344 Audio - Cinematic Fight Vol. 1/FGHTImpt_4 x Punch, Body 02_344 Audio_Cinematic Fight Vol 1.wav",
+    "count": 4,
+    "seconds": 0.12,
+    "fade_seconds": 0.08,
+    "volume": 0.15,
+    "lowpass_hz": 170
+   }
+  ],
+  "gun_fire_tail": [
+   {
+    "name": "smg_casing_last",
+    "source": "sonniss_gdc2026/libraries/344 Audio - Antique Small Metals/METLMvmt_  Tinkering Antique Lock_344 Audio_Antique Small Metals.wav",
+    "count": 4,
+    "seconds": 0.12,
+    "fade_seconds": 0.06,
+    "volume": 0.14,
+    "delay_seconds": 0.09,
+    "cooldown_seconds": 0.19
+   }
+  ],
+  "shotgun_fire": [
+   {
+    "name": "shotgun_crack",
+    "source": "free_firearm_library/Prepared SFX/Carl Gustav M45/G_31P.wav",
+    "count": 3,
+    "seconds": 0.07,
+    "fade_seconds": 0.045,
+    "volume": 0.3
+   },
+   {
+    "name": "shotgun_thump",
+    "source": "sonniss_gdc2026/libraries/344 Audio - Cinematic Fight Vol. 1/FGHTImpt_4 x Punch, Body 02_344 Audio_Cinematic Fight Vol 1.wav",
+    "count": 4,
+    "seconds": 0.3,
+    "fade_seconds": 0.2,
+    "volume": 0.55
+   },
+   {
+    "name": "shotgun_boom",
+    "source": "sonniss_gdc2026/libraries/Federico Soler - Effective Trailer Booms Vol. 2/EffectiveTrailer_Booms_Vol2_011.wav",
+    "count": 1,
+    "seconds": 0.7,
+    "fade_seconds": 0.55,
+    "volume": 0.35
+   },
+   {
+    "name": "shotgun_air",
+    "source": "free_firearm_library/Prepared SFX/Carl Gustav M45/G_20P.wav",
+    "count": 1,
+    "seconds": 1.1,
+    "fade_seconds": 0.75,
+    "volume": 0.3,
+    "offset_seconds": 0.1
+   },
+   {
+    "name": "shotgun_pump",
+    "source": "sonniss_gdc2026/libraries/Epic Stock Media - HD Lock And Mechanism Sound Design Kit/MECHLtch_Click Deep Mechanism Latch Button Nearfield Thunk 02_ESM_HDLM.wav",
+    "count": 1,
+    "seconds": 0.25,
+    "fade_seconds": 0.12,
+    "volume": 0.35,
+    "delay_seconds": 0.22
+   },
+   {
+    "name": "shotgun_shell",
+    "source": "sonniss_gdc2026/libraries/344 Audio - Antique Small Metals/METLMvmt_  Tinkering Antique Lock_344 Audio_Antique Small Metals.wav",
+    "count": 3,
+    "seconds": 0.2,
+    "fade_seconds": 0.12,
+    "volume": 0.22,
+    "delay_seconds": 0.3
+   }
+  ]
+ },
+ "ricochet": {
+  "source": "ricochet_cedarstudios/148840_2676248-hq.mp3",
+  "regions_seconds": [
+   [
+    0.0,
+    0.38
+   ],
+   [
+    0.39,
+    0.82
+   ],
+   [
+    0.83,
+    1.34
+   ],
+   [
+    1.35,
+    1.78
+   ]
+  ],
+  "fade_seconds": 0.08,
+  "delay_seconds": 0.06
+ }
+}

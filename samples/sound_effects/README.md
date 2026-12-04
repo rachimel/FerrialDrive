@@ -52,7 +52,7 @@
 
 재생성: `python automate/run.py sound-effects --recipe data/source/audio/revisions/20261117_smg_impacts_v1/processing.json --output data/runtime/audio/user_audio/smg_impacts_v1 --preview output/audio/smg_impacts_v1/all_variations.wav`. 공개 시연에서 이 사용자 제공 원본을 필수 입력으로 사용하지 않는다.
 
-로컬 훈련장의 `gun_fire` 사건은 `data/runtime/audio/smg_01.wav`를 발사마다 재생한다. `data/runtime/audio/user_audio/bank.json`의 레이어 게인은 0.4이고 훈련장 전체 음량의 기본값은 0.4다. `sound-preview --only gun`으로 단발과 900 RPM 연사를 기록한다.
+발사음은 [Free Firearm Sound Library](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary)(Still North Media, 미러의 CC0-1.0 표시 기준) 녹음으로 만든다. `python automate/run.py gun-fire-audio --connect`가 [gun_fire_processing.json](gun_fire_processing.json)을 읽어 `data/runtime/audio/gun_fire_v1/`에 출력하고 로컬 bank를 `history/`에 백업한 뒤 교체한다. 기관단총 `gun_fire`는 Swedish K 연사들의 마지막 발 5개를 0.45초씩 잘라 저음·중저음 EQ와 피크 누르기를 적용한 변주다. `gun_fire_tail`은 연사가 끊길 때 한 번 붙는 탄피 소리다. 샷건 `shotgun_fire`는 샷건 세 정을 겹치고 순간 피크를 누른 2개 변주다. 원본과 주소·해시(`source.json`)는 `data/source/audio/sources/free_firearm_library/`에 둔다. 핵심 총성 위에 기관단총은 170Hz 아래만 남긴 펀치 저음·야외 울림·탄피, 샷건은 타격·저역·붐·울림·펌프·탄피 층을 bank의 별도 레이어로 함께 재생한다. 층의 원본·구간·음량은 같은 설정의 `layers`에 있고, 일부는 Sonniss GDC 2026 번들(로컬 전용, 효과음 자체 배포 금지)을 쓴다. `gun_ricochet`은 기관단총 5~11발마다 불규칙하게 섞는 도탄음이다. cedarstudios의 [ricochet](https://freesound.org/people/cedarstudios/sounds/148840/)(CC0) 공개 HQ 미리듣기를 네 구간으로 자른다. 원본은 `python automate/run.py sound-sources --manifest samples/sound_effects/ricochet_sources.json --download`로 받는다. `sound-preview --only gun`으로 기관단총 단발과 900 RPM 연사를 기록한다.
 
 `--regions`에는 원본 범위 안의 겹치지 않는 오름차순 `[시작, 끝]` 목록 JSON을 전달한다. `--event-volume`은 단일 사건의 재생 음량이며 휘두르기 교체에는 사용하지 않는다. 원본 직접 연결과 구간 목록을 함께 사용할 수 없다.
 
