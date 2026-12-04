@@ -1,6 +1,7 @@
 """효과음 사건 중복·타이밍·채널 상한·장치 실패와 WAV 형식을 검사한다."""
 
 from pathlib import Path
+from array import array
 from copy import deepcopy
 from dataclasses import replace
 import json
@@ -312,6 +313,31 @@ class SoundPlayerTests(unittest.TestCase):
     def tearDown(self):
         self.player.close()
         self.temporary.cleanup()
+
+    def test_master_limiter_holds_summed_peak_and_passes_quiet_signal(self):
+        tone = lambda amplitude, frequency: [amplitude * sin(2 * pi * frequency * i / SAMPLE_RATE) for i in range(22050)]
+        write_wav(self.directory / "loud.wav", tone(0.9, 200))
+        write_wav(self.directory / "quiet.wav", tone(0.3, 300))
+
+        def render(names):
+            mixer = type(self.player.mixer)(offline=True)
+            try:
+                for name in names:
+                    mixer.play(mixer.load(self.directory / name), 1.0, 128, False, 0)
+                pcm = array("h", mixer.render(26000))
+            finally:
+                mixer.close()
+            return [value / 32768 for value in pcm[0::2]]
+
+        loud = render(["loud.wav", "loud.wav"])
+        self.assertLessEqual(max(map(abs, loud)), 0.981)
+        quiet = render(["quiet.wav"])
+        reference = tone(0.3, 300)
+        # 미리 보기 지연(약 2ms) 뒤에는 한계 아래 신호가 그대로 지나간다.
+        lag = next(index for index, value in enumerate(quiet) if abs(value) > 0.01) - \
+            next(index for index, value in enumerate(reference) if abs(value) > 0.01)
+        self.assertTrue(80 <= lag <= 100)
+        self.assertLess(max(abs(a - b) for a, b in zip(quiet[lag:lag + 20000], reference[:20000])), 0.002)
 
     def test_channel_limit_cooldown_and_owned_channel_cleanup(self):
         player = self.player

@@ -19,9 +19,9 @@
 | `hit_cut_light`·`hit_cut_heavy` | 써는 소리. 콤보 1~3타 light(−3반음·1.3배), 4타 heavy(−5반음·1.5배) | 콤보 금속 명중 |
 | `hit_metal_combo` | 찢김 + 0.06초 지연한 베이스·검 금속음·파편 | 콤보 금속 명중 |
 
-- 콤보 금속 명중 순서: 써는 소리 시작 → 0.04초 써는 소리 피크 → 0.06초 찢김·금속 피격음. 지연은 파일 앞 무음으로 둔다. 써는 소리는 피크 앞 0.04초만 남긴다. 써는 소리·찢김·지연 피격음 파일에는 잔향(0.6초, wet 0.25)을 넣는다.
+- 콤보 금속 명중 순서: 써는 소리 시작 → 0.04초 써는 소리 피크 → 0.06초 찢김·충격(베이스)·파편 → 0.078초 검 금속음. 금속음을 충격보다 18ms 늦춰 따로 들리게 한다. 지연은 파일 앞 무음으로 둔다. 써는 소리는 피크 앞 0.04초만 남긴다. 써는 소리·찢김·지연 피격음 파일에는 잔향(0.6초, wet 0.25)을 넣는다.
 - `MovementSoundCues`가 명중한 타격 번호로 써는 소리를 고른다. 세 사건이 bank에 없거나 타격 번호가 없는 직접 호출(궁극기·Break Assault)은 `hit_metal`을 쓴다. `replaces_hit: true`로 금속 명중 시 `hit`를 대신한다.
-- 음량: `hit_metal`은 사건 게인 0.75, 콤보 사건은 레이어 음량으로 세 소리 합 피크를 1 아래로 맞춘다. a·b·c 파일 차이는 `audio.sample_gains`로 보정한다.
+- 음량: `hit_metal`은 사건 게인 0.75, 콤보 사건은 레이어 음량으로 세 소리 합 피크를 1 아래로 맞춘다. a·b·c 파일 차이는 `audio.sample_gains`로 보정한다. 콤보 금속음 게인은 a 1.0·b 0.7·c 0.77이며, 보통 레벨에서 다섯 소리 합 피크가 1을 넘지 않게 콤보 사건 음량을 0.852배로 맞췄다. 글자가 섞인 조합(예: a 베이스+c 금속음)은 순간 피크가 1을 넘을 수 있다.
 - 재생성: `python automate/run.py sound-effects --recipe data/runtime/audio/sword_hit_v3_stems_recipe.json --output data/runtime/audio/sword_hit_v3 --format ogg`, 콤보 파일은 `sword_combo_v1_recipe.json`. 가공 단계(`post`)는 피킹 EQ·필터·리샘플·템포(WSOLA)·피크 기준 자르기·지연·덧씌우기·리미터·잔향·정규화를 지원한다. 이전 bank는 `user_audio/history/bank_before_sword_hit_v3_20261204.json`에 보존한다.
 - 확인 상태: 자동 검사와 실제 창 1타 명중의 사건·파일 재생까지 확인했다. 4타 heavy의 실제 창 재생과 사용자 직접 플레이 청취는 확인 전이다.
 
@@ -63,7 +63,7 @@
 
 기관단총 사용자 음원은 `sound-import --kind gun_fire`와 `--kind gun_empty`로 연결한다. 원본의 구간·음량을 유지하려면 `--preserve-source`를 사용한다. 예: `python automate/run.py sound-import --source data/source/audio/sources/moniker_subriquet-gunshot_smg_shot_1-203471.mp3 --kind gun_fire --preserve-source`. 빈 탄창은 `moniker_subriquet-gunshot_smg_loop_end-203470.mp3`와 `--kind gun_empty`를 사용한다. 두 파일은 로컬 사용자 제공 입력이며 공개 CC0 시연의 필수 입력이 아니다. 원본 직접 연결에서는 bank의 파일 별칭이 보존한 MP3를 가리키며 실시간 발사마다 파일을 읽거나 변환하지 않는다.
 
-miniaudio 0.11.24로 공통 음원을 실시간 혼합한다. 샘플은 로딩 때 44.1 kHz 스테레오 PCM으로 한 번 디코딩하고 각 재생이 공유한다. 장치 출력과 WAV 기록은 같은 네이티브 믹서를 사용한다. 기본 샘플은 CC0 명시 원본을 사용하며, 사용자가 선택한 음원은 개별 출처와 선택 교체 파일로 관리한다. 원본·가공 WAV·개인 경로가 포함된 결과는 `data/runtime/audio/`에 보존하고 Git에 포함하지 않는다.
+miniaudio 0.11.24로 공통 음원을 실시간 혼합한다. 샘플은 로딩 때 44.1 kHz 스테레오 PCM으로 한 번 디코딩하고 각 재생이 공유한다. 장치 출력과 WAV 기록은 같은 네이티브 믹서를 사용한다. 믹서 최종 출력에는 스테레오 연동 lookahead 리미터(미리 보기 2ms·한계 0.98·복귀 60ms)가 있어 여러 효과음이 겹쳐 합이 한계를 넘는 순간만 미리 누른다. 한계 아래 소리는 2ms 지연 외에 그대로 통과한다. `automate/audio_engine/mixer.c`를 바꾸면 `python automate/run.py audio-engine`으로 다시 빌드한다. 기본 샘플은 CC0 명시 원본을 사용하며, 사용자가 선택한 음원은 개별 출처와 선택 교체 파일로 관리한다. 원본·가공 WAV·개인 경로가 포함된 결과는 `data/runtime/audio/`에 보존하고 Git에 포함하지 않는다.
 
 ## 준비와 실행
 
@@ -112,7 +112,7 @@ python automate/run.py sound-preview
 
 ## 현재 소리 기준
 
-- 대시: `dash_ignite.wav`의 약 0.34초 상승 가속을 진입 때 한 번 재생한다. 마찰음 위에 `dash_jet.wav`를 독립 루프로 겹치며 재생률 1.8로 높은 분사음을 낸다. 피치와 속도가 함께 변한다. 부스트·준비 중에는 지속 분사를 끄고, 대시 복귀에는 다시 진입음을 재생한다.
+- 대시: 훈련장 사건 게인 0.7(진입·지속 분사). `dash_ignite.wav`의 약 0.34초 상승 가속을 진입 때 한 번 재생한다. 마찰음 위에 `dash_jet.wav`를 독립 루프로 겹치며 재생률 1.8로 높은 분사음을 낸다. 피치와 속도가 함께 변한다. 부스트·준비 중에는 지속 분사를 끄고, 대시 복귀에는 다시 진입음을 재생한다.
 - 현재 로컬 명중: [검 금속 피격음](#검-금속-피격음)의 역할별 레이어를 사용한다. 이전 `hit_v1`·`hit_layers_v3`·`heavy_impacts_v2` 조합은 이전 bank 백업과 원본으로 보존한다.
 - 로컬 선택 bank에서 이전 `cut_puff.wav`·`blade_stop.wav`·`blade_pipe.wav`·`blade_metal_scrape.wav`는 재생하지 않는다. 원본은 보존한다. 독립 CC0 시연용 기본 bank와 실제 로컬 선택 bank를 구분한다. 헛스윙에는 명중음을 재생하지 않으며 애니메이션의 hit stop을 추가한 것은 아니다.
 - 달리기: 낮은 금속 충격의 무게와 흙 발걸음을 혼합한다. 달리기 모션 한 주기에 두 번 발생한다. 실제 발 접지 프레임의 정밀 조정은 남아 있다.

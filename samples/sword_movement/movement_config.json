@@ -106,7 +106,9 @@
       "swing_4": 0.87,
       "hit_metal": 0.75,
       "ultimate": 0.87,
-      "gun_hit_metal": 0.63
+      "gun_hit_metal": 0.63,
+      "dash_ignite": 0.7,
+      "dash_jet": 0.7
     },
     "sample_gains": {
       "bullet_metal_hit_01.wav": 0.91,
@@ -123,8 +125,8 @@
       "sword_hit_a_base_combo.ogg": 0.75,
       "sword_hit_b_base_combo.ogg": 0.87,
       "sword_hit_c_base_combo.ogg": 0.9,
-      "sword_hit_a_metal_combo.ogg": 0.15,
-      "sword_hit_b_metal_combo.ogg": 0.2,
+      "sword_hit_a_metal_combo.ogg": 1.0,
+      "sword_hit_b_metal_combo.ogg": 0.7,
       "sword_hit_c_metal_combo.ogg": 0.77
     }
   },
