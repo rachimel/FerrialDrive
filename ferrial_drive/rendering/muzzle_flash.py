@@ -1,4 +1,4 @@
-"""총구 화염·섬광·연기·바닥 조명의 상태와 SDL 표시. 발사 판정과 총구 좌표 계산은 소유하지 않는다."""
+"""총구 화염·섬광·연기·바닥 조명·발사 파티클의 상태와 SDL 표시. 발사 판정과 총구 좌표 계산은 소유하지 않는다."""
 
 from ctypes import c_int
 from dataclasses import dataclass
@@ -8,6 +8,7 @@ from random import Random
 import numpy as np
 
 from ferrial_drive.combat.geometry import Vec2
+from .muzzle_particles import MuzzleParticleRenderer, MuzzleParticles
 
 VARIANTS = 4
 TILE_WIDTH, TILE_HEIGHT = 128, 96
@@ -23,15 +24,26 @@ DEFAULTS = {
             "glow_radius_pixels": 116, "glow_opacity": .55, "bloom_opacity": .7,
             "ground_light_radius_pixels": 210, "ground_light_reach_pixels": 55, "ground_light_strength": .85,
             "body_light_radius_m": 3.2, "body_light_strength": 4.5,
+            "spark_count": 5, "spark_speed_pixels": 980, "spark_spread_degrees": 24, "spark_lifetime_seconds": 0.24,
+            "spark_width_pixels": 1.8, "mote_count": 0.8, "mote_lifetime_seconds": 0.65, "dust_count": 2,
+            "dust_radius_pixels": 21, "dust_speed_pixels": 80, "dust_opacity": 0.6, "dust_lifetime_seconds": 0.38,
+            "dust_reach_pixels": 90, "ring_radius_pixels": 0,
             "smoke_count": 1, "smoke_every": 2, "smoke_radius_pixels": 9, "smoke_opacity": .32,
             "smoke_lifetime_seconds": .3, "smoke_speed_pixels": 90},
     "shotgun": {"length_pixels": 132, "width_pixels": 118, "lifetime_seconds": .065, "size_scale_range": (.92, 1.12),
                 "glow_radius_pixels": 195, "glow_opacity": .62, "bloom_opacity": .6,
                 "ground_light_radius_pixels": 330, "ground_light_reach_pixels": 85, "ground_light_strength": 1.0,
                 "body_light_radius_m": 4.5, "body_light_strength": 7.0,
+                "spark_count": 26, "spark_speed_pixels": 1250, "spark_spread_degrees": 38, "spark_lifetime_seconds": 0.34,
+                "spark_width_pixels": 2.3, "mote_count": 8, "mote_lifetime_seconds": 0.85, "dust_count": 15,
+                "dust_radius_pixels": 30, "dust_speed_pixels": 290, "dust_opacity": 0.58, "dust_lifetime_seconds": 0.55,
+                "dust_reach_pixels": 110, "ring_radius_pixels": 165,
                 "smoke_count": 3, "smoke_every": 1, "smoke_radius_pixels": 22, "smoke_opacity": .55,
                 "smoke_lifetime_seconds": .5, "smoke_speed_pixels": 150},
 }
+
+
+PARTICLE_KEYS = tuple(key for key in DEFAULTS["smg"] if key.split("_")[0] in ("spark", "mote", "dust", "ring"))
 
 
 def load_styles(settings):
@@ -43,6 +55,8 @@ def load_styles(settings):
         row = {**defaults, **settings.get(kind, {})}
         if set(row) != set(defaults):
             raise ValueError(f"총구 화염 {kind}의 설정 항목이 다르다.")
+        if any(not isfinite(row[key]) or row[key] < 0 for key in PARTICLE_KEYS):
+            raise ValueError(f"총구 화염 {kind}의 파티클 항목은 0 이상의 유한값이어야 한다.")
         sizes = tuple(row["size_scale_range"])
         if any(not isfinite(row[key]) or not 0 <= row[key] <= 1 for key in ("glow_opacity", "bloom_opacity", "ground_light_strength")):
             raise ValueError(f"총구 화염 {kind}의 빛 번짐 불투명도와 바닥 조명 세기는 0~1이어야 한다.")
@@ -50,7 +64,8 @@ def load_styles(settings):
             raise ValueError(f"총구 화염 {kind}의 기체 조명 세기는 0 이상의 유한값이어야 한다.")
         positive = ("length_pixels", "width_pixels", "lifetime_seconds", "glow_radius_pixels",
                     "smoke_radius_pixels", "smoke_lifetime_seconds",
-                    "ground_light_radius_pixels", "body_light_radius_m")
+                    "ground_light_radius_pixels", "body_light_radius_m",
+                    "spark_lifetime_seconds", "mote_lifetime_seconds", "dust_lifetime_seconds")
         if any(not isfinite(row[key]) or row[key] <= 0 for key in positive):
             raise ValueError(f"총구 화염 {kind}의 길이·폭·반경·시간은 양수 유한값이어야 한다.")
         if len(sizes) != 2 or any(not isfinite(v) or v <= 0 for v in sizes) or sizes[0] > sizes[1]:
@@ -70,8 +85,9 @@ class MuzzleFlash:
     mirrored: bool
     smoking: bool
     age_seconds: float = 0.0
-    anchor: str = None    # 표시 쪽이 처음 고른 총신
+    anchor: str = None    # 쏜 총신의 이름. 표시 쪽이 위치를 읽는다.
     position: Vec2 = None # 마지막으로 표시한 위치
+    spark_density: float = 0.0  # 처음 표시할 때 낼 불똥·입자의 비율
 
     @property
     def phase(self):
@@ -92,15 +108,23 @@ class MuzzleFlashes:
     def __init__(self, settings=None, seed=311):
         self.styles = load_styles(settings or {})
         self.seed = seed
+        self.particles = MuzzleParticles()
         self.reset()
 
     def reset(self):
         self.random = Random(self.seed)
         self.flashes, self.smoke = [], []
+        self.particles.reset()
         self.counts = dict.fromkeys(self.styles, 0)
 
-    def emit(self, kind, origin, direction):
+    def emit(self, kind, origin, direction, *, shooter=None, y_scale=1., density=1, dust_rgb=None, anchor=None):
+        """shooter는 사수의 발밑이다. 주면 총구 앞쪽 바닥에 먼지·충격파를 낸다."""
         style = self.styles[kind]
+        forward = direction.normalized(Vec2(1, 0))
+        if shooter is not None:
+            ground = shooter + Vec2(forward.x, forward.y * y_scale) * style["dust_reach_pixels"]
+            self.particles.emit_ground(style, ground, forward, y_scale=y_scale, density=density,
+                                       dust_rgb=dust_rgb)
         self.counts[kind] += 1
         previous = self.flashes[-1].variant if self.flashes else -1
         # 연달아 같은 모양이 나오지 않게 직전 변주를 뺀다.
@@ -108,9 +132,10 @@ class MuzzleFlashes:
         self.flashes.append(MuzzleFlash(
             kind, origin, direction.normalized(Vec2(1, 0)), style["lifetime_seconds"], variant,
             self.random.uniform(*style["size_scale_range"]), self.random.random() < .5,
-            self.counts[kind] % style["smoke_every"] == 0))
+            self.counts[kind] % style["smoke_every"] == 0, anchor=anchor, spark_density=density))
 
     def update(self, delta_seconds):
+        self.particles.update(delta_seconds)
         for flash in self.flashes:
             flash.age_seconds += delta_seconds
         self.flashes = [f for f in self.flashes if f.age_seconds < f.lifetime_seconds - 1e-6]
@@ -128,6 +153,12 @@ class MuzzleFlashes:
         """기체를 비출 화염 하나를 고른다. 없으면 None이다."""
         return max(self.flashes, default=None,
                    key=lambda f: self.styles[f.kind]["body_light_strength"] * self.light_level(f))
+
+    def release_sparks(self, flash, position):
+        """화염이 처음 표시된 총구에서 불똥과 잔류 입자를 한 번 낸다."""
+        if flash.spark_density > 0:
+            self.particles.emit_air(self.styles[flash.kind], position, flash.direction, flash.spark_density)
+            flash.spark_density = 0
 
     def release_smoke(self, flash, position, density=1):
         """화염이 처음 표시된 총구에서 연기를 한 번 남긴다. density는 사용자 설정의 먼지 비율이다."""
@@ -188,9 +219,13 @@ def flame_atlas(seed=17):
             edge = np.clip(1 - ((y - slope * x) / (span * (.7 + .6 * ragged))) ** 2, 0, 1)
             body = np.maximum(body, np.where(inside, edge * np.clip(t * 14, 0, 1) * np.clip(1 - t, 0, 1) ** .3, 0))
         ball = np.exp(-(((x - .06) / .1) ** 2 + (y / .3) ** 2))
-        body = np.clip(np.maximum(body ** .85, ball), 0, 1) * np.clip((x + MUZZLE_U) * 40, 0, 1)
+        body = np.clip(np.maximum(body ** .85, ball), 0, 1)
         core = np.clip(np.exp(-(((x - .13) / (.2 + .05 * column % 3)) ** 2 + (y / (.13 + .05 * ragged)) ** 2)) * 1.35
                        + body ** 4 * .35, 0, 1)
+        # 타일 왼쪽에 닿기 전에 둥글게 사라져야 총구 뒤가 직선으로 잘려 보이지 않는다.
+        rear = np.clip((x + MUZZLE_U - 1.5 / TILE_WIDTH - .45 * y ** 2) / .11, 0, 1)
+        rear = rear * rear * (3 - 2 * rear)
+        body, core = body * rear, core * rear
         # 선형 보간이 이웃 타일을 섞지 않게 가장자리 한 텍셀을 비운다.
         for row, alpha in enumerate((body, core)):
             alpha[[0, -1], :] = alpha[:, [0, -1]] = 0
@@ -206,6 +241,10 @@ def soft_pixels(kind, seed=29):
     radius = np.hypot(x, y)
     if kind == "glow":
         return _rgba(np.clip(1 - radius, 0, 1) ** 2.2)
+    if kind == "spark":
+        return _rgba(np.clip(1 - radius, 0, 1) ** .8)
+    if kind == "ring":
+        return _rgba(np.exp(-((radius - .74) / .17) ** 2) * np.clip((1 - radius) * 8, 0, 1))
     if kind == "ground":
         # 바닥색에 곱하는 조명이라 감쇠를 알파가 아닌 RGB에 담는다.
         falloff = np.clip(1 - radius ** 2, 0, 1) ** 2
@@ -224,11 +263,14 @@ class MuzzleFlashRenderer:
         p = renderer.pico
         self.vertices = (p.SDL_Vertex * 4)()
         self.indices = (c_int * 6)(0, 1, 2, 0, 2, 3)
-        self.flame = self.glow = self.smoke = self.ground = None
+        self.flame = self.glow = self.smoke = self.ground = self.spark = self.ring = None
+        self.particles = MuzzleParticleRenderer(renderer)
         try:
             self.flame = self._texture(flame_atlas(), p.SDL_BLENDMODE_ADD)
             self.glow = self._texture(soft_pixels("glow"), p.SDL_BLENDMODE_ADD)
             self.smoke = self._texture(soft_pixels("smoke"), p.SDL_BLENDMODE_BLEND)
+            self.spark = self._texture(soft_pixels("spark"), p.SDL_BLENDMODE_ADD)
+            self.ring = self._texture(soft_pixels("ring"), p.SDL_BLENDMODE_ADD)
             # 결과 = 바닥 + 바닥 x 빛. 어두운 틈과 무늬를 남긴 채 밝아진다.
             lit = p.SDL_ComposeCustomBlendMode(
                 p.SDL_BLENDFACTOR_DST_COLOR, p.SDL_BLENDFACTOR_ONE, p.SDL_BLENDOPERATION_ADD,
@@ -255,7 +297,7 @@ class MuzzleFlashRenderer:
         return texture
 
     def close(self):
-        for name in ("flame", "glow", "smoke", "ground"):
+        for name in ("flame", "glow", "smoke", "ground", "spark", "ring"):
             texture = getattr(self, name, None)
             if texture:
                 self.renderer.pico.SDL_DestroyTexture(texture)
@@ -263,10 +305,10 @@ class MuzzleFlashRenderer:
 
     def draw_ground(self, camera, flashes, rgb, origin, y_scale):
         """바닥을 그린 직후, 기체·적보다 먼저 부른다. origin은 사수의 발밑(투영 월드 픽셀)이다."""
-        if not flashes.flashes or not self.ground:
+        if not flashes.flashes and not flashes.particles.count:
             return
         self.renderer.flush_batch()
-        for flash in flashes.flashes:
+        for flash in flashes.flashes if self.ground else ():
             style = flashes.styles[flash.kind]
             reach = flash.direction * style["ground_light_reach_pixels"]
             center = origin + Vec2(reach.x, reach.y * y_scale)
@@ -276,19 +318,20 @@ class MuzzleFlashRenderer:
             strength = style["ground_light_strength"] * flashes.light_level(flash)
             self._quad(camera, self.ground, corners, ((0, 0), (1, 0), (1, 1), (0, 1)),
                        tuple(round(channel * strength) for channel in rgb), 1)
+        self.particles.draw_ground(camera, flashes.particles, rgb, self.smoke, self.ring)
 
     def draw(self, camera, flashes, rgb, anchor=None, density=1):
-        """anchor(flash)는 지금 그린 자세의 총구를 돌려준다. 없으면 발사 순간의 위치를 쓴다.
+        """anchor(flash)는 지금 그린 자세의 총구를 돌려준다. 수명 동안 총구를 따라가며,
 
-        첫 단계에서만 총구를 따라간다. 이후의 화염은 터진 자리에 남아 크게 휘두르는 총에 끌려가지 않는다."""
-        if not flashes.flashes and not flashes.smoke:
+        읽을 수 없으면 마지막 위치(처음이면 발사 순간의 위치)를 쓴다."""
+        if not flashes.flashes and not flashes.smoke and not flashes.particles.count:
             return
         self.renderer.flush_batch()
         placed = []
         for flash in flashes.flashes:
-            if flash.position is None or flash.phase == 0:
-                flash.position = (anchor(flash) if anchor else None) or flash.origin
+            flash.position = (anchor(flash) if anchor else None) or flash.position or flash.origin
             flashes.release_smoke(flash, flash.position, density)
+            flashes.release_sparks(flash, flash.position)
             placed.append((flash, flash.position))
         for puff in flashes.smoke:
             t = puff.age_seconds / puff.lifetime_seconds
@@ -313,6 +356,7 @@ class MuzzleFlashRenderer:
                 self._flame(camera, flash, position, variant, 1, long * .9, wide * .86, core_rgb, core)
             # 화염 위에 덧씌워 심지 둘레가 타 들어가듯 번지게 한다.
             self._square(camera, self.glow, position + flash.direction * (long * .16), wide * .55, hot_rgb, bloom)
+        self.particles.draw_air(camera, flashes.particles, rgb, self.spark, self.glow)
 
     def _flame(self, camera, flash, position, variant, row, length, width, rgb, alpha):
         direction = flash.direction

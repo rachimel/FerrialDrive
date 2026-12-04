@@ -151,12 +151,15 @@ class GunFeedbackTests(unittest.TestCase):
                     barrel[0] = Vec2(10, 20)
                     last = paint()
                     self.assertEqual(len(last), 1)  # 마지막 단계에는 심지가 없다.
-                    self.assertGreater(min(v[0] for v in last[0]), held - 8)  # 터진 자리에 남는다.
+                    self.assertLess(min(v[0] for v in last[0]), held - 20)  # 끝까지 총구를 따라간다.
+                    followed = min(v[0] for v in last[0])
+                    barrel[0] = None
+                    self.assertAlmostEqual(min(v[0] for v in paint()[0]), followed, places=3)  # 못 읽으면 마지막 위치다.
                     flashes.update(.02)
                     self.assertFalse(flashes.flashes)
                     self.assertFalse(paint())
             finally:
-                owned = 5 + bool(effects.muzzle_renderer.ground) + len(effects.hit_effects.textures) + bool(effects.overdrive_blasts.texture)
+                owned = 7 + bool(effects.muzzle_renderer.ground) + len(effects.hit_effects.textures) + bool(effects.overdrive_blasts.texture)
                 with patch.object(pico, 'SDL_DestroyTexture', wraps=pico.SDL_DestroyTexture) as destroy:
                     effects.close()
                     effects.close()

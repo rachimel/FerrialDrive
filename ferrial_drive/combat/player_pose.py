@@ -1,5 +1,6 @@
 """플레이어 골격 포즈를 GL 없이 평가해 렌더·판정·이펙트가 같은 자세를 공유하게 한다."""
 
+from copy import copy
 import json
 from math import cos, exp, isfinite, radians, sin
 from pathlib import Path
@@ -37,6 +38,10 @@ class PoseBlend:
     def reset(self):
         self.target = self.source = self.recorded = None
         self.elapsed_seconds = self.duration_seconds = 0.0
+
+    def fork(self):
+        """상태를 진행해도 원본이 바뀌지 않는 사본. 자세 배열은 고쳐 쓰지 않아 공유한다."""
+        return copy(self)
 
     def duration_for(self, previous, name):
         if is_attack_motion(name):
@@ -177,6 +182,15 @@ class PoseDynamics:
         for recoil in self.recoils.values():
             recoil.level = 0.0
 
+    def fork(self):
+        """상태를 진행해도 원본이 바뀌지 않는 사본. 골격과 설정은 공유한다."""
+        clone = copy(self)
+        clone.acceleration = self.acceleration.copy()
+        clone.pitch, clone.roll = copy(self.pitch), copy(self.roll)
+        clone.kick_channels = {bone: copy(channel) for bone, channel in self.kick_channels.items()}
+        clone.recoils = {event: copy(recoil) for event, recoil in self.recoils.items()}
+        return clone
+
     def observe(self, delta_seconds, velocity_mps, lower_yaw_degrees, events=()):
         if delta_seconds <= 0:
             return
@@ -303,6 +317,20 @@ class PlayerPoseSampler:
             self.dynamics.observe(delta_seconds, velocity_mps, lower_yaw_degrees, events)
         self.frame += 1
 
+    def preview(self, name, seconds, loop, upper_yaw, lower_yaw, *, delta_seconds, velocity_mps,
+                observed_yaw_degrees, events=(), lower=None, upper_held=()):
+        """이번 프레임에 observe한 뒤 그릴 자세를 상태를 바꾸지 않고 미리 계산한다. 탄이 시작할 총신을 읽는다."""
+        saved = (self.blend, self.dynamics, self.frame, self.attachment_offset,
+                 self._last_key, self._last_matrices, self._last_pose)
+        try:
+            self.blend, self.dynamics = (None if part is None else part.fork() for part in saved[:2])
+            self._last_key = None
+            self.observe(name, delta_seconds, velocity_mps, observed_yaw_degrees, events)
+            return self.matrices(name, seconds, loop, upper_yaw, lower_yaw, lower=lower, upper_held=upper_held)
+        finally:
+            (self.blend, self.dynamics, self.frame, self.attachment_offset,
+             self._last_key, self._last_matrices, self._last_pose) = saved
+
     def _package_path(self, relative):
         path = (self.source.parent / relative).resolve()
         if not path.is_relative_to(self.source.parent):
@@ -372,16 +400,18 @@ class PlayerPoseSampler:
 class LivePoseAttachments(PoseAttachments):
     """구운 부착점 대신 실제 FK 포즈의 앵커를 읽는다. 샘플러에 없는 동작·앵커는 구운 값을 쓴다."""
 
-    def __init__(self, catalog, sampler, held_bones, *, smooth=False):
+    def __init__(self, catalog, sampler, held_bones, *, smooth=False, display_pixels_per_cm=None):
         super().__init__(catalog, smooth=smooth)
+        # 메시를 실제로 그리는 배율. 판정이 쓰는 자세 카탈로그의 배율과 다를 수 있다.
+        self.display_pixels_per_cm = display_pixels_per_cm or self.pixels_per_cm
         self.sampler = sampler
         self.held_bones = held_bones
 
     def project_matrices(self, matrices, label):
-        """이미 계산한 자세의 앵커를 root 기준 화면 픽셀(배율 적용 전)로 옮긴다."""
+        """이미 계산한 자세의 앵커를 화면의 메시에 겹치는 root 기준 픽셀(배율 적용 전)로 옮긴다."""
         point = self.sampler.anchor_cm(matrices, label)
-        return Vec2(sum(a*b for a, b in zip(point, self.right)) * self.pixels_per_cm,
-                    -sum(a*b for a, b in zip(point, self.up)) * self.pixels_per_cm)
+        return Vec2(sum(a*b for a, b in zip(point, self.right)) * self.display_pixels_per_cm,
+                    -sum(a*b for a, b in zip(point, self.up)) * self.display_pixels_per_cm)
 
     def live(self, motion, label):
         return label in self.sampler.anchors and self.sampler.has_motion(motion) and motion in self.tracks

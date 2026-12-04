@@ -3,7 +3,8 @@ import unittest
 import numpy as np
 
 from ferrial_drive.combat.geometry import Vec2
-from ferrial_drive.combat.player_pose import Recoil
+from ferrial_drive.combat.player_pose import LivePoseAttachments, Recoil
+from ferrial_drive.rendering.muzzle_particles import CAPACITY
 from ferrial_drive.rendering.muzzle_flash import (MAX_SMOKE, TILE_HEIGHT, TILE_WIDTH, VARIANTS, MuzzleFlashes,
                                                   flame_atlas)
 
@@ -65,6 +66,61 @@ class MuzzleFlashStateTest(unittest.TestCase):
                              column * TILE_WIDTH:(column + 1) * TILE_WIDTH, 3]
                 self.assertEqual(int(tile[[0, -1]].max()) + int(tile[:, [0, -1]].max()), 0)
                 self.assertGreater(int(tile.max()), 200)
+
+
+class MuzzleParticleTest(unittest.TestCase):
+    def test_shot_throws_sparks_forward_and_all_particles_expire(self):
+        flashes = MuzzleFlashes()
+        flashes.emit("shotgun", Vec2(0, -80), Vec2(1, 0), shooter=Vec2(), y_scale=.5)
+        pools = flashes.particles.pools
+        # 불똥은 화면의 총구를 알게 된 첫 표시에서 한 번만 난다.
+        self.assertFalse(len(pools["sparks"]))
+        flashes.release_sparks(flashes.flashes[0], Vec2(30, -90))
+        flashes.release_sparks(flashes.flashes[0], Vec2(500, 500))
+        self.assertLess(float(pools["sparks"]["position"][:, 0].max()), 60)
+        self.assertGreater(len(pools["sparks"]), 15)
+        self.assertTrue((pools["sparks"]["velocity"][:, 0] > 0).all())
+        self.assertTrue(len(pools["motes"]) and len(pools["dust"]) and len(pools["rings"]) == 1)
+        # 먼지·충격파는 총구가 아니라 발밑 앞의 바닥에서 난다.
+        self.assertAlmostEqual(float(pools["rings"]["position"][0, 1]), 0)
+        flashes.update(2)
+        self.assertEqual(flashes.particles.count, 0)
+
+    def test_zero_density_and_missing_ground_are_respected(self):
+        flashes = MuzzleFlashes()
+        flashes.emit("shotgun", Vec2(), Vec2(1, 0), shooter=Vec2(), density=0)
+        flashes.release_sparks(flashes.flashes[-1], Vec2())
+        self.assertEqual(flashes.particles.count, 0)
+        flashes.emit("shotgun", Vec2(), Vec2(1, 0))
+        self.assertFalse(len(flashes.particles.pools["dust"]) or len(flashes.particles.pools["rings"]))
+
+    def test_pools_stay_bounded_during_sustained_fire(self):
+        flashes = MuzzleFlashes()
+        for _ in range(80):
+            flashes.emit("shotgun", Vec2(), Vec2(1, 0), shooter=Vec2())
+            flashes.release_sparks(flashes.flashes[-1], Vec2())
+        for name, pool in flashes.particles.pools.items():
+            self.assertLessEqual(len(pool), CAPACITY[name])
+
+    def test_flame_fades_out_before_the_rear_edge(self):
+        atlas = flame_atlas()
+        for row in (0, 1):
+            for column in range(VARIANTS):
+                rear = atlas[row * TILE_HEIGHT:(row + 1) * TILE_HEIGHT, column * TILE_WIDTH + 2, 3]
+                self.assertLess(int(rear.max()), 24)
+
+
+class DisplayProjectionTest(unittest.TestCase):
+    def test_anchor_projects_with_the_scale_the_mesh_is_drawn_with(self):
+        data = {"camera": {"position": [0, 1000, 0], "target": [0, 0, 0], "width_cm": 1000, "size": [500, 500]},
+                "attachments": {}}
+        sampler = type("Sampler", (), {"anchor_cm": lambda self, matrices, label: (100.0, 0.0, 200.0)})()
+        tracks = LivePoseAttachments(type("Catalog", (), {"data": data})(), sampler, None,
+                                     display_pixels_per_cm=.4)
+        shown = tracks.project_matrices(None, "muzzle")
+        self.assertAlmostEqual(abs(shown.x), 40)
+        self.assertAlmostEqual(shown.y, -80)
+        self.assertAlmostEqual(tracks.pixels_per_cm, .5)
 
 
 class _Skeleton:

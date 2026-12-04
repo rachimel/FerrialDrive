@@ -142,6 +142,23 @@ class PoseBlendDynamicsTests(unittest.TestCase):
         plain = self.plain.matrices("idle_loop", 0.1, False, 0.0, 0.0)
         self.np.testing.assert_allclose(offset @ plain[chest], leaned[chest], atol=1e-4)
 
+    def test_preview_matches_the_pose_drawn_later_and_keeps_state(self):
+        held = ("weapon_gun",)
+        events = ("gun_fire",)
+        for step in range(4):
+            self.sampler.observe("gun_aim_hold", self.FRAME, (step * 8.0, 0), 0)
+            self.pose(self.sampler, "gun_aim_hold", held=held, display=True)
+        before = self.pose(self.sampler, "gun_aim_hold", held=held).copy()
+        offset = self.sampler.attachment_offset.copy()
+        early = self.sampler.preview("gun_aim_fire", 0.01, False, 0.0, 0.0, delta_seconds=self.FRAME,
+                                     velocity_mps=(32.0, 0), observed_yaw_degrees=0, events=events,
+                                     upper_held=held).copy()
+        self.np.testing.assert_array_equal(self.pose(self.sampler, "gun_aim_hold", held=held), before)
+        self.np.testing.assert_array_equal(self.sampler.attachment_offset, offset)
+        self.sampler.observe("gun_aim_fire", self.FRAME, (32.0, 0), 0, events)
+        drawn = self.pose(self.sampler, "gun_aim_fire", 0.01, held=held, display=True)
+        self.np.testing.assert_allclose(early, drawn, atol=1e-6)
+
     def test_teleport_is_not_read_as_acceleration(self):
         self.sampler.observe("idle_loop", self.FRAME, (0, 0), 0)
         self.sampler.observe("idle_loop", self.FRAME, (5000, 0), 0)
