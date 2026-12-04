@@ -158,6 +158,8 @@ class SoundEffects:
             return False
         played = False
         self.play_serial += 1
+        # 이번 재생에서 레이어별로 고른 파일 순번. follow_layer가 있는 레이어는 지정 레이어와 같은 순번을 쓴다.
+        chosen = {}
         for index, layer in enumerate(self.bank[name]["layers"]):
             key = (name, index)
             layer_cooldown = layer.get("cooldown_seconds", 0)
@@ -170,9 +172,14 @@ class SoundEffects:
             if channel is None:
                 self.dropped_layers += 1
                 continue
-            choices = [item for item in layer["files"] if item != self.previous_choices.get(key)] or layer["files"]
-            selected = self.random.choice(choices)
+            follow = layer.get("follow_layer")
+            if follow is not None and follow in chosen:
+                selected = layer["files"][min(chosen[follow], len(layer["files"]) - 1)]
+            else:
+                choices = [item for item in layer["files"] if item != self.previous_choices.get(key)] or layer["files"]
+                selected = self.random.choice(choices)
             self.previous_choices[key] = selected
+            chosen[index] = layer["files"].index(selected)
             layer_gain *= self.sample_gains.get(selected, 1)
             if layer_gain == 0:
                 continue

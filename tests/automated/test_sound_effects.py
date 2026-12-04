@@ -339,6 +339,17 @@ class SoundPlayerTests(unittest.TestCase):
         self.assertTrue(80 <= lag <= 100)
         self.assertLess(max(abs(a - b) for a, b in zip(quiet[lag:lag + 20000], reference[:20000])), 0.002)
 
+    def test_follow_layer_picks_same_variation_index(self):
+        first, second, third = sorted(self.player.sounds)[:3]
+        self.player.bank["paired"] = {"layers": [
+            {"files": [first, second, third], "volume": .3},
+            {"files": [third, first, first], "volume": .3, "follow_layer": 0}]}
+        for _ in range(12):
+            self.assertTrue(self.player.play("paired"))
+            picked = [self.player.previous_choices[("paired", index)] for index in (0, 1)]
+            self.assertEqual(picked[1], third if picked[0] == first else first)
+            self.player.stop()
+
     def test_channel_limit_cooldown_and_owned_channel_cleanup(self):
         player = self.player
         self.assertTrue(player.play("hit"))

@@ -17,9 +17,10 @@
 | `hit` | 베이스(무게층) a·b·c 중 무작위 | 일반 표적 |
 | `hit_metal` | 베이스 + 검 금속음 a·b·c 각각 무작위 + 파편 | 금속 표적, 궁극기·Break Assault |
 | `hit_cut_light`·`hit_cut_heavy` | 써는 소리. 콤보 1~3타 light(−3반음·1.3배), 4타 heavy(−5반음·1.5배) | 콤보 금속 명중 |
-| `hit_metal_combo` | 찢김 + 0.06초 지연한 베이스·검 금속음·파편 | 콤보 금속 명중 |
+| `hit_metal_combo` | 찢김 + 0.06초 지연한 베이스·검 금속음·파편 + 클랭 | 콤보 금속 명중 |
 
 - 콤보 금속 명중 순서: 써는 소리 시작 → 0.04초 써는 소리 피크 → 0.06초 찢김·충격(베이스)·파편 → 0.078초 검 금속음. 금속음을 충격보다 18ms 늦춰 따로 들리게 한다. 지연은 파일 앞 무음으로 둔다. 써는 소리는 피크 앞 0.04초만 남긴다. 써는 소리·찢김·지연 피격음 파일에는 잔향(0.6초, wet 0.25)을 넣는다.
+- 클랭: OGA 금속 충돌 10·11(몸통), CpawsMusic Sword 1(어택), OGA metal grit 01(질감)의 피크를 0.045초에 맞춰 섞고 금속음과 같이 0.078초 뒤에 낸다. 클랭 레이어는 `follow_layer: 1`로 금속음 레이어와 같은 순번의 파일을 고른다. a 금속음에는 2.5kHz 로우패스·몸통 피치 0.9배의 둔탁한 클랭, b·c에는 원재료 그대로의 클랭이 붙는다.
 - `MovementSoundCues`가 명중한 타격 번호로 써는 소리를 고른다. 세 사건이 bank에 없거나 타격 번호가 없는 직접 호출(궁극기·Break Assault)은 `hit_metal`을 쓴다. `replaces_hit: true`로 금속 명중 시 `hit`를 대신한다.
 - 음량: `hit_metal`은 사건 게인 0.75, 콤보 사건은 레이어 음량으로 세 소리 합 피크를 1 아래로 맞춘다. a·b·c 파일 차이는 `audio.sample_gains`로 보정한다. 콤보 금속음 게인은 a 1.0·b 0.7·c 0.77이며, 보통 레벨에서 다섯 소리 합 피크가 1을 넘지 않게 콤보 사건 음량을 0.852배로 맞췄다. 글자가 섞인 조합(예: a 베이스+c 금속음)은 순간 피크가 1을 넘을 수 있다.
 - 재생성: `python automate/run.py sound-effects --recipe data/runtime/audio/sword_hit_v3_stems_recipe.json --output data/runtime/audio/sword_hit_v3 --format ogg`, 콤보 파일은 `sword_combo_v1_recipe.json`. 가공 단계(`post`)는 피킹 EQ·필터·리샘플·템포(WSOLA)·피크 기준 자르기·지연·덧씌우기·리미터·잔향·정규화를 지원한다. 이전 bank는 `user_audio/history/bank_before_sword_hit_v3_20261204.json`에 보존한다.
@@ -151,6 +152,11 @@ CC0 여부는 각 원본 페이지에서 확인한다. 원본 페이지와 해�
 - BMacZero / Brian MacIntosh, [Mechanical Sounds](https://opengameart.org/content/mechanical-sounds), CC0.
 - qubodup, [Jet Turbine Noise.flac](https://freesound.org/people/qubodup/sounds/205581/), CC0. 제트 엔진 시험 녹음이며 페이지에 공개된 HQ MP3 미리듣기 표현을 사용한다. 로그인 다운로드용 FLAC 원본과 구분한다.
 - m_cel, [Jet Engine](https://freesound.org/people/m_cel/sounds/534856/), CC0. 공개 HQ MP3를 보존하며 대시 지속 분사와 진입 가속에 사용한다.
+
+검 명중 클랭 재료:
+
+- blacklodgegames, [27 Metal Audio Samples SFX](https://opengameart.org/content/27-metal-audio-samples-sfx), CC0. `dull_metal_collision_10`·`11`, `metal_grit_01`을 가공해 사용.
+- "Sword 1.wav" by CpawsMusic (https://freesound.org/people/CpawsMusic/sounds/437116/), licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). 가공해 사용. 게임 크레딧 화면을 만들면 이 문구를 옮겨 표기한다.
 
 로컬 검 명중음은 [Sonniss GDC 2026 Game Audio Bundle](https://gdc.sonniss.com/) 재료를 사용한다. 라이선스 v2.0은 상업 게임 내 사용을 허용하고 출처 표기를 요구하지 않는다. 원본·가공 음원을 효과음 파일로 배포하는 것과 AI 학습 사용은 금지하므로 `data/`에만 둔다. 사용한 라이브러리·파일 경로와 구간은 로컬 레시피(`data/runtime/audio/sword_*_recipe.json`)에 남긴다.
 
