@@ -169,7 +169,7 @@
     "kill_punch_zoom": 0.45,
     "kill_punch_seconds": 0.35,
     "vignette_per_zoom": 0,
-    "blur_zoom_per_zoom": 0.4,
+    "blur_zoom_per_zoom": 0.2,
     "blur_samples": 25
   },
   "kill_effects": {
@@ -183,6 +183,11 @@
   "camera_dash_kick": {
     "amplitude_pixels": 38,
     "duration_seconds": 0.18
+  },
+  "boost_feedback": {
+    "kick_pixels": 56,
+    "punch_zoom": 0.12,
+    "punch_seconds": 0.22
   },
   "movement_vignette": {
     "run_opacity": 0.12,
@@ -525,7 +530,7 @@
     "third_attack_dash_speed_mps": 120,
     "fourth_attack_run_speed_mps": 50,
     "fourth_attack_dash_speed_mps": 90,
-    "boost_start_speed_mps": 250,
+    "boost_start_speed_mps": 350,
     "boost_prepare_seconds": 0.08,
     "boost_duration_seconds": 0.2
   },

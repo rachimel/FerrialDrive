@@ -796,6 +796,21 @@ class MovementApplication:
         self.sync_camera_feedback()
         return target, direction
 
+    def start_boost_feedback(self):
+        """부스트 추진이 시작되는 프레임에 진행 반대로 카메라를 밀고 짧게 확대한다. 설정이 없으면 하지 않는다."""
+        settings = self.config.get("boost_feedback")
+        if not settings:
+            return
+        kick, zoom, seconds = (settings.get(key, 0) for key in ("kick_pixels", "punch_zoom", "punch_seconds"))
+        if not all(isfinite(value) and value >= 0 for value in (kick, zoom, seconds)):
+            raise ValueError("부스트 연출 값은 0 이상의 유한값이다.")
+        dx, dy = self.projection.project(self.controller.boost_direction)
+        if kick and self.dash_camera_kick.enabled:
+            self.dash_camera_kick.trigger(("boost", self.frame), (-dx, -dy), amplitude_pixels=kick)
+        # 타격 펀치가 진행 중이면 더 큰 쪽을 유지한다.
+        if zoom and seconds and (self.combo_punch is None or self.combo_punch[0] < zoom):
+            self.combo_punch = (zoom, 0.0, seconds)
+
     def start_combo_feedback(self, strike_id):
         """타수가 뒤로 갈수록 타격 정지·카메라 펀치를 키운다. 같은 유효 구간의 다중 명중은 한 번만 반응한다."""
         settings = self.config.get("combo_feedback")
@@ -1980,6 +1995,7 @@ class MovementApplication:
         animation_speed = self.sync_overdrive_modifiers()
         prepare_before_seconds = self.controller.boost_prepare_remaining_seconds
         previous_movement_state = self.controller.presentation_state
+        previous_boosting = self.controller.boost_remaining_seconds > 0
         movement = (0, 0) if casting or assault else self.movement()
         options = {"dash": bool({"left_shift", "right_shift"} & self.keys)}
         if self.combat:
@@ -2085,6 +2101,8 @@ class MovementApplication:
             dx, dy = self.projection.project(movement)
             amplitude = self.dash_camera_kick.amplitude_pixels * (0.65 if movement_state == "run" else 1)
             self.dash_camera_kick.trigger(self.frame, (-dx, -dy), amplitude_pixels=amplitude)
+        if not casting and not previous_boosting and self.controller.boost_remaining_seconds > 0:
+            self.start_boost_feedback()
         self.sync_camera_feedback()
         self.track_cinematic_blur()
         if self.sword_effects:

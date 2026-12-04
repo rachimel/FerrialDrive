@@ -167,6 +167,23 @@ class CameraImpactIntegrationTests(unittest.TestCase):
         app.reset()
         self.assertEqual(app.dash_camera_kick.offset_pixels, (0, 0))
 
+    def test_boost_launch_kicks_camera_back_and_punches_zoom_once(self):
+        app = self.app
+        settings = app.config["boost_feedback"]
+        self.assertTrue(app.controller.request_boost((1, 0), (1, 0)))
+        kicks = []
+        for _ in range(12):
+            boosting = app.controller.boost_remaining_seconds > 0
+            app.update(1 / 60)
+            if not boosting and app.controller.boost_remaining_seconds > 0:
+                kicks.append(app.camera.feedback_offset_pixels)
+                self.assertAlmostEqual(app.combo_punch[0], settings["punch_zoom"])
+        # 준비 시간이 끝난 한 프레임에서만 진행 반대(왼쪽)로 밀린다.
+        self.assertEqual(len(kicks), 1)
+        self.assertAlmostEqual(kicks[0][0], -settings["kick_pixels"], delta=1e-6)
+        app.config["boost_feedback"] = {}
+        app.start_boost_feedback()
+
     def test_only_live_actual_hits_trigger_once_and_pause_reset_work(self):
         self.app.update(1 / 60)
         self.assertEqual(self.app.camera.feedback_offset_pixels, (0, 0))
