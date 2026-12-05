@@ -4,9 +4,9 @@ import unittest
 
 import numpy as np
 
-from ferrial_drive.rendering.small_enemy_mesh import (BONES, CLIPS, MATERIALS, ROLES, UPPER_BONE, WALK_FRAMES,
-                                                      BlockoutGeometry, _bone_of, bake_clips, bake_walk,
-                                                      demo_operations)
+from ferrial_drive.rendering.small_enemy_mesh import (BONES, CLIPS, LOD_MIN_PIXELS, MATERIALS, ROLES, UPPER_BONE,
+                                                      WALK_FRAMES, BlockoutGeometry, _bone_of, _pick_area,
+                                                      bake_clips, bake_walk, demo_operations, lod_tiers)
 
 
 class SmallEnemyMeshTest(unittest.TestCase):
@@ -20,7 +20,9 @@ class SmallEnemyMeshTest(unittest.TestCase):
         lod = self.geometry.lod_ranges
         self.assertEqual(set(shadow), set(ranges))
         self.assertEqual(set(lod), set(ranges))
-        total = sum(count for group in (ranges, shadow, lod) for _, count in group.values())
+        far = self.geometry.far_ranges
+        self.assertEqual(set(far), set(ranges))
+        total = sum(count for group in (ranges, shadow, lod, far) for _, count in group.values())
         self.assertEqual(total, len(self.geometry.positions))
         for group in ranges:
             self.assertLess(shadow[group][1], ranges[group][1])
@@ -28,6 +30,8 @@ class SmallEnemyMeshTest(unittest.TestCase):
             self.assertLessEqual(lod[group][1], ranges[group][1])
         # 시연 상체는 상자뿐이라 줄지 않는다. 링 로프트가 있는 하체는 줄어야 한다.
         self.assertLess(lod["lower"][1], ranges["lower"][1])
+        self.assertLess(far["lower"][1], lod["lower"][1])
+        self.assertEqual(self.geometry.tier_ranges, (ranges, lod, far))
         for _, count in ranges.values():
             self.assertGreater(count, 0)
             self.assertEqual(count % 3, 0)
@@ -43,6 +47,21 @@ class SmallEnemyMeshTest(unittest.TestCase):
         self.assertLess(len(vertices), len(self.geometry.positions))
         original = np.hstack((self.geometry.positions, self.geometry.normals, self.geometry.attributes))
         self.assertTrue(np.array_equal(vertices[indices], original))
+
+    def test_lod_tier_thresholds(self):
+        high, low = LOD_MIN_PIXELS
+        tiers = lod_tiers([high + 1, high, high - .1, low, low - .1, 1])
+        self.assertEqual(tiers.tolist(), [0, 0, 1, 1, 2, 2])
+
+    def test_pick_area_keeps_widest_quad_of_hexagon(self):
+        angles = np.linspace(0, 2 * np.pi, 6, endpoint=False)
+        ring = np.column_stack((np.cos(angles), np.sin(angles), np.zeros(6)))
+        picked = _pick_area([ring, ring + (0, 0, 1)], 4)
+        self.assertEqual(len(picked[0]), 4)
+        # 정육각형에서 고른 4점 사각형 넓이는 최대값 sqrt(3)이어야 한다(반올림 균등 추출은 더 작다).
+        polygon = picked[0]
+        area = np.linalg.norm(np.cross(polygon, np.roll(polygon, -1, axis=0)).sum(axis=0)) / 2
+        self.assertAlmostEqual(area, np.sqrt(3), places=5)
 
     def test_bone_assignment_by_part_name(self):
         self.assertEqual(_bone_of("Assault_Pelvis"), 0)
