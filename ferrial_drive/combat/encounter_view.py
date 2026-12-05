@@ -86,6 +86,8 @@ class EncounterView:
         self.show_enemy_labels = False
         self.show_test_status = True
         self.render_probe = None
+        # 적 역할 규칙의 임시 바닥 표시(EnemyRoleOverlay). 역할 AI 독립 테스트만 설정한다.
+        self.role_overlay = None
 
     def point(self, position_m, height_pixels=0):
         x, y = self.projection.project((position_m.x, position_m.y))
@@ -290,6 +292,8 @@ class EncounterView:
             self.sprites[kind].prepare_frame(locked + near + far)
         if probe:
             probe.mark("near_pose_requests")
+        if self.role_overlay is not None:
+            self.role_overlay.draw(self, encounter)
         for index, (foot, x, enemy, sprite, playback, shared) in enumerate(placed):
             if sprite is not None and sprite.part_counts and shared not in (CROWD_ATLAS, HUMANOID_MESH):
                 # 떠 있는 적은 바닥 위치로 그리는 공유 아틀라스로 넘기지 않고 대체 자세로라도 띄워 그린다.

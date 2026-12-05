@@ -5,8 +5,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, PropertyMock, patch
 
-from ferrial_drive.combat.balance_csv import DEFAULT_BALANCE_CSV, load_combat_balance_csv, load_default_balance
-from automate.balance_export import apply_balance
+from ferrial_drive.combat.balance_csv import (DEFAULT_BALANCE_CSV, load_combat_balance_csv, load_default_balance,
+                                              split_encounter_overrides)
+from automate.balance_export import DEFAULT_ENCOUNTERS, apply_balance, encounter_overrides_for
 from ferrial_drive.combat.encounter_application import EncounterApplication
 from ferrial_drive.combat.energy import EnergyAmount
 from ferrial_drive.combat.guard import GuardSettings, resolve_guard
@@ -166,9 +167,16 @@ class GuardBalanceCsvTests(unittest.TestCase):
 class DefaultBalanceCsvTests(unittest.TestCase):
     def test_release_json_matches_the_sheet(self):
         """배포본은 JSON만 읽는다. 어긋나면 balance-export로 반영한다."""
-        text = CONFIG.read_bytes().decode("utf-8")
-        _, changes = apply_balance(text, load_combat_balance_csv(DEFAULT_BALANCE_CSV))
+        movement, enemy = split_encounter_overrides(load_combat_balance_csv(DEFAULT_BALANCE_CSV))
+        _, changes = apply_balance(CONFIG.read_bytes().decode("utf-8"), movement)
         self.assertEqual(changes, [])
+        used = set()
+        for path in DEFAULT_ENCOUNTERS:
+            text = path.read_bytes().decode("utf-8")
+            chosen = encounter_overrides_for(text, enemy)
+            used.update(chosen)
+            self.assertEqual(apply_balance(text, chosen)[1], [], path.name)
+        self.assertEqual(set(enemy) - used, set())
 
     def test_export_changes_only_different_numbers_and_keeps_the_layout(self):
         text = "\r\n".join(('{', '  "tonfa": {"damage": 76,   "reach_m": 50},', '  "levels": [[1, 2]]', '}', ''))

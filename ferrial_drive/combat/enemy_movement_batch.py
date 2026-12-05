@@ -25,6 +25,8 @@ register_jitable(_segment_circle_fraction)
 
 # 장애물이 없는 교전장에서는 플레이어를 원점으로 한 방향장을 평행 이동해 재사용한다.
 FLOW_CELL_M = 8.
+# 지원 역할이 목표 지점에 도착했다고 보는 반경. 도착 뒤 제자리 떨림을 막는다.
+GOAL_ARRIVE_M = .75
 # 분리 격자 셀 수의 상한. 셀은 교전 구역 전체를 덮으므로 구역이 넓고 적이 적으면 셀이 적 수에 비해 많아진다.
 # 셀 하나는 8바이트라 기본 상한 65536칸은 512KiB이고, 한 갱신마다 전체를 비우므로 이 비용을 작게 묶는다.
 # 적이 많으면 적 수에 비례해 늘려 셀당 적 수가 1 아래로 유지되게 한다.
@@ -308,6 +310,25 @@ def _make_step(move):
                 if mx != 0. or my != 0.:
                     move(bodies, spatial_data, i, mx, my, bounds)
             pursues = body.phase == MOVE
+            if pursues and body.goal_mode:
+                # 지원 역할: 정해진 지점까지 걷기만 한다. 도착 반경 안에서는 멈추고 플레이어를 바라본다.
+                gx, gy = body.goal_x - body.x, body.goal_y - body.y
+                distance = movement_length(gx, gy)
+                step = min(body.speed * seconds, max(0., distance - GOAL_ARRIVE_M))
+                if step > 1e-9:
+                    inverse = 1 / distance
+                    body.fx, body.fy = gx * inverse, gy * inverse
+                    dx, dy, moved = move(bodies, spatial_data, i, gx * inverse * step, gy * inverse * step, bounds)
+                    if moved:
+                        body.walk += moved
+                        body.walk_x += dx
+                        body.walk_y += dy
+                else:
+                    px, py = player_x - body.x, player_y - body.y
+                    length = movement_length(px, py)
+                    if length > 1e-9:
+                        body.fx, body.fy = px / length, py / length
+                continue
             if pursues or (body.phase == RECOVERY and body.attack_kind == RANGED):
                 dx, dy = player_x - body.x, player_y - body.y
                 max_step = body.speed * seconds

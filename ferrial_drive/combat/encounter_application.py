@@ -115,6 +115,9 @@ class EncounterApplication(MovementApplication):
         self.config.get("sword_effects", {})["targets"] = []
         self.encounter_path = Path(encounter_path).resolve()
         settings = read_json(self.encounter_path)
+        if self.encounter_balance_overrides:
+            from .balance_csv import apply_encounter_overrides
+            apply_encounter_overrides(settings, self.encounter_balance_overrides)
         enemy_bounds_m = placement = None
         if map_encounter is not None:
             # 맵이 정한 위치에 교전 JSON의 적 능력치를 놓는다. 적과 적 탄환은 지정 구역 안에 머문다.
@@ -611,6 +614,10 @@ class EncounterApplication(MovementApplication):
         contact = self.apply_player_damage(hit.damage, direction)
         if contact is not None and hit.attack_kind == "melee":
             self.gun_contact.emit_melee(contact, Vec2(*direction))
+
+    def scale_ranged_damage(self, target_id, amount):
+        multiplier = self.encounter.ranged_damage_multiplier(target_id)
+        return amount if multiplier == 1 else int(round(amount * multiplier))
 
     def apply_break_impact(self, target_id, weapon, *, scale=1):
         amount = getattr(self.encounter.break_settings, weapon) * scale

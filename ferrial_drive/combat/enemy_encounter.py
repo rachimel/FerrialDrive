@@ -7,6 +7,7 @@ from .geometry import Vec2, moving_circle_touches_polygon, segment_circle
 from .enemy_storage import EncounterEnemy, EnemyActors
 from .entity_storage import EntityRegistry
 from .attack_telegraph import phase_duration_seconds
+from .enemy_roles import ROLES, SUPPORT_ROLES, EnemyRoles, RoleSettings
 from .projectile_storage import EnemyProjectile, EnemyProjectileView, ProjectileGroup, projectile_storage
 from .enemy_steering import MELEE_ATTACK
 from .numeric_runtime import configure_combat_blas
@@ -86,6 +87,8 @@ class EnemyProfile:
     # 돌진: 이 거리 안이면 근접 준비를 시작하고, 타격 구간에 lunge_speed_mps로 플레이어에게 다가간다. 0이면 쓰지 않는다.
     lunge_range_m: float = 0
     lunge_speed_mps: float = 0
+    # 소형 무리의 역할(assault·ranged·guardian·buffer). 비우면 역할 규칙을 쓰지 않는다.
+    role: str = ""
 
     @property
     def uses_melee(self):
@@ -111,6 +114,8 @@ class EnemyProfile:
                 any(lunge) and not (self.lunge_range_m > self.melee_reach_m and self.lunge_speed_mps > 0
                                     and self.uses_melee)):
             raise ValueError("돌진 거리는 근접 거리보다 길고 속도는 양수이며 근접 공격을 써야 한다.")
+        if self.role not in ROLES:
+            raise ValueError("적 역할은 assault·ranged·guardian·buffer 또는 빈 문자열이다.")
         if self.kind not in ENEMY_KINDS:
             raise ValueError("적 유형은 small/medium/humanoid/drone이다.")
         for name in ("health", "melee_damage", "shot_damage"):
@@ -199,6 +204,9 @@ class EnemyEncounter:
         self.broken_ids = set()
         self.enemies = EnemyActors(self.registry, len(settings["spawns"]))
         self.pursuit_flow = None
+        # 가디언·버퍼가 있는 교전만 역할 규칙을 계산한다. 없으면 기존 갱신과 같다.
+        self.roles = (EnemyRoles(RoleSettings.from_config(settings.get("roles")))
+                      if any(profile.role in SUPPORT_ROLES for profile in self.profiles.values()) else None)
         storage = projectile_storage(self.registry) if projectiles is None else projectiles
         self._projectiles = ProjectileGroup(storage, EnemyProjectileView)
         self.reset()
@@ -267,6 +275,8 @@ class EnemyEncounter:
         self.reaction_elapsed_seconds = 0.
         self.result = "running"
         self.shots_fired = 0
+        if self.roles is not None:
+            self.roles.reset()
 
     @property
     def hits(self):
@@ -492,7 +502,11 @@ class EnemyEncounter:
     def _begin_attack(self, enemy, kind):
         enemy.attack_kind = kind
         enemy.phase = "windup"
-        enemy.remaining_seconds = phase_duration_seconds(enemy.profile, "windup", kind)
+        duration = phase_duration_seconds(enemy.profile, "windup", kind)
+        if self.roles is not None:
+            cue = enemy.profile.cue_lead_seconds if kind == "melee" else 0.
+            duration = self.roles.windup_seconds(enemy.enemy_id, duration, cue)
+        enemy.remaining_seconds = duration
         enemy.hit_player = False
         # 이번 사격에서 첫 탄 뒤에 더 쏠 탄 수.
         self._burst_left[enemy.enemy_id] = enemy.profile.burst_count - 1 if kind == "ranged" else 0
@@ -504,6 +518,10 @@ class EnemyEncounter:
             direction=direction, remaining_m=profile.projectile_range_m,
             speed_mps=profile.projectile_speed_mps, damage=profile.shot_damage)
         self.shots_fired += 1
+
+    def ranged_damage_multiplier(self, enemy_id):
+        """플레이어 원거리 공격(총탄·관통 폭발)이 이 적에게 주는 피해 배율. 가디언 막 안이면 줄어든다."""
+        return 1. if self.roles is None else self.roles.ranged_damage_multiplier(enemy_id)
 
     def melee_cues(self):
         """신호 구간에 있는 근접 준비 적. 상태만 읽으며 Break·넉백으로 끊긴 공격은 빠진다."""
@@ -551,7 +569,10 @@ class EnemyEncounter:
                 self._fire(enemy, aim)
                 return
             enemy.phase = "recovery"
-            enemy.remaining_seconds += profile.recovery_seconds
+            recovery = profile.recovery_seconds
+            if self.roles is not None:
+                recovery = self.roles.recovery_seconds(enemy.enemy_id, recovery)
+            enemy.remaining_seconds += recovery
         else:
             enemy.phase, enemy.remaining_seconds = "move", 0
 
@@ -573,6 +594,8 @@ class EnemyEncounter:
                             or enemy.knockback_remaining_seconds > 0 for enemy in self.enemies.values())):
             self.elapsed_seconds += seconds
             return ()
+        if self.roles is not None:
+            self.roles.update(self, seconds, end)
         count = max(1, ceil(seconds * 120))
         step = seconds / count
         displacement = end - start

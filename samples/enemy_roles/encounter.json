@@ -1,0 +1,416 @@
+{
+  "rendering": {
+    "backend": "auto",
+    "enemy_type_layers": true,
+    "crowd_compute": true,
+    "humanoid_mesh_instanced": true,
+    "humanoid_runtime_mesh": "../../data/runtime/enemy_mesh/shock_bot_r02_10k/catalog.json",
+    "sprite_scale": 1.25,
+    "shared_frame_distance_m": 0,
+    "enemy_sprites": "../../data/candidates/enemy_cc0_v1/runtime/enemy_sprites.json",
+    "supplemental_enemy_sprites": "../../data/runtime/catalog/prerender/enemy_humanoid_shock_bot_r02/enemy_sprites.json",
+    "enemy_primary_part_sprites": [
+      "../../data/runtime/part_motion/enemy_combined_r03/enemy_parts.json",
+      "../../data/runtime/part_motion/enemy_combined_r01/enemy_parts.json"
+    ],
+    "enemy_part_sprites": "../../data/candidates/enemy_cc0_break_r1/runtime/enemy_parts.json",
+    "enemy_sparse_sprites": "../../data/runtime/part_motion/enemy_sparse_r01/enemy_parts.json",
+    "enemy_repacked_sprites": "../../data/runtime/part_motion/enemy_sparse_r02/enemy_parts.json",
+    "enemy_compact_sprites": {
+      "catalog": "../../data/runtime/part_motion/enemy_hermite_r02/enemy_parts.json",
+      "cache_mib": 32
+    }
+  },
+  "knockback": {
+    "duration_seconds": 0.12,
+    "death_seconds": 0.22,
+    "distance_m_by_kind": {
+      "small": 3.0,
+      "medium": 1.4,
+      "humanoid": 0.7
+    }
+  },
+  "gun_knockback": {
+    "duration_seconds": 0.06,
+    "distance_m_by_kind": {
+      "small": 0.3,
+      "medium": 0.14,
+      "humanoid": 0.07
+    }
+  },
+  "roles": {
+    "guardian": {
+      "radius_m": 12,
+      "ranged_damage_multiplier": 0.5
+    },
+    "buffer": {
+      "radius_m": 15,
+      "speed_multiplier": 1.3,
+      "windup_multiplier": 0.75,
+      "recovery_multiplier": 0.75
+    },
+    "support": {
+      "refresh_seconds": 0.25,
+      "flock_radius_m": 45,
+      "rear_offset_m": 10,
+      "min_player_distance_m": 22
+    }
+  },
+  "profiles": {
+    "small_assault": {
+      "name": "소형 돌격",
+      "kind": "small",
+      "health": 120,
+      "radius_m": 1.5,
+      "height_pixels": 24,
+      "hit_radius_pixels": 24,
+      "speed_mps": 60,
+      "melee_reach_m": 7,
+      "melee_damage": 30,
+      "preferred_range_m": 25,
+      "fire_range_m": 80,
+      "shot_damage": 10,
+      "projectile_speed_mps": 70,
+      "projectile_range_m": 160,
+      "windup_seconds": 0.32,
+      "active_seconds": 0.14,
+      "recovery_seconds": 0.65,
+      "color": "#EBB66D",
+      "melee_windup_seconds": 0.5,
+      "cue_lead_seconds": 0.45,
+      "strike_seconds": 0.12,
+      "windup_hold_fraction": 0.6,
+      "role": "assault",
+      "attacks": [
+        "melee"
+      ]
+    },
+    "small_ranged": {
+      "name": "소형 원거리",
+      "kind": "small",
+      "health": 120,
+      "radius_m": 1.5,
+      "height_pixels": 24,
+      "hit_radius_pixels": 24,
+      "speed_mps": 40,
+      "melee_reach_m": 7,
+      "melee_damage": 35,
+      "preferred_range_m": 40,
+      "fire_range_m": 60,
+      "shot_damage": 15,
+      "projectile_speed_mps": 45,
+      "projectile_range_m": 90,
+      "windup_seconds": 0.32,
+      "active_seconds": 0.14,
+      "recovery_seconds": 0.65,
+      "color": "#EBB66D",
+      "melee_windup_seconds": 0.7,
+      "cue_lead_seconds": 0.45,
+      "strike_seconds": 0.12,
+      "windup_hold_fraction": 0.6,
+      "role": "ranged",
+      "burst_count": 3,
+      "attacks": [
+        "ranged"
+      ]
+    },
+    "small_guardian": {
+      "name": "소형 가디언",
+      "kind": "small",
+      "health": 260,
+      "radius_m": 1.5,
+      "height_pixels": 24,
+      "hit_radius_pixels": 24,
+      "speed_mps": 40,
+      "melee_reach_m": 7,
+      "melee_damage": 35,
+      "preferred_range_m": 25,
+      "fire_range_m": 80,
+      "shot_damage": 10,
+      "projectile_speed_mps": 70,
+      "projectile_range_m": 160,
+      "windup_seconds": 0.32,
+      "active_seconds": 0.14,
+      "recovery_seconds": 0.65,
+      "color": "#EBB66D",
+      "melee_windup_seconds": 0.7,
+      "cue_lead_seconds": 0.45,
+      "strike_seconds": 0.12,
+      "windup_hold_fraction": 0.6,
+      "role": "guardian",
+      "attacks": [
+        "melee"
+      ]
+    },
+    "small_buffer": {
+      "name": "소형 버퍼",
+      "kind": "small",
+      "health": 150,
+      "radius_m": 1.5,
+      "height_pixels": 24,
+      "hit_radius_pixels": 24,
+      "speed_mps": 45,
+      "melee_reach_m": 7,
+      "melee_damage": 35,
+      "preferred_range_m": 25,
+      "fire_range_m": 80,
+      "shot_damage": 10,
+      "projectile_speed_mps": 70,
+      "projectile_range_m": 160,
+      "windup_seconds": 0.32,
+      "active_seconds": 0.14,
+      "recovery_seconds": 0.65,
+      "color": "#EBB66D",
+      "melee_windup_seconds": 0.7,
+      "cue_lead_seconds": 0.45,
+      "strike_seconds": 0.12,
+      "windup_hold_fraction": 0.6,
+      "role": "buffer",
+      "attacks": [
+        "melee"
+      ]
+    }
+  },
+  "spawns": [
+    {
+      "id": "A1",
+      "profile": "small_assault",
+      "position_m": [
+        580,
+        476.0
+      ]
+    },
+    {
+      "id": "A2",
+      "profile": "small_assault",
+      "position_m": [
+        580,
+        485.6
+      ]
+    },
+    {
+      "id": "A3",
+      "profile": "small_assault",
+      "position_m": [
+        580,
+        495.2
+      ]
+    },
+    {
+      "id": "A4",
+      "profile": "small_assault",
+      "position_m": [
+        580,
+        504.8
+      ]
+    },
+    {
+      "id": "A5",
+      "profile": "small_assault",
+      "position_m": [
+        580,
+        514.4
+      ]
+    },
+    {
+      "id": "A6",
+      "profile": "small_assault",
+      "position_m": [
+        580,
+        524.0
+      ]
+    },
+    {
+      "id": "A7",
+      "profile": "small_assault",
+      "position_m": [
+        588,
+        476.0
+      ]
+    },
+    {
+      "id": "A8",
+      "profile": "small_assault",
+      "position_m": [
+        588,
+        485.6
+      ]
+    },
+    {
+      "id": "A9",
+      "profile": "small_assault",
+      "position_m": [
+        588,
+        495.2
+      ]
+    },
+    {
+      "id": "A10",
+      "profile": "small_assault",
+      "position_m": [
+        588,
+        504.8
+      ]
+    },
+    {
+      "id": "A11",
+      "profile": "small_assault",
+      "position_m": [
+        588,
+        514.4
+      ]
+    },
+    {
+      "id": "A12",
+      "profile": "small_assault",
+      "position_m": [
+        588,
+        524.0
+      ]
+    },
+    {
+      "id": "A13",
+      "profile": "small_assault",
+      "position_m": [
+        596,
+        476.0
+      ]
+    },
+    {
+      "id": "A14",
+      "profile": "small_assault",
+      "position_m": [
+        596,
+        485.6
+      ]
+    },
+    {
+      "id": "A15",
+      "profile": "small_assault",
+      "position_m": [
+        596,
+        495.2
+      ]
+    },
+    {
+      "id": "A16",
+      "profile": "small_assault",
+      "position_m": [
+        596,
+        504.8
+      ]
+    },
+    {
+      "id": "A17",
+      "profile": "small_assault",
+      "position_m": [
+        596,
+        514.4
+      ]
+    },
+    {
+      "id": "A18",
+      "profile": "small_assault",
+      "position_m": [
+        596,
+        524.0
+      ]
+    },
+    {
+      "id": "R1",
+      "profile": "small_ranged",
+      "position_m": [
+        612,
+        484
+      ]
+    },
+    {
+      "id": "R2",
+      "profile": "small_ranged",
+      "position_m": [
+        612,
+        500
+      ]
+    },
+    {
+      "id": "R3",
+      "profile": "small_ranged",
+      "position_m": [
+        612,
+        516
+      ]
+    },
+    {
+      "id": "R4",
+      "profile": "small_ranged",
+      "position_m": [
+        618,
+        484
+      ]
+    },
+    {
+      "id": "R5",
+      "profile": "small_ranged",
+      "position_m": [
+        618,
+        500
+      ]
+    },
+    {
+      "id": "R6",
+      "profile": "small_ranged",
+      "position_m": [
+        618,
+        516
+      ]
+    },
+    {
+      "id": "G1",
+      "profile": "small_guardian",
+      "position_m": [
+        628,
+        480
+      ]
+    },
+    {
+      "id": "G2",
+      "profile": "small_guardian",
+      "position_m": [
+        628,
+        500
+      ]
+    },
+    {
+      "id": "G3",
+      "profile": "small_guardian",
+      "position_m": [
+        628,
+        520
+      ]
+    },
+    {
+      "id": "B1",
+      "profile": "small_buffer",
+      "position_m": [
+        636,
+        470
+      ]
+    },
+    {
+      "id": "B2",
+      "profile": "small_buffer",
+      "position_m": [
+        636,
+        500
+      ]
+    },
+    {
+      "id": "B3",
+      "profile": "small_buffer",
+      "position_m": [
+        636,
+        530
+      ]
+    }
+  ]
+}

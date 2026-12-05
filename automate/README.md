@@ -114,4 +114,4 @@ python automate/run.py mcp -- --help
 
 ## 밸런스 반영
 
-`python automate/run.py balance-export`는 `combat_balance.csv`의 수치를 배포용 설정 JSON에 반영한다. 달라진 숫자만 바꾸며 `--check`는 차이만 보고한다. [훈련장 명세](../docs/unit-tests/sword_movement.md)
+`python automate/run.py balance-export`는 `combat_balance.csv`의 수치를 배포용 설정 JSON에 반영한다. 적 프로필·역할 행(`enemy.*`·`enemy_role.*`)은 해당 프로필이 있는 교전 JSON(`--encounter`로 지정, 생략하면 기본 목록)에 반영한다. 어느 교전 JSON에도 없는 적 키는 실패한다. 달라진 숫자만 바꾸며 `--check`는 차이만 보고한다. [훈련장 명세](../docs/unit-tests/sword_movement.md)

@@ -10,6 +10,7 @@ Pico2D가 설치된 Python으로 실행하거나 Unit Test Runner에서 파일�
 | [`tutorial_training_test.py`](../docs/unit-tests/tutorial_map.md#튜토리얼만-플레이) | 본편 SCENE 04 맵 훈련만 플레이, TRAINING 02·03부터 시작 선택 |
 | `part_composition_test.py` | 저폴리 플레이어 메시·무장 부착·메시 그림자 비교 |
 | `combat_test_v1_5.py` | 30·180·1,000기 교전과 하드웨어 벤치마크 체크박스 |
+| [`enemy_roles_test.py`](../docs/enemy_roster.md#26-ai-구현-직접-플레이-전) | 소형 4역할 무리 AI·가디언 막·버퍼 강화와 임시 범위 표시 |
 | `hardware_profile_benchmark.py` | 벤치마크 실행 엔진·직접 CLI 진입점 |
 | `asset_loader_test.py` | 2D 에셋 툴 |
 | [`rose_physics_preview_test.py`](../docs/tool-usage/portrait_editor.md#로제-머리-물리-미리보기) | 로제 Live2D 머리 물리 끔·켬 비교, 로컬 샘플·live2d-py 환경 필요 |

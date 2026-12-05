@@ -3,6 +3,7 @@
 import csv
 from math import isfinite
 from pathlib import Path
+import re
 
 
 DEFAULT_BALANCE_CSV = Path(__file__).resolve().parents[2] / "combat_balance.csv"
@@ -81,6 +82,66 @@ for index, name in enumerate(("sword_ultimate", "rail_ultimate")):
             BALANCE_FIELDS[f"{name}.overdrive.{field}"] = (prefix + (f"overdrive_{field}",), float)
 
 
+# 교전 JSON의 적 프로필·역할 수치. 키는 enemy.<프로필>.<항목>, enemy_role.<역할>.<항목>이며
+# 설정 경로는 ("encounter", "profiles"|"roles", 이름, 항목)이다. 해당 프로필이 있는 교전 JSON에만 적용한다.
+ENEMY_PROFILE_FIELDS = {
+    "health": int, "radius_m": float, "speed_mps": float, "melee_reach_m": float, "melee_damage": int,
+    "preferred_range_m": float, "fire_range_m": float, "shot_damage": int, "projectile_speed_mps": float,
+    "projectile_range_m": float, "windup_seconds": float, "active_seconds": float, "recovery_seconds": float,
+    "melee_windup_seconds": float, "cue_lead_seconds": float, "strike_seconds": float, "burst_count": int,
+    "lunge_range_m": float, "lunge_speed_mps": float,
+}
+ENEMY_ZERO_FIELDS = {"melee_windup_seconds", "cue_lead_seconds", "strike_seconds", "lunge_range_m", "lunge_speed_mps"}
+ENEMY_ROLE_FIELDS = {
+    "guardian": {"radius_m": float, "ranged_damage_multiplier": float},
+    "buffer": {"radius_m": float, "speed_multiplier": float, "windup_multiplier": float, "recovery_multiplier": float},
+    "support": {"refresh_seconds": float, "flock_radius_m": float, "rear_offset_m": float,
+                "min_player_distance_m": float},
+}
+ENEMY_ROLE_ZERO_FIELDS = {"ranged_damage_multiplier", "rear_offset_m", "min_player_distance_m"}
+ENCOUNTER_ROOT = "encounter"
+_NAME = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def balance_field(key):
+    """CSV 키의 (설정 경로, 수치형, 0 허용)을 반환한다. 지원하지 않는 키면 None."""
+    if key in BALANCE_FIELDS:
+        return (*BALANCE_FIELDS[key], None)
+    parts = key.split(".")
+    if len(parts) == 3 and parts[0] == "enemy" and _NAME.fullmatch(parts[1]) and parts[2] in ENEMY_PROFILE_FIELDS:
+        return ((ENCOUNTER_ROOT, "profiles", parts[1], parts[2]), ENEMY_PROFILE_FIELDS[parts[2]],
+                parts[2] in ENEMY_ZERO_FIELDS)
+    if len(parts) == 3 and parts[0] == "enemy_role" and parts[2] in ENEMY_ROLE_FIELDS.get(parts[1], {}):
+        return ((ENCOUNTER_ROOT, "roles", parts[1], parts[2]), ENEMY_ROLE_FIELDS[parts[1]][parts[2]],
+                parts[2] in ENEMY_ROLE_ZERO_FIELDS)
+    return None
+
+
+def split_encounter_overrides(overrides):
+    """(이동 설정 덮어쓰기, 교전 JSON 덮어쓰기)로 나눈다. 교전 쪽 경로는 "encounter"를 뺀 경로다."""
+    movement, encounter = {}, {}
+    for path, value in (overrides or {}).items():
+        if path[0] == ENCOUNTER_ROOT:
+            encounter[path[1:]] = value
+        else:
+            movement[path] = value
+    return movement, encounter
+
+
+def apply_encounter_overrides(settings, overrides):
+    """교전 설정에 있는 프로필·역할에만 수치를 덮어쓰고 적용한 경로를 반환한다."""
+    applied = []
+    for path, value in overrides.items():
+        section, name, field = path
+        if section == "profiles" and name not in settings.get("profiles", {}):
+            continue
+        if section == "roles" and "roles" not in settings:
+            continue
+        settings.setdefault(section, {}).setdefault(name, {})[field] = value
+        applied.append(path)
+    return applied
+
+
 def load_default_balance():
     """기본 시트가 있으면 덮어쓸 수치를, 없으면(배포본) None을 반환한다."""
     return load_combat_balance_csv(DEFAULT_BALANCE_CSV) if DEFAULT_BALANCE_CSV.is_file() else None
@@ -99,9 +160,10 @@ def load_combat_balance_csv(path):
             if None in row or any(value is None for value in row.values()):
                 raise ValueError(f"{location}: CSV 열 개수가 올바르지 않다.")
             key = row["key"].strip()
-            if key not in BALANCE_FIELDS:
+            field = balance_field(key)
+            if field is None:
                 raise ValueError(f"{location}: 지원하는 밸런스 키가 아니다. {key!r}")
-            config_path, number_type = BALANCE_FIELDS[key]
+            config_path, number_type, enemy_zero = field
             if config_path in overrides:
                 raise ValueError(f"{location}: 중복된 밸런스 키다. {key!r}")
             try:
@@ -112,6 +174,8 @@ def load_combat_balance_csv(path):
                                         ".overdrive_penetration_count", ".impact_delay_seconds", ".hit_effect_sweep_seconds"))
             if key.startswith("break."):
                 allows_zero = key not in ("break.capacity", "break.duration_seconds")
+            if enemy_zero is not None:
+                allows_zero = enemy_zero
             if value < 0 or (value == 0 and not allows_zero) or (number_type is float and not isfinite(value)):
                 raise ValueError(f"{location}: {key!r}에 허용 범위의 유한한 수치가 필요하다.")
             overrides[config_path] = value

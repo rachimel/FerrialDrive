@@ -99,7 +99,9 @@ class MovementApplication:
                  map_path=None, stream_frame=None, stream_control=None):
         self.config_path = Path(config_path).resolve()
         self.config = read_json(self.config_path)
-        balance_overrides = balance_overrides or {}
+        # 적 프로필·역할 수치는 교전 JSON을 읽는 쪽(EncounterApplication)이 적용한다.
+        from .balance_csv import split_encounter_overrides
+        balance_overrides, self.encounter_balance_overrides = split_encounter_overrides(balance_overrides)
         for path, value in balance_overrides.items():
             node = self.config
             for key in path[:-1]:
@@ -1346,6 +1348,10 @@ class MovementApplication:
                              hit=self.apply_missile_hit,
                              sound=self.sound_player.play if self.sound_player else None)
 
+    def scale_ranged_damage(self, target_id, amount):
+        """총탄·관통 폭발 피해. 교전 화면이 가디언 막 배율을 적용한다. 검·미사일 피해에는 쓰지 않는다."""
+        return amount
+
     def apply_missile_hit(self, target_id, damage):
         """폭발 한 번의 피해를 생존 적에게만 적용한다. 폭발 피해는 여러 틱으로 나눠 Break에 반영한다."""
         enemy = self.hud.enemies.get(target_id)
@@ -1685,7 +1691,8 @@ class MovementApplication:
                     (impact.direction.x, impact.direction.y), amplitude_pixels=(self.gun_settings.overdrive_hit_camera_pixels
                     if overdrive else self.gun_settings.hit_camera_pixels))
                 if self.hud:
-                    self.hud.damage_target(target_id, impact.damage, carriers=carriers)
+                    self.hud.damage_target(target_id, self.scale_ranged_damage(target_id, impact.damage),
+                                           carriers=carriers)
                     self.apply_break_impact(target_id, impact_kind)
                 if impact.explosion_damage:
                     if self.sound_player:
@@ -1693,7 +1700,8 @@ class MovementApplication:
                     for nearby in explosion_targets(impact, target, targets, self.projection):
                         if self.hud and self.hud.enemies[nearby.target_id]["health"].current > 0:
                             self.mark_target_hit(nearby.target_id)
-                            self.hud.damage_target(nearby.target_id, impact.explosion_damage)
+                            self.hud.damage_target(nearby.target_id,
+                                                   self.scale_ranged_damage(nearby.target_id, impact.explosion_damage))
                             self.apply_break_impact(nearby.target_id, impact_kind)
                             blast = (nearby.center - impact.position).normalized(impact.direction)
                             self.note_kill_cause(nearby.target_id, "gun", (blast.x, blast.y))

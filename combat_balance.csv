@@ -91,3 +91,28 @@ guard.limit_lv1,25,에너지 레벨 1의 가드 1타 경감 상한
 guard.limit_lv2,35,에너지 레벨 2의 가드 1타 경감 상한
 guard.limit_lv3,50,에너지 레벨 3의 가드 1타 경감 상한
 guard.break_threshold,150,이 값을 넘는 1타 피해는 경감하지 않음(가장 큰 상한÷경감률보다 크게)
+enemy.small_assault.health,120,소형 돌격 HP(검 1타 처치)
+enemy.small_assault.speed_mps,60,소형 돌격 이동 속도(m/s)
+enemy.small_assault.melee_damage,30,소형 돌격 방전 피해
+enemy.small_assault.melee_windup_seconds,0.5,소형 돌격 방전 예비 동작(초)
+enemy.small_ranged.health,120,소형 원거리 HP
+enemy.small_ranged.speed_mps,40,소형 원거리 이동 속도(m/s)
+enemy.small_ranged.shot_damage,15,소형 원거리 탄 1발 피해
+enemy.small_ranged.burst_count,3,소형 원거리 점사 탄 수
+enemy.small_ranged.projectile_speed_mps,45,소형 원거리 탄속(m/s)
+enemy.small_ranged.preferred_range_m,40,소형 원거리 유지 거리(m)
+enemy.small_ranged.fire_range_m,60,소형 원거리 사격 개시 거리(m)
+enemy.small_guardian.health,260,소형 가디언 HP
+enemy.small_guardian.speed_mps,40,소형 가디언 이동 속도(m/s)
+enemy.small_buffer.health,150,소형 버퍼 HP
+enemy.small_buffer.speed_mps,45,소형 버퍼 이동 속도(m/s)
+enemy_role.guardian.radius_m,12,가디언 막 반경(m)
+enemy_role.guardian.ranged_damage_multiplier,0.5,막 안 아군이 받는 총탄·관통 폭발 피해 배율(검·미사일 제외)
+enemy_role.buffer.radius_m,15,버퍼 강화 반경(m)
+enemy_role.buffer.speed_multiplier,1.3,강화된 아군 이동 속도 배율
+enemy_role.buffer.windup_multiplier,0.75,강화된 아군 준비 시간 배율(근접 신호 구간 제외)
+enemy_role.buffer.recovery_multiplier,0.75,강화된 아군 회복 시간 배율
+enemy_role.support.refresh_seconds,0.25,막·강화 소속과 지원 위치를 다시 계산하는 주기(초)
+enemy_role.support.flock_radius_m,45,가디언·버퍼가 따라갈 아군을 찾는 반경(m)
+enemy_role.support.rear_offset_m,10,아군 무게중심에서 플레이어 반대쪽으로 물러서는 거리(m)
+enemy_role.support.min_player_distance_m,22,가디언·버퍼가 플레이어와 유지하는 최소 거리(m)

@@ -1,4 +1,4 @@
-"""밸런스 CSV의 수치를 배포용 설정 JSON에 반영한다. JSON의 서식은 유지한다."""
+"""밸런스 CSV의 수치를 배포용 설정 JSON과 교전 JSON에 반영한다. JSON의 서식은 유지한다."""
 
 import argparse
 import csv
@@ -11,10 +11,17 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ferrial_drive.combat.balance_csv import DEFAULT_BALANCE_CSV, load_combat_balance_csv  # noqa: E402
+from ferrial_drive.combat.balance_csv import (DEFAULT_BALANCE_CSV, load_combat_balance_csv,  # noqa: E402
+                                              split_encounter_overrides)
 
 
 DEFAULT_CONFIG = ROOT / "samples/sword_movement/movement_config.json"
+# 적 프로필·역할 키(enemy.*, enemy_role.*)를 반영할 교전 JSON. 프로필이 있는 파일에만 적용한다.
+DEFAULT_ENCOUNTERS = (
+    ROOT / "game/training_encounter.json",
+    ROOT / "samples/combat_test_v1_5/encounter.json",
+    ROOT / "samples/enemy_roles/encounter.json",
+)
 
 
 def value_spans(text):
@@ -76,27 +83,63 @@ def apply_balance(text, overrides):
     return text, changes
 
 
+def encounter_overrides_for(text, overrides):
+    """이 교전 JSON에 프로필·역할 구역이 있는 덮어쓰기만 고른다. 구역은 있는데 항목이 없으면 실패한다."""
+    config = json.loads(text.removeprefix("﻿"))
+    chosen = {}
+    for path, value in overrides.items():
+        section, name, field = path
+        node = config.get(section, {}).get(name)
+        if node is None:
+            continue
+        if field not in node:
+            raise ValueError(f"교전 JSON의 {section}.{name}에 {field} 항목이 없다. 먼저 JSON에 추가한다.")
+        chosen[path] = value
+    return chosen
+
+
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path, default=DEFAULT_BALANCE_CSV)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--encounter", type=Path, action="append",
+                        help="적 수치를 반영할 교전 JSON. 생략하면 기본 교전 JSON 목록을 쓴다.")
     parser.add_argument("--check", action="store_true", help="파일을 쓰지 않고 차이가 있으면 실패한다.")
     args = parser.parse_args(arguments)
+    encounters = args.encounter or [path for path in DEFAULT_ENCOUNTERS if path.is_file()]
     try:
-        text = args.config.read_bytes().decode("utf-8")
-        updated, changes = apply_balance(text, load_combat_balance_csv(args.csv))
+        movement, enemy = split_encounter_overrides(load_combat_balance_csv(args.csv))
+        documents = [(args.config, movement)]
+        used = set()
+        for path in encounters:
+            chosen = encounter_overrides_for(path.read_bytes().decode("utf-8"), enemy)
+            used.update(chosen)
+            documents.append((path, chosen))
+        unused = set(enemy) - used
+        if unused:
+            raise ValueError("어느 교전 JSON에도 없는 적 밸런스 키다. "
+                             + ", ".join(".".join(map(str, path)) for path in sorted(unused)))
+        results = []
+        for path, overrides in documents:
+            updated, changes = apply_balance(path.read_bytes().decode("utf-8"), overrides)
+            results.append((path, updated, changes))
     except (OSError, UnicodeError, ValueError, csv.Error) as error:
         parser.error(str(error))
-    for path, before, after in changes:
-        print(f"{'.'.join(map(str, path))}: {before} -> {number_text(after)}")
-    if not changes:
+    total = 0
+    for path, updated, changes in results:
+        for key, before, after in changes:
+            print(f"{path.name}: {'.'.join(map(str, key))}: {before} -> {number_text(after)}")
+        total += len(changes)
+    if not total:
         print("CSV와 JSON의 밸런스 수치가 같다.")
     elif args.check:
-        print(f"반영하지 않은 수치 {len(changes)}개")
+        print(f"반영하지 않은 수치 {total}개")
         return 1
     else:
-        args.config.write_bytes(updated.encode("utf-8"))
-        print(f"{len(changes)}개 반영: {args.config}")
+        for path, updated, changes in results:
+            if changes:
+                path.write_bytes(updated.encode("utf-8"))
+                print(f"{len(changes)}개 반영: {path}")
     return 0
 
 

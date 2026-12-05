@@ -25,6 +25,8 @@ class EnemyRecord(Structure):
         ("health", c_int64), ("interrupts", c_bool), ("hit_player", c_bool),
         ("phase", c_byte), ("attack_kind", c_byte), ("defeat_deferred", c_bool),
         ("lunge_speed", c_double),
+        # 지원 역할: goal_mode가 참이면 플레이어 대신 (goal_x, goal_y) 지점으로 이동하고 공격하지 않는다.
+        ("goal_x", c_double), ("goal_y", c_double), ("goal_mode", c_bool),
     ]
 
 
