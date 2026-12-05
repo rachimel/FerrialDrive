@@ -1,4 +1,5 @@
 import json
+import math
 from pathlib import Path
 import tempfile
 import unittest
@@ -70,10 +71,30 @@ class EnemyRoleRuleTest(unittest.TestCase):
             if key[0] in "GB":
                 self.assertEqual(enemy.phase, "move")
                 distance = ((enemy.position_m.x - PLAYER[0]) ** 2 + (enemy.position_m.y - PLAYER[1]) ** 2) ** .5
-                self.assertGreater(distance, limit - 1)
+                # 포위한 돌격의 간격 밀어내기로 최소 거리보다 조금 안쪽까지 밀릴 수 있다.
+                self.assertGreater(distance, limit - 3)
+
+    def test_assaults_surround_player_from_many_directions(self):
+        world = EnemyEncounter(sample_settings(), map_size_m=1000, player_radius_m=2.5)
+        for _ in range(300):
+            world.advance(1 / 60, PLAYER, PLAYER)
+        sectors = {int((math.degrees(math.atan2(enemy.position_m.y - PLAYER[1], enemy.position_m.x - PLAYER[0]))
+                        % 360) // 45) for key, enemy in world.enemies.items() if key[0] == "A"}
+        self.assertGreaterEqual(len(sectors), 6)
+
+    def test_spacing_radius_differs_by_role(self):
+        world = EnemyEncounter(sample_settings(), map_size_m=1000, player_radius_m=2.5)
+        for _ in range(300):
+            world.advance(1 / 60, PLAYER, PLAYER)
+        enemies = list(world.enemies.items())
+        for index, (key, enemy) in enumerate(enemies):
+            for other_key, other in enemies[index + 1:]:
+                if "G" in (key[0], other_key[0]) or "B" in (key[0], other_key[0]):
+                    minimum = enemy.profile.spacing_m + other.profile.spacing_m
+                    self.assertGreater((enemy.position_m - other.position_m).length, minimum * .7, (key, other_key))
 
     def test_encounters_without_support_roles_skip_role_rules(self):
-        settings = {"profiles": {"assault": small("assault")},
+        settings = {"profiles": {"assault": small("")},
                     "spawns": [{"id": "A", "profile": "assault", "position_m": [600, 500]}]}
         world = EnemyEncounter(settings, map_size_m=1000, player_radius_m=2.5)
         self.assertIsNone(world.roles)

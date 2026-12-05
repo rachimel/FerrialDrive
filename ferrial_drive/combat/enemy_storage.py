@@ -25,8 +25,11 @@ class EnemyRecord(Structure):
         ("health", c_int64), ("interrupts", c_bool), ("hit_player", c_bool),
         ("phase", c_byte), ("attack_kind", c_byte), ("defeat_deferred", c_bool),
         ("lunge_speed", c_double),
-        # 지원 역할: goal_mode가 참이면 플레이어 대신 (goal_x, goal_y) 지점으로 이동하고 공격하지 않는다.
-        ("goal_x", c_double), ("goal_y", c_double), ("goal_mode", c_bool),
+        # 역할 이동 목표. goal_mode 1(지원)은 (goal_x, goal_y)로 걷기만 하고, 2(포위)는 공격 거리 밖에서만
+        # 그 지점으로 돌아 들어간다. 0이면 플레이어를 바로 쫓는다.
+        ("goal_x", c_double), ("goal_y", c_double), ("goal_mode", c_byte),
+        # 서로 떨어지는 간격 반경(m). 두 적의 최소 중심 거리는 두 값의 합이다.
+        ("spacing", c_double),
     ]
 
 
@@ -124,6 +127,7 @@ class EnemyView(EncounterEnemy):
         record = self._record
         passive = getattr(profile, "passive", False)
         record.radius, record.speed = profile.radius_m, 0. if passive else profile.speed_mps
+        record.spacing = getattr(profile, "spacing_m", 0) or profile.radius_m
         # 음수 거리는 그 공격을 쓰지 않는다는 뜻이다. 근접은 돌진 거리부터 시작한다.
         record.melee_reach = profile.melee_trigger_m if profile.uses_melee and not passive else -1.
         record.fire_distance = profile.fire_range_m if profile.uses_ranged and not passive else -1.

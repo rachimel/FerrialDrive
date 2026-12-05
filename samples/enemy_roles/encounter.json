@@ -39,6 +39,11 @@
     }
   },
   "roles": {
+    "assault": {
+      "slot_radius_m": 8,
+      "max_turn_degrees": 45,
+      "inward_step_m": 25
+    },
     "guardian": {
       "radius_m": 12,
       "ranged_damage_multiplier": 0.5
@@ -64,7 +69,7 @@
       "radius_m": 1.5,
       "height_pixels": 24,
       "hit_radius_pixels": 24,
-      "speed_mps": 60,
+      "speed_mps": 45,
       "melee_reach_m": 7,
       "melee_damage": 30,
       "preferred_range_m": 25,
@@ -83,7 +88,8 @@
       "role": "assault",
       "attacks": [
         "melee"
-      ]
+      ],
+      "spacing_m": 2
     },
     "small_ranged": {
       "name": "소형 원거리",
@@ -112,7 +118,8 @@
       "burst_count": 3,
       "attacks": [
         "ranged"
-      ]
+      ],
+      "spacing_m": 3.5
     },
     "small_guardian": {
       "name": "소형 가디언",
@@ -121,7 +128,7 @@
       "radius_m": 1.5,
       "height_pixels": 24,
       "hit_radius_pixels": 24,
-      "speed_mps": 40,
+      "speed_mps": 50,
       "melee_reach_m": 7,
       "melee_damage": 35,
       "preferred_range_m": 25,
@@ -140,7 +147,8 @@
       "role": "guardian",
       "attacks": [
         "melee"
-      ]
+      ],
+      "spacing_m": 6
     },
     "small_buffer": {
       "name": "소형 버퍼",
@@ -149,7 +157,7 @@
       "radius_m": 1.5,
       "height_pixels": 24,
       "hit_radius_pixels": 24,
-      "speed_mps": 45,
+      "speed_mps": 50,
       "melee_reach_m": 7,
       "melee_damage": 35,
       "preferred_range_m": 25,
@@ -168,7 +176,8 @@
       "role": "buffer",
       "attacks": [
         "melee"
-      ]
+      ],
+      "spacing_m": 6
     }
   },
   "spawns": [

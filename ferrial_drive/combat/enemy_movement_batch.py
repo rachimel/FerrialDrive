@@ -27,6 +27,7 @@ register_jitable(_segment_circle_fraction)
 FLOW_CELL_M = 8.
 # 지원 역할이 목표 지점에 도착했다고 보는 반경. 도착 뒤 제자리 떨림을 막는다.
 GOAL_ARRIVE_M = .75
+GOAL_SUPPORT, GOAL_SURROUND = 1, 2
 # 분리 격자 셀 수의 상한. 셀은 교전 구역 전체를 덮으므로 구역이 넓고 적이 적으면 셀이 적 수에 비해 많아진다.
 # 셀 하나는 8바이트라 기본 상한 65536칸은 512KiB이고, 한 갱신마다 전체를 비우므로 이 비용을 작게 묶는다.
 # 적이 많으면 적 수에 비례해 늘려 셀당 적 수가 1 아래로 유지되게 한다.
@@ -150,10 +151,16 @@ def _gather_candidates(heads, links, candidates, cx, cy, last, stride, old_cx=0,
 
 
 @register_jitable
+def _spacing(body):
+    """간격 반경. 기록에 값이 없으면(0) 몸체 반경을 쓴다."""
+    return body.spacing if body.spacing > 0 else body.radius
+
+
+@register_jitable
 def _separate(bodies, heads, links, candidates, index, x, y, layout):
     # 후보 비트는 출현 순서대로 소비한다. 셀이 바뀔 때만 새 주변 칸을 수집한다.
     # 밀어낸 위치와 정밀 거리 판정은 매 후보마다 갱신하므로 기존 순서를 보존한다.
-    radius = bodies[index].radius
+    radius = _spacing(bodies[index])
     stride = layout[3] + 2
     cx, cy = _cell(x, y, layout)
     # 충돌이 없는 보통 이동에서는 비트셋 초기화·작성 비용을 들이지 않는다.
@@ -165,7 +172,7 @@ def _separate(bodies, heads, links, candidates, index, x, y, layout):
             while other >= 0:
                 if other < first and other != index:
                     target = bodies[other]
-                    minimum = radius + target.radius
+                    minimum = radius + _spacing(target)
                     dx, dy = x - target.x, y - target.y
                     if abs(dx) < minimum and abs(dy) < minimum:
                         separation = movement_length(dx, dy)
@@ -181,7 +188,7 @@ def _separate(bodies, heads, links, candidates, index, x, y, layout):
         dx, dy = dx * inverse, dy * inverse
     else:
         dx, dy = 1., 0.
-    minimum = radius + target.radius
+    minimum = radius + _spacing(target)
     x, y = target.x + dx * minimum, target.y + dy * minimum
     cx, cy = _cell(x, y, layout)
     _gather_candidates(heads, links, candidates, cx, cy, first, stride)
@@ -196,7 +203,7 @@ def _separate(bodies, heads, links, candidates, index, x, y, layout):
         if other == index:
             continue
         target = bodies[other]
-        minimum = radius + target.radius
+        minimum = radius + _spacing(target)
         dx, dy = x - target.x, y - target.y
         if abs(dx) >= minimum or abs(dy) >= minimum:
             continue
@@ -310,7 +317,13 @@ def _make_step(move):
                 if mx != 0. or my != 0.:
                     move(bodies, spatial_data, i, mx, my, bounds)
             pursues = body.phase == MOVE
-            if pursues and body.goal_mode:
+            heads_to_goal = pursues and body.goal_mode == GOAL_SUPPORT
+            if pursues and body.goal_mode == GOAL_SURROUND:
+                # 포위: 공격 거리 밖에서는 배정받은 자리로 돌아 들어가고, 거리 안이나 자리에 닿으면 바로 쫓는다.
+                reach = body.melee_reach + player_radius if body.melee_reach >= 0 else -1.
+                heads_to_goal = (movement_length(player_x - body.x, player_y - body.y) > reach and movement_length(
+                    body.goal_x - body.x, body.goal_y - body.y) > GOAL_ARRIVE_M)
+            if heads_to_goal:
                 # 지원 역할: 정해진 지점까지 걷기만 한다. 도착 반경 안에서는 멈추고 플레이어를 바라본다.
                 gx, gy = body.goal_x - body.x, body.goal_y - body.y
                 distance = movement_length(gx, gy)
@@ -454,7 +467,8 @@ class EnemyMovementBatch:
 
         칸 수가 지금 확보한 버퍼보다 클 때만 다시 할당하고 이후에는 앞부분만 쓴다.
         """
-        base = 2 * float(bodies["radius"].max()) if len(bodies) else 1.0
+        spacing = np.where(bodies["spacing"] > 0, bodies["spacing"], bodies["radius"])
+        base = 2 * float(spacing.max()) if len(bodies) else 1.0
         layout = grid_layout(bounds, base, len(bodies))
         cells = grid_cell_count(layout)
         if self._heads_buffer is None or len(self._heads_buffer) < cells:

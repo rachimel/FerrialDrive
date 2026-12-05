@@ -1,17 +1,31 @@
-"""소형 무리의 역할 규칙: 가디언 막·버퍼 강화·지원 역할 위치. 거리 m·시간 초이며 창을 소유하지 않는다.
+"""소형 무리의 역할 규칙: 돌격 포위·가디언 막·버퍼 강화·지원 역할 위치. 거리 m·시간 초이며 창을 소유하지 않는다.
 
 교전(EnemyEncounter)이 매 갱신 update()를 부르고, 소속 판정은 refresh_seconds 주기로만 다시 계산한다.
 판정 결과는 적 ID 집합과 이동 속도 기록으로 남기며, 피해·공격 시간 계산은 배율만 곱한다.
 """
 
 from dataclasses import dataclass, fields
-from math import isfinite
+from math import isfinite, radians, tau
 
 import numpy as np
 
 
 ROLES = ("", "assault", "ranged", "guardian", "buffer")
 SUPPORT_ROLES = ("guardian", "buffer")
+# 역할 규칙 계산이 필요한 역할. 원거리는 기존 사격 경로만 쓴다.
+ACTIVE_ROLES = ("assault", "guardian", "buffer")
+# enemy_movement_batch의 목표 모드와 같은 값.
+GOAL_NONE, GOAL_SUPPORT, GOAL_SURROUND = 0, 1, 2
+
+
+@dataclass(frozen=True)
+class AssaultSettings:
+    # 플레이어 둘레에 돌격 자리를 고르게 나눌 때의 원 반경(m). 근접 공격 시작 거리보다 작게 둔다.
+    slot_radius_m: float = 8.
+    # 갱신 한 번에 자리 쪽으로 도는 최대 각도.
+    max_turn_degrees: float = 45.
+    # 갱신 한 번에 목표 지점을 플레이어 쪽으로 당기는 거리(m).
+    inward_step_m: float = 25.
 
 
 @dataclass(frozen=True)
@@ -44,6 +58,7 @@ class SupportSettings:
 
 @dataclass(frozen=True)
 class RoleSettings:
+    assault: AssaultSettings = AssaultSettings()
     guardian: GuardianSettings = GuardianSettings()
     buffer: BufferSettings = BufferSettings()
     support: SupportSettings = SupportSettings()
@@ -51,19 +66,20 @@ class RoleSettings:
     @classmethod
     def from_config(cls, config):
         config = config or {}
-        unknown = set(config) - {"guardian", "buffer", "support"}
+        unknown = set(config) - {"assault", "guardian", "buffer", "support"}
         if unknown:
-            raise ValueError(f"역할 설정은 guardian·buffer·support다. {sorted(unknown)}")
-        settings = cls(GuardianSettings(**config.get("guardian", {})), BufferSettings(**config.get("buffer", {})),
-                       SupportSettings(**config.get("support", {})))
-        for group in (settings.guardian, settings.buffer, settings.support):
+            raise ValueError(f"역할 설정은 assault·guardian·buffer·support다. {sorted(unknown)}")
+        settings = cls(AssaultSettings(**config.get("assault", {})), GuardianSettings(**config.get("guardian", {})),
+                       BufferSettings(**config.get("buffer", {})), SupportSettings(**config.get("support", {})))
+        for group in (settings.assault, settings.guardian, settings.buffer, settings.support):
             for item in fields(group):
                 value = getattr(group, item.name)
                 if type(value) not in (int, float) or not isfinite(value) or value < 0:
                     raise ValueError(f"역할 설정 {item.name}은 0 이상의 유한한 수다.")
         positive = (settings.guardian.radius_m, settings.buffer.radius_m, settings.buffer.speed_multiplier,
                     settings.buffer.windup_multiplier, settings.buffer.recovery_multiplier,
-                    settings.support.refresh_seconds, settings.support.flock_radius_m)
+                    settings.support.refresh_seconds, settings.support.flock_radius_m,
+                    settings.assault.slot_radius_m, settings.assault.max_turn_degrees)
         if min(positive) <= 0 or settings.guardian.ranged_damage_multiplier > 1:
             raise ValueError("역할 반경·배율·갱신 주기는 양수이고 막 피해 배율은 1 이하다.")
         return settings
@@ -138,10 +154,20 @@ class EnemyRoles:
         self.buffers = tuple((keys[row], (float(xy[row, 0]), float(xy[row, 1]))) for row in buffer_rows.tolist())
         bodies["speed"][:] = np.where(boosted, base_speed * self.settings.buffer.speed_multiplier, base_speed)
         support = np.isin(roles, (ROLES.index("guardian"), ROLES.index("buffer")))
-        bodies["goal_mode"][:] = support & alive
+        assault = roles == ROLES.index("assault")
+        modes = np.zeros(count, dtype=np.int8)
+        modes[support & alive] = GOAL_SUPPORT
+        modes[assault & alive] = GOAL_SURROUND
+        bodies["goal_mode"][:] = modes
+        player = (player_m.x, player_m.y)
         rows = np.flatnonzero(support & alive)
         if len(rows):
-            goals = support_goals(xy, rows, alive & ~support, (player_m.x, player_m.y), self.settings.support)
+            goals = support_goals(xy, rows, alive & ~support, player, self.settings.support)
+            bodies["goal_x"][rows] = goals[:, 0]
+            bodies["goal_y"][rows] = goals[:, 1]
+        rows = np.flatnonzero(assault & alive)
+        if len(rows):
+            goals = surround_goals(xy[rows], player, self.settings.assault)
             bodies["goal_x"][rows] = goals[:, 0]
             bodies["goal_y"][rows] = goals[:, 1]
 
@@ -191,6 +217,28 @@ def support_goals(xy, rows, allies, player_xy, settings):
             goal = player + direction * settings.min_player_distance_m
         goals[index] = goal
     return goals
+
+
+def surround_goals(points, player_xy, settings):
+    """돌격들의 다음 목표 지점(m). 플레이어 둘레에 자리를 고르게 나누고, 각자 자리 쪽으로 돌며 다가간다.
+
+    현재 각도 순서를 유지한 채 자리를 배정하므로 서로 교차하지 않고, 전체 회전이 가장 작은 기준 각을 쓴다.
+    """
+    player = np.asarray(player_xy, dtype=float)
+    offset = points - player
+    angles = np.arctan2(offset[:, 1], offset[:, 0])
+    distances = np.hypot(offset[:, 0], offset[:, 1])
+    order = np.argsort(angles)
+    count = len(points)
+    steps = tau * np.arange(count) / count
+    base = np.angle(np.exp(1j * (angles[order] - steps)).mean())
+    slots = np.empty(count)
+    slots[order] = base + steps
+    turn = np.angle(np.exp(1j * (slots - angles)))
+    limit = radians(settings.max_turn_degrees)
+    heading = angles + np.clip(turn, -limit, limit)
+    radius = np.maximum(settings.slot_radius_m, distances - settings.inward_step_m)
+    return player + np.stack((np.cos(heading), np.sin(heading)), axis=1) * radius[:, None]
 
 
 def _away(own, player):

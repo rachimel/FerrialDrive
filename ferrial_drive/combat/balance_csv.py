@@ -89,16 +89,18 @@ ENEMY_PROFILE_FIELDS = {
     "preferred_range_m": float, "fire_range_m": float, "shot_damage": int, "projectile_speed_mps": float,
     "projectile_range_m": float, "windup_seconds": float, "active_seconds": float, "recovery_seconds": float,
     "melee_windup_seconds": float, "cue_lead_seconds": float, "strike_seconds": float, "burst_count": int,
-    "lunge_range_m": float, "lunge_speed_mps": float,
+    "lunge_range_m": float, "lunge_speed_mps": float, "spacing_m": float,
 }
-ENEMY_ZERO_FIELDS = {"melee_windup_seconds", "cue_lead_seconds", "strike_seconds", "lunge_range_m", "lunge_speed_mps"}
+ENEMY_ZERO_FIELDS = {"melee_windup_seconds", "cue_lead_seconds", "strike_seconds", "lunge_range_m", "lunge_speed_mps",
+                     "spacing_m"}
 ENEMY_ROLE_FIELDS = {
+    "assault": {"slot_radius_m": float, "max_turn_degrees": float, "inward_step_m": float},
     "guardian": {"radius_m": float, "ranged_damage_multiplier": float},
     "buffer": {"radius_m": float, "speed_multiplier": float, "windup_multiplier": float, "recovery_multiplier": float},
     "support": {"refresh_seconds": float, "flock_radius_m": float, "rear_offset_m": float,
                 "min_player_distance_m": float},
 }
-ENEMY_ROLE_ZERO_FIELDS = {"ranged_damage_multiplier", "rear_offset_m", "min_player_distance_m"}
+ENEMY_ROLE_ZERO_FIELDS = {"ranged_damage_multiplier", "rear_offset_m", "min_player_distance_m", "inward_step_m"}
 ENCOUNTER_ROOT = "encounter"
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
 

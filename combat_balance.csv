@@ -92,9 +92,10 @@ guard.limit_lv2,35,에너지 레벨 2의 가드 1타 경감 상한
 guard.limit_lv3,50,에너지 레벨 3의 가드 1타 경감 상한
 guard.break_threshold,150,이 값을 넘는 1타 피해는 경감하지 않음(가장 큰 상한÷경감률보다 크게)
 enemy.small_assault.health,120,소형 돌격 HP(검 1타 처치)
-enemy.small_assault.speed_mps,60,소형 돌격 이동 속도(m/s)
+enemy.small_assault.speed_mps,45,소형 돌격 이동 속도(m/s)
 enemy.small_assault.melee_damage,30,소형 돌격 방전 피해
 enemy.small_assault.melee_windup_seconds,0.5,소형 돌격 방전 예비 동작(초)
+enemy.small_assault.spacing_m,2,소형 돌격끼리 떨어지는 간격 반경(m) · 좁게
 enemy.small_ranged.health,120,소형 원거리 HP
 enemy.small_ranged.speed_mps,40,소형 원거리 이동 속도(m/s)
 enemy.small_ranged.shot_damage,15,소형 원거리 탄 1발 피해
@@ -102,10 +103,16 @@ enemy.small_ranged.burst_count,3,소형 원거리 점사 탄 수
 enemy.small_ranged.projectile_speed_mps,45,소형 원거리 탄속(m/s)
 enemy.small_ranged.preferred_range_m,40,소형 원거리 유지 거리(m)
 enemy.small_ranged.fire_range_m,60,소형 원거리 사격 개시 거리(m)
+enemy.small_ranged.spacing_m,3.5,소형 원거리 간격 반경(m) · 중간
 enemy.small_guardian.health,260,소형 가디언 HP
-enemy.small_guardian.speed_mps,40,소형 가디언 이동 속도(m/s)
+enemy.small_guardian.speed_mps,50,소형 가디언 이동 속도(m/s)
+enemy.small_guardian.spacing_m,6,소형 가디언 간격 반경(m) · 넓게
 enemy.small_buffer.health,150,소형 버퍼 HP
-enemy.small_buffer.speed_mps,45,소형 버퍼 이동 속도(m/s)
+enemy.small_buffer.speed_mps,50,소형 버퍼 이동 속도(m/s)
+enemy.small_buffer.spacing_m,6,소형 버퍼 간격 반경(m) · 넓게
+enemy_role.assault.slot_radius_m,8,돌격이 플레이어를 둘러쌀 자리의 원 반경(m)
+enemy_role.assault.max_turn_degrees,45,0.25초마다 자리 쪽으로 도는 최대 각도
+enemy_role.assault.inward_step_m,25,0.25초마다 목표 지점을 플레이어 쪽으로 당기는 거리(m)
 enemy_role.guardian.radius_m,12,가디언 막 반경(m)
 enemy_role.guardian.ranged_damage_multiplier,0.5,막 안 아군이 받는 총탄·관통 폭발 피해 배율(검·미사일 제외)
 enemy_role.buffer.radius_m,15,버퍼 강화 반경(m)

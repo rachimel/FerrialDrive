@@ -7,7 +7,7 @@ from .geometry import Vec2, moving_circle_touches_polygon, segment_circle
 from .enemy_storage import EncounterEnemy, EnemyActors
 from .entity_storage import EntityRegistry
 from .attack_telegraph import phase_duration_seconds
-from .enemy_roles import ROLES, SUPPORT_ROLES, EnemyRoles, RoleSettings
+from .enemy_roles import ACTIVE_ROLES, ROLES, EnemyRoles, RoleSettings
 from .projectile_storage import EnemyProjectile, EnemyProjectileView, ProjectileGroup, projectile_storage
 from .enemy_steering import MELEE_ATTACK
 from .numeric_runtime import configure_combat_blas
@@ -89,6 +89,8 @@ class EnemyProfile:
     lunge_speed_mps: float = 0
     # 소형 무리의 역할(assault·ranged·guardian·buffer). 비우면 역할 규칙을 쓰지 않는다.
     role: str = ""
+    # 다른 적과 떨어지는 간격 반경(m). 0이면 radius_m을 쓴다. 피격 판정에는 쓰지 않는다.
+    spacing_m: float = 0
 
     @property
     def uses_melee(self):
@@ -114,6 +116,8 @@ class EnemyProfile:
                 any(lunge) and not (self.lunge_range_m > self.melee_reach_m and self.lunge_speed_mps > 0
                                     and self.uses_melee)):
             raise ValueError("돌진 거리는 근접 거리보다 길고 속도는 양수이며 근접 공격을 써야 한다.")
+        if not isfinite(self.spacing_m) or self.spacing_m < 0:
+            raise ValueError("간격 반경은 0 이상의 유한한 미터다.")
         if self.role not in ROLES:
             raise ValueError("적 역할은 assault·ranged·guardian·buffer 또는 빈 문자열이다.")
         if self.kind not in ENEMY_KINDS:
@@ -204,9 +208,9 @@ class EnemyEncounter:
         self.broken_ids = set()
         self.enemies = EnemyActors(self.registry, len(settings["spawns"]))
         self.pursuit_flow = None
-        # 가디언·버퍼가 있는 교전만 역할 규칙을 계산한다. 없으면 기존 갱신과 같다.
+        # 역할 규칙(돌격 포위·가디언·버퍼)을 쓰는 프로필이 있는 교전만 계산한다. 없으면 기존 갱신과 같다.
         self.roles = (EnemyRoles(RoleSettings.from_config(settings.get("roles")))
-                      if any(profile.role in SUPPORT_ROLES for profile in self.profiles.values()) else None)
+                      if any(profile.role in ACTIVE_ROLES for profile in self.profiles.values()) else None)
         storage = projectile_storage(self.registry) if projectiles is None else projectiles
         self._projectiles = ProjectileGroup(storage, EnemyProjectileView)
         self.reset()
