@@ -107,15 +107,32 @@ class GuardApplicationTests(unittest.TestCase):
         self.assertEqual(before - self.hp(), 38)
         self.assertAlmostEqual(self.app.hud.energy_amount.amount, 700)
 
-    def test_break_hit_shows_the_broken_icon_for_a_while(self):
+    def test_break_hit_disables_the_guard_until_it_restores(self):
         self.charge(500)
         self.app.apply_player_damage(151)
         self.assertEqual(self.app.hud.state.guard_status, "broken")
         self.assertAlmostEqual(self.app.hud.energy_amount.amount, 500)
-        self.assertAlmostEqual(self.app.guard_broken_seconds, 0.8)
+        self.assertAlmostEqual(self.app.guard_broken_seconds, 5)
+        before = self.hp()
+        self.app.apply_player_damage(75)
+        self.assertEqual(before - self.hp(), 75)
+        self.assertAlmostEqual(self.app.hud.energy_amount.amount, 500)
+        # 해제 중의 추가 강타는 대기 시간을 늘리지 않는다.
+        self.app.guard_broken_seconds = 2
+        self.app.apply_player_damage(151)
+        self.assertEqual(self.app.guard_broken_seconds, 2)
         self.app.guard_broken_seconds = 0
         self.app.sync_guard_status()
         self.assertEqual(self.app.hud.state.guard_status, "on")
+
+    def test_toggling_does_not_skip_the_restore_wait(self):
+        self.charge(500)
+        self.app.apply_player_damage(151)
+        self.app.toggle_guard()
+        self.assertEqual(self.app.hud.state.guard_status, "off")
+        self.app.toggle_guard()
+        self.assertEqual(self.app.hud.state.guard_status, "broken")
+        self.assertFalse(self.app.guard_active())
 
     def test_no_broken_icon_without_an_active_guard(self):
         for amount, toggle, expected in ((0, False, "depleted"), (500, True, "off")):

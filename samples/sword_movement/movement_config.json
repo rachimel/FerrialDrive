@@ -72,7 +72,8 @@
     "limit_lv1": 25,
     "limit_lv2": 35,
     "limit_lv3": 50,
-    "break_threshold": 150
+    "break_threshold": 150,
+    "restore_seconds": 5
   },
   "overdrive": {
     "standby_seconds": 3,

@@ -966,10 +966,11 @@ class MovementApplication:
         """자동 가드를 적용한 HP 피해를 돌려주고 경감한 만큼 에너지를 쓴다."""
         energy = self.hud.energy_amount
         result = resolve_guard(self.guard_settings, amount, level=energy.level, energy=energy.amount,
-                               enabled=self.guard_enabled, free=self.guard_free())
+                               enabled=self.guard_enabled and self.guard_broken_seconds <= 0,
+                               free=self.guard_free())
         # 고갈 상태에서는 깨질 방벽이 없으므로 파손을 표시하지 않는다.
         if result.broken and self.guard_active():
-            self.guard_broken_seconds = self.hud.config.data["v2"]["style"]["guard_icon"]["broken_seconds"]
+            self.guard_broken_seconds = self.guard_settings.restore_seconds
         if result.energy_cost > 0:
             self.hud.set_energy_amount(energy.consume(result.energy_cost))
         self.sync_guard_status()
@@ -977,13 +978,13 @@ class MovementApplication:
 
     def toggle_guard(self):
         if self.guard_settings:
+            # 토글로는 돌파 뒤의 재가동 대기를 건너뛸 수 없다.
             self.guard_enabled = not self.guard_enabled
-            self.guard_broken_seconds = 0.0
             self.sync_guard_status()
 
     def guard_active(self):
-        """토글이 켜져 있고, 비용이 면제되거나 낼 에너지가 있는 상태."""
-        return self.guard_enabled and (
+        """토글이 켜져 있고, 재가동 대기가 아니며, 비용이 면제되거나 낼 에너지가 있는 상태."""
+        return self.guard_enabled and self.guard_broken_seconds <= 0 and (
             self.guard_free() or self.hud.energy_amount.amount >= self.guard_settings.energy_cost_per_damage)
 
     def sync_guard_status(self):

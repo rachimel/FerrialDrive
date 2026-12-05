@@ -14,6 +14,7 @@ class GuardSettings:
     limit_lv2: float = 35
     limit_lv3: float = 50
     break_threshold: float = 150
+    restore_seconds: float = 5
 
     def __post_init__(self):
         values = [getattr(self, field.name) for field in fields(self)]

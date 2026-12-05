@@ -52,7 +52,7 @@ for name in ("capacity", "duration_seconds", "recovery_immunity_seconds", "decay
     BALANCE_FIELDS[f"break.{name}"] = (("enemy_break", name), float)
 
 for name in ("reduction_ratio", "energy_cost_per_damage", "limit_lv1", "limit_lv2", "limit_lv3",
-             "break_threshold"):
+             "break_threshold", "restore_seconds"):
     BALANCE_FIELDS[f"guard.{name}"] = (("guard", name), float)
 
 for level in range(3):
