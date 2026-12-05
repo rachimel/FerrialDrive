@@ -3,7 +3,7 @@
 - **기록 ID:** `FDLOG-20261205-small-enemy-3d`
 - 대화 시각/범위: 2026-12-05 저녁. 상위 세션이 맡긴 별도 검증 과제를 이 세션이 수행했다. 사용자 원 발언의 정확한 시각은 상위 세션 기록에 있다 [[FDLOG_MISSING_TIME:FDLOG-20261205-small-enemy-3d:U1]] — 상위 세션 대화에서 "프리렌더보단 3D가 유리할 수도" 구절을 찾는다.
 - 기록 작성 시각: 2026-12-05 21:30 KST 무렵
-- 근거: [비교 보고서](../small_enemy_3d_feasibility.md), 측정 결과 `output/enemy_mesh_feasibility/sweep/`·`sweep_motion/`·`private_probe/`(Git 제외).
+- 근거: [비교 보고서](../small_enemy_3d_feasibility.md), 측정 결과 `output/enemy_mesh_feasibility/sweep/`·`sweep_motion/`·`sweep_intel_motion/`·`sweep_intel_walk/`·`private_probe/`(Git 제외).
 - 상태: 후보 구현·독립 측정(동작 세트 포함) 완료, 기본 경로 미연결, **사용자 판단 대기**.
 
 ## 1. 사용자가 제안한 것
@@ -56,5 +56,6 @@
 - 구현: 후보 모듈(14본·8클립 포즈 표·4샘플 전환·방향 피격 가산 항), 독립 측정 프로그램, Private Bytes 프로브, GPU 없는 자동 검사 7개(통과).
 - 실제 창: 1920×1080 `native_gl`에서 두 경로 렌더링, 걷기 위상·클립 정렬 배치와 혼합 무리 캡처를 AI가 확인.
 - 측정: RTX 5070 Laptop. 1차(걷기, 5변형)와 2차(동작 세트, 7변형), 각 30·180·1,000기 × 무계측 3회 + 계측 1회. 수치는 보고서 5절.
-- 미확인: Intel 내장 GPU 실측(그래픽 설정 변경에 대한 사용자 확인 대기), UHD 630 실기, 사용자 직접 조작·외관 판단, 실제 Unreal 클립, 본편 통합.
+- Intel 내장 GPU: 사용자가 `Python313\python.exe`의 그래픽 기본 설정을 Intel로 바꾼 뒤(사용자 "설정 바꿨어") 1·2차 세트를 측정했다. 3D 1,000기 혼합 프레임 15.4ms, 아틀라스 1.04ms. 측정 뒤 설정 복원을 사용자에게 안내했다(복원 여부 미확인).
+- 미확인: UHD 630 실기, 사용자 직접 조작·외관 판단, 실제 Unreal 클립, 본편 통합.
 - 사용자 수용: 없음(판단 대기). 기본 경로 미연결.
