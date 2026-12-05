@@ -1,6 +1,7 @@
 """튜토리얼 플레이
 본편의 SCENE 04 맵 훈련(이동·대시, 사격, 근접·방어)만 타이틀·앞선 ADV 없이 바로 플레이한다.
 훈련을 마치거나 메뉴로 나가면 종료한다. 체크포인트 저장은 임시 폴더를 쓰며 실제 캠페인 저장은 바꾸지 않는다.
+하드웨어 벤치마크를 선택하면 상세 함수·메모리 보고서를 저장한다. 추가 옵션 --no-instrumentation은 계측을 끈다.
 """
 
 from argparse import ArgumentParser
@@ -12,6 +13,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 UNIT_TEST_ENTRYPOINT = "standalone"
 UNIT_TEST_SUPPORTS_MUTE = True
+UNIT_TEST_SUPPORTS_HARDWARE_BENCHMARK = True
 UNIT_TEST_PRESETS = (
     {"id": "full", "label": "처음부터", "args": []},
     {"id": "training_02", "label": "TRAINING 02부터", "args": ["--checkpoint", "training_02"]},
@@ -58,7 +60,20 @@ def tutorial_application(checkpoint=None, **options):
     return TutorialApplication(**options)
 
 
+def launch_hardware_benchmark(options):
+    """같은 훈련을 벤치마크 엔진의 training 장면으로 실행한다."""
+    import hardware_profile_benchmark as benchmark
+
+    options = [option for option in options if option != "--hardware-benchmark"]
+    options, instrumentation = benchmark.split_instrumentation(options)
+    sys.argv = [str(ROOT / "tests/hardware_profile_benchmark.py"), "--scenario", "training", *instrumentation, *options]
+    return benchmark.main()
+
+
 def main(argv=None):
+    options = sys.argv[1:] if argv is None else list(argv)
+    if "--hardware-benchmark" in options:
+        return launch_hardware_benchmark(options)
     parser = ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--checkpoint", choices=CHECKPOINTS, help="시작할 훈련 단계. 생략하면 처음부터다.")
     parser.add_argument("--demo", action="store_true", help="제작 에셋 없이 기본 도형으로 실행한다.")
@@ -81,4 +96,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -190,10 +190,16 @@ class PresetTests(unittest.TestCase):
         self.assertFalse(session.hardware_benchmark)
         self.assertFalse(session.muted)
 
+    def test_tutorial_dialog_offers_benchmark_for_each_start(self):
+        path = ROOT / "tests/tutorial_training_test.py"
+        plan = prepare_test(path, preset="training_03", hardware_benchmark=True)
+        self.assertTrue(plan.supports_hardware_benchmark)
+        self.assertEqual(plan.command[-3:], ("--checkpoint", "training_03", "--hardware-benchmark"))
+
     def test_combat_benchmark_flag_routes_each_count(self):
         path = ROOT / "tests/combat_test_v1_5.py"
         launch = runpy.run_path(str(path))["launch_hardware_benchmark"]
-        benchmark = SimpleNamespace(main=lambda: tuple(sys.argv))
+        benchmark = SimpleNamespace(main=lambda: tuple(sys.argv), split_instrumentation=runpy.run_path(str(ROOT / "tests/hardware_profile_benchmark.py"))["split_instrumentation"])
         for count, expected in ((None, ()), ("180", ("--quality", "medium", "--upscale-aa", "off")),
                                 ("1000", ("--no-resource-limits", "--gpu-profile", "none"))):
             options = ["--hardware-benchmark", "--mute"]

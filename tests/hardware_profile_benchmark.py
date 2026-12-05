@@ -1,7 +1,8 @@
 """하한 사양 기능·자원 제한 벤치마크
 Windows 자식 프로세스에 CPU·커밋 메모리 제한을 적용하고 FHD 최소 60FPS·권장 165FPS 예산을 측정한다.
-기본은 직접 조작이며 --scenario combat으로 다수 적 교전을 측정한다. UHD 630 처리량을 에뮬레이션하지 않는다.
-Combat Test의 하드웨어 벤치마크 선택이 이 엔진을 호출한다. 직접 CLI 실행도 지원한다.
+기본은 직접 조작이며 --scenario combat으로 다수 적 교전, --scenario training으로 본편 맵 훈련을 측정한다.
+UHD 630 처리량을 에뮬레이션하지 않는다.
+Combat Test와 튜토리얼 플레이의 하드웨어 벤치마크 선택이 이 엔진을 호출한다. 직접 CLI 실행도 지원한다.
 """
 
 from datetime import datetime
@@ -35,6 +36,17 @@ UNIT_TEST_PRESETS = (
     {"id": "combat_native", "label": "30기 · 제한 없음", "cli_only": True,
      "args": ["--scenario", "combat", "--detail", "--gpu-profile", "none", "--no-resource-limits"]},
 )
+
+
+def split_instrumentation(options):
+    """테스트가 넘긴 인자에서 계측 선택을 떼어 (남은 인자, 기본 계측 인자)로 돌려준다."""
+    if "--no-instrumentation" not in options:
+        return list(options), ["--detail", "--memory-paths"]
+    # 상세 함수·메모리 계측을 끈다. CPU·GPU를 나눠 보도록 프레임당 GPU 질의 하나는 유지한다.
+    options = [option for option in options if option != "--no-instrumentation"]
+    if {"--detail", "--memory-paths"} & set(options):
+        raise SystemExit("--no-instrumentation은 --detail·--memory-paths와 함께 사용할 수 없다.")
+    return options, []
 
 
 def prepare_auto_cycle(program, *, weapon="sword", overdrive=False, dash=False):
@@ -118,7 +130,8 @@ def run_worker(args, applied, profile):
     if args.upscale_aa is not None:
         initial_settings = replace(initial_settings, upscale_aa=args.upscale_aa)
     GameSettingsStore(settings_path).save(initial_settings)
-    use_encounter = args.scenario == "combat" or (
+    training = args.scenario == "training"
+    use_encounter = training or args.scenario == "combat" or (
         args.scenario == "sword" and not (args.demo or args.combat_cycle))
     application_type = EncounterApplication if use_encounter else MovementApplication
     full_call_trace = None
@@ -136,7 +149,17 @@ def run_worker(args, applied, profile):
         # 주소로 만드는 GL 함수는 이름이 없다. 이 벤치마크 자식 프로세스에서만 바인딩을 감싼다.
         gpu_profile.raw_bind_gl = bind_named
     encounter_options = {}
-    if use_encounter:
+    save_directory = None
+    if training:
+        # 튜토리얼 플레이와 같은 본편 실행부로 맵 훈련을 연다. 체크포인트 저장은 임시 폴더에 격리한다.
+        from tempfile import TemporaryDirectory
+        from game.application import GameRenderSession
+        from tutorial_training_test import tutorial_application
+        save_directory = TemporaryDirectory(prefix="fdrive_tutorial_")
+        application_type = lambda config, **options: tutorial_application(
+            args.checkpoint, adv_save_dir=Path(save_directory.name),
+            render_session=GameRenderSession(args.render_driver), **options)
+    elif use_encounter:
         default_encounter = (ROOT / "samples/combat_test_v1_5/encounter.json" if args.scenario == "combat"
                              else ROOT / "game/training_encounter.json")
         encounter_options = dict(encounter_path=args.encounter or default_encounter, enemy_count=args.enemy_count,
@@ -159,7 +182,7 @@ def run_worker(args, applied, profile):
               "demo": app.demo, "render_driver": args.render_driver,
               "combat_cycle": args.combat_cycle, "player_pipeline": app.player_pipeline, "audio_muted": args.mute,
               "upscale_aa": initial_settings.upscale_aa,
-              "target_backend": "columns",
+              "target_backend": "columns", "training_checkpoint": args.checkpoint if training else None,
               "instrumentation": {"detailed": args.detail, "gpu_passes": args.gpu_passes,
                                   "ground_effects_detail": args.ground_effects_detail,
                                   "replay_slow_frames": args.replay_slow_frames,
@@ -505,6 +528,8 @@ def run_worker(args, applied, profile):
         gpu_memory.close()
         if dxgi_memory is not None:
             dxgi_memory.close()
+        if save_directory is not None:
+            save_directory.cleanup()
         with (args.output / "report.json").open("w", encoding="utf-8") as stream:
             json.dump(result, stream, ensure_ascii=False, indent=2)
     compact = {"status": result["status"], "report": str(args.output / "report.json"),
@@ -529,7 +554,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", type=Path, default=ROOT / "samples/hardware_profile_benchmark/profile.json")
     parser.add_argument("--config", type=Path, default=ROOT / "samples/sword_movement/movement_config.json")
-    parser.add_argument("--scenario", choices=("demo", "sword", "combat"), default="sword")
+    parser.add_argument("--scenario", choices=("demo", "sword", "combat", "training"), default="sword")
+    parser.add_argument("--checkpoint", choices=("training_01", "training_02", "training_03"),
+                        help="training 장면에서 시작할 훈련 단계. 생략하면 처음부터다.")
     parser.add_argument("--enemy-count", type=int, help="플레이어 주위에 배치할 교전 부하 시험 적 수")
     parser.add_argument("--legacy-enemy-render", action="store_true", help="고정 군집 아틀라스 이전 경로로 교전한다.")
     parser.add_argument("--enemy-spacing-m", type=float, default=12, help="부하 시험 격자의 중심 간격(m)")
@@ -607,8 +634,12 @@ def main():
                 or args.compare or args.replay_slow_frames or args.variant != "baseline"):
             parser.error("--full-call-frames는 다른 상세 계측·표시 대조와 별도로 실행한다.")
     args.detail |= args.ground_effects_detail or args.memory_paths or args.replay_slow_frames
-    if args.memory_paths and (args.auto or args.scenario != "combat"):
-        parser.error("--memory-paths는 직접 조작 combat 장면에서 사용한다.")
+    if args.memory_paths and (args.auto or args.scenario not in ("combat", "training")):
+        parser.error("--memory-paths는 직접 조작 combat·training 장면에서 사용한다.")
+    if args.scenario == "training" and (args.auto or args.config != parser.get_default("config") or args.encounter):
+        parser.error("training 장면은 본편 설정의 직접 조작만 지원한다. --auto·--config·--encounter를 쓸 수 없다.")
+    if args.checkpoint and args.scenario != "training":
+        parser.error("--checkpoint에는 training 장면이 필요하다.")
     if args.combat_cycle and not args.auto:
         parser.error("--combat-cycle에는 --auto가 필요하다.")
     if args.gpu_passes and not args.auto:

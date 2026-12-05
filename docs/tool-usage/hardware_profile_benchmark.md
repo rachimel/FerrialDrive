@@ -1,6 +1,6 @@
 # CPU·메모리·GPU 기능 제한 벤치마크
 
-`tests/hardware_profile_benchmark.py`는 Combat Test의 하드웨어 벤치마크 체크박스가 호출하는 실행 엔진이며 직접 CLI로도 실행한다. **직접 CLI의 기본은 실제 검 이동 훈련장을 직접 조작한다.** Windows와 Pico2D/OpenGL이 필요하다. 게임 이미지·모델 없는 공개 도형 시연은 `--scenario demo`로 선택한다.
+`tests/hardware_profile_benchmark.py`는 Combat Test와 튜토리얼 플레이의 하드웨어 벤치마크 체크박스가 호출하는 실행 엔진이며 직접 CLI로도 실행한다. **직접 CLI의 기본은 실제 검 이동 훈련장을 직접 조작한다.** Windows와 Pico2D/OpenGL이 필요하다. 게임 이미지·모델 없는 공개 도형 시연은 `--scenario demo`로 선택한다.
 
 ```text
 python tests/hardware_profile_benchmark.py
@@ -55,6 +55,8 @@ Unit Test Runner에서는 `tests/combat_test_v1_5.py`를 선택한 뒤 30기·18
 Combat Test의 `1,000기 · 24m · HP 10만`에서 벤치마크를 켜면 자원 제한 없이 24m 간격으로 적 1,000기를 배치한다. F5 재시작 때 HP를 회복한다. 선택창의 `무음` 체크박스를 켜면 이번 실행의 효과음을 끈다. 벤치마크 창 제목에는 CPU·GPU 모델, FPS, RAM과 GPU 메모리를 표시한다. `player_health_initial`에 시작한 현재·최대 HP를 기록한다. 상세 구간은 관측 가능한 기록 비용을 별도 표시하고 메모리 경로 측정·래퍼 비용은 남을 수 있다. 전수 cProfile은 별도 실행의 원시 시간이다.
 
 Combat Test의 **180기**에서 벤치마크를 켜면 현재 기본 플레이어 메시, 플레이어 최대 HP 100,000, 그래픽 품질 보통, SMAA 끔, 기본 2 GiB 상한과 등록된 상세 함수·메모리 경로 계측을 사용한다. 별도 원본 메시 비교는 Runner 명령줄에서 `--preset mesh_full_180`으로 실행한다. 보고서에는 실제 메시 카탈로그·텍스처 크기·삼각형 수가 나온다. `report/직접조작.md`의 해당 실행 보고서에서 **Flamegraph 열기**를 선택한다.
+
+`--scenario training`은 `tests/tutorial_training_test.py`와 같은 본편 실행부로 SCENE 04 맵 훈련을 연다. Runner에서는 튜토리얼 플레이를 선택해 시작 단계(처음·TRAINING 02·03)를 고르고 `하드웨어 벤치마크` 체크박스를 켠다. 직접 CLI는 `--checkpoint training_02`처럼 시작 단계를 지정한다. 직접 조작 전용이며 `--auto`·`--report-replay`·`--config`·`--encounter`는 받지 않는다. 체크포인트 저장은 임시 폴더에 격리하고 훈련을 마치거나 메뉴로 나가면 보고서를 저장한다. 보고서의 `scenario`는 `training`, 시작 단계는 `training_checkpoint`에 남는다. 기본 자원 제한은 combat 30기와 같다.
 
 `--scenario combat`은 `tests/combat_test_v1_5.py`와 같은 `EncounterApplication`과 적 배치 JSON을 사용한다. 기본 배치는 소형 22기·중형 6기·인간형 2기이며 `--encounter`로 다른 배치를 지정한다. 기존 훈련장 기본 실행은 유지한다.
 

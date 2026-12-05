@@ -24,20 +24,14 @@ UNIT_TEST_PRESETS = (
 
 
 def launch_hardware_benchmark():
-    from hardware_profile_benchmark import main as benchmark_main
+    import hardware_profile_benchmark as benchmark
 
     options = list(sys.argv[1:])
     options.remove("--hardware-benchmark")
     count_index = options.index("--enemy-count") + 1 if "--enemy-count" in options else None
     enemy_count = options[count_index] if count_index is not None and count_index < len(options) else None
-    defaults = ["--scenario", "combat"]
-    if "--no-instrumentation" in options:
-        # 상세 함수·메모리 계측을 끈다. CPU·GPU를 나눠 보도록 프레임당 GPU 질의 하나는 유지한다.
-        options = [option for option in options if option != "--no-instrumentation"]
-        if {"--detail", "--memory-paths"} & set(options):
-            raise SystemExit("--no-instrumentation은 --detail·--memory-paths와 함께 사용할 수 없다.")
-    else:
-        defaults.extend(("--detail", "--memory-paths"))
+    options, instrumentation = benchmark.split_instrumentation(options)
+    defaults = ["--scenario", "combat", *instrumentation]
     if enemy_count == "180":
         if "--quality" not in options:
             defaults.extend(("--quality", "medium"))
@@ -48,7 +42,7 @@ def launch_hardware_benchmark():
         if "--gpu-profile" not in options:
             defaults.extend(("--gpu-profile", "none"))
     sys.argv = [str(ROOT / "tests/hardware_profile_benchmark.py"), *defaults, *options]
-    return benchmark_main()
+    return benchmark.main()
 
 
 def main():

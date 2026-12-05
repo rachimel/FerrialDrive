@@ -1683,3 +1683,7 @@
 ## FDLOG-20261203-kill-effects
 
 - [적 처치 연출 업그레이드](2026-12-03-kill-effects.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261203-kill-effects:scope]]. 개별 발언 시각. 검색 단서: `적들 쓰러지는 효과도 업그레이드`, `추천 조합으로`.
+
+## FDLOG-20261205-training-benchmark-scene
+
+- [훈련 장면 직접 조작 벤치마크와 NumPy 시작 메모리](2026-12-05-training-benchmark-scene.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261205-training-benchmark-scene:scope]]. 개별 발언 시각. 검색 단서: `훈련이랑 컴뱃 선택할 수 있게`, `이거 때문일걸?`.

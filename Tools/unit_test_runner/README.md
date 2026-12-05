@@ -36,7 +36,7 @@ python Tools/unit_test_runner/run.py
 
 모든 시나리오는 직접 조작으로 실행한다. 벤치마크를 켜면 창 제목에 RAM과 GPU 메모리가 표시되고 정상 종료 시 `report/interactive/<실행시각>/`에 JSON·Markdown 보고서를 저장한다. 상세 함수 시간·메모리 경로·전체 호출 프로필은 벤치마크에서 기본으로 기록한다. [측정·보고서 안내](../../docs/tool-usage/hardware_profile_benchmark.md)를 따른다. Runner 코드 변경은 실행기를 닫고 다시 열어 반영한다.
 
-최상위에 `UNIT_TEST_PRESETS`를 선언하면 같은 선택창을 사용한다. 1~8개 선택지에 중복되지 않는 `id`, 표시용 `label`, 문자열 인자 목록 `args`를 지정한다. `--mute`를 받는 테스트는 `UNIT_TEST_SUPPORTS_MUTE = True`로 무음 체크박스를 표시한다. Combat Test는 `UNIT_TEST_SUPPORTS_HARDWARE_BENCHMARK = True`로 벤치마크 체크박스를 표시한다. 한 번의 실행에 적용되며 인자는 셸을 거치지 않고 자식 프로그램에 전달한다. Runner는 테스트 파일을 import하지 않는다. 잘못된 메타데이터는 목록에서 실행 불가로 표시한다. 선택 선언이 없는 테스트는 즉시 실행한다.
+최상위에 `UNIT_TEST_PRESETS`를 선언하면 같은 선택창을 사용한다. 1~8개 선택지에 중복되지 않는 `id`, 표시용 `label`, 문자열 인자 목록 `args`를 지정한다. `--mute`를 받는 테스트는 `UNIT_TEST_SUPPORTS_MUTE = True`로 무음 체크박스를 표시한다. Combat Test와 튜토리얼 플레이는 `UNIT_TEST_SUPPORTS_HARDWARE_BENCHMARK = True`로 벤치마크 체크박스를 표시한다. 한 번의 실행에 적용되며 인자는 셸을 거치지 않고 자식 프로그램에 전달한다. Runner는 테스트 파일을 import하지 않는다. 잘못된 메타데이터는 목록에서 실행 불가로 표시한다. 선택 선언이 없는 테스트는 즉시 실행한다.
 
 ```python
 UNIT_TEST_PRESETS = (
@@ -50,6 +50,7 @@ UNIT_TEST_PRESETS = (
 ```text
 python Tools/unit_test_runner/run.py tests/combat_test_v1_5.py --preset combat_180 --hardware-benchmark
 python Tools/unit_test_runner/run.py tests/combat_test_v1_5.py --preset crowd_1000 --hardware-benchmark
+python Tools/unit_test_runner/run.py tests/tutorial_training_test.py --preset training_02 --hardware-benchmark
 python Tools/unit_test_runner/run.py tests/hardware_profile_benchmark.py --preset mesh_full_180
 python Tools/unit_test_runner/run.py tests/hardware_profile_benchmark.py --preset combat
 python Tools/unit_test_runner/run.py tests/hardware_profile_benchmark.py --preset movement
@@ -84,7 +85,7 @@ python Tools/unit_test_runner/run.py samples/unit_test_runner/basic_flow.py
 FDRIVE_CROWD_BACKEND=python
 ```
 
-Combat Test의 하드웨어 벤치마크는 기본으로 상세 함수·메모리 계측을 켠다. 계측 없이 직접 조작을 재려면 `--no-instrumentation`을 넣는다. 상세·메모리 계측을 끄므로 함수별 원인 분석에는 쓸 수 없다. 프레임 시간, 생존·그린 적 수와 프레임당 GPU 질의 하나는 기록한다. GPU 질의도 끄려면 `--no-gpu-timer`를 더한다. 환경 변수와 함께 쓸 때는 `이름=값` 뒤에 둔다. 30기·180기 선택지의 자원 제한은 그대로이며, 제한 없이 재려면 `--no-resource-limits`를 더한다.
+Combat Test와 튜토리얼 플레이의 하드웨어 벤치마크는 기본으로 상세 함수·메모리 계측을 켠다. 계측 없이 직접 조작을 재려면 `--no-instrumentation`을 넣는다. 상세·메모리 계측을 끄므로 함수별 원인 분석에는 쓸 수 없다. 프레임 시간, 생존·그린 적 수와 프레임당 GPU 질의 하나는 기록한다. GPU 질의도 끄려면 `--no-gpu-timer`를 더한다. 환경 변수와 함께 쓸 때는 `이름=값` 뒤에 둔다. 30기·180기 선택지의 자원 제한은 그대로이며, 제한 없이 재려면 `--no-resource-limits`를 더한다.
 
 ```text
 FDRIVE_CROWD_BACKEND=python --no-instrumentation --no-resource-limits

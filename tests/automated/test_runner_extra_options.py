@@ -120,7 +120,7 @@ class ExtraOptionTests(unittest.TestCase):
 
     def test_combat_benchmark_without_instrumentation(self):
         launch = runpy.run_path(str(ROOT / "tests/combat_test_v1_5.py"))["launch_hardware_benchmark"]
-        benchmark = SimpleNamespace(main=lambda: tuple(sys.argv[1:]))
+        benchmark = SimpleNamespace(main=lambda: tuple(sys.argv[1:]), split_instrumentation=runpy.run_path(str(ROOT / "tests/hardware_profile_benchmark.py"))["split_instrumentation"])
         instrumented = {"--detail", "--memory-paths"}
         for extra, expected in (((), instrumented), (("--no-instrumentation",), set())):
             argv = ["combat", "--enemy-count", "1000", "--hardware-benchmark", *extra]
@@ -134,6 +134,16 @@ class ExtraOptionTests(unittest.TestCase):
         with patch.object(sys, "argv", argv), patch.dict(sys.modules, hardware_profile_benchmark=benchmark), \
                 self.assertRaises(SystemExit):
             launch()
+
+    def test_tutorial_benchmark_routes_to_training_scene(self):
+        launch = runpy.run_path(str(ROOT / "tests/tutorial_training_test.py"))["launch_hardware_benchmark"]
+        benchmark = SimpleNamespace(main=lambda: tuple(sys.argv[1:]), split_instrumentation=runpy.run_path(str(ROOT / "tests/hardware_profile_benchmark.py"))["split_instrumentation"])
+        options = ["--checkpoint", "training_02", "--hardware-benchmark", "--mute"]
+        with patch.object(sys, "argv", ["tutorial"]), patch.dict(sys.modules, hardware_profile_benchmark=benchmark):
+            self.assertEqual(launch(options), ("--scenario", "training", "--detail", "--memory-paths",
+                                               "--checkpoint", "training_02", "--mute"))
+            self.assertEqual(launch([*options, "--no-instrumentation"]),
+                             ("--scenario", "training", "--checkpoint", "training_02", "--mute"))
 
     def test_click_focus_and_browser_ignores_key_repeat(self):
         self.session.drop((self.path,))
