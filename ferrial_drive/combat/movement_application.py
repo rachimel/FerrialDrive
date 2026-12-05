@@ -28,6 +28,7 @@ from ferrial_drive.combat.movement_combat import MovementCombat
 from ferrial_drive.combat.overdrive import OverdriveSettings
 from ferrial_drive.combat.energy import EnergySettings
 from ferrial_drive.combat.guard import GuardSettings, resolve_guard
+from ferrial_drive.combat.guard_field import GuardField
 from ferrial_drive.combat.config import CombatConfig
 from ferrial_drive.combat.ranged_combat import RangedCombat, explosion_targets
 from ferrial_drive.combat.entity_storage import EntityRegistry
@@ -113,6 +114,10 @@ class MovementApplication:
         self.overdrive_settings = OverdriveSettings(**self.config.get("overdrive", {}))
         self.energy_settings = EnergySettings(**self.config.get("energy", {}))
         self.guard_settings = GuardSettings(**self.config["guard"]) if "guard" in self.config else None
+        self.guard_field = (GuardField(self.config.get("guard_field"),
+                                       break_threshold=self.guard_settings.break_threshold)
+                            if self.guard_settings else None)
+        self.guard_field_renderer = None
         self.guard_enabled = True
         self.guard_broken_seconds = 0.0
         ultimate_rows = self.config.get("ultimates", ())
@@ -398,6 +403,10 @@ class MovementApplication:
         if self.hit_shockwaves.enabled:
             from ferrial_drive.rendering.pico_hit_shockwaves import PicoHitShockwaves
             self.shockwave_renderer = PicoHitShockwaves(self.renderer)
+        if self.guard_field and self.guard_field.settings.enabled:
+            from ferrial_drive.rendering.pico_guard_field import PicoGuardField
+            with self.timings.scope("loading.guard_field.prepare"):
+                self.guard_field_renderer = PicoGuardField(self.renderer)
         if self.weapons_enabled:
             self.loading_progress(0.10, "총탄·총구 화염 준비")
             with self.timings.scope('loading.projectile_contacts.prepare'):
@@ -644,6 +653,8 @@ class MovementApplication:
     def reset(self):
         self.guard_enabled = True
         self.guard_broken_seconds = 0.0
+        if self.guard_field:
+            self.guard_field.reset()
         self.break_assault = None
         self.last_sword_orb_strike = None
         self.combo_punch = None
@@ -952,7 +963,7 @@ class MovementApplication:
             return
         before = self.hud.state.hud.player_health.current
         if self.guard_settings and before > 0:
-            amount = self.guard_player_damage(amount)
+            amount = self.guard_player_damage(amount, direction)
         self.hud.perform("damage_player", damage_amount=amount)
         if self.hud.state.hud.player_health.current < before:
             return self.emit_player_shockwave(direction)
@@ -962,7 +973,7 @@ class MovementApplication:
         controller = self.hud.overdrive_controller
         return controller.ready or controller.active
 
-    def guard_player_damage(self, amount):
+    def guard_player_damage(self, amount, direction=None):
         """자동 가드를 적용한 HP 피해를 돌려주고 경감한 만큼 에너지를 쓴다."""
         energy = self.hud.energy_amount
         result = resolve_guard(self.guard_settings, amount, level=energy.level, energy=energy.amount,
@@ -971,6 +982,9 @@ class MovementApplication:
         # 고갈 상태에서는 깨질 방벽이 없으므로 파손을 표시하지 않는다.
         if result.broken and self.guard_active():
             self.guard_broken_seconds = self.guard_settings.restore_seconds
+            self.guard_field.shatter(direction, amount)
+        elif result.reduced > 0:
+            self.guard_field.absorb(direction, amount)
         if result.energy_cost > 0:
             self.hud.set_energy_amount(energy.consume(result.energy_cost))
         self.sync_guard_status()
@@ -2116,6 +2130,8 @@ class MovementApplication:
             self.gun_hit_reactions.update(dt)
             self.muzzle_flashes.update(dt)
             self.hit_shockwaves.update(dt)
+            if self.guard_field:
+                self.guard_field.update(dt)
             self.action_effects.update(dt)
             self.finisher_impact.update(dt)
             self.finisher_effects.update(dt)
@@ -2927,6 +2943,15 @@ class MovementApplication:
         self.sword_renderer.draw_body_wind(self.sword_effects, self.camera,
             ground_color=(lambda point: self.ground.color_at(point, blend=1)) if self.ground.colors else None)
 
+    def draw_guard_field(self):
+        if self.guard_field_renderer is None or not self.guard_field.active:
+            return
+        settings = self.guard_field.settings
+        _, top, _, height = self.player_world_bounds()
+        x, _ = self.projection.project(self.controller.position_m)
+        self.guard_field_renderer.draw(self.camera, self.guard_field, (x, top + height * settings.center_height_ratio),
+                                       height * settings.radius_height_ratio, density=self.action_effects.density)
+
     def draw_world(self):
         r, c = self.renderer, self.controller
         zoom = self.camera.zoom
@@ -2961,6 +2986,7 @@ class MovementApplication:
             _, top, _, height_world = self.player_world_bounds()
             _, eye_y = self.camera.world_to_screen((self.projection.project(c.position_m)[0], top + height_world * .15))
             self.action_effects.spark(r, x, eye_y, 27 * zoom, 1, "#EDF9FF")
+        self.draw_guard_field()
         if self.hit_shockwaves.waves or self.hit_shockwaves.particles:
             if self.shockwave_renderer is None:
                 from ferrial_drive.rendering.pico_hit_shockwaves import PicoHitShockwaves
@@ -3160,6 +3186,7 @@ class MovementApplication:
     def exit(self):
         self.set_mouse_capture(False)
         resources = (self.player_mesh,self.ultimate_effects, self.missile_effect_renderer, self.shockwave_renderer,
+                     getattr(self, "guard_field_renderer", None),
                      getattr(self, "movement_vignette", None),
                      self.overdrive_screen, self.world_smaa, self.sound_player, self.gun_renderer, self.sword_renderer,
                      self.ground_effect_renderer, self.ground, self.hud or self.renderer)

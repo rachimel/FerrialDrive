@@ -75,6 +75,13 @@
     "break_threshold": 150,
     "restore_seconds": 5
   },
+  "guard_field": {
+    "enabled": true,
+    "radius_height_ratio": 0.62,
+    "center_height_ratio": 0.52,
+    "light_hole_radians": 0.14,
+    "heavy_hole_radians": 0.4
+  },
   "overdrive": {
     "standby_seconds": 3,
     "cooldown_seconds": 30,
