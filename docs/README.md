@@ -14,6 +14,7 @@ Blender에서 만든 형상은 Unreal에서 새로 리깅하고 애니메이션�
 - [초기 1대1 전투 기록](unit-tests/combat_prototype.md): 도형 기체 교전 구현과 과거 검증 범위
 - [검 이동 Unit Test](unit-tests/sword_movement.md): 실제 검 장착 기체·1km 흙바닥·눈금·달리기/대시/부스트·그림자
 - [적 로스터 설계](enemy_roster.md): 적 진영 디자인 축·소형 4역할 규칙 초안·확정 실루엣·미정 사항
+- [소형 적 3D 메시 타당성 비교](small_enemy_3d_feasibility.md): 아틀라스 대비 3D 인스턴스 메시 후보의 화면·메모리·프레임 시간 비교, 판단 대기
 - [사전 PRD v0.1](Ferrial_Drive_PRE_PRD_v0.1.md): 현재 게임 설계·훈련 데모 범위·검토안·미정 사항
 - 메카·군사 기술 세계관: 로컬 전용 `docs/private/`에서 관리한다. 공개 저장소에는 포함하지 않는다.
 - 후속 서사 기획: 로컬 전용으로 관리하며 Git 추적·공개 대상에서 제외한다.

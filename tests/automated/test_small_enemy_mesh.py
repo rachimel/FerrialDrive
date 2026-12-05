@@ -1,0 +1,77 @@
+"""소형 적 3D 메시 후보의 형상·본 배정·포즈 표 검사. GPU와 게임 에셋 없이 공개 도형으로 실행한다."""
+
+import unittest
+
+import numpy as np
+
+from ferrial_drive.rendering.small_enemy_mesh import (BONES, CLIPS, ROLES, UPPER_BONE, WALK_FRAMES, BlockoutGeometry,
+                                                      _bone_of, bake_clips, bake_walk, demo_operations)
+
+
+class SmallEnemyMeshTest(unittest.TestCase):
+    def setUp(self):
+        self.geometry = BlockoutGeometry(demo_operations())
+
+    def test_ranges_cover_shared_lower_and_each_role(self):
+        ranges = self.geometry.ranges
+        self.assertEqual(set(ranges), {"lower", *ROLES})
+        total = sum(count for _, count in ranges.values())
+        self.assertEqual(total, len(self.geometry.positions))
+        for _, count in ranges.values():
+            self.assertGreater(count, 0)
+            self.assertEqual(count % 3, 0)
+
+    def test_bone_assignment_by_part_name(self):
+        self.assertEqual(_bone_of("Assault_Pelvis"), 0)
+        self.assertEqual(_bone_of("Assault_LegFL_ShoulderPin"), 1)
+        self.assertEqual(_bone_of("Assault_LegFL_Femur"), 2)
+        self.assertEqual(_bone_of("Assault_LegBR_Tibia"), 12)
+        self.assertEqual(_bone_of("Ranged_Barrel"), UPPER_BONE)
+        self.assertEqual(_bone_of("Ranged_SideLightL"), 0)
+        with self.assertRaises(ValueError):
+            _bone_of("Assault_LegFL_Unknown")
+
+    def test_normals_are_unit_length(self):
+        lengths = np.linalg.norm(self.geometry.normals, axis=1)
+        self.assertTrue(np.allclose(lengths, 1, atol=1e-5))
+
+    def test_walk_table_shape_and_body_rigidity(self):
+        table = bake_walk(self.geometry)
+        self.assertEqual(table.shape, (WALK_FRAMES, BONES, 4, 4))
+        self.assertEqual(table.dtype, np.float32)
+        # 열 우선 저장: 마지막 행이 아니라 마지막 열 블록(전치 후 행 3)이 이동이다.
+        matrices = table.transpose(0, 1, 3, 2)
+        self.assertTrue(np.allclose(matrices[:, :, 3], (0, 0, 0, 1), atol=1e-6))
+        rotations = matrices[:, :, :3, :3]
+        identity = np.einsum("fbij,fbkj->fbik", rotations, rotations)
+        self.assertTrue(np.allclose(identity, np.eye(3), atol=1e-5))
+
+    def test_swing_leg_lifts_foot(self):
+        table = bake_walk(self.geometry).transpose(0, 1, 3, 2).astype(float)
+        foot = np.append(self.geometry.pivots["FL"]["foot"], 1)
+        tibia = 1 + 0 * 3 + 2
+        heights = [(table[frame, tibia] @ foot)[2] for frame in range(WALK_FRAMES)]
+        # FL은 위상 0~0.5에서 든다. 들린 프레임의 발이 정지 프레임보다 높다.
+        self.assertGreater(max(heights[1:WALK_FRAMES // 2]), heights[0] + .05)
+
+    def test_clip_table_ranges(self):
+        table, info = bake_clips(self.geometry)
+        self.assertEqual(len(info), len(CLIPS))
+        for (name, seconds, loop), (start, frames, looped, fps) in zip(CLIPS, info):
+            self.assertEqual(bool(looped), loop)
+            # 단발 클립은 끝 자세까지 포함한다: 마지막 프레임 시각이 클립 길이다.
+            last = (frames if loop else frames - 1) / fps
+            self.assertAlmostEqual(last, seconds, places=5)
+        end = info[-1][0] + info[-1][1]
+        self.assertEqual(table.shape[0], end)
+        self.assertTrue(np.all(np.diff(info[:, 0]) == info[:-1, 1]))
+
+    def test_death_lowers_body(self):
+        table, info = bake_clips(self.geometry)
+        matrices = table.transpose(0, 1, 3, 2)
+        start, frames = int(info[-1][0]), int(info[-1][1])
+        self.assertLess(matrices[start + frames - 1, 0, 2, 3], matrices[start, 0, 2, 3] - .3)
+
+
+if __name__ == "__main__":
+    unittest.main()
