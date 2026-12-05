@@ -15,8 +15,12 @@ class SmallEnemyMeshTest(unittest.TestCase):
     def test_ranges_cover_shared_lower_and_each_role(self):
         ranges = self.geometry.ranges
         self.assertEqual(set(ranges), {"lower", *ROLES})
-        total = sum(count for _, count in ranges.values())
+        shadow = self.geometry.shadow_ranges
+        self.assertEqual(set(shadow), set(ranges))
+        total = sum(count for _, count in ranges.values()) + sum(count for _, count in shadow.values())
         self.assertEqual(total, len(self.geometry.positions))
+        for group in ranges:
+            self.assertLess(shadow[group][1], ranges[group][1])
         for _, count in ranges.values():
             self.assertGreater(count, 0)
             self.assertEqual(count % 3, 0)

@@ -341,8 +341,10 @@ class MeshPath:
             self.geometry, self.source = load_blockout(MANIFEST), "r28_manifest"
         else:
             self.geometry, self.source = BlockoutGeometry(demo_operations()), "demo"
-        self.batch = SmallEnemyMeshBatch(pico, self.geometry, size, msaa=options.msaa, shadow_opacity=SHADOW_OPACITY,
-                                         blend_samples=options.blend_samples)
+        self.batch = SmallEnemyMeshBatch(pico, self.geometry, size, msaa=options.msaa,
+                                         shadow_opacity=0 if options.no_shadow else SHADOW_OPACITY,
+                                         blend_samples=options.blend_samples, shadow_proxy=options.shadow_proxy,
+                                         shadow_depth=options.shadow_depth, shadow_divisor=options.shadow_divisor)
         self.scale = options.mesh_scale
         self.counts = (0, 0, 0, 0)
         self.rows = None
@@ -491,6 +493,8 @@ def run(options):
     interactive = options.frames == 0
     result = {"path": options.path, "count": options.count, "instrument": options.instrument,
               "msaa": options.msaa, "motion": options.motion, "blend_samples": options.blend_samples,
+              "shadow": {"proxy": options.shadow_proxy, "depth": options.shadow_depth,
+                         "divisor": options.shadow_divisor, "off": options.no_shadow},
               "mesh_scale": options.mesh_scale, "atlas_scale": options.atlas_scale,
               "resolution": [width, height], "fixed_dt": FIXED_DT, "warmup_frames": options.warmup,
               "measure_frames": options.frames,
@@ -506,7 +510,7 @@ def run(options):
         crowd = Crowd(options.count, width, height, lineup=options.lineup, motion=options.motion)
         if isinstance(path, MeshPath):
             g = path.geometry
-            result["mesh"] = {"source": path.source, "triangles": g.triangles, "vertices": int(len(g.positions)),
+            result["mesh"] = {"source": path.source, "triangles": g.triangles, "shadow_triangles": g.shadow_triangles, "vertices": int(len(g.positions)),
                               "bones": int(path.batch.poses.shape[1]), "pose_frames": int(path.batch.poses.shape[0]),
                               "clip_info": path.batch.clip_info.tolist(),
                               "bounds_m": [g.bounds[0].tolist(), g.bounds[1].tolist()]}
@@ -548,9 +552,6 @@ def run(options):
                 if stamps:
                     stamps.mark(frame, 2)
                 t3 = perf_counter_ns()
-                if options.capture and frame == total - 1:
-                    pico.fdrive_native_gl.external_draw()
-                    read_frame(pico, width, height).save(options.capture)
                 canvas.present()
                 t4 = perf_counter_ns()
                 if stamps:
@@ -571,6 +572,18 @@ def run(options):
                                                      "logical_gpu": path.gpu_bytes()}
                 last = now
                 frame += 1
+            if options.capture:
+                # 측정이 끝난 뒤 기록하지 않는 프레임을 하나 더 그려 찍는다. 읽기 대기가 측정 프레임에 섞이지 않는다.
+                crowd.update(FIXED_DT)
+                path.prepare(crowd)
+                pico.SDL_SetRenderDrawColor(pico.renderer, *GROUND, 255)
+                pico.SDL_RenderClear(pico.renderer)
+                path.upload(crowd)
+                path.draw_shadows()
+                path.draw_bodies()
+                pico.fdrive_native_gl.external_draw()
+                read_frame(pico, width, height).save(options.capture)
+                result["capture"] = {"file": str(options.capture), "after_frames": frame}
         finally:
             result["memory_before_path"] = before
             if stamps:
@@ -627,8 +640,19 @@ SWEEP_SETS = {
         ("mesh_mix4", ["--path", "mesh", "--motion", "mixed", "--blend-samples", "4"]),
         ("mesh_mix4_half", ["--path", "mesh", "--motion", "mixed", "--blend-samples", "4", "--mesh-scale", ".5"]),
     ),
+    # 3차: 그림자 개선안. 모두 혼합 무리·4샘플.
+    "shadow": (
+        ("mesh_mix4", ["--path", "mesh", "--motion", "mixed"]),
+        ("shadow_off", ["--path", "mesh", "--motion", "mixed", "--no-shadow"]),
+        ("shadow_depth", ["--path", "mesh", "--motion", "mixed", "--shadow-depth"]),
+        ("shadow_proxy", ["--path", "mesh", "--motion", "mixed", "--shadow-proxy"]),
+        ("shadow_half", ["--path", "mesh", "--motion", "mixed", "--shadow-divisor", "2"]),
+        ("shadow_all", ["--path", "mesh", "--motion", "mixed", "--shadow-proxy", "--shadow-depth",
+                        "--shadow-divisor", "2"]),
+    ),
 }
-CAPTURE_VARIANTS = ("atlas", "mesh", "mesh_msaa4", "atlas_mix", "atlas_mix_x2", "mesh_mix4")
+CAPTURE_VARIANTS = ("atlas", "mesh", "mesh_msaa4", "atlas_mix", "atlas_mix_x2", "mesh_mix4", "shadow_depth",
+                    "shadow_proxy", "shadow_half", "shadow_all")
 
 
 def sweep(options):
@@ -646,14 +670,12 @@ def sweep(options):
                     name = f"{variant}_{count}_{mode}_{index}"
                     command = base + args + ["--count", str(count), "--instrument", mode,
                                              "--json", str(out / f"{name}.json")]
+                    if mode == "none" and index == 0 and variant in CAPTURE_VARIANTS:
+                        # 측정 600프레임 뒤 기록하지 않는 프레임에서 찍는다(측정값에 영향 없음).
+                        command += ["--capture", str(out / f"capture_{variant}_{count}.png")]
                     print(name, flush=True)
                     subprocess.run(command, check=True)
                     runs.append(name)
-            if variant in CAPTURE_VARIANTS:
-                command = base[:-4] + ["--warmup", "30", "--frames", "1"] + args + [
-                    "--count", str(count), "--capture", str(out / f"capture_{variant}_{count}.png"),
-                    "--json", str(out / f"capture_{variant}_{count}.json")]
-                subprocess.run(command, check=True)
     (out / "index.json").write_text(json.dumps(runs, indent=2), encoding="utf-8")
     return 0
 
@@ -675,9 +697,13 @@ def parse(argv=None):
     parser.add_argument("--lineup", choices=("walk", "clips"), help="정지 정렬 배치: 역할×걷기 위상 또는 클립×진행률.")
     parser.add_argument("--motion", choices=("walk", "mixed"), default="walk")
     parser.add_argument("--blend-samples", type=int, choices=(2, 4), default=4)
+    parser.add_argument("--shadow-proxy", action="store_true", help="그림자에 저폴리 대리 형상을 쓴다.")
+    parser.add_argument("--shadow-depth", action="store_true", help="그림자 마스크에 깊이를 붙여 겹침을 조기 기각한다.")
+    parser.add_argument("--shadow-divisor", type=int, choices=(1, 2, 4), default=1)
+    parser.add_argument("--no-shadow", action="store_true", help="그림자를 그리지 않는다(바닥값 측정용).")
     parser.add_argument("--json")
     parser.add_argument("--sweep", action="store_true")
-    parser.add_argument("--set", choices=("walk", "motion"), default="motion")
+    parser.add_argument("--set", choices=("walk", "motion", "shadow"), default="motion")
     parser.add_argument("--counts", default="30,180,1000")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--output")
