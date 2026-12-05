@@ -963,6 +963,7 @@ class EncounterApplication(MovementApplication):
             seconds = 1 / 60 if self.script else min(delta_seconds, .1)
             self.encounter.advance_reactions(seconds)
             self.gun_contact.update(seconds)
+            self.gun_hit_reactions.update(seconds)
         self.sync_encounter_health()
         if not self.paused:
             self.update_kill_effects(1 / 60 if self.script else min(delta_seconds, .1))
@@ -1089,6 +1090,7 @@ class EncounterApplication(MovementApplication):
         self.enemy_stream_budget.reset()
         if self.encounter_view:
             self.sync_held_enemy()
+            self.encounter_view.hit_reactions = self.gun_hit_reactions
             self.draw_kill_effects(floor=True)
             with self.timings.scope("combat.enemies.draw"):
                 self.encounter_view.draw(

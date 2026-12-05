@@ -64,6 +64,8 @@ class EncounterView:
         self.show_melee_cues = True
         # 연출이 결정타를 보여 주는 동안에는 결과 패널을 미룬다.
         self.show_result = True
+        # 총에 맞은 적의 점멸·튕김 상태(GunHitReactions). 없으면 본체를 그대로 그린다.
+        self.hit_reactions = None
         self.crowd_atlas = None
         self.crowd_arrays = None
         if resolve_crowd_backend()[0] == "arrays":
@@ -142,6 +144,8 @@ class EncounterView:
         native = getattr(self.renderer.pico, "fdrive_native_gl", None) is not None
         if native and self.compute_crowd_frame and self.batch_crowd_atlas and self.crowd_atlas is not None:
             self.crowd_atlas.ensure_compute_frame()
+        if native and self.crowd_atlas is not None:
+            self.crowd_atlas.prepare_flash()
         if self.humanoid_mesh is not None and self.humanoid_mesh.use_instances:
             self.humanoid_mesh.prepare_instances()
 
@@ -239,6 +243,10 @@ class EncounterView:
             for enemy, x, foot in self.visible_enemies(encounter.enemies.values(), window_size, encounter=encounter,
                                                        candidate_margin=1 if compute else 0):
                 lift = lifts.get(enemy.enemy_id, 0) if lifts else 0
+                reaction = self.hit_reactions.reactions.get(enemy.enemy_id) if self.hit_reactions else None
+                if reaction is not None:
+                    offset = self.hit_reactions.offset(reaction)
+                    x, foot = x + offset.x * zoom, foot + offset.y * zoom
                 kind = enemy.profile.kind
                 if kind == "humanoid" and mesh is not None:
                     sprite, playback, shared = None, None, HUMANOID_MESH
@@ -494,6 +502,7 @@ class EncounterView:
             self._draw_attack_effects(self._visible_projectiles(encounter, window_size))
         if frame is not None:
             r.stats["crowd_frame_submits"] = frame.submits
+        self._draw_hit_flashes(placed, zoom)
         bar_width = 66 * zoom
         self._draw_melee_cues(encounter, zoom, window_size)
         if probe:
@@ -686,6 +695,41 @@ class EncounterView:
             motions = r.stats["enemy_motions"]
             key = f"{kind}/{motion}"
             motions[key] = motions.get(key, 0) + count
+
+    def _draw_hit_flashes(self, placed, zoom):
+        """맞은 적의 윤곽을 흰빛으로 덧그린다. 점멸이 짧아 앞뒤 겹침은 다시 정렬하지 않는다."""
+        reactions = self.hit_reactions
+        if reactions is None or not reactions.reactions:
+            return
+        atlas, mesh, flashed = self.crowd_atlas, self.humanoid_mesh, []
+        humanoids = []
+        for foot, x, enemy, sprite, playback, shared in placed:
+            reaction = reactions.reactions.get(getattr(enemy, "enemy_id", None))
+            level = reactions.flash_level(reaction) if reaction is not None else 0
+            if level <= 0:
+                continue
+            if shared == HUMANOID_MESH:
+                if mesh is not None:
+                    humanoids.append((enemy, x, self._lifted_foot(enemy, foot, zoom), level))
+            elif (atlas is not None and sprite is not None and playback is not None
+                  and atlas.supports(enemy.profile.kind, playback)):
+                flashed.append((enemy.profile.kind, playback, x, self._lifted_foot(enemy, foot, zoom),
+                                sprite.scale * zoom, level))
+        if not flashed and not humanoids:
+            return
+        if self.primitives.count:
+            self.primitives.flush()
+        if flashed:
+            atlas.draw_flashes(flashed)
+        for enemy, x, foot, level in humanoids:
+            mesh.draw_flash(enemy, x, foot, zoom, level)
+        self.primitives.stats["hit_flashes"] = len(flashed) + len(humanoids)
+
+    def _lifted_foot(self, enemy, foot, zoom):
+        """피니셔에 붙잡힌 적은 본체 패스에서 띄운 높이를 따른다."""
+        if self.held_enemy is not None and self.held_enemy[0] == enemy.enemy_id:
+            return foot - self.held_enemy[1] * zoom
+        return foot
 
     def _lift_held_enemy(self, placed, zoom):
         enemy_id, height = self.held_enemy

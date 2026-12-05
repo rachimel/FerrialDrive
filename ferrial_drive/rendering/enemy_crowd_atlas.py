@@ -7,6 +7,8 @@ import json
 from struct import Struct
 import zlib
 
+from .canvas import renderer_name
+
 
 CROWD_ATLAS_SIZE = 1024
 CROWD_CELL_SIZE = 64
@@ -47,6 +49,7 @@ class EnemyCrowdAtlas:
         self.quad_count = 0
         self.frame = None
         self.compute_frame = None
+        self.flash = None
         self.shadow_source = p.SDL_Rect(width - CROWD_CELL_SIZE + 1, height - CROWD_CELL_SIZE + 1,
                                         CROWD_CELL_SIZE - 2, CROWD_CELL_SIZE - 2)
 
@@ -219,6 +222,24 @@ class EnemyCrowdAtlas:
             raise RuntimeError("군집 아틀라스 배치 제출 실패")
         self.quad_count = 0
 
+    def prepare_flash(self):
+        """맞은 적의 점멸 패스를 로딩에서 만든다. OpenGL이 아니면 점멸을 생략한다."""
+        if self.flash is None and (getattr(self.pico, "fdrive_native_gl", None) is not None
+                                   or renderer_name(self.pico) == "opengl"):
+            from .silhouette_flash import SilhouetteFlash
+            self.flash = SilhouetteFlash(self.pico)
+
+    def draw_flashes(self, placements):
+        """placements는 (kind, playback, x, foot, scale, 0~1 세기)다. 본체를 그린 뒤 부른다."""
+        self.prepare_flash()
+        if self.flash is None:
+            return
+        quads = []
+        for kind, playback, x, foot, scale, level in placements:
+            source, bounds = self._body_rect(kind, playback, x, foot, scale)
+            quads.append((bounds, self.tile_uv[id(source)], level))
+        self.flash.draw(self.texture, quads)
+
     def draw_bodies(self, placements):
         self._draw_quads((self._body_rect(*row) for row in placements), 255)
 
@@ -242,6 +263,9 @@ class EnemyCrowdAtlas:
         return len(placements)
 
     def close(self):
+        if self.flash:
+            self.flash.close()
+            self.flash = None
         if self.compute_frame:
             self.compute_frame.close()
             self.compute_frame = None

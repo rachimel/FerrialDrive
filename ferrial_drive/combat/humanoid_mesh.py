@@ -171,6 +171,11 @@ class HumanoidMesh:
             muzzles = ((x + dx * scale, foot + dy * scale),)
         return motion, muzzles
 
+    def draw_flash(self, enemy, x, foot, zoom, level):
+        """맞은 기체의 같은 자세를 흰 틴트로 덧그린다."""
+        self.mesh.paint(self.poses[enemy.eid][2], x, foot, self.scale * zoom, energy_color=self.energy_color,
+                        tint=(1., 1., 1.), tint_mix=.12, brightness=2.5, opacity=.8 * level)
+
     def _instance_rows(self, rows):
         return [(self.poses[enemy.eid][2], x, foot) for foot, x, enemy, *_ in rows]
 

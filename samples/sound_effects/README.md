@@ -156,7 +156,13 @@ CC0 여부는 각 원본 페이지에서 확인한다. 원본 페이지와 해�
 검 명중 클랭 재료:
 
 - blacklodgegames, [27 Metal Audio Samples SFX](https://opengameart.org/content/27-metal-audio-samples-sfx), CC0. `dull_metal_collision_10`·`11`, `metal_grit_01`을 가공해 사용.
-- "Sword 1.wav" by CpawsMusic (https://freesound.org/people/CpawsMusic/sounds/437116/), licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). 가공해 사용. 게임 크레딧 화면을 만들면 이 문구를 옮겨 표기한다.
+- "Sword 1.wav" by CpawsMusic (https://freesound.org/people/CpawsMusic/sounds/437116/), licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). 가공해 사용. 게임 크레딧(`game/credits.json`)에 표기한다.
+
+총 명중음 재료. 저음 몸통·금속 파열·파편을 별도 레이어로 만들며 명세는 `gun_hit_processing.json`, 생성·연결은 `python automate/run.py gun-hit-audio --connect`다. 결과는 `data/runtime/audio/gun_hit_v1/`, 연결 전 bank는 `user_audio/history/`에 남는다. 금속 명중 사건에는 도탄 층만 남긴다.
+
+- "Low Metal Thud 2.wav" by F.M.Audio (https://freesound.org/s/620830/), CC BY 4.0. 가공해 사용. 게임 크레딧에 표기한다.
+- "Large Anvil & Steel Hammer 2.wav" by Benboncan (https://freesound.org/s/103630/), CC BY 4.0. 가공해 사용. 게임 크레딧에 표기한다.
+- CC0: Lunardrive 문 닫힘(48980), `metal_impact_low`(850040), SamsterBirdies 고철 낙하(587443), blacklodgegames 금속 샘플. 각 원본의 `source.json`에 페이지와 해시가 있다.
 
 로컬 검 명중음은 [Sonniss GDC 2026 Game Audio Bundle](https://gdc.sonniss.com/) 재료를 사용한다. 라이선스 v2.0은 상업 게임 내 사용을 허용하고 출처 표기를 요구하지 않는다. 원본·가공 음원을 효과음 파일로 배포하는 것과 AI 학습 사용은 금지하므로 `data/`에만 둔다. 사용한 라이브러리·파일 경로와 구간은 로컬 레시피(`data/runtime/audio/sword_*_recipe.json`)에 남긴다.
 

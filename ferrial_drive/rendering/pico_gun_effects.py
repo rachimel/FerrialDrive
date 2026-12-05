@@ -10,6 +10,7 @@ from .gun_contact_instances import GunContactInstances
 from .index_buffers import quad_index_array
 from .muzzle_flash import MuzzleFlashRenderer
 from .pico_gun_hit_effects import PicoGunHitEffects
+from .pico_gun_hit_reactions import PicoGunHitReactions
 from .pico_overdrive_blast import PicoOverdriveBlast
 
 
@@ -66,6 +67,7 @@ class PicoGunEffects:
             raise ValueError("총탄 Trail 길이 배율은 에너지 1~3단계별 양수 유한값이어야 한다.")
         self.texture = self.slash_texture = None
         self.muzzle_renderer = None
+        self.hit_reactions = None
         self.hit_effects = None
         self.overdrive_blasts = None
         self.contact_vertices = None
@@ -85,6 +87,7 @@ class PicoGunEffects:
             if renderer_name(p) == "opengl":
                 self.contact_instances = GunContactInstances(p)
             self.muzzle_renderer = MuzzleFlashRenderer(renderer)
+            self.hit_reactions = PicoGunHitReactions(self.muzzle_renderer)
             atlas = settings.get("hit_atlas_directory")
             self.hit_effects = PicoGunHitEffects(renderer, atlas_directory=Path(atlas) if atlas else None)
             blast_atlas = settings.get("overdrive_blast_atlas_directory")
