@@ -347,7 +347,7 @@ class RenderBreakdown:
                     self.method(target, name, label)
         encounter = getattr(app, "encounter", None)
         if encounter is not None:
-            for name in ("advance", "_think", "_move", "sync_health", "advance_reactions"):
+            for name in ("advance", "sync_health", "advance_reactions"):
                 if self.detailed:
                     self.method(encounter, name, "update.enemies." + name)
             if self.detailed and hasattr(encounter, "_advance_enemies"):
