@@ -80,7 +80,8 @@
     "radius_height_ratio": 0.62,
     "center_height_ratio": 0.52,
     "light_hole_radians": 0.14,
-    "heavy_hole_radians": 0.4
+    "heavy_hole_radians": 0.4,
+    "heavy_sound_damage": 50
   },
   "overdrive": {
     "standby_seconds": 3,

@@ -983,12 +983,27 @@ class MovementApplication:
         if result.broken and self.guard_active():
             self.guard_broken_seconds = self.guard_settings.restore_seconds
             self.guard_field.shatter(direction, amount)
+            self.play_guard_sound("guard_break")
         elif result.reduced > 0:
             self.guard_field.absorb(direction, amount)
+            self.play_guard_sound("guard_heavy" if amount >= self.guard_field.settings.heavy_sound_damage
+                                  else "guard_light")
         if result.energy_cost > 0:
             self.hud.set_energy_amount(energy.consume(result.energy_cost))
         self.sync_guard_status()
         return result.damage
+
+    def play_guard_sound(self, name):
+        if self.sound_player:
+            self.sound_player.play(name)
+
+    def advance_guard(self, delta_seconds):
+        """돌파 뒤 재가동 대기를 흘린다. 토글·에너지 때문에 돌아오지 않으면 재가동음을 내지 않는다."""
+        if self.guard_broken_seconds <= 0:
+            return
+        self.guard_broken_seconds = max(0.0, self.guard_broken_seconds - delta_seconds)
+        if self.guard_broken_seconds <= 0 and self.guard_active():
+            self.play_guard_sound("guard_restore")
 
     def toggle_guard(self):
         if self.guard_settings:
@@ -2679,7 +2694,7 @@ class MovementApplication:
                                          counter_cooldown_duration_seconds=self.swap_actions.settings["counter_cooldown_seconds"])
             self.energy_level = self.hud.state.energy_level
             if not self.paused and not self.hud.blocking:
-                self.guard_broken_seconds = max(0.0, self.guard_broken_seconds - delta_seconds)
+                self.advance_guard(delta_seconds)
             self.sync_guard_status()
             if not (self.hud.state.overdrive or self.hud.state.overdrive_ready
                     or self.hud.overdrive_feedback.rim_ratio > 0):

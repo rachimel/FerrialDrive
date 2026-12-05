@@ -1,0 +1,175 @@
+{
+ "output_directory": "data/runtime/audio/guard_v1",
+ "sample_rate": 48000,
+ "events": {
+  "guard_light": {
+   "cooldown_seconds": 0.08,
+   "rate_jitter": 0.05,
+   "layers": [
+    {
+     "name": "zap",
+     "source": "sonniss_gdc2026/libraries/Epic Stock Media - Elemental Mutation Whooshes and Impacts/ELECMisc_Impact Electric Tonal Deep Movement Motion Hiss Glitch 01_ESM_EMWI.wav",
+     "start_seconds": 0.029437,
+     "length_seconds": 0.26,
+     "rate": 1.5,
+     "rms": 0.15,
+     "delay_seconds": 0.0,
+     "fade_seconds": 0.12,
+     "highpass_hz": 40,
+     "volume": 1.0
+    },
+    {
+     "name": "body",
+     "source": "sonniss_gdc2026/libraries/David Dumais Audio - Melee Weapons Sound Effects Pack 2/METLImpt_METAL SWING HIT Weapon Swing To Metallic Body Impact And Resonant Tail 01_DDUMAIS_MWP2.wav",
+     "start_seconds": 0.103479,
+     "length_seconds": 0.2,
+     "rate": 1.25,
+     "rms": 0.12,
+     "delay_seconds": 0.0,
+     "fade_seconds": 0.1,
+     "highpass_hz": 40,
+     "volume": 1.0
+    }
+   ]
+  },
+  "guard_heavy": {
+   "cooldown_seconds": 0.12,
+   "rate_jitter": 0.04,
+   "layers": [
+    {
+     "name": "zap",
+     "source": "sonniss_gdc2026/libraries/Epic Stock Media - Elemental Mutation Whooshes and Impacts/ELECMisc_Impact Electric Tonal Deep Movement Motion Hiss Glitch 01_ESM_EMWI.wav",
+     "start_seconds": 0.029437,
+     "length_seconds": 0.55,
+     "rate": 1.1,
+     "rms": 0.22,
+     "delay_seconds": 0.0,
+     "fade_seconds": 0.22,
+     "highpass_hz": 40,
+     "volume": 1.0
+    },
+    {
+     "name": "body",
+     "source": "sonniss_gdc2026/libraries/David Dumais Audio - Melee Weapons Sound Effects Pack 2/METLImpt_METAL SWING HIT Weapon Swing To Metallic Body Impact And Resonant Tail 01_DDUMAIS_MWP2.wav",
+     "start_seconds": 0.103479,
+     "length_seconds": 0.45,
+     "rate": 0.9,
+     "rms": 0.2,
+     "delay_seconds": 0.0,
+     "fade_seconds": 0.22,
+     "highpass_hz": 40,
+     "volume": 1.0
+    },
+    {
+     "name": "crack",
+     "source": "sonniss_gdc2026/libraries/David Dumais Audio - Melee Weapons Sound Effects Pack 2/WEAPWhip_WHIP Snap Crack 05_DDUMAIS_MWP2.wav",
+     "start_seconds": 0.172167,
+     "length_seconds": 0.3,
+     "rate": 0.9,
+     "rms": 0.1,
+     "delay_seconds": 0.0,
+     "fade_seconds": 0.18,
+     "highpass_hz": 40,
+     "volume": 1.0
+    }
+   ]
+  },
+  "guard_break": {
+   "cooldown_seconds": 0.5,
+   "rate_jitter": 0.02,
+   "layers": [
+    {
+     "name": "crack",
+     "source": "sonniss_gdc2026/libraries/David Dumais Audio - Melee Weapons Sound Effects Pack 2/WEAPWhip_WHIP Snap Crack 05_DDUMAIS_MWP2.wav",
+     "start_seconds": 0.172167,
+     "length_seconds": 0.5,
+     "rate": 0.75,
+     "rms": 0.25,
+     "delay_seconds": 0.0,
+     "fade_seconds": 0.3,
+     "highpass_hz": 40,
+     "volume": 1.0
+    },
+    {
+     "name": "zap",
+     "source": "sonniss_gdc2026/libraries/Epic Stock Media - Elemental Mutation Whooshes and Impacts/ELECMisc_Impact Electric Tonal Deep Movement Motion Hiss Glitch 01_ESM_EMWI.wav",
+     "start_seconds": 0.029437,
+     "length_seconds": 1.5,
+     "rate": 0.8,
+     "rms": 0.25,
+     "delay_seconds": 0.025,
+     "fade_seconds": 0.6,
+     "highpass_hz": 40,
+     "volume": 1.0
+    },
+    {
+     "name": "body",
+     "source": "sonniss_gdc2026/libraries/David Dumais Audio - Melee Weapons Sound Effects Pack 2/METLImpt_METAL SWING HIT Weapon Swing To Metallic Body Impact And Resonant Tail 01_DDUMAIS_MWP2.wav",
+     "start_seconds": 0.103479,
+     "length_seconds": 0.9,
+     "rate": 0.65,
+     "rms": 0.24,
+     "delay_seconds": 0.0,
+     "fade_seconds": 0.4,
+     "highpass_hz": 40,
+     "volume": 1.0
+    },
+    {
+     "name": "low",
+     "source": "sonniss_gdc2026/libraries/Federico Soler - Effective Trailer Booms Vol. 2/EffectiveTrailer_Booms_Vol2_075.wav",
+     "start_seconds": 0.260896,
+     "length_seconds": 1.3,
+     "rate": 1.0,
+     "rms": 0.2,
+     "delay_seconds": 0.03,
+     "fade_seconds": 0.7,
+     "highpass_hz": 40,
+     "volume": 1.0
+    },
+    {
+     "name": "shards",
+     "source": "sonniss_gdc2026/libraries/Epic Stock Media - Elemental Mutation Whooshes and Impacts/GLASMvmt_Whoosh Glass Crystal Fragments Sharp Shards Dry 05_ESM_EMWI.wav",
+     "start_seconds": 0.594458,
+     "length_seconds": 1.0,
+     "rate": 0.8,
+     "rms": 0.09,
+     "delay_seconds": 0.07,
+     "fade_seconds": 0.5,
+     "highpass_hz": 40,
+     "volume": 1.0
+    }
+   ]
+  },
+  "guard_restore": {
+   "cooldown_seconds": 0.5,
+   "rate_jitter": 0,
+   "layers": [
+    {
+     "name": "rise",
+     "source": "sonniss_gdc2026/libraries/Epic Stock Media - Elemental Mutation Whooshes and Impacts/ELECMisc_Impact Electric Tonal Deep Movement Motion Hiss Glitch 01_ESM_EMWI.wav",
+     "start_seconds": 0.029437,
+     "length_seconds": 0.7,
+     "rate": 1.35,
+     "rms": 0.09,
+     "delay_seconds": 0.0,
+     "fade_seconds": 0.05,
+     "highpass_hz": 40,
+     "reverse": true,
+     "volume": 1.0
+    },
+    {
+     "name": "lock",
+     "source": "sonniss_gdc2026/libraries/Epic Stock Media - HD Lock And Mechanism Sound Design Kit/MECHLtch_Click Deep Mechanism Latch Button Nearfield Thunk 02_ESM_HDLM.wav",
+     "start_seconds": 0.008563,
+     "length_seconds": 0.16,
+     "rate": 0.8,
+     "rms": 0.11,
+     "delay_seconds": 0.5,
+     "fade_seconds": 0.07,
+     "highpass_hz": 40,
+     "volume": 1.0
+    }
+   ]
+  }
+ }
+}

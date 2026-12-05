@@ -89,6 +89,32 @@ class GuardFieldApplicationTests(unittest.TestCase):
         self.hit(151)
         self.assertEqual(self.app.guard_field.sequence, count)
 
+    def record_sounds(self):
+        played = []
+        self.app.sound_player = type("Player", (), {"play": lambda _, name: played.append(name)})()
+        return played
+
+    def test_sounds_follow_damage_break_and_restore(self):
+        played = self.record_sounds()
+        self.charge(600)
+        self.hit(30)
+        self.hit(90)
+        self.hit(151)
+        self.hit(75)
+        restore = self.app.guard_settings.restore_seconds
+        self.app.advance_guard(restore / 2)
+        self.app.advance_guard(restore)
+        self.app.advance_guard(restore)
+        self.assertEqual(played, ["guard_light", "guard_heavy", "guard_break", "guard_restore"])
+
+    def test_restore_is_silent_while_the_guard_cannot_return(self):
+        played = self.record_sounds()
+        self.charge(500)
+        self.hit(151)
+        self.app.toggle_guard()
+        self.app.advance_guard(self.app.guard_settings.restore_seconds)
+        self.assertEqual(played, ["guard_break"])
+
 
 if __name__ == "__main__":
     unittest.main()

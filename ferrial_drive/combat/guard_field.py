@@ -33,6 +33,8 @@ class GuardFieldSettings:
     # 플레이어 표시 영역 높이에 대한 구의 반지름과 중심 높이
     radius_height_ratio: float = .62
     center_height_ratio: float = .52
+    # 경감한 타격의 피해가 이 값 이상이면 강타 효과음을 쓴다.
+    heavy_sound_damage: float = 50
 
     def __post_init__(self):
         for name, value in vars(self).items():

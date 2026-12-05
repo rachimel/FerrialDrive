@@ -40,6 +40,12 @@
 
 준비: `python automate/run.py gun-fire-audio --connect`. 발사음과 함께 만들고 로컬 bank를 백업한 뒤 연결한다. 종전의 `sound-import --kind gun_explosion` 단일 음원 연결은 이 사건을 덮어쓴다.
 
+## 가드 효과음
+
+자동 가드는 `guard_light`(경감 약타), `guard_heavy`(피해가 `guard_field.heavy_sound_damage` 이상인 경감), `guard_break`(돌파), `guard_restore`(가드가 실제로 돌아온 순간)를 재생한다. 전기 임팩트·금속 몸통을 바탕으로 돌파에는 채찍 파열·저음 붐·유리 파편을, 재가동에는 역재생 전기음과 걸쇠를 쓴다. 층은 한 파일로 합치지 않고 bank의 레이어로 함께 재생한다.
+
+준비: `python automate/run.py guard-audio --connect`. [guard_processing.json](guard_processing.json)을 읽어 `data/runtime/audio/guard_v1/`에 출력하고 로컬 bank를 `history/`에 백업한 뒤 네 사건을 교체한다. 원본은 Sonniss GDC 2026(로컬 전용, 효과음 자체 배포 금지)이며 공개 기본 bank에는 이 사건이 없어 소리를 내지 않는다. 실전 청취는 확인 전이다.
+
 ## 피탄음 묶음 구간 추출
 
 `sound-effects`의 `processor: "extract_region"`은 `source`·`start_seconds`·`end_seconds`로 원본 구간을 추출한다. 피치·길이를 보간하지 않으며 `peak`(기본 0.58)·`fade_in_seconds`(기본 0.0005)·`fade_out_seconds`(기본 0.008)만 적용한다. 구간·피크·페이드는 유한값이어야 하며 페이드 합계가 구간 길이를 넘으면 거절한다. 원본 폴더의 `source.json` 출처 검사는 기존 제작과 같다.
