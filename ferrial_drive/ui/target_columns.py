@@ -191,9 +191,10 @@ class TargetColumns:
                 & ((self.top - far_y) * zoom + half_height + self.height * zoom > 0))
         return set(map(self.keys.__getitem__, np.flatnonzero(mask).tolist()))
 
-    def radar_contacts(self, px, py, cx, cy, half_width, half_height, zoom, limit, extent, offset_x, offset_y):
+    def radar_contacts(self, px, py, cx, cy, half_width, half_height, zoom, limit, offset_x, offset_y):
+        """거리 한도 없이 활성 표적 전체를 준다. 좌표를 아직 채우지 못한 표적은 뺀다."""
         x, y = self.x, self.y
-        rows = np.flatnonzero(self.active & (np.abs(x - px) <= extent) & (np.abs(y - py) <= extent))
+        rows = np.flatnonzero(self.active & np.isfinite(x) & np.isfinite(y))
         x, y = x[rows], y[rows]
         return tuple(map(RadarContact, ((x - px) / limit).tolist(), ((py - y) / limit).tolist(),
                          ((x - cx) * zoom + half_width + offset_x).tolist(),

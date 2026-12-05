@@ -123,16 +123,26 @@ class UiConfig:
 
     def _validate_radar(self):
         settings = self.data["radar"]
-        dimension_keys = ("radius_pixels", "range_units", "arrow_length_pixels", "arrow_half_width_pixels")
+        dimension_keys = ("radius_pixels", "offscreen_fade_pixels", "arrow_length_pixels", "arrow_half_width_pixels")
         dimensions = (settings[key] for key in dimension_keys)
         if not all(isfinite(value) and value > 0 for value in dimensions):
-            raise ValueError("레이더 반경·감지 거리·화살표 크기는 양수여야 한다.")
+            raise ValueError("레이더 반경·화면 밖 감쇠 거리·화살표 크기는 양수여야 한다.")
         min_scale = settings.get("arrow_min_scale", 0.45)
         if not isfinite(min_scale) or not 0 < min_scale <= 1:
             raise ValueError("레이더 삼각형 최소 크기 비율은 0 초과 1 이하여야 한다.")
         min_opacity = settings.get("arrow_min_opacity", 0.3)
         if not isfinite(min_opacity) or not 0 <= min_opacity <= 1:
             raise ValueError("레이더 삼각형 최소 알파는 0~1이어야 한다.")
+        arrow_opacity = settings.get("arrow_opacity", 1.0)
+        if not isfinite(arrow_opacity) or not 0 <= arrow_opacity <= 1:
+            raise ValueError("레이더 삼각형 기본 알파는 0~1이어야 한다.")
+        for key, lowest in (("sector_count", 1), ("cluster_full_count", 2)):
+            value = settings[key]
+            if not isinstance(value, int) or value < lowest:
+                raise ValueError(f"레이더 {key}는 {lowest} 이상의 정수여야 한다.")
+        cluster_width = settings["cluster_width_scale"]
+        if not isfinite(cluster_width) or cluster_width < 1:
+            raise ValueError("레이더 묶음 화살표 폭 배율은 1 이상이어야 한다.")
         thickness = settings["ring_thickness_pixels"]
         if not isfinite(thickness) or thickness <= 0:
             raise ValueError("레이더 링 두께는 양수인 유한한 픽셀 값이어야 한다.")

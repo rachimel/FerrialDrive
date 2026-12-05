@@ -379,19 +379,23 @@
         "duration_seconds": 0.6
     },
     "radar": {
-        "radius_pixels": 260.0,
+        "radius_pixels": 360.0,
         "motion": {
             "transition_seconds": 0.2,
             "scale_by_state": {"idle": 1.0, "run": 0.9, "dash": 0.75, "boost": 0.7},
             "minimap_range_by_state": {"idle": 1.0, "run": 1.0, "dash": 1.333, "boost": 1.429}
         },
-        "range_units": 1.0,
+        "offscreen_fade_pixels": 1600,
+        "sector_count": 24,
+        "cluster_full_count": 8,
+        "cluster_width_scale": 1.8,
         "ring_thickness_pixels": 1.8,
         "arrow_length_pixels": 14.4,
         "arrow_half_width_pixels": 12.6,
+        "arrow_opacity": 0.5,
         "arrow_min_scale": 0.45,
-        "arrow_min_opacity": 0.3,
-        "ring_opacity": 0.4
+        "arrow_min_opacity": 0.4,
+        "ring_opacity": 0.2
     },
     "colors": {
         "background": "#0A1218",

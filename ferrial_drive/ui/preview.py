@@ -318,11 +318,9 @@ class HudPreview:
         if radar_contacts is None:
             limit = self.config.data["v2"]["targeting_sample"]["aim_range_pixels"]
             px, py = self.player_world
-            extent = limit * max(1, self.config.data["radar"]["range_units"])
             radar_contacts = tuple(RadarContact((x - px) / limit, (py - y) / limit, *self.camera.world_to_screen((x, y)))
                                   for key, entry in self.enemies.items() if self.target_is_active(entry)
-                                  for x, y in (self.target_position(key),)
-                                  if abs(x - px) <= extent and abs(y - py) <= extent)
+                                  for x, y in (self.target_position(key),))
         self.set_hud(radar_contacts=radar_contacts)
         for track in self.lock_motion.tracks:
             if track.target_id in self.enemies:

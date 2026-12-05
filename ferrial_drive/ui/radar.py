@@ -1,6 +1,39 @@
-"""이동 상태별 레이더 크기·불투명도·미니맵 표시 거리 전환. 입력·렌더러와 독립이다."""
+"""화면 밖 적의 방향 표식 계산과 이동 상태별 레이더·미니맵 전환. 입력·렌더러와 독립이다."""
+
+from math import atan2, hypot, tau
 
 from ferrial_drive.animation import ScalarAnimation
+
+
+def offscreen_sectors(contacts, center, width, height, sector_count):
+    """화면 밖 적을 방향 구획마다 하나로 합친다. 거리 한도는 없다.
+
+    반환은 구획 순서의 (화면 가장자리 밖 픽셀 거리, 중심 기준 dx, dy, 적 수)다. 거리와 방향은
+    구획에서 화면에 가장 가까운 적의 값이다.
+    """
+    x, y = center
+    sectors = {}
+    for contact in contacts:
+        if contact.kind != "enemy":
+            continue
+        screen_x, screen_y = contact.screen_x, contact.screen_y
+        over_x = -screen_x if screen_x < 0 else max(0, screen_x - width)
+        over_y = -screen_y if screen_y < 0 else max(0, screen_y - height)
+        if not over_x and not over_y:
+            continue
+        dx, dy = screen_x - x, screen_y - y
+        if not dx and not dy:
+            continue
+        sector = int(atan2(dy, dx) / tau % 1 * sector_count) % sector_count
+        outside = hypot(over_x, over_y)
+        held = sectors.get(sector)
+        if held is None:
+            sectors[sector] = [outside, dx, dy, 1]
+            continue
+        held[3] += 1
+        if outside < held[0]:
+            held[:3] = outside, dx, dy
+    return [tuple(sectors[sector]) for sector in sorted(sectors)]
 
 
 class RadarMotion:
@@ -9,10 +42,6 @@ class RadarMotion:
         self.scale = ScalarAnimation(1, 1, 0)
         self.solid_ratio = ScalarAnimation(0, 0, 0)
         self.minimap_range = ScalarAnimation(1, 1, 0)
-
-    @property
-    def max_minimap_range(self):
-        return max((1.0, *self.settings.get("minimap_range_by_state", {}).values()))
 
     def update(self, movement_state, delta_seconds):
         duration = self.settings["transition_seconds"]

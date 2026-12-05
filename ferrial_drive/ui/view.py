@@ -4,6 +4,7 @@ from math import hypot
 
 from .components import Rect
 from .counter import CounterVisual
+from .radar import offscreen_sectors
 from .weapon_swap import diamond_offset
 from .weapon_icons import fit_weapon_icon
 
@@ -127,7 +128,6 @@ class UiView:
         settings = c.data["radar"]
         x, y = c.actor_anchor("player") if center is None else center
         radius = settings["radius_pixels"] * scale
-        distance_limit = settings["range_units"]
         length = settings["arrow_length_pixels"]
         half_width = settings["arrow_half_width_pixels"]
         min_scale = settings.get("arrow_min_scale", 0.45)
@@ -138,22 +138,25 @@ class UiView:
         arrows = []
         if draw_mesh is None:
             r.ring(x, y, radius, thickness, self.ui_accent, opacity * ring_opacity)
-        for contact in contacts:
-            distance = hypot(contact.x, contact.y)
-            if contact.kind != "enemy" or distance == 0 or distance > distance_limit:
-                continue
-            screen_dx, screen_dy = contact.screen_x - x, contact.screen_y - y
+        base_opacity = settings.get("arrow_opacity", 1.0)
+        base_opacity += (1 - base_opacity) * solid_ratio
+        fade_pixels = settings["offscreen_fade_pixels"]
+        full_count = settings["cluster_full_count"]
+        cluster_width = settings["cluster_width_scale"]
+        sectors = offscreen_sectors(contacts, (x, y), c.window["width"], c.window["height"],
+                                    settings["sector_count"])
+        for outside, screen_dx, screen_dy, count in sectors:
             screen_distance = hypot(screen_dx, screen_dy)
-            if screen_distance <= radius:
-                continue
-            distance_ratio = min(1.0, distance / distance_limit)
+            distance_ratio = min(1.0, outside / fade_pixels)
             scale = 1.0 + (min_scale - 1.0) * distance_ratio
-            arrow_opacity = opacity * (1.0 + (min_opacity - 1.0) * distance_ratio * (1 - solid_ratio))
+            arrow_opacity = opacity * base_opacity * (1.0 + (min_opacity - 1.0) * distance_ratio * (1 - solid_ratio))
+            widen = 1.0 + (cluster_width - 1.0) * min(1.0, (count - 1) / (full_count - 1))
             direction_x, direction_y = screen_dx / screen_distance, screen_dy / screen_distance
             tip_x, tip_y = x + direction_x * radius, y + direction_y * radius
             base_x = tip_x - direction_x * length * scale
             base_y = tip_y - direction_y * length * scale
-            side_x, side_y = -direction_y * half_width * scale, direction_x * half_width * scale
+            side = half_width * scale * widen
+            side_x, side_y = -direction_y * side, direction_x * side
             triangle = ((tip_x, tip_y), (base_x + side_x, base_y + side_y), (base_x - side_x, base_y - side_y))
             if draw_mesh is None:
                 r.filled_triangle(*triangle, self.ui_accent, arrow_opacity)

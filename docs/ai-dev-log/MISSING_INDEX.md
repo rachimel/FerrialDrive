@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [레이더를 화면 밖 적 표시로 전환](2026-12-05-offscreen-radar.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-offscreen-radar:scope]], U1의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261205-offscreen-radar:U1]]. 검색 단서: “록온 거리는 빼고”, “그대로 구현해”.
 - [적 디자인 재정립: 진영 축·소형 4역할·실루엣](2026-12-05-enemy-roster.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-enemy-roster:scope]]. 검색 단서: “적 디자인도 정해볼까”, “프로토스의 수호기”, “그렇게 가자”, “실루엣 후보부터”, “4번 맨 차체”.
 - [소형 4역할 적 AI와 적 밸런스 CSV](2026-12-05-enemy-role-ai.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-enemy-role-ai:scope]]. 검색 단서: “적의 AI를 만들자”, “csv에 넣어”, “프리렌더보단 3D가 유리할 수도”.
 - [총 명중 반응 VFX와 층 명중음](2026-12-04-gun-hit-reaction.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261204-gun-hit-reaction:scope]], U1~U4의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261204-gun-hit-reaction:U1-U4]], A1~A3의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261204-gun-hit-reaction:A1-A3]]. 검색 단서: “이제 피격 VFX랑 SFX 만들자”, “둘 다 층으로”.

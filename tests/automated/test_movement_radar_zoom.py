@@ -1,5 +1,6 @@
 """레이더 상태 전환·일시정지와 줌 중 조준 좌표·복귀를 검사한다."""
 
+from math import cos, hypot, sin, tau
 from pathlib import Path
 import unittest
 from unittest.mock import Mock
@@ -24,7 +25,7 @@ class RadarZoomTests(unittest.TestCase):
 
     def test_state_sizes_use_enlarged_idle_radius_and_recover(self):
         radius = self.config.data["radar"]["radius_pixels"]
-        self.assertEqual(radius, 260)
+        self.assertEqual(radius, 360)
         for state, scale, solid in (("run", .9, 0), ("dash", .75, 1), ("boost", .7, 1), ("idle", 1, 0)):
             self.motion.update(state, .21)
             self.assertAlmostEqual(radius * self.motion.scale.value, radius * scale)
@@ -53,14 +54,14 @@ class RadarZoomTests(unittest.TestCase):
     def test_dashing_ring_and_distant_arrows_are_opaque_but_scene_fade_remains(self):
         renderer = Mock()
         view = UiView(self.config, renderer)
-        contact = RadarContact(.8, 0, 1600, 540)
+        contact = RadarContact(4, 0, 2600, 540)
         view.radar((contact,), .7, center=(960, 540), scale=.75, solid_ratio=1)
-        self.assertAlmostEqual(renderer.ring.call_args.args[2], 260 * .75)
+        self.assertAlmostEqual(renderer.ring.call_args.args[2], 360 * .75)
         self.assertEqual(renderer.ring.call_args.args[-1], .7)
         self.assertEqual(renderer.filled_triangle.call_args.args[-1], .7)
         view.radar((contact,), 1, center=(960, 540))
-        self.assertEqual(renderer.ring.call_args.args[-1], .4)
-        self.assertLess(renderer.filled_triangle.call_args.args[-1], 1)
+        self.assertEqual(renderer.ring.call_args.args[-1], .2)
+        self.assertLessEqual(renderer.filled_triangle.call_args.args[-1], self.config.data["radar"]["arrow_opacity"])
 
     def test_pause_and_reset_preserve_motion_contract(self):
         hud = MovementHud(UI_CONFIG, ROOT / "samples/ui_unit_test_v2/hud_sample.json")
@@ -129,6 +130,48 @@ class RadarZoomTests(unittest.TestCase):
 
 
 
+class OffscreenRadarTests(unittest.TestCase):
+    def setUp(self):
+        self.config = UiConfig(UI_CONFIG)
+        self.settings = self.config.data["radar"]
+
+    def arrows(self, *screen_points, center=(960, 540)):
+        renderer = Mock()
+        contacts = tuple(RadarContact(0, 0, x, y) for x, y in screen_points)
+        UiView(self.config, renderer).radar(contacts, 1, center=center)
+        return [(call.args[:3], call.args[-1]) for call in renderer.filled_triangle.call_args_list]
+
+    def test_only_offscreen_enemies_get_arrows(self):
+        self.assertEqual(self.arrows((1600, 540), (0, 0), (1920, 1080), (960, 900)), [])
+        self.assertEqual(len(self.arrows((1921, 540), (960, -1))), 2)
+        # 플레이어가 화면 가장자리에 있으면 링 안쪽 거리의 화면 밖 적도 표시한다.
+        self.assertEqual(len(self.arrows((960, 1100), center=(960, 1000))), 1)
+
+    def test_far_enemy_keeps_minimum_arrow_without_range_limit(self):
+        (near,), (far,), (farther,) = (self.arrows((x, 540)) for x in (1921, 10000, 10 ** 7))
+        self.assertGreater(near[1], far[1])
+        self.assertAlmostEqual(far[1], self.settings["arrow_opacity"] * self.settings["arrow_min_opacity"])
+        self.assertEqual(far, farther)
+
+    def test_same_sector_merges_into_one_wider_arrow_at_the_nearest_enemy(self):
+        def width(arrow):
+            (_, left, right), _ = arrow
+            return hypot(left[0] - right[0], left[1] - right[1])
+
+        (single,) = self.arrows((2100, 545))
+        (merged,) = self.arrows((3000, 546), (2100, 545), (4000, 547))
+        self.assertEqual(merged[0][0], single[0][0])
+        self.assertEqual(merged[1], single[1])
+        self.assertGreater(width(merged), width(single))
+        (full,) = self.arrows(*((2100, 545),) * 50)
+        self.assertAlmostEqual(width(full), width(single) * self.settings["cluster_width_scale"])
+
+    def test_arrow_count_is_bounded_by_sectors(self):
+        points = [(960 + 5000 * cos(step / 200 * tau), 540 + 5000 * sin(step / 200 * tau))
+                  for step in range(200)]
+        self.assertEqual(len(self.arrows(*points)), self.settings["sector_count"])
+
+
 class MinimapZoomTests(unittest.TestCase):
     def setUp(self):
         self.config = UiConfig(UI_CONFIG)
@@ -140,7 +183,6 @@ class MinimapZoomTests(unittest.TestCase):
             self.assertAlmostEqual(self.motion.minimap_range.value, expected)
         self.motion.update("dash", .1)
         self.assertAlmostEqual(self.motion.minimap_range.value, (1 + 1.333) / 2)
-        self.assertAlmostEqual(self.motion.max_minimap_range, 1.429)
 
     def draw_markers(self, contacts, range_scale, player_position=(0.25, 0.5)):
         from types import SimpleNamespace

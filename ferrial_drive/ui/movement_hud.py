@@ -329,17 +329,12 @@ class MovementHud(HudPreview):
         radar_view = None
         if with_radar:
             limit = self.config.data["v2"]["targeting_sample"]["aim_range_pixels"]
-            # 미니맵이 가장 넓게 보일 때의 적도 같은 접촉 목록에서 고른다. 레이더는 자체 거리 한도로 거른다.
-            extent = limit * max(1, self.config.data["radar"]["range_units"], self.radar_motion.max_minimap_range)
             projection = getattr(self, "world_projection", None)
             if self.map_fit is not None and projection is not None:
-                # 평면도 미니맵은 맵 전체를 보여 주므로 맵 안의 모든 적을 접촉 목록에 넣는다.
-                ppm = projection.pixels_per_meter
-                extent = max(extent, max(self.map_fit.size_m) * ppm)
                 from ferrial_drive.level.minimap import contact_scale
                 self.view.minimap_contact_scale = contact_scale(self.map_fit, projection, limit)
             ox, oy = self.camera.feedback_offset_pixels
-            radar_view = limit, extent, ox, oy
+            radar_view = limit, ox, oy
         columns = self.target_columns
         if columns is not None and columns.matches(self.enemies):
             visible = columns.visible_ids(near_x, near_y, far_x, far_y, hw, hh, zoom)
@@ -362,13 +357,12 @@ class MovementHud(HudPreview):
                 continue
             if with_radar:
                 ex, ey = self.target_position(target_id)
-                if abs(ex - px) <= extent and abs(ey - py) <= extent:
-                    contact = RadarContact((ex - px) / limit, (py - ey) / limit,
-                                           (ex - cx) * zoom + hw + ox, (ey - cy) * zoom + hh + oy)
-                    if active:
-                        contacts.append(contact)
-                    if track_geometry:
-                        radar_geometry.append((target_id, contact))
+                contact = RadarContact((ex - px) / limit, (py - ey) / limit,
+                                       (ex - cx) * zoom + hw + ox, (ey - cy) * zoom + hh + oy)
+                if active:
+                    contacts.append(contact)
+                if track_geometry:
+                    radar_geometry.append((target_id, contact))
             x, y, w, h = self.target_bounds(target_id)
             # 각 변에서 두 화면 중 더 엄격한 조건을 원래 투영 연산 순서로 검사한다.
             if ((x - near_x) * zoom + hw < width and (y - near_y) * zoom + hh < height
