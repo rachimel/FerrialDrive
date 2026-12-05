@@ -4,8 +4,9 @@ import unittest
 
 import numpy as np
 
-from ferrial_drive.rendering.small_enemy_mesh import (BONES, CLIPS, ROLES, UPPER_BONE, WALK_FRAMES, BlockoutGeometry,
-                                                      _bone_of, bake_clips, bake_walk, demo_operations)
+from ferrial_drive.rendering.small_enemy_mesh import (BONES, CLIPS, MATERIALS, ROLES, UPPER_BONE, WALK_FRAMES,
+                                                      BlockoutGeometry, _bone_of, bake_clips, bake_walk,
+                                                      demo_operations)
 
 
 class SmallEnemyMeshTest(unittest.TestCase):
@@ -16,14 +17,32 @@ class SmallEnemyMeshTest(unittest.TestCase):
         ranges = self.geometry.ranges
         self.assertEqual(set(ranges), {"lower", *ROLES})
         shadow = self.geometry.shadow_ranges
+        lod = self.geometry.lod_ranges
         self.assertEqual(set(shadow), set(ranges))
-        total = sum(count for _, count in ranges.values()) + sum(count for _, count in shadow.values())
+        self.assertEqual(set(lod), set(ranges))
+        total = sum(count for group in (ranges, shadow, lod) for _, count in group.values())
         self.assertEqual(total, len(self.geometry.positions))
         for group in ranges:
             self.assertLess(shadow[group][1], ranges[group][1])
+            self.assertLessEqual(shadow[group][1], lod[group][1])
+            self.assertLessEqual(lod[group][1], ranges[group][1])
+        # 시연 상체는 상자뿐이라 줄지 않는다. 링 로프트가 있는 하체는 줄어야 한다.
+        self.assertLess(lod["lower"][1], ranges["lower"][1])
         for _, count in ranges.values():
             self.assertGreater(count, 0)
             self.assertEqual(count % 3, 0)
+
+    def test_lod_keeps_glow_material(self):
+        start, count = self.geometry.lod_ranges["lower"]
+        materials = set(self.geometry.attributes[start:start + count, 1].astype(int))
+        self.assertIn(MATERIALS.index("Glow"), materials)
+
+    def test_shared_vertices_rebuild_same_triangles(self):
+        vertices, indices = self.geometry.shared_vertices()
+        self.assertEqual(len(indices), len(self.geometry.positions))
+        self.assertLess(len(vertices), len(self.geometry.positions))
+        original = np.hstack((self.geometry.positions, self.geometry.normals, self.geometry.attributes))
+        self.assertTrue(np.array_equal(vertices[indices], original))
 
     def test_bone_assignment_by_part_name(self):
         self.assertEqual(_bone_of("Assault_Pelvis"), 0)

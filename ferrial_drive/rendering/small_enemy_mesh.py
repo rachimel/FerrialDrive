@@ -162,24 +162,30 @@ class BlockoutGeometry:
                 attributes.extend([(bone, material)] * len(part_positions))
             ranges[group] = (start, len(positions) - start)
         # 그림자 대리 형상: 작은 결합부와 발광을 빼고 링 점 수를 6개 이하로 줄인다. 본은 같다.
-        shadow_ranges = {}
-        for group in ("lower", *ROLES):
-            start = len(positions)
-            for operation in buckets[group]:
-                if operation["material"] == "Glow" or any(key in operation["name"] for key in SHADOW_SKIP_PARTS):
-                    continue
-                if operation["op"] == "create_box":
-                    rings, capped = _box_rings(operation), True
-                else:
-                    rings = [_decimate(ring, SHADOW_RING_POINTS) for ring in operation["profiles"]]
-                    capped = operation.get("capped", False)
-                part_positions, part_normals = _part_triangles(rings, capped)
-                bone = _bone_of(operation["name"])
-                positions.extend(part_positions)
-                normals.extend(part_normals)
-                attributes.extend([(bone, 0)] * len(part_positions))
-            shadow_ranges[group] = (start, len(positions) - start)
-        self.shadow_ranges = shadow_ranges
+        # 본체 저폴리(LOD): 같은 축소 규칙이되 발광 파츠와 재질을 남긴다.
+        def reduced(keep_glow):
+            reduced_ranges = {}
+            for group in ("lower", *ROLES):
+                start = len(positions)
+                for operation in buckets[group]:
+                    glow = operation["material"] == "Glow"
+                    if (glow and not keep_glow) or any(key in operation["name"] for key in SHADOW_SKIP_PARTS):
+                        continue
+                    if operation["op"] == "create_box":
+                        rings, capped = _box_rings(operation), True
+                    else:
+                        rings = [_decimate(ring, SHADOW_RING_POINTS) for ring in operation["profiles"]]
+                        capped = operation.get("capped", False)
+                    part_positions, part_normals = _part_triangles(rings, capped)
+                    material = MATERIALS.index(operation["material"]) if keep_glow else 0
+                    positions.extend(part_positions)
+                    normals.extend(part_normals)
+                    attributes.extend([(_bone_of(operation["name"]), material)] * len(part_positions))
+                reduced_ranges[group] = (start, len(positions) - start)
+            return reduced_ranges
+
+        self.shadow_ranges = reduced(False)
+        self.lod_ranges = reduced(True)
         self.positions = np.asarray(positions, dtype=np.float32)
         self.normals = np.asarray(normals, dtype=np.float32)
         self.attributes = np.asarray(attributes, dtype=np.float32)
@@ -221,6 +227,24 @@ class BlockoutGeometry:
     @property
     def shadow_triangles(self):
         return {group: count // 3 for group, (_, count) in self.shadow_ranges.items()}
+
+    @property
+    def lod_triangles(self):
+        return {group: count // 3 for group, (_, count) in self.lod_ranges.items()}
+
+    def shared_vertices(self):
+        """같은 위치·법선·본·재질 정점을 합친다. 반환: (정점 float32 (M, 8), 인덱스 uint32 (N,)).
+
+        인덱스 순서·개수는 그대로라 범위(ranges 등)를 그대로 쓴다. 첫 등장 순서를 지켜 읽기 지역성을 유지한다.
+        """
+        interleaved = np.ascontiguousarray(np.hstack((self.positions, self.normals, self.attributes)),
+                                           dtype=np.float32)
+        _, first, inverse = np.unique(interleaved, axis=0, return_index=True, return_inverse=True)
+        order = np.argsort(first)
+        rank = np.empty_like(order)
+        rank[order] = np.arange(len(order))
+        return (np.ascontiguousarray(interleaved[first[order]]),
+                rank[inverse.reshape(-1)].astype(np.uint32))
 
     def nbytes(self):
         return self.positions.nbytes + self.normals.nbytes + self.attributes.nbytes + self.indices.nbytes
@@ -411,6 +435,9 @@ def bake_walk(geometry, frames=WALK_FRAMES):
 # GPU 배치
 
 VERTEX = b"""#version 430 core
+#ifndef BONE_PASS
+#define BONE_PASS 0
+#endif
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec2 boneMaterial;
@@ -441,8 +468,15 @@ mat4 samplePose(float clip, float seconds, int bone) {
 }
 void main() {
     int row = 3 * (firstRow + gl_InstanceID);
-    vec4 a = rows[row], b = rows[row + 1], c = rows[row + 2];
+    vec4 a = rows[row];
     int bone = int(boneMaterial.x);
+#if BONE_PASS
+    // Binding 1 holds per-instance model matrices from the bone compute pass.
+    mat4 m = poses[(firstRow + gl_InstanceID) * poseBones + bone];
+    vec3 p = (m * vec4(position, 1.0)).xyz;
+    vec3 n = mat3(m) * normal;
+#else
+    vec4 b = rows[row + 1], c = rows[row + 2];
     mat4 m = samplePose(b.z, b.w, bone);
     if (blendSamples == 4) m = samplePose(b.x, b.y, bone) * (1.0 - c.x) + m * c.x;
     vec3 p = (m * vec4(position, 1.0)).xyz;
@@ -458,6 +492,7 @@ void main() {
         p = p * ca + cross(k, p) * sa + k * dot(k, p) * (1.0 - ca);
         n = n * ca + cross(k, n) * sa + k * dot(k, n) * (1.0 - ca);
     }
+#endif
     if (shadowMode == 1) {
         p.xy -= lightToward.xy * (p.z / lightToward.z);
         p.z = 0.0;
@@ -470,6 +505,54 @@ void main() {
                        1.0 - 2.0 * (depth - depthRange.x) * depthRange.y, 1.0);
     worldNormal = n;
     material = int(boneMaterial.y);
+}
+"""
+
+VERTEX_BONE_PASS = VERTEX.replace(b"#version 430 core\n", b"#version 430 core\n#define BONE_PASS 1\n", 1)
+
+# One invocation per (instance, bone): blend the pose table samples and fold yaw, scale and the hit tilt in.
+BONE_COMPUTE = b"""#version 430 core
+layout(local_size_x=64) in;
+layout(std430, binding=0) readonly buffer Rows { vec4 rows[]; };
+layout(std430, binding=1) readonly buffer Poses { mat4 poses[]; };
+layout(std430, binding=2) writeonly buffer Bones { mat4 bones[]; };
+uniform int instanceCount;
+uniform int poseBones;
+uniform int blendSamples;
+uniform vec4 clips[16];
+uniform float hitTilt;
+mat4 samplePose(float clip, float seconds, int bone) {
+    vec4 info = clips[int(clip)];
+    float f = seconds * info.w;
+    f = info.z > 0.5 ? mod(f, info.y) : clamp(f, 0.0, info.y - 1.0);
+    int f0 = int(f);
+    int f1 = info.z > 0.5 ? (f0 + 1) % int(info.y) : min(f0 + 1, int(info.y) - 1);
+    float w = fract(f);
+    int start = int(info.x);
+    return poses[(start + f0) * poseBones + bone] * (1.0 - w) + poses[(start + f1) * poseBones + bone] * w;
+}
+vec3 rotateAbout(vec3 v, vec3 k, float ca, float sa) {
+    return v * ca + cross(k, v) * sa + k * dot(k, v) * (1.0 - ca);
+}
+void main() {
+    int id = int(gl_GlobalInvocationID.x);
+    if (id >= instanceCount * poseBones) return;
+    int instance = id / poseBones;
+    int bone = id - instance * poseBones;
+    int row = 3 * instance;
+    vec4 a = rows[row], b = rows[row + 1], c = rows[row + 2];
+    mat4 m = samplePose(b.z, b.w, bone);
+    if (blendSamples == 4) m = samplePose(b.x, b.y, bone) * (1.0 - c.x) + m * c.x;
+    float co = cos(a.z), si = sin(a.z);
+    mat3 r = mat3(vec3(co, si, 0.0), vec3(-si, co, 0.0), vec3(0.0, 0.0, 1.0));
+    if (c.w > 0.0) {
+        float angle = hitTilt * c.w;
+        vec3 k = vec3(-sin(c.z), cos(c.z), 0.0);
+        float ca = cos(angle), sa = sin(angle);
+        r = mat3(rotateAbout(vec3(1.0, 0.0, 0.0), k, ca, sa), rotateAbout(vec3(0.0, 1.0, 0.0), k, ca, sa),
+                 rotateAbout(vec3(0.0, 0.0, 1.0), k, ca, sa)) * r;
+    }
+    bones[id] = mat4(r * a.w) * m;
 }
 """
 
@@ -521,13 +604,16 @@ class SmallEnemyMeshBatch:
     """직접 OpenGL(`native_gl`) 전용. 생성·그리기는 렌더 스레드의 활성 컨텍스트에서 한다."""
 
     def __init__(self, pico, geometry, size, *, msaa=0, shadow_opacity=.45, blend_samples=4, shadow_proxy=False,
-                 shadow_depth=False, shadow_divisor=1):
+                 shadow_depth=False, shadow_divisor=1, indexed=False, bone_pass=False, body_lod=False):
         """shadow_proxy: 그림자에 대리 형상. shadow_depth: 마스크 깊이로 겹친 그림자 조기 기각.
-        shadow_divisor: 마스크 해상도 축소(2면 가로·세로 절반, 합성 때 선형 보간)."""
+        shadow_divisor: 마스크 해상도 축소(2면 가로·세로 절반, 합성 때 선형 보간).
+        indexed: 같은 정점을 합쳐 인덱스로 그린다(정점 변환 캐시 재사용).
+        bone_pass: 컴퓨트로 기체×본 행렬을 프레임당 한 번 만들고 정점은 행렬 하나만 읽는다.
+        body_lod: 본체도 대리 형상 규칙(발광·재질 유지)의 저폴리로 그린다."""
         from OpenGL import GL as gl
 
         from ferrial_drive.gl_error_check import raise_if_gl_error
-        from .gl_program import FRAGMENT_STAGE, VERTEX_STAGE, ShaderProgram
+        from .gl_program import COMPUTE_STAGE, FRAGMENT_STAGE, VERTEX_STAGE, ShaderProgram
 
         if blend_samples not in (2, 4):
             raise ValueError("blend_samples는 2 또는 4다.")
@@ -544,11 +630,17 @@ class SmallEnemyMeshBatch:
         self.shadow_proxy = shadow_proxy
         self.shadow_depth = shadow_depth
         self.shadow_divisor = shadow_divisor
+        self.indexed = indexed
+        self.bone_pass = bone_pass
+        self.body_lod = body_lod
+        self.bone_capacity = 0
+        self.bone_count = 0
+        self.bones_ready = False
         self.mask_size = (max(1, size[0] // shadow_divisor), max(1, size[1] // shadow_divisor))
         self.poses, self.clip_info = bake_clips(geometry)
         if len(self.clip_info) > MAX_CLIPS:
             raise ValueError("클립 수가 셰이더 한도를 넘는다.")
-        self.program = self.composite = None
+        self.program = self.composite = self.bone_program = None
         self.vao = 0
         self.buffers = ()
         self.textures = ()
@@ -558,12 +650,16 @@ class SmallEnemyMeshBatch:
         self.storage = {}
         self.submits = 0
         try:
-            self.program = ShaderProgram(pico, ((VERTEX_STAGE, VERTEX), (FRAGMENT_STAGE, FRAGMENT)),
+            vertex_source = VERTEX_BONE_PASS if bone_pass else VERTEX
+            self.program = ShaderProgram(pico, ((VERTEX_STAGE, vertex_source), (FRAGMENT_STAGE, FRAGMENT)),
                                          ("firstRow", "poseBones", "shadowMode", "blendSamples", "clips",
                                           "canvasProjection", "camera", "pixelsPerMeter", "depthRange", "lightToward",
                                           "hitTilt", "colors"))
             self.composite = ShaderProgram(pico, ((VERTEX_STAGE, COMPOSITE_VERTEX), (FRAGMENT_STAGE, COMPOSITE_FRAGMENT)),
                                            ("layer", "shadowMode", "opacity"))
+            if bone_pass:
+                self.bone_program = ShaderProgram(pico, ((COMPUTE_STAGE, BONE_COMPUTE),),
+                                                  ("instanceCount", "poseBones", "blendSamples", "clips", "hitTilt"))
             with self.native.shader_pass(self), self.native.mesh_state(1, initializing=True):
                 self._create_resources()
             raise_if_gl_error(gl, "소형 적 3D 메시 후보 자원")
@@ -576,9 +672,13 @@ class SmallEnemyMeshBatch:
     def _create_resources(self):
         gl, g = self.gl, self.geometry
         self.vao = gl.glGenVertexArrays(1)
-        vertex, index, rows, poses = gl.glGenBuffers(4)
-        self.buffers = (vertex, index, rows, poses)
-        interleaved = np.ascontiguousarray(np.hstack((g.positions, g.normals, g.attributes)), dtype=np.float32)
+        vertex, index, rows, poses, bones = gl.glGenBuffers(5)
+        self.buffers = (vertex, index, rows, poses, bones)
+        if self.indexed:
+            interleaved, indices = g.shared_vertices()
+        else:
+            interleaved = np.ascontiguousarray(np.hstack((g.positions, g.normals, g.attributes)), dtype=np.float32)
+            indices = g.indices
         gl.glBindVertexArray(self.vao)
         gl.glBindBuffer(gl.GL_ARRAY_BUFFER, vertex)
         gl.glBufferData(gl.GL_ARRAY_BUFFER, interleaved.nbytes, interleaved, gl.GL_STATIC_DRAW)
@@ -587,13 +687,14 @@ class SmallEnemyMeshBatch:
             gl.glEnableVertexAttribArray(location)
             gl.glVertexAttribPointer(location, count, gl.GL_FLOAT, gl.GL_FALSE, stride, ct.c_void_p(offset))
         gl.glBindBuffer(gl.GL_ELEMENT_ARRAY_BUFFER, index)
-        gl.glBufferData(gl.GL_ELEMENT_ARRAY_BUFFER, g.indices.nbytes, g.indices, gl.GL_STATIC_DRAW)
+        gl.glBufferData(gl.GL_ELEMENT_ARRAY_BUFFER, indices.nbytes, indices, gl.GL_STATIC_DRAW)
         gl.glBindVertexArray(self.native.default_vao.value)
         gl.glBindBuffer(gl.GL_ARRAY_BUFFER, 0)
         gl.glBindBuffer(gl.GL_SHADER_STORAGE_BUFFER, poses)
         gl.glBufferData(gl.GL_SHADER_STORAGE_BUFFER, self.poses.nbytes, self.poses, gl.GL_STATIC_DRAW)
         gl.glBindBuffer(gl.GL_SHADER_STORAGE_BUFFER, 0)
-        self.storage.update(vertex_bytes=interleaved.nbytes, index_bytes=g.indices.nbytes, pose_bytes=self.poses.nbytes)
+        self.storage.update(vertex_bytes=interleaved.nbytes, index_bytes=indices.nbytes, pose_bytes=self.poses.nbytes)
+        self.vertex_count = len(interleaved)
 
         # 본체 레이어(RGBA8 텍스처 + 깊이), 그림자 마스크(R8). MSAA면 다중 표본 렌더버퍼에 그린 뒤 풀어 쓴다.
         w, h = self.width, self.height
@@ -657,7 +758,8 @@ class SmallEnemyMeshBatch:
             raise RuntimeError(f"소형 적 3D {label} 타깃이 완전하지 않다.")
 
     def gpu_bytes(self):
-        return dict(self.storage, row_bytes=self.row_capacity, total=sum(self.storage.values()) + self.row_capacity)
+        return dict(self.storage, row_bytes=self.row_capacity, bone_bytes=self.bone_capacity,
+                    total=sum(self.storage.values()) + self.row_capacity + self.bone_capacity)
 
     # -- 프레임 -----------------------------------------------------------------
 
@@ -668,8 +770,43 @@ class SmallEnemyMeshBatch:
         size = max(rows.nbytes, 48)
         # 매 프레임 저장소를 고아로 만들어 이전 프레임이 읽는 버퍼와 겹치지 않게 한다.
         gl.glBufferData(gl.GL_SHADER_STORAGE_BUFFER, size, rows if rows.nbytes else None, gl.GL_STREAM_DRAW)
-        gl.glBindBuffer(gl.GL_SHADER_STORAGE_BUFFER, 0)
         self.row_capacity = size
+        if self.bone_pass:
+            needed = max(1, len(rows)) * BONES * 64
+            if needed > self.bone_capacity:
+                gl.glBindBuffer(gl.GL_SHADER_STORAGE_BUFFER, self.buffers[4])
+                gl.glBufferData(gl.GL_SHADER_STORAGE_BUFFER, needed, None, gl.GL_DYNAMIC_COPY)
+                self.bone_capacity = needed
+        gl.glBindBuffer(gl.GL_SHADER_STORAGE_BUFFER, 0)
+        self.bone_count = len(rows)
+        self.bones_ready = False
+
+    def _prepare_bones(self):
+        """프레임당 한 번(행 업로드 뒤 첫 패스) 기체×본 행렬을 만든다. 패스 안에서 부른다."""
+        if not self.bone_pass or self.bones_ready:
+            return
+        gl, u = self.gl, self.bone_program.uniforms
+        gl.glUseProgram(self.bone_program.handle)
+        gl.glUniform1i(u["instanceCount"], self.bone_count)
+        gl.glUniform1i(u["poseBones"], BONES)
+        gl.glUniform1i(u["blendSamples"], self.blend_samples)
+        gl.glUniform4fv(u["clips"], len(self.clip_info), self.clip_info)
+        gl.glUniform1f(u["hitTilt"], radians(HIT_TILT_DEGREES))
+        gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 0, self.buffers[2])
+        gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 1, self.buffers[3])
+        gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 2, self.buffers[4])
+        gl.glDispatchCompute((self.bone_count * BONES + 63) // 64, 1, 1)
+        # 바인딩 2는 mesh_state 계약 밖이라 여기서 되돌린다. 정점 셰이더의 SSBO 읽기 전에 배리어.
+        gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 2, 0)
+        gl.glMemoryBarrier(gl.GL_SHADER_STORAGE_BARRIER_BIT)
+        self.submits += 1
+        self.bones_ready = True
+
+    def _bind_mesh(self):
+        gl = self.gl
+        gl.glBindVertexArray(self.vao)
+        gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 0, self.buffers[2])
+        gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 1, self.buffers[4] if self.bone_pass else self.buffers[3])
 
     def _uniforms(self, shadow):
         gl, u = self.gl, self.program.uniforms
@@ -741,11 +878,10 @@ class SmallEnemyMeshBatch:
             else:
                 gl.glClear(gl.GL_COLOR_BUFFER_BIT)
             gl.glDisable(gl.GL_BLEND)
+            self._prepare_bones()
             gl.glUseProgram(self.program.handle)
             self._uniforms(True)
-            gl.glBindVertexArray(self.vao)
-            gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 0, self.buffers[2])
-            gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 1, self.buffers[3])
+            self._bind_mesh()
             self._submit(counts, self.geometry.shadow_ranges if self.shadow_proxy else None)
             gl.glDisable(gl.GL_DEPTH_TEST)
             gl.glViewport(0, 0, self.width, self.height)
@@ -761,12 +897,11 @@ class SmallEnemyMeshBatch:
             gl.glEnable(gl.GL_DEPTH_TEST)
             gl.glDepthFunc(gl.GL_LESS)
             gl.glDisable(gl.GL_BLEND)
+            self._prepare_bones()
             gl.glUseProgram(self.program.handle)
             self._uniforms(False)
-            gl.glBindVertexArray(self.vao)
-            gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 0, self.buffers[2])
-            gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 1, self.buffers[3])
-            self._submit(counts)
+            self._bind_mesh()
+            self._submit(counts, self.geometry.lod_ranges if self.body_lod else None)
             gl.glDisable(gl.GL_DEPTH_TEST)
             if self.msaa:
                 gl.glBindFramebuffer(gl.GL_READ_FRAMEBUFFER, self.framebuffers[2])
@@ -810,7 +945,7 @@ class SmallEnemyMeshBatch:
                 gl.glDeleteVertexArrays(1, [self.vao])
         self.framebuffers = self.renderbuffers = self.textures = self.buffers = ()
         self.vao = 0
-        for program in (self.program, self.composite):
+        for program in (self.program, self.composite, self.bone_program):
             if program is not None:
                 program.close()
-        self.program = self.composite = None
+        self.program = self.composite = self.bone_program = None

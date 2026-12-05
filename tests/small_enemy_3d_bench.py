@@ -344,7 +344,10 @@ class MeshPath:
         self.batch = SmallEnemyMeshBatch(pico, self.geometry, size, msaa=options.msaa,
                                          shadow_opacity=0 if options.no_shadow else SHADOW_OPACITY,
                                          blend_samples=options.blend_samples, shadow_proxy=options.shadow_proxy,
-                                         shadow_depth=options.shadow_depth, shadow_divisor=options.shadow_divisor)
+                                         shadow_depth=options.shadow_depth, shadow_divisor=options.shadow_divisor,
+                                         indexed=options.indexed, bone_pass=options.bone_pass,
+                                         body_lod=options.body_lod)
+        self.front_to_back = options.front_to_back
         self.scale = options.mesh_scale
         self.counts = (0, 0, 0, 0)
         self.rows = None
@@ -357,7 +360,11 @@ class MeshPath:
         np = self.np
         mask = crowd.visible(200 * self.scale)
         role = crowd.role[mask]
-        order = np.argsort(role, kind="stable")
+        if self.front_to_back:
+            # 역할 묶음 안에서 화면 앞(발밑 y가 큰 쪽)부터 그려 깊이 조기 기각을 늘린다.
+            order = np.lexsort((-crowd.position[mask][:, 1], role))
+        else:
+            order = np.argsort(role, kind="stable")
         count = len(order)
         rows = np.zeros((count, 12), dtype=np.float32)
         index = np.flatnonzero(mask)[order]
@@ -495,6 +502,8 @@ def run(options):
               "msaa": options.msaa, "motion": options.motion, "blend_samples": options.blend_samples,
               "shadow": {"proxy": options.shadow_proxy, "depth": options.shadow_depth,
                          "divisor": options.shadow_divisor, "off": options.no_shadow},
+              "body": {"indexed": options.indexed, "bone_pass": options.bone_pass, "lod": options.body_lod,
+                       "front_to_back": options.front_to_back},
               "mesh_scale": options.mesh_scale, "atlas_scale": options.atlas_scale,
               "resolution": [width, height], "fixed_dt": FIXED_DT, "warmup_frames": options.warmup,
               "measure_frames": options.frames,
@@ -510,7 +519,9 @@ def run(options):
         crowd = Crowd(options.count, width, height, lineup=options.lineup, motion=options.motion)
         if isinstance(path, MeshPath):
             g = path.geometry
-            result["mesh"] = {"source": path.source, "triangles": g.triangles, "shadow_triangles": g.shadow_triangles, "vertices": int(len(g.positions)),
+            result["mesh"] = {"source": path.source, "triangles": g.triangles, "shadow_triangles": g.shadow_triangles,
+                              "lod_triangles": g.lod_triangles, "vertices": int(len(g.positions)),
+                              "uploaded_vertices": int(path.batch.vertex_count),
                               "bones": int(path.batch.poses.shape[1]), "pose_frames": int(path.batch.poses.shape[0]),
                               "clip_info": path.batch.clip_info.tolist(),
                               "bounds_m": [g.bounds[0].tolist(), g.bounds[1].tolist()]}
@@ -650,9 +661,21 @@ SWEEP_SETS = {
         ("shadow_all", ["--path", "mesh", "--motion", "mixed", "--shadow-proxy", "--shadow-depth",
                         "--shadow-divisor", "2"]),
     ),
+    # 4차: 본체 개선안. 모두 혼합 무리·4샘플·그림자 개선 셋 다 켠 상태가 기준.
+    "body": tuple((name, ["--path", "mesh", "--motion", "mixed", "--shadow-proxy", "--shadow-depth",
+                          "--shadow-divisor", "2"] + extra) for name, extra in (
+        ("body_base", []),
+        ("body_indexed", ["--indexed"]),
+        ("body_bones", ["--bone-pass"]),
+        ("body_sort", ["--front-to-back"]),
+        ("body_lod", ["--body-lod"]),
+        ("body_all", ["--indexed", "--bone-pass", "--front-to-back"]),
+        ("body_all_lod", ["--indexed", "--bone-pass", "--front-to-back", "--body-lod"]),
+    )),
 }
 CAPTURE_VARIANTS = ("atlas", "mesh", "mesh_msaa4", "atlas_mix", "atlas_mix_x2", "mesh_mix4", "shadow_depth",
-                    "shadow_proxy", "shadow_half", "shadow_all")
+                    "shadow_proxy", "shadow_half", "shadow_all", "body_base", "body_all", "body_lod",
+                    "body_all_lod")
 
 
 def sweep(options):
@@ -701,9 +724,13 @@ def parse(argv=None):
     parser.add_argument("--shadow-depth", action="store_true", help="그림자 마스크에 깊이를 붙여 겹침을 조기 기각한다.")
     parser.add_argument("--shadow-divisor", type=int, choices=(1, 2, 4), default=1)
     parser.add_argument("--no-shadow", action="store_true", help="그림자를 그리지 않는다(바닥값 측정용).")
+    parser.add_argument("--indexed", action="store_true", help="같은 정점을 합쳐 인덱스로 그린다.")
+    parser.add_argument("--bone-pass", action="store_true", help="컴퓨트로 기체×본 행렬을 먼저 만든다.")
+    parser.add_argument("--body-lod", action="store_true", help="본체를 저폴리 대리 형상(발광 유지)으로 그린다.")
+    parser.add_argument("--front-to-back", action="store_true", help="역할 묶음 안에서 앞쪽 기체부터 그린다.")
     parser.add_argument("--json")
     parser.add_argument("--sweep", action="store_true")
-    parser.add_argument("--set", choices=("walk", "motion", "shadow"), default="motion")
+    parser.add_argument("--set", choices=tuple(SWEEP_SETS), default="motion")
     parser.add_argument("--counts", default="30,180,1000")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--output")
