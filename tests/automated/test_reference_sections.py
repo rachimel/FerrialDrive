@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 from Tools.blender_pipeline.measure_depth import parse_exclude
-from Tools.blender_pipeline.model_panels import body_rings, polar_resample, resample_contour
+from Tools.blender_pipeline.model_panels import body_rings, fit_plane, polar_resample, resample_contour
 from Tools.blender_pipeline.reference_sections import (inset_polygon, interp_window, part_sections,
                                                        slice_contour, smooth_sections)
 
@@ -110,6 +110,15 @@ class SmoothSectionsTests(unittest.TestCase):
         out = smooth_sections(secs, 1, 3)
         for a, b in zip(out[1]['points'], ring):
             self.assertAlmostEqual(a[0], b[0], places=9); self.assertAlmostEqual(a[1], b[1], places=9)
+
+
+class FitPlaneTests(unittest.TestCase):
+    def test_plane_through_tilted_points(self):
+        pts = [(x, y, .5 * x + 2) for x in (0, 1, 2) for y in (0, 1, 3)]
+        n, c = fit_plane(pts)
+        n = n / np.linalg.norm(n)
+        self.assertAlmostEqual(abs(np.dot(n, [-.5, 0, 1]) / np.linalg.norm([-.5, 0, 1])), 1, places=9)
+        self.assertAlmostEqual(c[2], .5 * c[0] + 2, places=9)
 
 
 class MeasureDepthArgsTests(unittest.TestCase):
