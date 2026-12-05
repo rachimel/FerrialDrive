@@ -96,7 +96,8 @@ ENEMY_ZERO_FIELDS = {"melee_windup_seconds", "cue_lead_seconds", "strike_seconds
 ENEMY_ROLE_FIELDS = {
     "assault": {"slot_radius_m": float, "max_turn_degrees": float, "inward_step_m": float},
     "guardian": {"radius_m": float, "ranged_damage_multiplier": float},
-    "buffer": {"radius_m": float, "speed_multiplier": float, "windup_multiplier": float, "recovery_multiplier": float},
+    "buffer": {"radius_m": float, "speed_multiplier": float, "windup_multiplier": float, "recovery_multiplier": float,
+               "min_player_distance_m": float},
     "support": {"refresh_seconds": float, "flock_radius_m": float, "rear_offset_m": float,
                 "min_player_distance_m": float},
 }

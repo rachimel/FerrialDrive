@@ -28,6 +28,8 @@ FLOW_CELL_M = 8.
 # 지원 역할이 목표 지점에 도착했다고 보는 반경. 도착 뒤 제자리 떨림을 막는다.
 GOAL_ARRIVE_M = .75
 GOAL_SUPPORT, GOAL_SURROUND = 1, 2
+# 목표 이동이 막혔을 때 비켜 가는 방향(진행 방향에서 70°).
+DETOUR_COS, DETOUR_SIN = 0.3420201433256687, 0.9396926207859084
 # 분리 격자 셀 수의 상한. 셀은 교전 구역 전체를 덮으므로 구역이 넓고 적이 적으면 셀이 적 수에 비해 많아진다.
 # 셀 하나는 8바이트라 기본 상한 65536칸은 512KiB이고, 한 갱신마다 전체를 비우므로 이 비용을 작게 묶는다.
 # 적이 많으면 적 수에 비례해 늘려 셀당 적 수가 1 아래로 유지되게 한다.
@@ -332,6 +334,15 @@ def _make_step(move):
                     inverse = 1 / distance
                     body.fx, body.fy = gx * inverse, gy * inverse
                     dx, dy, moved = move(bodies, spatial_data, i, gx * inverse * step, gy * inverse * step, bounds)
+                    if moved < .5 * step:
+                        # 아군에 막히면 남은 거리를 옆으로 꺾어 비켜 간다. 꺾는 쪽은 적마다 고정한다.
+                        side = 1. if i & 1 else -1.
+                        ux, uy = gx * inverse, gy * inverse
+                        rx = ux * DETOUR_COS - uy * DETOUR_SIN * side
+                        ry = ux * DETOUR_SIN * side + uy * DETOUR_COS
+                        rest = step - moved
+                        sx, sy, slid = move(bodies, spatial_data, i, rx * rest, ry * rest, bounds)
+                        dx, dy, moved = dx + sx, dy + sy, moved + slid
                     if moved:
                         body.walk += moved
                         body.walk_x += dx

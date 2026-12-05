@@ -43,6 +43,8 @@ class BufferSettings:
     # 근접 예고 신호 이전의 준비 구간과 원거리 준비 시간에 곱한다. 신호 구간(카운터 타이밍)은 줄이지 않는다.
     windup_multiplier: float = .75
     recovery_multiplier: float = .75
+    # 버퍼만 플레이어에게 더 가까이 붙어 포위한 돌격까지 강화가 닿게 한다. 가디언은 support 값을 쓴다.
+    min_player_distance_m: float = 12.
 
 
 @dataclass(frozen=True)
@@ -160,11 +162,15 @@ class EnemyRoles:
         modes[assault & alive] = GOAL_SURROUND
         bodies["goal_mode"][:] = modes
         player = (player_m.x, player_m.y)
-        rows = np.flatnonzero(support & alive)
-        if len(rows):
-            goals = support_goals(xy, rows, alive & ~support, player, self.settings.support)
-            bodies["goal_x"][rows] = goals[:, 0]
-            bodies["goal_y"][rows] = goals[:, 1]
+        # 가디언은 주변 아군 전체, 버퍼는 거리와 상관없이 돌격 무리를 따라간다(포위한 돌격에 강화를 닿게 한다).
+        followed = {"guardian": (alive & ~support, self.settings.support.min_player_distance_m, None),
+                    "buffer": (alive & assault, self.settings.buffer.min_player_distance_m, np.inf)}
+        for role, (allies, minimum, flock) in followed.items():
+            rows = np.flatnonzero(alive & (roles == ROLES.index(role)))
+            if len(rows):
+                goals = support_goals(xy, rows, allies, player, self.settings.support, minimum, flock)
+                bodies["goal_x"][rows] = goals[:, 0]
+                bodies["goal_y"][rows] = goals[:, 1]
         rows = np.flatnonzero(assault & alive)
         if len(rows):
             goals = surround_goals(xy[rows], player, self.settings.assault)
@@ -185,16 +191,19 @@ def _within(xy, centers, radius):
     return inside
 
 
-def support_goals(xy, rows, allies, player_xy, settings):
+def support_goals(xy, rows, allies, player_xy, settings, min_player_distance_m=None, flock_radius_m=None):
     """지원 역할 행마다 따라갈 목표 지점(m)을 반환한다.
 
     주변 아군이 있으면 그 무게중심에서 플레이어 반대쪽으로 rear_offset_m 뒤를 목표로 한다.
-    없으면 제자리에서 플레이어와의 최소 거리만 유지한다. 목표는 항상 플레이어에게서 min_player_distance_m 이상 떨어진다.
+    없으면 제자리에서 플레이어와의 최소 거리만 유지한다. 목표는 항상 플레이어에게서 최소 거리 이상 떨어진다.
+    최소 거리는 min_player_distance_m을 주면 그 값, 아니면 settings 값이다.
     """
+    minimum = settings.min_player_distance_m if min_player_distance_m is None else min_player_distance_m
+    flock = settings.flock_radius_m if flock_radius_m is None else flock_radius_m
     player = np.asarray(player_xy, dtype=float)
     ally_xy = xy[allies]
     goals = np.empty((len(rows), 2))
-    limit = settings.flock_radius_m ** 2
+    limit = flock * flock
     for index, row in enumerate(rows.tolist()):
         own = xy[row]
         if len(ally_xy):
@@ -206,15 +215,16 @@ def support_goals(xy, rows, allies, player_xy, settings):
             center = near.mean(axis=0)
             away = center - player
             length = float(np.hypot(*away))
-            away = away / length if length > 1e-9 else _away(own, player)
+            # 아군이 플레이어를 둘러싸 무게중심이 플레이어 가까이 오면 지금 서 있는 쪽을 유지한다.
+            away = away / length if length > minimum else _away(own, player)
             goal = center + away * settings.rear_offset_m
         else:
             goal = own.copy()
         reach = goal - player
         length = float(np.hypot(*reach))
-        if length < settings.min_player_distance_m:
+        if length < minimum:
             direction = reach / length if length > 1e-9 else _away(own, player)
-            goal = player + direction * settings.min_player_distance_m
+            goal = player + direction * minimum
         goals[index] = goal
     return goals
 

@@ -66,9 +66,11 @@ class EnemyRoleRuleTest(unittest.TestCase):
         for _ in range(600):
             for hit in world.advance(1 / 60, PLAYER, PLAYER):
                 self.assertNotIn(hit[0][0], "GB")
-        limit = world.roles.settings.support.min_player_distance_m
+        settings = world.roles.settings
+        limits = {"G": settings.support.min_player_distance_m, "B": settings.buffer.min_player_distance_m}
         for key, enemy in world.enemies.items():
             if key[0] in "GB":
+                limit = limits[key[0]]
                 self.assertEqual(enemy.phase, "move")
                 distance = ((enemy.position_m.x - PLAYER[0]) ** 2 + (enemy.position_m.y - PLAYER[1]) ** 2) ** .5
                 # 포위한 돌격의 간격 밀어내기로 최소 거리보다 조금 안쪽까지 밀릴 수 있다.

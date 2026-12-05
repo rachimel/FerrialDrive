@@ -119,6 +119,7 @@ enemy_role.buffer.radius_m,15,버퍼 강화 반경(m)
 enemy_role.buffer.speed_multiplier,1.3,강화된 아군 이동 속도 배율
 enemy_role.buffer.windup_multiplier,0.75,강화된 아군 준비 시간 배율(근접 신호 구간 제외)
 enemy_role.buffer.recovery_multiplier,0.75,강화된 아군 회복 시간 배율
+enemy_role.buffer.min_player_distance_m,12,버퍼가 플레이어와 유지하는 최소 거리(m) · 포위한 돌격까지 강화가 닿게 가디언보다 가깝게
 enemy_role.support.refresh_seconds,0.25,막·강화 소속과 지원 위치를 다시 계산하는 주기(초)
 enemy_role.support.flock_radius_m,45,가디언·버퍼가 따라갈 아군을 찾는 반경(m)
 enemy_role.support.rear_offset_m,10,아군 무게중심에서 플레이어 반대쪽으로 물러서는 거리(m)
