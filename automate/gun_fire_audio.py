@@ -1,4 +1,4 @@
-"""실총 녹음에서 기관단총 연사 끝발 변주와 샷건 발사음을 만든다.
+"""실총 녹음에서 기관단총 연사 끝발 변주와 샷건 발사음, Overdrive 에너지 폭발음을 만든다.
 
 기관단총은 저음·중저음 EQ 뒤 순간 피크를 누르고, 샷건은 세 녹음을 겹쳐 피크를 눌러
 몸통을 올린다. 타격·몸통·노리쇠·탄피·울림 층은 한 파일로 굽지 않고
@@ -281,6 +281,27 @@ def build_ricochets(audio, settings, corner_hz):
     return pieces
 
 
+def build_blast_layer(audio, settings, corner_hz, peak):
+    """Overdrive 에너지 폭발의 층 하나를 만든다. 원본 구간을 직접 지정하고 delay_seconds는 파일 앞 무음이다."""
+    ratio = settings.get("pitch_ratio", 1)
+    start = settings["start_seconds"]
+    piece = highpass(audio[int(start * RATE):int((start + settings["seconds"] * ratio) * RATE)],
+                     settings.get("highpass_hz", corner_hz))
+    if ratio != 1:
+        piece = resample(piece, ratio)
+    if "lowpass_hz" in settings:
+        piece = lowpass(piece, settings["lowpass_hz"], 2)
+    piece = fade_out(piece, settings["fade_seconds"])
+    count = int(settings.get("fadein_seconds", .002) * RATE)
+    piece[:count] *= np.linspace(0, 1, count)[:, None] ** 2
+    piece = piece / np.abs(piece).max()
+    if "limiter_drive_db" in settings:
+        piece = limit(piece, settings["limiter_drive_db"], .08, 1.0)
+        piece = fade_out(piece, settings["fade_seconds"] * .6)
+    silence = np.zeros((int(settings.get("delay_seconds", 0) * RATE), 2))
+    return np.concatenate([silence, piece * peak / np.abs(piece).max()])
+
+
 def check_license(sources_root, relative):
     group = sources_root / Path(relative).parts[0]
     record = json.loads((group / "source.json").read_text(encoding="utf-8"))
@@ -344,10 +365,19 @@ def build(recipe, sources_root, output):
         # 층을 모두 합친 뒤의 크기를 맞추는 사건 전체 배율이다.
         for layer in events.get(event, []):
             layer["volume"] = round(layer["volume"] * settings.get("master_gain", 1), 4)
+    blast = recipe["energy_blast"]
+    events["gun_explosion"] = []
+    for row in blast["layers"]:
+        check_license(sources_root, row["source"])
+        name = f"energy_blast_{row['name']}.wav"
+        write_wav(output / name, build_blast_layer(load(sources_root / row["source"]), row,
+                                                   recipe["highpass_hz"], recipe["peak"]))
+        events["gun_explosion"].append({"files": [name], "volume": row["volume"],
+                                        "rate_jitter": blast["rate_jitter"]})
     return events
 
 
-def connect(bank_path, output, events):
+def connect(bank_path, output, events, settings):
     """bank를 history/에 백업한 뒤 발사 사건과 파일 별칭만 바꾼다."""
     bank = json.loads(bank_path.read_text(encoding="utf-8"))
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -355,7 +385,8 @@ def connect(bank_path, output, events):
     backup.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(bank_path, backup)
     for event, layers in events.items():
-        bank["events"][event] = {"cooldown_seconds": 0, "layers": layers}
+        # 재생 간격·덕킹처럼 사건 전체에 거는 값은 settings에서 가져온다.
+        bank["events"][event] = {"cooldown_seconds": 0, **settings.get(event, {}), "layers": layers}
         for name in (name for layer in layers for name in layer["files"]):
             relative = os.path.relpath((output / name).resolve(), bank_path.parent.resolve())
             bank.setdefault("files", {})[name] = Path(relative).as_posix()
@@ -376,7 +407,7 @@ def main():
     count = sum(len(layer["files"]) for layers in events.values() for layer in layers)
     print(f"발사음 {count}개: {output}")
     if args.connect:
-        print(f"bank 연결, 백업: {connect(BANK, output, events)}")
+        print(f"bank 연결, 백업: {connect(BANK, output, events, {'gun_explosion': recipe['energy_blast']['bank']})}")
 
 
 if __name__ == "__main__":

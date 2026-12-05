@@ -34,11 +34,11 @@
 
 ## Overdrive 국소 폭발음
 
-`data/source/audio/sources/smg/energy_explosion(GEN_3).mp3`의 앞 0.05초를 제외한 WAV를 `gun_explosion`으로 재생한다. 원본은 보존하며 기존 import의 peak 0.58 정규화·앞 3ms/끝 15ms 페이드를 적용한다. 출력은 약 1.938초다. 실제 탄환의 폭발 속성에 따라 폭발 VFX 생성 직후 재생하므로 Overdrive 종료 뒤 도착한 탄환도 소리를 낸다. 폭발하는 명중은 기본 피탄음·금속음을 겹치지 않고 폭발음만 사용한다. 발사음과 일반 탄환의 명중음은 유지한다. 일반 탄환·빗나감·빈 탄창에는 폭발음이 없다. 소리는 최소 0.06초 간격, 사건 음량 0.4를 사용한다.
+`gun_explosion`은 실녹음 층 8개의 에너지 폭발이다. 0.07초 흡입음과 전기 지직 뒤에 샷건 파열·포탄 몸통·전기 충격·붐·저음 타격·유리 파편이 터진다. 몸통은 150Hz~2kHz에 둔다. 원본 구간·음량·재생 설정은 `gun_fire_processing.json`의 `energy_blast`에 있다. 원본은 Sonniss GDC 2026(로컬 전용)과 CC0 녹음이다.
 
-준비: `python automate/run.py sound-import --source "data/source/audio/sources/smg/energy_explosion(GEN_3).mp3" --kind gun_explosion --start-seconds 0.05 --event-volume 0.4`. 원본 해시·구간·가공 방식은 로컬 `data/runtime/audio/user_audio/gun_explosion_source.json`에 저장한다. `gun_explosion.follow_rate_multiplier=false`로 Overdrive의 전역 피치 배율을 제외해 원래 피치·속도로 재생한다. 앞부분 자르기·정규화·페이드는 적용된 준비 음원이며 무가공 원본 직접 재생과 구분한다.
+실제 탄환의 폭발 속성에 따라 폭발 VFX 생성 직후 재생하므로 Overdrive 종료 뒤 도착한 탄환도 소리를 낸다. 처치 연출의 `explode`도 같은 사건을 쓴다. 폭발하는 명중은 기본 피탄음·금속음을 겹치지 않는다. 최소 간격은 0.23초이고 터지는 동안 총 발사·꼬리·명중·도탄음을 0.4배로 낮춘다. `follow_rate_multiplier=false`로 Overdrive 전역 피치 배율을 제외한다.
 
-혼합 확인: `python automate/run.py sound-preview --only gun-explosion --channels 48 --output output/audio/energy_explosion_review/explosion_only`. 단발 폭발음과 초당 30발 발사+폭발 WAV/보고서를 기록한다. 전역 Overdrive Pitch 배율은 켜되 폭발음에는 적용하지 않는다. 녹음은 실제 장치 청취·최종 사용자 음색 승인을 대신하지 않는다.
+준비: `python automate/run.py gun-fire-audio --connect`. 발사음과 함께 만들고 로컬 bank를 백업한 뒤 연결한다. 종전의 `sound-import --kind gun_explosion` 단일 음원 연결은 이 사건을 덮어쓴다.
 
 ## 피탄음 묶음 구간 추출
 

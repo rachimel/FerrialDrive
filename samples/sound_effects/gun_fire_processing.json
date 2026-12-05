@@ -238,5 +238,112 @@
   ],
   "fade_seconds": 0.08,
   "delay_seconds": 0.06
+ },
+ "energy_blast": {
+  "bank": {
+   "cooldown_seconds": 0.23,
+   "follow_rate_multiplier": false,
+   "duck": {
+    "events": [
+     "gun_fire",
+     "gun_fire_tail",
+     "gun_hit",
+     "gun_hit_metal",
+     "gun_ricochet"
+    ],
+    "gain": 0.4,
+    "attack_seconds": 0.005,
+    "hold_seconds": 0.1,
+    "release_seconds": 0.12
+   }
+  },
+  "rate_jitter": 0.04,
+  "layers": [
+   {
+    "name": "pop",
+    "source": "free_firearm_library/Prepared SFX/Nova/O_21P.wav",
+    "start_seconds": 0.43114583333333334,
+    "seconds": 0.14,
+    "fade_seconds": 0.09,
+    "highpass_hz": 160,
+    "limiter_drive_db": 9,
+    "delay_seconds": 0.07,
+    "volume": 0.45
+   },
+   {
+    "name": "mid",
+    "source": "red_library_explosions/R30-12-Large Gun Shells Fly By and Explode.wav",
+    "start_seconds": 12.22,
+    "seconds": 0.42,
+    "fade_seconds": 0.28,
+    "highpass_hz": 130,
+    "limiter_drive_db": 14,
+    "delay_seconds": 0.07,
+    "volume": 0.7
+   },
+   {
+    "name": "elec",
+    "source": "sonniss_gdc2026/libraries/Epic Stock Media - Elemental Mutation Whooshes and Impacts/ELECMisc_Impact Electric Tonal Deep Movement Motion Hiss Glitch 01_ESM_EMWI.wav",
+    "start_seconds": 0.0315625,
+    "seconds": 0.4,
+    "fade_seconds": 0.28,
+    "highpass_hz": 150,
+    "limiter_drive_db": 12,
+    "delay_seconds": 0.07,
+    "volume": 0.3
+   },
+   {
+    "name": "boom",
+    "source": "sonniss_gdc2026/libraries/Federico Soler - Effective Trailer Booms Vol. 2/EffectiveTrailer_Booms_Vol2_075.wav",
+    "start_seconds": 0.26385416666666667,
+    "seconds": 0.45,
+    "fade_seconds": 0.3,
+    "limiter_drive_db": 8,
+    "delay_seconds": 0.07,
+    "volume": 0.25
+   },
+   {
+    "name": "low",
+    "source": "sonniss_gdc2026/libraries/344 Audio - Cinematic Fight Vol. 1/FGHTImpt_4 x Punch, Body 02_344 Audio_Cinematic Fight Vol 1.wav",
+    "start_seconds": 1.1651666666666667,
+    "seconds": 0.2,
+    "fade_seconds": 0.13,
+    "pitch_ratio": 0.6,
+    "lowpass_hz": 170,
+    "delay_seconds": 0.07,
+    "volume": 0.18
+   },
+   {
+    "name": "zap",
+    "source": "sonniss_gdc2026/libraries/Epic Stock Media - Elemental Mutation Whooshes and Impacts/ELECMisc_Impact Electric Tonal Deep Movement Motion Hiss Glitch 01_ESM_EMWI.wav",
+    "start_seconds": 0.13,
+    "seconds": 0.14,
+    "fade_seconds": 0.1,
+    "highpass_hz": 1800,
+    "limiter_drive_db": 10,
+    "volume": 0.14
+   },
+   {
+    "name": "shards",
+    "source": "sonniss_gdc2026/libraries/Epic Stock Media - Elemental Mutation Whooshes and Impacts/GLASMvmt_Whoosh Glass Crystal Fragments Sharp Shards Dry 05_ESM_EMWI.wav",
+    "start_seconds": 1.45,
+    "seconds": 0.2,
+    "fade_seconds": 0.15,
+    "highpass_hz": 1500,
+    "limiter_drive_db": 8,
+    "delay_seconds": 0.1,
+    "volume": 0.1
+   },
+   {
+    "name": "suck",
+    "source": "charge_cannon/440147_3667999-hq.mp3",
+    "start_seconds": 1.07,
+    "seconds": 0.09,
+    "fade_seconds": 0.004,
+    "highpass_hz": 300,
+    "fadein_seconds": 0.08,
+    "volume": 0.2
+   }
+  ]
  }
 }
