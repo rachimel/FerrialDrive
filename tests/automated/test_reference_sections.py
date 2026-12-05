@@ -1,0 +1,124 @@
+"""측정 단면 추출(reference_sections)과 윤곽 재표본·깊이 측정 인자 해석을 검사한다. numpy가 필요하다."""
+import math
+import unittest
+
+import numpy as np
+
+from Tools.blender_pipeline.measure_depth import parse_exclude
+from Tools.blender_pipeline.model_panels import body_rings, polar_resample, resample_contour
+from Tools.blender_pipeline.reference_sections import (inset_polygon, interp_window, part_sections,
+                                                       slice_contour, smooth_sections)
+
+
+def area(poly):
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1])) / 2
+
+
+class ResampleContourTests(unittest.TestCase):
+    def test_starts_on_plus_x_and_is_counter_clockwise(self):
+        square = [(1, 1), (1, -1), (-1, -1), (-1, 1)]  # 시계 방향 입력
+        ring = resample_contour(square, 8)
+        self.assertEqual(len(ring), 8)
+        self.assertAlmostEqual(ring[0][0], 1); self.assertAlmostEqual(ring[0][1], 0)
+        self.assertGreater(area(ring), 0)
+        self.assertGreater(ring[1][1], ring[0][1])  # +x에서 +y 쪽으로 진행
+
+    def test_body_rings_accept_measured_points(self):
+        rings = body_rings([{'z': 0, 'points': [(1, 1), (-1, 1), (-1, -1), (1, -1)]},
+                            {'z': 1, 'x': [-1, 1], 'y': [-1, 1]}], points=16)
+        self.assertEqual([len(r) for r in rings], [16, 16])
+        self.assertEqual(rings[0][0][2], 0)
+
+
+class SliceContourTests(unittest.TestCase):
+    ys = np.round(np.arange(0, 1.01, .1), 3)
+
+    def test_contour_from_front_and_back_rows(self):
+        front = np.where((self.ys >= .2) & (self.ys <= .6), .3, np.nan)
+        back = np.where((self.ys >= .2) & (self.ys <= .6), -.2, np.nan)
+        poly = slice_contour(front, back, self.ys, (0, 1))
+        self.assertEqual(len(poly), 10)
+        self.assertEqual(poly[0], (.3, .2)); self.assertEqual(poly[-1], (-.2, .2))
+        self.assertAlmostEqual(abs(area(poly)), .5 * .4)
+
+    def test_window_and_missing_rows(self):
+        front = np.full_like(self.ys, .3); back = np.full_like(self.ys, -.2)
+        poly = slice_contour(front, back, self.ys, (.45, .75))
+        self.assertAlmostEqual(min(p[1] for p in poly), .5); self.assertAlmostEqual(max(p[1] for p in poly), .7)
+        self.assertIsNone(slice_contour(np.full_like(self.ys, np.nan), back, self.ys, (0, 1)))
+
+    def test_inset_shrinks_counter_clockwise_polygon(self):
+        sq = [(1, -1), (1, 1), (-1, 1), (-1, -1)]
+        small = inset_polygon(sq, .1)
+        self.assertLess(area(small), area(sq))
+        self.assertAlmostEqual(small[0][0], .9); self.assertAlmostEqual(small[0][1], -.9)
+
+    def test_window_interpolation_and_part_sections(self):
+        self.assertEqual(interp_window([[0, 0, 1], [2, 1, 3]], 1), (.5, 2.0))
+        zs = np.round(np.arange(0, 1.01, .02), 3)
+        ys = np.round(np.arange(-1, 1.01, .02), 3)
+        front = np.tile(np.where(np.abs(ys) <= .5, .4, np.nan), (len(zs), 1))
+        back = np.tile(np.where(np.abs(ys) <= .5, -.4, np.nan), (len(zs), 1))
+        data = {'zs': zs, 'ys': ys, 'front': front, 'back': back}
+        out = part_sections(data, {'name': 'Box', 'z': [.2, .4], 'dz': .1, 'y': [[0, -1, 1]], 'inset': .05, 'points': 16})
+        self.assertEqual([s['z'] for s in out], [.2, .3, .4])
+        xs = [p[0] for p in out[0]['points']]
+        self.assertAlmostEqual(max(xs), .35, places=3)
+        with self.assertRaises(ValueError):
+            part_sections(data, {'name': 'Empty', 'z': [.2, .2], 'y': [[0, .8, 1]]})
+
+
+class PolarResampleTests(unittest.TestCase):
+    def test_square_directions(self):
+        ring = polar_resample([(1, 1), (-1, 1), (-1, -1), (1, -1)], 8)
+        self.assertAlmostEqual(ring[0][0], 1); self.assertAlmostEqual(ring[0][1], 0)
+        self.assertAlmostEqual(ring[2][0], 0); self.assertAlmostEqual(ring[2][1], 1)
+        self.assertAlmostEqual(ring[1][0], 1); self.assertAlmostEqual(ring[1][1], 1)
+
+    def test_l_shape_falls_back_to_hull(self):
+        # 얇은 L자는 무게중심이 윤곽 밖이다 → 볼록 껍질 위 점으로 재표본
+        l_shape = [(0, 0), (3, 0), (3, .2), (.2, .2), (.2, 3), (0, 3)]
+        ring = polar_resample(l_shape, 16)
+        self.assertEqual(len(ring), 16)
+        for x, y in ring:  # 껍질: x>=0, y>=0, x+y<=3.2 (꼭짓점 (3,.2)-(.2,3) 변 위 포함)
+            self.assertGreaterEqual(x, -1e-9); self.assertGreaterEqual(y, -1e-9)
+            self.assertLessEqual(x + y, 3.2 + 1e-9)
+
+    def test_measured_rings_are_kept_when_count_matches(self):
+        pts = polar_resample([(1, 1), (-1, 1), (-1, -1), (1, -1)], 8)
+        ring = body_rings([{'z': 0, 'points': pts}, {'z': 1, 'points': pts}], points=8)[0]
+        self.assertEqual([(round(x, 9), round(y, 9)) for x, y, _ in ring], [(round(x, 9), round(y, 9)) for x, y in pts])
+
+
+class SmoothSectionsTests(unittest.TestCase):
+    def test_smoothing_removes_single_spike_and_keeps_circle(self):
+        n = 16
+        circle = [(math.cos(2 * math.pi * i / n), math.sin(2 * math.pi * i / n)) for i in range(n)]
+        spiky = [list(p) for p in circle]
+        spiky[4] = [p * 1.6 for p in spiky[4]]
+        secs = [{'z': z, 'points': circle} for z in (0, .1)] + [{'z': .2, 'points': spiky}] + [{'z': z, 'points': circle} for z in (.3, .4)]
+        out = smooth_sections(secs, 3, 3)
+        r_spike = math.hypot(*out[2]['points'][4])
+        self.assertLess(r_spike, 1.2)                       # 튀는 점이 줄어든다
+        self.assertAlmostEqual(math.hypot(*out[0]['points'][10]), 1, places=6)  # 영향 없는 곳은 그대로
+        self.assertEqual([s['z'] for s in out], [0, .1, .2, .3, .4])
+
+    def test_smoothing_keeps_asymmetric_shape_without_noise(self):
+        poly = [(.6, -.3), (.6, .5), (-.4, .5), (-.4, -.3), (.1, -.5)]
+        ring = polar_resample(poly, 24)
+        secs = [{'z': z, 'points': ring} for z in (0, .1, .2)]
+        out = smooth_sections(secs, 1, 3)
+        for a, b in zip(out[1]['points'], ring):
+            self.assertAlmostEqual(a[0], b[0], places=9); self.assertAlmostEqual(a[1], b[1], places=9)
+
+
+class MeasureDepthArgsTests(unittest.TestCase):
+    def test_exclude_rules(self):
+        self.assertEqual(parse_exclude('y>0.2,z>6.85,x<-0.6'), [(1, '>', .2), (2, '>', 6.85), (0, '<', -.6)])
+        self.assertEqual(parse_exclude(''), [])
+        with self.assertRaises(ValueError):
+            parse_exclude('w>1')
+
+
+if __name__ == '__main__':
+    unittest.main()
