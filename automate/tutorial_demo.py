@@ -3,7 +3,7 @@
     python automate/run.py tutorial-demo            # 모든 영상
     python automate/run.py tutorial-demo dash boost # 지정한 영상
 
-결과는 `data/tutorial_demos/<이름>.jpg`(프레임 격자)와 `<이름>.json`(프레임 크기·속도·눌린 동작)이다.
+결과는 `data/runtime/tutorial_demos/<이름>.jpg`(프레임 격자)와 `<이름>.json`(프레임 크기·속도·눌린 동작)이다.
 녹화 중에는 창이 열린다. 기체·효과 외형이 바뀌면 다시 녹화한다. 영상에는 AI 생성 모델이 찍히므로 Git에 넣지 않는다.
 """
 
@@ -18,7 +18,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / "data/tutorial_demos"
+OUTPUT = ROOT / "data/runtime/tutorial_demos"
 # 갱신 간격(초), 저장 간격(갱신 수), 화면 가운데에서 자르는 크기, 저장 크기, 격자 열 수
 STEP_SECONDS, KEEP_EVERY = 1 / 30, 1
 CROP_SIZE, FRAME_SIZE, COLUMNS = (960, 540), (640, 360), 8

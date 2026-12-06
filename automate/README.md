@@ -118,4 +118,4 @@ python automate/run.py mcp -- --help
 
 ## 튜토리얼 조작 데모 녹화
 
-`python automate/run.py tutorial-demo [dash boost fire]`는 본편 맵 훈련을 `native_gl` 창으로 열어 사전 지정 입력을 녹화하고 `data/tutorial_demos/`에 저장한다. 로컬 게임 에셋이 필요하며 결과는 Git에 넣지 않는다. [수업 표시 규칙](../docs/unit-tests/tutorial_map.md)
+`python automate/run.py tutorial-demo [dash boost fire]`는 본편 맵 훈련을 `native_gl` 창으로 열어 사전 지정 입력을 녹화하고 `data/runtime/tutorial_demos/`에 저장한다. 로컬 게임 에셋이 필요하며 결과는 Git에 넣지 않는다. [수업 표시 규칙](../docs/unit-tests/tutorial_map.md)

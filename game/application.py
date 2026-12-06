@@ -45,7 +45,7 @@ from .ui_theme import adv_colors, apply_hud_theme
 GAME_DIRECTORY = Path(__file__).resolve().parent
 TUTORIAL_MAP = GAME_DIRECTORY / "tutorial_map.json"
 # 조작 데모 영상(`automate/tutorial_demo.py`가 만든다). 없으면 팝업은 설명과 키만 보인다.
-TUTORIAL_DEMO_DIRECTORY = GAME_DIRECTORY.parent / "data/tutorial_demos"
+TUTORIAL_DEMO_DIRECTORY = GAME_DIRECTORY.parent / "data/runtime/tutorial_demos"
 LESSON_TEXT = {"ko": ("확인", "H  크게 보기", "카드의 동작을 모두 해내면 완료됩니다"),
                "en": ("OK", "H  Enlarge", "Perform every action on the card to finish")}
 # 교전 위 ADV 창의 읽음 기록이 실제 씬과 섞이지 않게 쓰는 씬 이름

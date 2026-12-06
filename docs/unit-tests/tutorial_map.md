@@ -181,7 +181,7 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 - 영상 녹화는 드론 공격·Break·STANDBY 상태를 녹화기가 만든다(가드·카운터는 드론의 타격 예고 시간에서 시점을 읽고, Assault는 드론을 Break로 만들고 시작하며, Overdrive는 `observe_charge`로 STANDBY를 띄운다). 사전 지정 입력의 전제이며 실제 플레이의 판정 경로와는 별개다.
 - `require_practice`가 있는 코스 목표는 그 동작을 해내기 전에는 마지막 지점을 인정하지 않고 목표 패널 아래에 안내를 띄운다. 록온 사격은 실습을 요구하지 않으며 표적을 없애면 끝난다. 록온 칸은 록온 키 입력, 사격 칸은 발사로 채운다.
 - 키캡은 `ferrial_drive/combat/key_bindings.py`의 배정표에서 읽고 이동·대시·부스트·록온 등의 입력 처리도 같은 표를 쓴다. 키 설정 화면은 없고 HUD의 `E`·`SPACE` 글자는 표를 읽지 않는다.
-- 영상은 `python automate/run.py tutorial-demo`가 본편에서 사전 지정 입력으로 녹화해 `data/tutorial_demos/`에 둔다(Git 제외, 영상마다 640×360·30fps 프레임 격자 한 장). 목표의 영상만 첫 팝업 때 올리고 다음 목표나 훈련 종료 때 내린다. 파일이 없으면 설명과 키만 보인다. 기체·효과 외형이 바뀌면 다시 녹화한다. 영상 속 조작은 기본 배치이며 배정을 바꾸면 키캡 표시만 바뀐다.
+- 영상은 `python automate/run.py tutorial-demo`가 본편에서 사전 지정 입력으로 녹화해 `data/runtime/tutorial_demos/`에 둔다(Git 제외, 영상마다 640×360·30fps 프레임 격자 한 장). 목표의 영상만 첫 팝업 때 올리고 다음 목표나 훈련 종료 때 내린다. 파일이 없으면 설명과 키만 보인다. 기체·효과 외형이 바뀌면 다시 녹화한다. 영상 속 조작은 기본 배치이며 배정을 바꾸면 키캡 표시만 바뀐다.
 - 구현은 `level/training_lessons.py`(순서·상태), `ui/lesson_popup.py`(표시), `automate/tutorial_demo.py`(녹화)다.
 
 ## 종합 평가 (SCENE 05)
