@@ -238,6 +238,7 @@ class EncounterApplication(MovementApplication):
         self.encounter_view.force_crowd_layers = rendering.get("enemy_type_layers", False)
         self.encounter_view.compute_crowd_frame = rendering.get("crowd_compute", False)
         self.encounter_view.humanoid_mesh = self._load_humanoid_mesh(self.game_settings)
+        self.encounter_view.small_mesh = self._load_small_mesh()
         self._install_enemy_sprites(self._load_enemy_sprites(self.game_settings))
         with self.timings.scope("loading.enemies.batch_programs"):
             self.encounter_view.prepare_batch_programs(self.encounter_view.sprites)
@@ -267,12 +268,35 @@ class EncounterApplication(MovementApplication):
         mesh.use_instances = self.encounter.settings.get("rendering", {}).get("humanoid_mesh_instanced", False)
         return mesh
 
+    def _load_small_mesh(self):
+        """`rendering.small_runtime_mesh`가 있고 직접 OpenGL·데이터가 있으면 소형 적을 3D 메시로 그린다.
+
+        설정이나 로컬 데이터(블록아웃 형상)가 없으면 None을 돌려 기존 소형 아틀라스를 쓴다.
+        """
+        config = self.encounter.settings.get("rendering", {}).get("small_runtime_mesh")
+        profiles = self.encounter.settings["profiles"].values()
+        if (self.demo or not config or not getattr(self.pico, "fdrive_native_gl", None)
+                or not any(profile.get("kind") == "small" for profile in profiles)):
+            return None
+        base = self.encounter_path.parent
+        if not (base / config["blockout"]).is_file():
+            return None
+        from .small_mesh_view import SmallMeshView
+
+        with self.timings.scope("loading.enemies.small_mesh"):
+            return SmallMeshView(self.pico, config, base, self.mesh_data.path("lighting.json"))
+
+    def _mesh_kinds(self):
+        view = self.encounter_view
+        return ({"humanoid"} if view.humanoid_mesh is not None else set()) | (
+            {"small"} if getattr(view, "small_mesh", None) is not None else set())
+
     def _load_enemy_sprites(self, settings):
         if self.demo:
             return {}
         rendering = self.encounter.settings.get("rendering", {})
         folder = self.encounter_path.parent
-        exclude = {"humanoid"} if self.encounter_view.humanoid_mesh is not None else set()
+        exclude = self._mesh_kinds()
         if not (self.encounter.settings["profiles"].keys() - exclude):
             return {}
         sprites = self._enemy_parts(settings, exclude)
@@ -350,6 +374,10 @@ class EncounterApplication(MovementApplication):
         if mesh is not None:
             self.enemy_sprite_bounds["humanoid"] = mesh.bounds
             self.encounter.sprite_death_seconds["humanoid"] = mesh.death_seconds
+        small = getattr(self.encounter_view, "small_mesh", None)
+        if small is not None:
+            self.enemy_sprite_bounds["small"] = small.bounds
+            self.encounter.sprite_death_seconds["small"] = small.death_seconds
 
     @contextmanager
     def _enemy_assets_reloader(self, settings, quality_changed):

@@ -24,6 +24,8 @@ MIN_ARRAY_CULL_ENEMIES = 64
 BODY_RUN_WINDOW = 16
 CROWD_ATLAS = "crowd_atlas"
 HUMANOID_MESH = "humanoid_mesh"
+# 소형 적 3D 인스턴스 메시(SmallMeshView)로 그리는 행. 아틀라스·스프라이트 경로를 거치지 않는다.
+SMALL_MESH = "small_mesh"
 ENEMY_LAYER_ORDER = {kind: index for index, kind in enumerate(ENEMY_KINDS)}
 
 
@@ -55,6 +57,7 @@ class EncounterView:
         self.melee_strokes = []
         self.sprites = {}
         self.humanoid_mesh = None
+        self.small_mesh = None
         # 적 ID → 바닥에서 띄워 그릴 높이(확대 1 기준 화면 픽셀). 낙하 등장 연출이 채운다. 그림자는 바닥에 남는다.
         # 개별 그리기 경로에서만 적용한다(대량 배열 경로는 적이 많은 교전용이라 쓰지 않는다).
         self.lift_pixels = {}
@@ -193,6 +196,9 @@ class EncounterView:
             if self.humanoid_mesh is not None:
                 self.humanoid_mesh.close()
                 self.humanoid_mesh = None
+            if self.small_mesh is not None:
+                self.small_mesh.close()
+                self.small_mesh = None
             if self.crowd_atlas is not None:
                 self.crowd_atlas.close()
                 self.crowd_atlas = None
@@ -222,6 +228,10 @@ class EncounterView:
         mesh = self.humanoid_mesh
         if mesh is not None:
             mesh.begin_frame(encounter.elapsed_seconds + encounter.reaction_elapsed_seconds)
+        small = self.small_mesh
+        if small is not None:
+            small.begin_frame(encounter.elapsed_seconds + encounter.reaction_elapsed_seconds, self.hit_reactions)
+            small.held_enemy_id = self.held_enemy[0] if self.held_enemy is not None else None
         shared_radius = encounter.settings.get("rendering", {}).get("shared_frame_distance_m")
         instance_batches = (scope is not None and self.batch_crowd_atlas and self.crowd_atlas is not None
                             and getattr(self.renderer.pico, "fdrive_native_gl", None) is not None)
@@ -235,7 +245,8 @@ class EncounterView:
         if compute and layered and self.crowd_arrays is not None and self.crowd_arrays.supports(self, encounter):
             frame_owner = self.crowd_atlas.ensure_compute_frame()
             selection = self.crowd_arrays.select(self, encounter, frame_owner, window_size, margin,
-                player_position_m, locked_id, shared_radius, use_shared_frame, HUMANOID_MESH, CROWD_ATLAS)
+                player_position_m, locked_id, shared_radius, use_shared_frame, HUMANOID_MESH, CROWD_ATLAS,
+                small_marker=SMALL_MESH)
             # 개별 렌더 적만 행으로 만들었다. 이미 그리기 순서다.
             placed, humanoids = selection.individual, selection.humanoids
         else:
@@ -250,6 +261,8 @@ class EncounterView:
                 kind = enemy.profile.kind
                 if kind == "humanoid" and mesh is not None:
                     sprite, playback, shared = None, None, HUMANOID_MESH
+                elif kind == "small" and small is not None:
+                    sprite, playback, shared = None, None, SMALL_MESH
                 else:
                     sprite = self.sprites.get(kind)
                     playback = sprite.playback(enemy) if sprite else None
@@ -278,6 +291,8 @@ class EncounterView:
             return
         if humanoids:
             mesh.prepare_all(humanoids)
+        if small is not None:
+            small.prune({row[2].eid for row in placed if row[-1] == SMALL_MESH})
         if probe:
             probe.mark("humanoid_poses")
         if selection is None:
@@ -349,10 +364,14 @@ class EncounterView:
             shadow_groups = {}
             crowd_shadows = []
             mesh_shadows = []
+            small_shadows = []
             batch_mesh_shadows = layered and mesh is not None and mesh.use_instances
             for row in placed:
                 foot, x, enemy, sprite, playback, shared = row
-                if shared == HUMANOID_MESH:
+                if shared == SMALL_MESH:
+                    small_shadows.append(row)
+                    r.stats["shadow_draws"] += 1
+                elif shared == HUMANOID_MESH:
                     if batch_mesh_shadows:
                         mesh_shadows.append(row)
                     else:
@@ -373,6 +392,8 @@ class EncounterView:
                              "#0A1015", shadow_opacity * .55)
             if r.count:
                 r.flush()
+            if small_shadows:
+                small.draw_shadows(small_shadows, zoom, shadow_opacity)
             if mesh_shadows:
                 if probe:
                     probe.mark("shadow_grouping_and_flush")
@@ -615,6 +636,8 @@ class EncounterView:
         """접지점에서 머리 부근까지의 화면 높이(확대 전, 위쪽이 음수)."""
         if profile.kind == "humanoid" and self.humanoid_mesh is not None:
             return self.humanoid_mesh.bounds[1] * MELEE_CUE_HEAD_RATIO
+        if profile.kind == "small" and self.small_mesh is not None:
+            return self.small_mesh.bounds[1] * MELEE_CUE_HEAD_RATIO
         sprite = self.sprites.get(profile.kind)
         bounds = sprite.reference_body_bounds() if sprite is not None else None
         return bounds[1] * MELEE_CUE_HEAD_RATIO if bounds is not None else -profile.height_pixels
@@ -666,6 +689,18 @@ class EncounterView:
         if self.held_enemy is not None:
             # 본체만 띄우고 그림자는 접지점에 남긴다.
             placed = self._lift_held_enemy(placed, zoom)
+        small_rows = [row for row in placed if row[-1] == SMALL_MESH] if self.small_mesh is not None else ()
+        if small_rows:
+            # 소형 메시는 기체끼리 깊이 버퍼로 가리므로 한 번에 그리고, 총구·공격 효과·라벨만 행마다 처리한다.
+            if r.count:
+                r.flush()
+            self.small_mesh.draw_bodies(small_rows, zoom)
+            for row in small_rows:
+                self._draw_enemy(row, encounter, flashes, zoom, prepared, labels, break_labels, deferred,
+                                 ranged_effects=ranged_effects, mesh_painted=True)
+            placed = [row for row in placed if row[-1] != SMALL_MESH]
+            if not placed:
+                return
         if (ranged_effects is not None and mesh is not None and mesh.use_instances
                 and len(placed) >= 2 and placed[0][-1] == HUMANOID_MESH):
             if r.count:
@@ -856,11 +891,18 @@ class EncounterView:
         sprite_top = None
         muzzles = ()
         motion = None
-        mesh_body = shared == HUMANOID_MESH
+        mesh_body = shared in (HUMANOID_MESH, SMALL_MESH)
         if sprite is not None or mesh_body:
             if r.count:
                 r.flush()
-            if mesh_body:
+            if shared == SMALL_MESH:
+                small = self.small_mesh
+                clip = small.playback(enemy)[0]
+                motion = "move" if clip == "walk" else clip
+                if self.show_enemy_labels:
+                    sprite_top = foot + small.bounds[1] * zoom
+                r.stats["small_mesh_draws"] = r.stats.get("small_mesh_draws", 0) + 1
+            elif mesh_body:
                 mesh = self.humanoid_mesh
                 motion, muzzles = mesh.draw_body(enemy, x, foot, zoom, paint=not mesh_painted)
                 if self.show_enemy_labels:

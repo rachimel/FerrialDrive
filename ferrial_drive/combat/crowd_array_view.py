@@ -49,7 +49,7 @@ class CrowdArrayPath:
                 and type(view.camera) is LookAheadCamera and type(view.projection) is GroundProjection)
 
     def _tables(self, view, storage, frame):
-        mesh = view.humanoid_mesh is not None
+        mesh = (view.humanoid_mesh is not None, getattr(view, "small_mesh", None) is not None)
         key = (storage, storage.revision, EnemyView.profile_version, frame, mesh,
                tuple(view.sprites.items()))
         if self.key is not None and self._same_key(key):
@@ -60,7 +60,7 @@ class CrowdArrayPath:
         for row, enemy in enumerate(storage.views):
             profile = enemy.profile
             layers[row] = ENEMY_KINDS.index(profile.kind)
-            if profile.kind == "humanoid" and mesh:
+            if (profile.kind == "humanoid" and mesh[0]) or (profile.kind == "small" and mesh[1]):
                 continue
             sprite = view.sprites.get(profile.kind)
             if sprite is None:
@@ -83,7 +83,7 @@ class CrowdArrayPath:
                 and all(a[0] == b[0] and a[1] is b[1] for a, b in zip(old[5], key[5])))
 
     def select(self, view, encounter, frame, window_size, margin, player_position_m, locked_id,
-               shared_distance_m, use_shared_frame, humanoid_marker, crowd_marker):
+               shared_distance_m, use_shared_frame, humanoid_marker, crowd_marker, *, small_marker=None):
         storage = encounter.enemies.storage
         self._tables(view, storage, frame)
         layout = self.layout
@@ -124,6 +124,9 @@ class CrowdArrayPath:
             if kind == "humanoid" and view.humanoid_mesh is not None:
                 selection.individual.append((foot, x, enemy, None, None, humanoid_marker))
                 humanoid_rows.append((row, enemy))
+                continue
+            if kind == "small" and small_marker is not None and getattr(view, "small_mesh", None) is not None:
+                selection.individual.append((foot, x, enemy, None, None, small_marker))
                 continue
             sprite = view.sprites.get(kind)
             playback = self._playback(selection, position) if sprite is not None else None
