@@ -1,4 +1,4 @@
-"""실녹음에서 총 명중음의 저음 몸통·금속 파열·파편 층을 만든다.
+"""실녹음에서 명중·피격음의 저음 몸통·금속 파열·파편 층을 만든다.
 
 역할마다 세 재료 묶음을 겹쳐 변주 세 개를 만들고, 한 파일로 합치지 않은 채 bank의 별도 레이어로 재생한다.
 일부 재료는 CC BY이므로 출처를 게임 크레딧에 표기한다. 원본과 결과는 Git에서 제외하는 data/에 둔다.
@@ -114,7 +114,7 @@ def build(recipe, sources_root, output):
     for name, role in recipe["roles"].items():
         names = []
         for index, samples in enumerate(build_role(role, sources, rate, recipe["peak_ceiling"]), 1):
-            names.append(f"gun_hit_{name}_{index}.wav")
+            names.append(f"{recipe.get('file_prefix', 'gun_hit')}_{name}_{index}.wav")
             soundfile.write(output / names[-1], samples, rate, subtype="PCM_16")
         entry = {"files": names, "volume": 1.0, "rate": 1, "rate_jitter": recipe["rate_jitter"]}
         if "cooldown_seconds" in role:
@@ -124,20 +124,26 @@ def build(recipe, sources_root, output):
 
 
 def connect(bank_path, output, recipe, layers):
-    """bank를 history/에 백업한 뒤 명중 사건의 층과 금속 명중의 겹치는 층만 바꾼다."""
+    """bank를 history/에 백업한 뒤 recipe의 사건 층(없으면 사건 생성)과 겹치는 금속 층만 바꾼다."""
     bank = json.loads(bank_path.read_text(encoding="utf-8"))
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    backup = bank_path.parent / "history" / f"bank_before_gun_hit_{stamp}.json"
+    backup = bank_path.parent / "history" / f"bank_before_{recipe['event']}_{stamp}.json"
     backup.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(bank_path, backup)
-    bank["events"][recipe["event"]]["layers"] = layers
+    events = bank["events"]
+    if recipe["event"] not in events:
+        events[recipe["event"]] = {"cooldown_seconds": recipe.get("cooldown_seconds", 0)}
+        if "duck" in recipe:
+            events[recipe["event"]]["duck"] = recipe["duck"]
+    events[recipe["event"]]["layers"] = layers
     for name in (name for layer in layers for name in layer["files"]):
         relative = os.path.relpath((output / name).resolve(), bank_path.parent.resolve())
         bank.setdefault("files", {})[name] = Path(relative).as_posix()
-    removed = tuple(recipe["removed_metal_layer_prefixes"])
-    metal = bank["events"]["gun_hit_metal"]
-    metal["layers"] = [layer for layer in metal["layers"]
-                       if not all(name.startswith(removed) for name in layer["files"])]
+    removed = tuple(recipe.get("removed_metal_layer_prefixes", ()))
+    if removed:
+        metal = bank["events"]["gun_hit_metal"]
+        metal["layers"] = [layer for layer in metal["layers"]
+                           if not all(name.startswith(removed) for name in layer["files"])]
     bank_path.write_text(json.dumps(bank, ensure_ascii=False, indent=2), encoding="utf-8")
     return backup
 
