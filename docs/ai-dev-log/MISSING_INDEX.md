@@ -1,6 +1,8 @@
 # 대화 기록의 누락 인덱스
 
 - [소형 적 3D 메시 타당성 비교](2026-12-05-small-enemy-3d-feasibility.md)의 사용자 원 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-small-enemy-3d:U1]], U1의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261205-small-enemy-3d:U1]], U2 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-small-enemy-3d:U2]]. 검색 단서: “프리렌더보단 3D가 유리할 수도”, “애니메이션이 빠졌잖아”.
+- [튜토리얼 조작 데모 팝업](2026-12-05-tutorial-demo.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-tutorial-demo:scope]], U2~U5의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261205-tutorial-demo:U2-U5]]. 검색 단서: “데모 영상”, “키설정에 따라서”.
+- [HUD 압축안과 목표 표시](2026-12-05-hud-minimal.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-hud-minimal:scope]], U1~U6의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261205-hud-minimal:U1-U6]], A1의 항목별 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261205-hud-minimal:A1]]. 검색 단서: “HUD를 현재 베이스에서”, “응, 본편에 구현해”.
 - [레이더를 화면 밖 적 표시로 전환](2026-12-05-offscreen-radar.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-offscreen-radar:scope]], U1의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261205-offscreen-radar:U1]]. 검색 단서: “록온 거리는 빼고”, “그대로 구현해”.
 - [적 디자인 재정립: 진영 축·소형 4역할·실루엣](2026-12-05-enemy-roster.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-enemy-roster:scope]]. 검색 단서: “적 디자인도 정해볼까”, “프로토스의 수호기”, “그렇게 가자”, “실루엣 후보부터”, “4번 맨 차체”.
 - [소형 4역할 적 AI와 적 밸런스 CSV](2026-12-05-enemy-role-ai.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-enemy-role-ai:scope]]. 검색 단서: “적의 AI를 만들자”, “csv에 넣어”, “프리렌더보단 3D가 유리할 수도”.
@@ -1689,7 +1691,20 @@
 ## FDLOG-20261203-kill-effects
 
 - [적 처치 연출 업그레이드](2026-12-03-kill-effects.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261203-kill-effects:scope]]. 개별 발언 시각. 검색 단서: `적들 쓰러지는 효과도 업그레이드`, `추천 조합으로`.
+- [신 플레이어 기체 콘셉트 v1](2026-12-05-mech-concept-v1.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261205-mech-concept-v1:scope]]. 개별 발언 시각. 검색 단서: `처음부터 다시 만들라고`, `날렵한 유선형 밀리터리`, `어깨뽕 넣고 확정`.
+
+## FDLOG-20261205-q-lock-current-view
+
+- [Q 록온 후보를 현재 화면 기준으로 변경](2026-12-05-q-lock-current-view.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261205-q-lock-current-view:scope]]. 개별 발언 시각. 검색 단서: `록온 범위 있는거 같은데`, `응, Q만 바꿔`.
+
+## FDLOG-20261205-q-pinned-lock
+
+- [Q 고정 록온](2026-12-05-q-pinned-lock.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261205-q-pinned-lock:scope]]. 개별 발언 시각. 검색 단서: `고정 타겟팅이 시스템상 힘듬`, `응, 구현해`.
 
 ## FDLOG-20261205-training-benchmark-scene
 
 - [훈련 장면 직접 조작 벤치마크와 NumPy 시작 메모리](2026-12-05-training-benchmark-scene.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261205-training-benchmark-scene:scope]]. 개별 발언 시각. 검색 단서: `훈련이랑 컴뱃 선택할 수 있게`, `이거 때문일걸?`.
+
+## FDLOG-20261206-lesson-popup-motion
+
+- [조작 데모 팝업 등장·퇴장과 전 단계 영상 수업](2026-12-06-lesson-popup-motion.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261206-lesson-popup-motion:scope]]. 개별 발언 시각. 검색 단서: `조작 팝업 나올시 등장과 퇴장 애니메이션`, `key_prompt는 제거`, `수업 먼저 만들기`. REASON(U2) [[FDLOG_MISSING_REASON:FDLOG-20261206-lesson-popup-motion:U2]]. 정정한 이유. 검색 단서: `구버전으로 얘기하고 있음`. ACCEPTANCE(A2) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261206-lesson-popup-motion:A2]]. 설계안에 대한 `일단 괜찮은데`의 대상. 검색 단서: `일단 괜찮은데`.
