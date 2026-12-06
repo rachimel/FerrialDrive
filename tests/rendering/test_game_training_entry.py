@@ -76,7 +76,7 @@ class GameTrainingEntryTests(unittest.TestCase):
             app.adv._jump_scene()
             app._update_adv(0)  # 맵 훈련을 연다.
             run = app.training
-            while run.director.position < 14:
+            while run.director.position < 10:
                 if run.director.step.mode == "adv":
                     run.advance()
                 else:
@@ -87,7 +87,7 @@ class GameTrainingEntryTests(unittest.TestCase):
             return saved.position, saved.current.checkpoint, app._training_notice, app._training_notice_seconds > 0
 
         states = self.run_entry(jump_and_reach_checkpoint, inspect)
-        self.assertEqual(states[0][5], (14, "training_01", "체크포인트 저장됨", True))
+        self.assertEqual(states[0][5], (10, "training_01", "체크포인트 저장됨", True))
 
     def test_instructor_fail_restarts_from_the_last_checkpoint(self):
         def fail_first_drill(app):
@@ -117,7 +117,7 @@ class GameTrainingEntryTests(unittest.TestCase):
 
         states = self.run_entry(fail_first_drill, inspect)
         # 새 진행으로 바뀌어 TRAINING 01 제목 카드(체크포인트)부터 다시 시작한다.
-        self.assertEqual(states[0][5], (14, False, False, 14))
+        self.assertEqual(states[0][5], (10, False, False, 10))
 
     def test_guard_drill_counts_a_real_drone_hit_on_the_guard(self):
         results = {}

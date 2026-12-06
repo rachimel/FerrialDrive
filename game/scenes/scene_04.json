@@ -1,6 +1,6 @@
 {
   "id": "scene_04",
-  "revision": 3,
+  "revision": 4,
   "summary": {
     "ko": {
       "title": "기초 훈련",
@@ -19,31 +19,7 @@
       },
       {
         "kind": "narration",
-        "text": "모니터에 기체 상태가 표시된다."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "시스템",
-        "text": "구동계 정상.",
-        "display": "auto"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "시스템",
-        "text": "자세 제어 활성화.",
-        "display": "auto"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "시스템",
-        "text": "자동 조종 보조 활성화.",
-        "display": "auto"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "시스템",
-        "text": "운용 준비 완료.",
-        "display": "auto",
+        "text": "모니터에 기체 상태가 표시된다.",
         "unlock": [
           "core"
         ]
@@ -563,7 +539,7 @@
         "unlock": [
           "assault"
         ],
-        "display": "auto",
+        "display": "live",
         "portrait": "shout"
       },
       {

@@ -341,10 +341,10 @@ class CheckpointSlotTests(unittest.TestCase):
             app = AdvApplication("ko", scene=scene, scenes=campaign.scenes, save_dir=Path(folder))
             self.assertEqual(app._listed_slots("load"), ("1", "2", "3", "auto"))
             self.assertEqual(app._listed_slots("save"), ("1", "2", "3"))
-            app.storage.save("auto", AdvPlayback(scene, "ko", position=32))
+            app.storage.save("auto", AdvPlayback(scene, "ko", position=24))
             loaded = app.storage.load("auto")
             self.assertEqual((loaded.scene.scene_id, loaded.position, loaded.current.checkpoint),
-                             ("scene_04", 32, "training_02"))
+                             ("scene_04", 24, "training_02"))
             single = AdvApplication("ko", scene=scene, save_dir=Path(folder))
             self.assertEqual(single._listed_slots("load"), ("1", "2", "3"))
 
