@@ -6,7 +6,7 @@ import numpy as np
 
 from Tools.blender_pipeline.measure_depth import parse_exclude
 from Tools.blender_pipeline.model_panels import body_rings, fit_plane, polar_resample, resample_contour
-from Tools.blender_pipeline.reference_sections import (inset_polygon, interp_window, align_ring, part_block_points, part_loft_sections, x_window, part_sections, reduce_corners, simplify_closed,
+from Tools.blender_pipeline.reference_sections import (convex_hull, gaussian_tracks, inset_polygon, interp_window, align_ring, part_block_points, part_loft_sections, x_window, part_sections, reduce_corners, simplify_closed,
                                                        slice_contour, smooth_sections)
 
 
@@ -158,6 +158,35 @@ class LoftSectionTests(unittest.TestCase):
         widths = [max(p[1] for p in s['points']) for s in out]
         for z, w in zip([s['z'] for s in out], widths):
             self.assertAlmostEqual(w, .3 + .2 * z, delta=.025)
+
+
+class LoftFinishTests(unittest.TestCase):
+    """모서리 로프트 마감: 균등 재표본·볼록 껍질·높이 가우시안."""
+
+    def test_resample_gives_fixed_count_and_front_start(self):
+        zs = np.round(np.arange(0, 1.01, .02), 3); ys = np.round(np.arange(-1, 1.01, .02), 3)
+        front = np.tile(np.where(np.abs(ys) <= .5, .4, np.nan), (len(zs), 1))
+        back = np.tile(np.where(np.abs(ys) <= .5, -.4, np.nan), (len(zs), 1))
+        out = part_loft_sections({'zs': zs, 'ys': ys, 'front': front, 'back': back},
+                                 {'name': 'B', 'z': [.2, .6], 'dz': .1, 'y': [[0, -1, 1]], 'corners': 4, 'track_smooth': 1,
+                                  'resample': 12})
+        self.assertTrue(all(len(s['points']) == 12 for s in out))
+        for s in out:   # 모든 높이가 +x 쪽 같은 위치에서 시작한다(꼬임 없음)
+            self.assertAlmostEqual(s['points'][0][0], .4, places=3); self.assertAlmostEqual(s['points'][0][1], 0, places=2)
+
+    def test_convex_hull_drops_dent(self):
+        dented = [(1, 0), (.5, .2), (0, 0), (0, 1), (1, 1)]   # 아래 변 가운데가 안으로 든 오목점
+        hull = convex_hull(dented)
+        self.assertNotIn((.5, .2), hull)
+        self.assertEqual(len(hull), 4)
+
+    def test_gaussian_tracks_flattens_bump_keeps_slope(self):
+        secs = [{'z': round(z, 2), 'points': [[.4 + .2 * z + (.05 if abs(z - .5) < .01 else 0), 0], [-.4, 0], [0, .3]]}
+                for z in np.arange(0, 1.01, .05)]
+        out = gaussian_tracks(secs, .1)
+        mid = [s for s in out if s['z'] == .5][0]['points'][0][0]
+        self.assertLess(abs(mid - (.4 + .2 * .5)), .02)                      # 한 단면 혹은 펴진다
+        self.assertAlmostEqual(out[5]['points'][0][0], .4 + .2 * .25, delta=.01)   # 완만한 기울기는 남는다
 
 
 class XWindowTests(unittest.TestCase):
