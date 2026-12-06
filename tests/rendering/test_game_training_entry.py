@@ -10,11 +10,15 @@ from game.application import CAMPAIGN_PATH, GameApplication, GameRenderSession
 from ferrial_drive.adv_campaign import AdvCampaign
 
 CAMPAIGN_SCENE04 = AdvCampaign(CAMPAIGN_PATH).routes["scene_04"].scene
+# 로컬 전용 실제 에셋. 없으면 공개 도형(demo)으로 실행한다.
+PLAYER_MESH = Path(__file__).resolve().parents[2] / "data/runtime/player_mesh"
 
 
 class GameTrainingEntryTests(unittest.TestCase):
-    def run_entry(self, enter_scene04, inspect=None):
-        """`enter_scene04(app)`로 SCENE 04에 들어간 뒤의 상태를 반환한다. `inspect(app)`의 결과도 덧붙인다."""
+    def run_entry(self, enter_scene04, inspect=None, *, demo=True):
+        """`enter_scene04(app)`로 SCENE 04에 들어간 뒤의 상태를 반환한다. `inspect(app)`의 결과도 덧붙인다.
+
+        `demo=False`는 로컬 실제 에셋으로 실행한다(플레이어 메시가 필요한 Break Assault 시전용)."""
         states = []
 
         class ProbeGame(GameApplication):
@@ -35,7 +39,7 @@ class GameTrainingEntryTests(unittest.TestCase):
                     self.running = False
 
         with tempfile.TemporaryDirectory() as folder:
-            run_application(lambda: ProbeGame(demo=True, mute=True, adv_save_dir=Path(folder),
+            run_application(lambda: ProbeGame(demo=demo, mute=True, adv_save_dir=Path(folder),
                                               render_session=GameRenderSession("native_gl")),
                             title="맵 훈련 진입 검사", frame_limit=12)
         return states
@@ -330,6 +334,88 @@ class GameTrainingEntryTests(unittest.TestCase):
         self.run_entry(play)
         self.assertEqual(results[0], ("brief", True, []))
         self.assertEqual(results[-1], ("wait", False, ["d"]))
+
+    def start_training03(self, app):
+        """TRAINING 03 체크포인트부터 맵 훈련을 시작하고 한 프레임씩 진행하는 함수들을 돌려준다."""
+        app.adv._jump_scene()
+        app._update_adv(0)
+        app._close_training()
+        start = next(index for index, beat in enumerate(CAMPAIGN_SCENE04.scripts["ko"])
+                     if beat.checkpoint == "training_03")
+        app._start_training(app.campaign.routes["scene_04"], start=start)
+        run = app.training
+
+        def close_lessons():
+            while app.lesson_board and app.lesson_board.modal:
+                app.lesson_board.update(1.0)
+                app.lesson_board.confirm()
+
+        def step(frames=1):
+            for _ in range(frames):
+                if run.director.blocking or run.director.step.mode == "brief":
+                    run.advance()
+                app._update_training(1 / 60)
+
+        def reach_wait(objective, *, finish_earlier=True):
+            """`objective`의 대기까지 간다. 앞 목표는 드론이 착지한 뒤 대신 끝낸다."""
+            for _ in range(3600):
+                current = run.director.step
+                if current.mode == "wait" and current.objective == objective:
+                    return True
+                if current.mode == "wait" and finish_earlier:
+                    # 수업 팝업은 교전을 멈추므로 먼저 닫아야 드론이 착지한다.
+                    close_lessons()
+                    if not app.enemy_drops.active:
+                        run.complete(current.objective)
+                step()
+            return False
+
+        return run, step, reach_wait, close_lessons
+
+    def test_break_moment_keeps_the_controls_and_assault_follows(self):
+        results = {}
+
+        def drive(app):
+            run, step, reach_wait, close_lessons = self.start_training03(app)
+            results["reached"] = reach_wait("break")
+            step()  # 조작할 수 있게 되면 Assault 수업을 Break 전에 미리 보여 준다.
+            results["lesson"] = app.lesson_board.modal.lesson_id if app.lesson_board.modal else None
+            results["locked"] = app.training_allows("assault")
+            close_lessons()
+            step(30)
+            results["card"] = getattr(app._lesson_card(), "lesson_id", None)
+            # 실제 제압 누적 경로로 드론을 무너뜨린다.
+            app.apply_break_impact("D1", "pdw_impact", scale=1000)
+            step()
+            director = run.director
+            results["moment"] = (director.step.mode, director.frozen, director.step.beat.text,
+                                 app.lesson_board.modal is None, getattr(app._lesson_card(), "lesson_id", None),
+                                 app.training_allows("assault"), "break_assault" in director.active)
+            drone = app.encounter.enemies["D1"]
+            results["broken"] = drone.phase
+            results["mesh"] = bool(app.player_mesh)
+            if not results["mesh"]:
+                return
+            # 드론 바로 앞에서 시전한다(거리·벽 조건은 이 검사의 대상이 아니다).
+            app.controller.position_m = (drone.position_m.x - 12, drone.position_m.y)
+            app.perform_hud_action("break_assault")
+            results["cast"] = app.break_assault is not None
+            for _ in range(20 * 60):
+                if "break_assault" in director.completed:
+                    break
+                step()
+            results["assault"] = "break_assault" in director.completed
+
+        # 실제 플레이어 메시가 있어야 Break Assault를 시전한다. 없으면 Break 순간까지만 확인한다.
+        self.run_entry(drive, demo=not PLAYER_MESH.exists())
+        self.assertTrue(results["reached"])
+        self.assertEqual((results["lesson"], results["locked"], results["card"]), ("assault", False, "assault"))
+        self.assertEqual(results["moment"], ("auto", False, "지금이야! 들어가!", True, "assault", True, True))
+        self.assertEqual(results["broken"], "break")
+        if not results["mesh"]:
+            self.skipTest("로컬 플레이어 메시가 없어 Break Assault 시전은 확인하지 않았다.")
+        self.assertTrue(results["cast"])
+        self.assertTrue(results["assault"])
 
     def test_auto_slot_restores_training03(self):
         def load_checkpoint(app):

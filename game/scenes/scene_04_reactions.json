@@ -360,8 +360,7 @@
       "move_marker": 25.0,
       "dash": 20.0,
       "gun_targets": 20.0,
-      "melee_targets": 20.0,
-      "break": 20.0
+      "melee_targets": 20.0
     },
     "tiers": [
       [

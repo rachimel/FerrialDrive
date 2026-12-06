@@ -714,7 +714,13 @@ class GameApplication(EncounterApplication):
     def _open_lessons(self):
         """조작할 수 있는 목표의 수업을 연다. 영상은 팝업이 처음 뜰 때 올리고 지난 목표의 것은 내린다."""
         run, board = self.training, self.lesson_board
-        if board is None or run.director.step.mode != "wait" or not run.latest or board.modal:
+        if board is None or not run.latest or board.modal:
+            return
+        if run.director.step.mode == "auto" and not run.director.interjecting:
+            # 조작 중에 흐르는 대사로 목표가 넘어가면 이미 본 수업의 연습 카드를 끊지 않고 이어 보인다.
+            board.follow(run.latest)
+            return
+        if run.director.step.mode != "wait":
             return
         board.open_objective(run.latest)
         if board.modal:

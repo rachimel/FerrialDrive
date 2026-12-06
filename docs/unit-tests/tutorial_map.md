@@ -131,7 +131,7 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 - 대화·지시·카메라 비춤 동안은 조작을 막지만 교전 시간은 흐르고, 깨어 있는 적은 그동안 멈춰 세워 공격하지 않는다. 교전 시간까지 멈추는 것은 제목 카드·카메라 비춤과 대본에서 `"pause": true`로 지정한 대사뿐이다(`"pause": false`면 제목 카드도 멈추지 않는다).
 - Break 훈련을 마치면 0.8초 뒤 드론을 Break 자세에서 일으켜 세운다(목표의 `recover_on_complete`). 카운터 훈련에서 다시 공격해 온다.
 - Ctrl 건너뛰기는 클릭 대화에서만 대화창에 넘긴다. 지시 대사는 Ctrl을 누르는 동안 0.1초마다 한 줄씩 넘긴다. Ctrl 상태는 본편이 키 입력으로 직접 기억한다(지시·자동 대사 중에는 대화창이 키 떼기를 받지 못해 건너뛰기가 남아 '장면 완료'가 보였다).
-- 목표 대기 앞의 자동 진행 대사(지시)는 브리핑이다. 조작을 막으며 시간이 지나거나 클릭·Space·Enter로 넘긴다. 대기에 도착해야 조작이 풀리고 그때 조작 데모 수업 팝업이 뜬다. 목표 뒤의 반응 대사만 조작 중에 흐른다.
+- 목표 대기 앞의 자동 진행 대사(지시)는 브리핑이다. 조작을 막으며 시간이 지나거나 클릭·Space·Enter로 넘긴다. 대기에 도착해야 조작이 풀리고 그때 조작 데모 수업 팝업이 뜬다. 목표 뒤의 반응 대사만 조작 중에 흐른다. `"display": "live"` 대사는 대기 앞에 있어도 조작을 막지 않는다. Break 순간의 “지금이야! 들어가!”가 쓴다.
 - 자동 진행 대사는 1.0초 + 글자당 0.05초 보인다. 목표를 지시 대사 도중에 끝내면 그 목표의 남은 지시 대사(대기 항목 앞의 자동 진행 대사)는 건너뛴다.
 - 대사는 모두 교전 위 ADV 대화창이다. 대화(`adv`)는 교전을 멈추고 클릭·Enter·Space로 넘긴다. 조작 중 지시(`auto`)는 배경을 옅게(`TRAINING_AUTO_SHADE`) 띄우고 교전을 멈추지 않으며 시간으로 넘긴다. 클릭은 공격 입력이라 `auto`를 넘기지 않는다. 표시 규칙은 [본편 ADV 스크립트](../tutorial/README.md)를 따른다.
 - 배치는 맵 JSON의 `encounters.training`이다. START에서 시작하고, 무장·방어 훈련장에 사격 표적 G1~G4, 근접 표적 M1~M4, 훈련 드론 D1을 둔다. 세 무리는 웨이브(`gun`·`melee`·`drone`)라 교전 시작 때는 없고, 목표의 `drop_wave`가 시작될 때 하늘에서 떨어져 등장한다(`EnemyEncounter.spawn_wave`). 낙하는 1100px 높이에서 0.45초, 적마다 0.18초 간격이고 그림자는 바닥에 먼저 보인다. 착지하면 먼지·화면 흔들림·착지음을 낸다(`ferrial_drive/combat/enemy_drop.py`, `EncounterView.lift_pixels`). 떨어지는 동안은 멈춰 있고 착지하면 원래 상태(표적은 정지, 깨운 드론은 이동)로 돌아간다. 체크포인트로 건너뛴 단계의 웨이브는 투입하지 않는다. 외형은 기존 Shock Bot이다. `clear_wins: false`라 표적을 모두 쓰러뜨려도 교전이 승리로 끝나지 않는다.
@@ -150,8 +150,8 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 | `guard_block` | D1 낙하, 드론 깨우기, 일반 에너지 99 보장(`energy_on_start`) | 드론 공격 한 번(예고~타격 끝) 안에 가드가 피해를 줄임. 줄이지 못하고 맞으면 실패(`off`·`depleted`), 닿지 않은 공격은 판정 안 함 | 실패하면 꾸중 뒤 “다시.”에서 재시도 |
 | `dodge` | | 가드를 쓰지 않고 피해 없이 공격 한 번이 끝남. 가드로 줄이면 `guarded`, 맞으면 `hit` 실패 | 실패하면 꾸중 뒤 “다시.”에서 재시도 |
 | `counter` | | 드론에 범위 카운터(성공하면 드론이 무너진다) | 드론을 일으킨다 |
-| `break` | | 드론 Break(공격 누적) | |
-| `break_assault` | | 드론 대상 Break Assault 종료 | |
+| `break` | Break Assault 수업 | 드론 Break(공격 누적 또는 카운터) | 조작을 막지 않고 “지금이야! 들어가!”가 흐르며 C를 연다 |
+| `break_assault` | 팝업 없이 Assault 연습 카드를 이어 보임 | 드론 대상 Break Assault 종료 | |
 
 - 가드는 피해를 절반쯤 줄이고 에너지를 쓸 뿐 무피해로 막지 않는다. 막기·피하기에 실패하면 이유별 꾸중(첫 실패는 설명, 이후는 짧게)을 보이고 “다시.” 항목(`objective_retry`)에서 대기로 돌아가 성공할 때까지 반복한다. 조건 이름은 `<목표>_failed`·`_failed_<이유>`·`_failed_first`·`_failed_again`·`_first_try`다. 다시 해서 성공하면 첫 시도 칭찬 없이 넘어간다. 교관 반응·분노·불합격은 [본편 ADV 스크립트](../tutorial/README.md)를 따른다. 표적은 처음부터 서 있으며 근접 표적을 앞 단계에서 쓰러뜨리면 근접 목표가 시작되자마자 끝난다. 표적의 무기 제한은 없다.
 - 확인(2026-12-01): 진행기·훈련 진행·캠페인 검사(`test_training_director.py` 11개, `test_level_training_run.py` 6개, `test_level_encounter.py`의 passive 검사)를 통과했다. 실제 창(native_gl)에서 흉내 낸 키·클릭으로 TRAINING 01(이동·대시·부스트, 문 두 개)을 진행했다. SCENE 04 전체는 이동·대시·표적 처치·카운터 성공을 대신 처리하고, 드론의 실제 공격(방어 실패 판정), Break 수치 누적, 실제 Break Assault 시전, SCENE 05 전환을 본편 경로로 확인했다. 같은 앱에서 두 번, 타이틀 복귀 뒤 새 앱에서 다시 진행해도 끝까지 갔다. 다섯 번 중 한 번은 방어 단계에서 드론이 Break 상태로 남아 멈췄고 같은 순서로 재현하지 못했다(원인 미확인). 사람의 직접 플레이, 실제 사격·근접·가드·회피·카운터 입력, 프레임 시간은 미검증이다.
@@ -169,13 +169,14 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 | `melee` 근접 전투 | `melee_targets` | 무기 전환(E) → 전환, 근접 공격(LMB) → 근접 무장으로 공격 |
 | `guard` 가드 | `guard_block` | 가드 켜기·끄기(X) → 토글 |
 | `counter` 카운터 | `counter` | 공격이 닿는 순간 전환(E) → 카운터 성공 |
-| `assault` Break Assault | `break_assault` | Break 적에게 시전(C) → 시전 종료 |
+| `assault` Break Assault | `break`(팝업), `break_assault`(연습 카드만) | Break 적에게 시전(C) → 시전 종료 |
 | `overdrive` Overdrive | `wave_assault`(SCENE 05 첫 웨이브) | STANDBY일 때 발동(R) → 발동 |
 
 - 줄의 `practice`가 있으면 그 이름으로 해냈는지 확인한다(`melee`의 공격 줄은 `melee`, `counter`의 전환 줄은 `counter`). 판정은 `game/application.py`가 진행에 알린다(`perform_hud_action`의 전환·Overdrive, `toggle_guard`, 카운터·Assault 사건, 근접 공격).
 - 수업의 `"card": false`는 큰 팝업만 띄우고 연습 카드를 남기지 않는다. 그 자리에서 해낼 수 없는 Overdrive가 쓴다(STANDBY는 레벨 3 완충 뒤에 뜬다).
 - 큰 팝업과 연습 카드는 등장·퇴장 연출이 있다(`ui/lesson_motion.py`). 큰 팝업은 암막이 깔리고 번호판·제목 판이 왼쪽에서 들어오며, 영상 면은 위 24px에서 내려오고 설명·키 줄(줄마다 0.06초 간격)·확인 버튼이 차례로 켜진다(약 0.8초). 나갈 때는 모두 함께 위로 12px 오르며 0.2초 안에 사라진다. 연습 카드는 오른쪽 48px에서 들어와 줄이 차례로 켜지고 오른쪽으로 빠진다. 큰 팝업이 나간 뒤에 카드가 들어오며, `H`로 다시 열면 카드가 나간 뒤 큰 팝업이 든다. 시계는 연출 시계(일시정지에서만 멈춤)이고 일시정지 중 큰 팝업은 퇴장 연출 없이 숨긴다. 모두 해내 나가는 카드는 마지막 칸까지 채운 채 나간다.
 - 목표를 조작할 수 있게 되면 교전을 멈추고 큰 팝업에서 수업을 한 쪽씩 보여 준다. `확인`(클릭·Space·Enter, 뜬 뒤 0.6초부터)으로 넘긴다. ESC는 일시정지다.
+- Break Assault 수업은 드론을 무너뜨리기 전(`break` 목표)에 미리 보여 준다. Break가 터진 순간에는 교전을 멈추지 않고 연습 카드만 다음 목표로 이어 보인다(`LessonBoard.follow`). Break를 빨리 냈을 때의 칭찬 대사는 이 순간을 가리므로 넣지 않는다(`praise.seconds`에 `break` 없음).
 - 닫으면 오른쪽 위에 연습 카드가 남아 다 해내지 못한 첫 수업의 데모를 반복하고, 해낸 동작의 칸을 채운다. `H`로 큰 팝업을 다시 연다. 모두 해내면 사라진다. 화면 밖 방향 표시는 카드를 피한다.
 - 확인(2026-12-06): 영상 8개를 `tutorial-demo`로 새로 녹화했고(이동·근접·가드·카운터·Assault·Overdrive 추가), 프레임을 직접 열어 의도한 동작이 나옴을 확인했다. 녹화 중 해낸 동작 기록으로 `move`·`melee`(`swap`·`melee`)·`guard`·`counter`·`assault`·`overdrive` 판정이 동작함을 확인했고 가드·카운터·Assault 목표는 실제로 완료됐다. 수업 구성·`card: false`·등장 진행은 자동 검사(`test_training_lessons`, `test_lesson_motion`)와 실제 창 검사(`test_game_training_entry` 11개)로 확인했다. 실제 창에서 가드 수업 팝업의 등장·퇴장·카드 전환·`H` 재오픈·카드 퇴장을 프레임 캡처로 확인했다. 미검증: 사람의 직접 플레이와 연출 체감, SCENE 05의 Overdrive 수업이 실제 평가장에서 뜨는 것(수업 구성은 검사, 실제 SCENE 05 진행은 확인하지 않음), 나머지 수업 팝업의 등장 캡처(가드로만 확인), 영어 문구.
 - 영상 녹화는 드론 공격·Break·STANDBY 상태를 녹화기가 만든다(가드·카운터는 드론의 타격 예고 시간에서 시점을 읽고, Assault는 드론을 Break로 만들고 시작하며, Overdrive는 `observe_charge`로 STANDBY를 띄운다). 사전 지정 입력의 전제이며 실제 플레이의 판정 경로와는 별개다.

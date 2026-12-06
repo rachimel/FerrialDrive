@@ -202,6 +202,27 @@ class TrainingDirectorTests(unittest.TestCase):
         # 목표 뒤의 반응 대사는 조작 중에 흐른다.
         self.assertEqual((director.step.mode, director.step.beat.text, director.frozen), ("auto", "좋아.", False))
 
+    def test_live_line_before_a_wait_keeps_the_controls(self):
+        director = TrainingDirector([
+            beat("cue", "목표", objective_start="break"),
+            beat("narration", "대기", objective_wait="break"),
+            beat("dialogue", "지금이야!", display="live", objective_start="assault"),
+            beat("narration", "대기", objective_wait="assault"),
+            beat("dialogue", "좋아."),
+        ])
+        director.complete("break")
+        self.assertEqual((director.step.mode, director.step.beat.text, director.frozen), ("auto", "지금이야!", False))
+        self.assertIn("assault", director.active)
+        # 외침이 끝나기 전에 해내면 남은 외침을 건너뛴다.
+        director.complete("assault")
+        self.assertEqual(director.step.beat.text, "좋아.")
+        waiting = TrainingDirector([
+            beat("dialogue", "지금이야!", display="live", objective_start="assault"),
+            beat("narration", "대기", objective_wait="assault"),
+        ])
+        waiting.update(60)
+        self.assertEqual((waiting.step.mode, waiting.step.objective), ("wait", "assault"))
+
     def test_only_title_cards_and_paused_lines_stop_time(self):
         director = TrainingDirector([
             beat("title_card", "T1"),
@@ -265,6 +286,26 @@ class Scene04TrainingTests(unittest.TestCase):
         self.assertIn("좋아. 공격은 제대로 읽었네.", clean)
         # 플레이 장면을 설명하는 내레이션은 맵에 띄우지 않는다.
         self.assertNotIn("플레이어가 이동을 완료한다.", clean)
+
+    def test_break_moment_does_not_take_the_controls_away(self):
+        scene = AdvScene.load(Path(__file__).resolve().parents[2] / "game/scenes/scene_04.json")
+        director = TrainingDirector(scene.script("ko"), start=next(
+            index for index, row in enumerate(scene.script("ko")) if row.checkpoint == "training_03"))
+        for _ in range(200):
+            step = director.step
+            if step.mode == "wait" and step.objective == "break":
+                break
+            if step.mode == "adv":
+                director.advance()
+            elif step.mode == "wait":
+                director.complete(step.objective)
+            else:
+                director.update(60)
+        self.assertNotIn("assault", director.unlocked)
+        director.complete("break")
+        self.assertEqual((director.step.mode, director.frozen), ("auto", False))
+        self.assertIn("assault", director.unlocked)
+        self.assertIn("break_assault", director.active)
 
 
 class CampaignStageTests(unittest.TestCase):
@@ -362,6 +403,8 @@ class TrainingBeatDataTests(unittest.TestCase):
         self.assertEqual(valid.scripts["ko"][0].objective_start, "move")
         unlocked = self.load({"kind": "cue", "text": "목표", "unlock": ["core", "ranged"]})
         self.assertEqual(unlocked.scripts["ko"][0].unlock, ("core", "ranged"))
+        self.assertEqual(self.load({"kind": "dialogue", "speaker": "로제", "text": "x", "display": "live"})
+                         .scripts["ko"][0].display, "live")
         for row in ({"kind": "cue", "text": "x", "display": "popup"},
                     {"kind": "cue", "text": "x", "unlock": ["ultimate"]},
                     {"kind": "cue", "text": "x", "camera_focus": "move"},

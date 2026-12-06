@@ -64,10 +64,29 @@ class LessonBoardTests(unittest.TestCase):
         self.assertTrue(self.confirm())
         self.assertIsNone(self.board.card("wave_assault", set()))
 
+    def test_assault_is_taught_before_the_break_and_its_card_carries_over(self):
+        self.board.open_objective("break")
+        self.assertEqual(self.board.modal.lesson_id, "assault")
+        self.assertTrue(self.confirm())
+        self.assertEqual(self.board.card("break", set()).lesson_id, "assault")
+        # Break 순간에는 팝업 없이 연습 카드만 다음 목표로 이어진다.
+        self.board.follow("break_assault")
+        self.assertIsNone(self.board.modal)
+        self.assertEqual(self.board.card("break_assault", set()).lesson_id, "assault")
+        self.assertIsNone(self.board.card("break_assault", {"assault"}))
+
+    def test_follow_leaves_unseen_lessons_for_the_popup(self):
+        self.board.open_objective("move_marker")
+        self.assertTrue(self.confirm())
+        self.board.follow("dash")
+        self.assertEqual(self.board.objective, "move_marker")
+        self.board.open_objective("dash")
+        self.assertEqual(self.board.modal.lesson_id, "dash")
+
     def test_each_new_control_has_a_demo_lesson(self):
         expected = {"move_marker": ("move", {"move"}), "melee_targets": ("melee", {"swap", "melee"}),
                     "guard_block": ("guard", {"guard"}), "counter": ("counter", {"counter"}),
-                    "break_assault": ("assault", {"assault"}), "wave_assault": ("overdrive", {"overdrive"})}
+                    "break": ("assault", {"assault"}), "break_assault": ("assault", {"assault"}), "wave_assault": ("overdrive", {"overdrive"})}
         for objective, (lesson_id, practices) in expected.items():
             (lesson,) = self.board.lessons[objective]
             self.assertEqual(lesson.lesson_id, lesson_id)

@@ -3,6 +3,7 @@
 항목마다 표시 방식을 고른다.
 - `adv`: ADV 대화창. 교전을 멈추고 `advance()`가 불릴 때까지 기다린다.
 - `auto`: ADV 대화창. 교전은 계속되며 글자 수에 비례한 시간이 지나면 다음으로 넘어간다.
+- `live`: `auto`와 같지만 목표 대기 앞에 놓여도 지시(`brief`)로 바꾸지 않는다. 조작을 막으면 안 되는 순간의 외침에 쓴다.
 - `none`: 표시하지 않는다.
 `camera_focus`가 있는 자동 진행 항목은 `focus` 상태다. 교전을 멈추고 카메라가 그 목표의 위치를 비추며,
 `focus_seconds(목표 id)`와 대사 시간 중 긴 쪽이 지나면 넘어간다.
@@ -233,7 +234,7 @@ class TrainingDirector:
                 continue
             if beat.objective_wait:
                 return beat.objective_wait
-            if beat.objective_retry or beat.camera_focus or beat_display(beat) not in ("auto", "none"):
+            if beat.objective_retry or beat.camera_focus or beat_display(beat) not in ("auto", "live", "none"):
                 return ""
         return ""
 
@@ -267,18 +268,19 @@ class TrainingDirector:
             if display == "adv":
                 self.step = TrainingStep("adv", beat)
                 return
-            if display == "auto" and not beat.camera_focus and self._upcoming_wait(self.position) in self.completed:
+            if (display in ("auto", "live") and not beat.camera_focus
+                    and self._upcoming_wait(self.position) in self.completed):
                 # 이미 끝낸 목표를 설명하는 지시 대사다.
                 self.position += 1
                 continue
-            if display == "auto":
+            if display in ("auto", "live"):
                 self.auto_remaining = auto_seconds(beat.text)
                 if beat.camera_focus:
                     self.step = TrainingStep("focus", beat, beat.camera_focus)
                     self.auto_remaining = max(self.auto_remaining, self.focus_seconds(beat.camera_focus))
                 else:
                     # 목표를 기다리기 전의 지시는 조작을 막고 보여 준다. 그 밖의 자동 대사는 조작 중에 흐른다.
-                    briefing = self._upcoming_wait(self.position) not in ("", *self.completed)
+                    briefing = display == "auto" and self._upcoming_wait(self.position) not in ("", *self.completed)
                     self.step = TrainingStep("brief" if briefing else "auto", beat)
                 return
             self.position += 1

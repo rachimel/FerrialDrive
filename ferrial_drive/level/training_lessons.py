@@ -76,6 +76,12 @@ class LessonBoard:
             if fresh:
                 self.pages, self.elapsed_seconds = fresh, 0.0
 
+    def follow(self, objective_id):
+        """조작 중에 목표가 바뀌면 연습 카드만 이어 보인다. 아직 보지 않은 수업이 있는 목표는 팝업을 열 때까지 둔다."""
+        if (objective_id != self.objective and not self.pages
+                and all(lesson.lesson_id in self.seen for lesson in self.lessons.get(objective_id, ()))):
+            self.objective, self.elapsed_seconds = objective_id, 0.0
+
     def update(self, seconds):
         self.elapsed_seconds += seconds
 

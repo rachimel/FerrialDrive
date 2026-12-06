@@ -14,7 +14,7 @@ ADV_DIALOGUE_FONTS = {"suite": "SUITE", "s_core_dream": "S-Core Dream"}
 ADV_DIALOGUE_FONT_SIZE_RANGE = (18, 64)
 ADV_OPENING_EFFECTS = (None, "tv_news")
 # 맵 훈련에서 항목을 띄울 곳. 빈 값은 종류별 기본값이다. 일반 ADV 재생은 이 값을 쓰지 않는다.
-ADV_BEAT_DISPLAYS = ("", "adv", "auto", "none")
+ADV_BEAT_DISPLAYS = ("", "adv", "auto", "live", "none")
 # 맵 훈련에서 단계별로 여는 교전 기능: 기본(HP·에너지·대시 표시), 이동(이동·대시·부스트 조작), 원거리 무기, 근접 무기,
 # 가드(X로 켜고 끔, 켜 두면 자동 방어), 카운터(안내만), Break Assault, Overdrive(R)
 TRAINING_UNLOCKS = ("core", "move", "ranged", "melee", "guard", "counter", "assault", "overdrive")
