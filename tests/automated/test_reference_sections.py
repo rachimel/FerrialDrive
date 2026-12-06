@@ -53,6 +53,13 @@ class SliceContourTests(unittest.TestCase):
         self.assertLess(area(small), area(sq))
         self.assertAlmostEqual(small[0][0], .9); self.assertAlmostEqual(small[0][1], -.9)
 
+    def test_miter_limit_keeps_wedge_tip(self):
+        wedge = [(0, -.1), (1, 0), (0, .1)]                 # 앞(+x)으로 뾰족한 쐐기
+        long_tip = max(p[0] for p in inset_polygon(wedge, .02))
+        short_tip = max(p[0] for p in inset_polygon(wedge, .02, miter_limit=1))
+        self.assertAlmostEqual(long_tip, 1 - .06, places=6)  # 기본 한도 3배
+        self.assertAlmostEqual(short_tip, 1 - .02, places=6)
+
     def test_window_interpolation_and_part_sections(self):
         self.assertEqual(interp_window([[0, 0, 1], [2, 1, 3]], 1), (.5, 2.0))
         zs = np.round(np.arange(0, 1.01, .02), 3)
