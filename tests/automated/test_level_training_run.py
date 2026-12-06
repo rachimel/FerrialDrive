@@ -84,7 +84,14 @@ class TrainingRunTests(unittest.TestCase):
         self.run.update(1.5, controller(inside))
         self.assertIn(("gate_dash_1", False), self.run.pop_gate_commands())
         # 통로 끝에 닿으면 끝나고 문을 모두 열어 둔다. 이후로는 여닫지 않는다.
-        self.run.update(1 / 60, controller(self.objectives["dash"].course[0]))
+        # 대시와 부스트를 해내기 전에는 끝 지점에 닿아도 끝나지 않는다.
+        end = self.objectives["dash"].course[0]
+        self.run.update(1 / 60, controller(end, dash=True))
+        self.assertNotIn("dash", self.run.director.completed)
+        self.assertTrue(self.run.practice_blocked)
+        self.assertEqual(self.run.practiced["dash"], {"move", "dash"})
+        self.run.pop_gate_commands()
+        self.run.update(1 / 60, controller(end, boost=0.1))
         self.assertIn("dash", self.run.director.completed)
         self.assertEqual(self.run.pop_gate_commands(),
                          [(gate, True) for gate in (*dash_gates, "gate_training_entry")])
@@ -213,6 +220,19 @@ class TrainingRunTests(unittest.TestCase):
             for beat in SCENE.scripts[language]:
                 if beat.checkpoint:
                     self.assertEqual((beat.kind, beat.when), ("title_card", ""))
+
+    def test_panel_progress_counts_course_points_and_present_targets(self):
+        self.assertIsNone(self.run.course_progress())
+        self.run.latest = "move_marker"
+        self.assertEqual(self.run.course_progress(), (0, 3))
+        self.assertIsNone(self.run.defeat_progress(lambda enemy_id: True, lambda enemy_id: True))
+        self.run.latest = "gun_targets"
+        targets = self.objectives["gun_targets"].defeat
+        # 이번 판에 없는 적은 전체 수에서 빠지고, 쓰러진 적은 남은 수에서 빠진다.
+        self.assertEqual(self.run.defeat_progress(lambda enemy_id: enemy_id != targets[0],
+                                                  lambda enemy_id: enemy_id != targets[-1]),
+                         (len(targets) - 2, len(targets) - 1))
+        self.assertIsNone(self.run.course_progress())
 
     def test_adv_dialogue_freezes_time(self):
         self.assertEqual(self.run.director.step.mode, "adv")

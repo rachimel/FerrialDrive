@@ -1,5 +1,6 @@
 """맵 훈련 한 번의 진행. 씬 진행기, 목표 판정, 문 명령을 묶는다. 창·입력·그리기는 실행부가 맡는다.
 
+`require_practice`는 코스의 마지막 지점을 인정하기 전에 해내야 하는 동작이다.
 목표 설정은 맵 옆의 `<맵 이름>_training.json`이다. 좌표는 맵과 같은 컨셉 그림 단위다.
 판정 조건은 도착 영역(`reach`), 지점을 차례로 밟는 코스(`course`: 맵의 점 목록 이름 또는 좌표, `course_radius`), 대시 뒤 부스트(`dash_then_boost`), 지정한 적 전멸(`defeat`),
 실행부가 알리는 사건(`event`: guard_block·dodge·counter·break·break_assault)이다.
@@ -39,6 +40,7 @@ class TrainingObjective:
     open_on_course: tuple = ()  # ((밟은 코스 지점 수, (게이트 id, ...)), ...) 코스 중간에 미리 열 문
     track_melee: bool = False  # 끝날 때 근접 무장을 썼는지에 따라 MELEE_FLAGS 조건을 켠다
     energy_on_start: float = 0.0  # 시작할 때 이만큼 일반 에너지가 없으면 채운다(가드 훈련용)
+    require_practice: tuple = ()  # 코스의 마지막 지점은 이 동작을 모두 해낸 뒤에 인정한다
 
     def make_gate_cycle(self):
         return GateCycle(**self.gate_cycle) if self.gate_cycle else None
@@ -56,6 +58,8 @@ class TrainingObjective:
 TRAINING_EVENTS = ("", "guard_block", "dodge", "counter", "break", "break_assault")
 # 결과(성공·실패 이유)로 대사 조건을 정하는 사건. 막기는 가드가 피해를 줄였는지, 피하기는 가드 없이 무피해인지다.
 GRADED_EVENTS = ("guard_block", "dodge")
+# 조작 수업에서 해냈는지 확인하는 동작
+PRACTICE_ACTIONS = ("move", "dash", "boost", "lock", "attack")
 # 근접 무장 사용 여부에 따라 갈리는 대사의 조건 이름(목표의 track_melee)
 MELEE_FLAGS = {True: "melee_used", False: "melee_unused"}
 
@@ -81,20 +85,6 @@ def load_training_checkpoints(map_path):
 def load_training_placements(map_path):
     """씬 ID → 그 씬을 맵에서 플레이할 때 쓰는 맵 교전 배치 이름. 없는 씬은 `training`이다."""
     return dict(read_json(training_path(map_path)).get("scene_placements", {}))
-
-
-def load_training_key_hints(map_path, language):
-    """기능 단계 이름 → (팝업 제목, ((키, ...), 설명) 목록). 설정이 없으면 빈 사전이다."""
-    hints = read_json(training_path(map_path)).get("key_hints", {})
-    title = hints.get("title", {}).get(language, "")
-    result = {}
-    for name, rows in hints.items():
-        if name == "title":
-            continue
-        if not rows or any(not row["keys"] or language not in row["text"] for row in rows):
-            raise ValueError(f"조작 안내에 키와 문구가 필요하다: {name}")
-        result[name] = (title, tuple((tuple(row["keys"]), row["text"][language]) for row in rows))
-    return result
 
 
 def load_training_objectives(map_path, gate_ids):
@@ -132,6 +122,9 @@ def load_training_objectives(map_path, gate_ids):
         energy = entry.get("energy_on_start", 0.0)
         if isinstance(energy, bool) or not isinstance(energy, (int, float)) or not isfinite(energy) or energy < 0:
             raise ValueError(f"시작 에너지가 유효하지 않다: {objective_id}")
+        practice = tuple(entry.get("require_practice", ()))
+        if practice and (not course or set(practice) - set(PRACTICE_ACTIONS)):
+            raise ValueError(f"실습 조건은 코스 목표의 알려진 동작이어야 한다: {objective_id}")
         event = entry.get("event", "")
         if event not in TRAINING_EVENTS:
             raise ValueError(f"알 수 없는 훈련 사건: {event}")
@@ -139,7 +132,7 @@ def load_training_objectives(map_path, gate_ids):
             objective_id, entry["text"], *gates, reach, bool(entry.get("dash_then_boost", False)),
             tuple(entry.get("defeat", ())), tuple(entry.get("engage_on_start", ())), event, entry.get("enemy", ""),
             course, radius, cycle, entry.get("drop_wave", ""), tuple(entry.get("recover_on_complete", ())),
-            course_gates, bool(entry.get("track_melee", False)), energy)
+            course_gates, bool(entry.get("track_melee", False)), energy, practice)
         objectives[objective_id].make_gate_cycle()  # 설정 검증
     return objectives
 
@@ -170,6 +163,8 @@ class TrainingRun:
         self.energy_commands = []  # 실행부가 pop_energy_commands()로 가져가 보장할 최소 에너지량
         self.failures = {}  # 막기·피하기 목표 id → 실패 횟수
         self.dashed = set()  # 대시를 쓴 dash_then_boost 목표
+        self.practiced = {}  # 목표 id → 조작할 수 있는 동안 해낸 동작
+        self.practice_blocked = False  # 마지막 지점에 닿았지만 실습 동작이 남았다.
         self.latest = None  # 패널에 보여 줄 가장 최근에 시작한 진행 중 목표
         # 체크포인트부터 시작할 때 이미 끝난 목표의 결과: 바로 열어 둘 문과 쓰러뜨려 둘 적
         done = [objectives[objective_id] for objective_id in sorted(self.director.completed)]
@@ -185,12 +180,27 @@ class TrainingRun:
         for objective_id, cycle in tuple(self.gate_cycles.items()):
             if objective_id in self.director.active:
                 self.gate_commands += cycle.update(seconds)
+        self.practice_blocked = False
+        self._watch_practice(controller)
         for objective_id in tuple(self.director.active):
             if self._reached(self.objectives[objective_id], objective_id, controller, alive):
                 self.complete(objective_id)
         if not self.director.blocking:
             self.director.update(seconds)
         self._take_started()
+
+    def practice(self, *actions):
+        """조작할 수 있는 동안 해낸 동작을 진행 중인 목표에 기록한다."""
+        if self.controllable:
+            for objective_id in self.director.active:
+                self.practiced.setdefault(objective_id, set()).update(actions)
+
+    def _watch_practice(self, controller):
+        state = getattr(controller, "state", "idle")
+        if state == "boost" or getattr(controller, "boost_remaining_seconds", 0) > 0:
+            self.practice("move", "boost")
+        elif state == "dash":
+            self.practice(*(("move", "dash") if controller.strong_dash else ("move",)))
 
     @property
     def controllable(self):
@@ -344,6 +354,23 @@ class TrainingRun:
                                                      - objective.course_radius_m)
         return objective.text[self.language], objective.distance_m(position_m)
 
+    def course_progress(self):
+        """패널의 목표가 지점이 둘 이상인 코스면 (다음 지점 번호, 전체 지점 수), 아니면 None."""
+        if self.latest is None:
+            return None
+        total = len(self.objectives[self.latest].course)
+        return (self.course_index.get(self.latest, 0), total) if total > 1 else None
+
+    def defeat_progress(self, alive, present):
+        """패널의 목표가 격파면 (남은 적 수, 전체 적 수), 아니면 None.
+
+        `present(적 id)`는 이번 판에 투입했거나 투입할 적이면 참이다. 조건부로 빠진 적은 전체 수에 넣지 않는다.
+        """
+        if self.latest is None:
+            return None
+        targets = [enemy_id for enemy_id in self.objectives[self.latest].defeat if present(enemy_id)]
+        return (sum(bool(alive(enemy_id)) for enemy_id in targets), len(targets)) if targets else None
+
     def course_markers(self):
         """진행 중인 코스 목표마다 (지점들, 다음 지점 번호, 반지름 m). 실행부가 마커를 그린다."""
         return [(objective.course, self.course_index.get(objective_id, 0), objective.course_radius_m)
@@ -381,6 +408,10 @@ class TrainingRun:
             x, y = objective.course[index]
             px, py = controller.position_m
             if hypot(x - px, y - py) <= objective.course_radius_m:
+                if (index == len(objective.course) - 1
+                        and set(objective.require_practice) - self.practiced.get(objective_id, set())):
+                    self.practice_blocked = True
+                    return False
                 index = self.course_index[objective_id] = index + 1
                 # 마지막 지점 앞의 문은 미리 열어 도착했을 때 기다리지 않게 한다.
                 self.gate_commands += [(gate, True) for count, ids in objective.open_on_course

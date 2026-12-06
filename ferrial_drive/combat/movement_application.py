@@ -30,6 +30,7 @@ from ferrial_drive.combat.energy import EnergySettings
 from ferrial_drive.combat.guard import GuardSettings, resolve_guard
 from ferrial_drive.combat.guard_field import GuardField
 from ferrial_drive.combat.config import CombatConfig
+from ferrial_drive.combat.key_bindings import MOVE_TOKENS, KeyBindings
 from ferrial_drive.combat.ranged_combat import RangedCombat, explosion_targets
 from ferrial_drive.combat.entity_storage import EntityRegistry
 from ferrial_drive.combat.projectile_storage import projectile_storage
@@ -91,6 +92,8 @@ ULTIMATE_THRUST_MOTION = "sword_combo_03"
 
 
 class MovementApplication:
+    key_bindings = KeyBindings()  # 입력과 조작 안내가 함께 읽는 키 배정표
+
     hud_type = MovementHud
     debug_controls = True
     mouse_captured = False
@@ -2015,17 +2018,21 @@ class MovementApplication:
             if getattr(event, "repeat", False):
                 return
             if self.hud and not self.paused and not self.hud.blocking and event.type == p.SDL_KEYDOWN:
-                if event.key == p.SDLK_x:
+                bound = self.key_bindings.action(p, event.key)
+                if bound == "guard":
                     self.toggle_guard()
                     return
-                if event.key == p.SDLK_q:
+                if bound == "lock":
                     self.bind_hud_world()
                     self.hud.mouse = self.mouse
                     self.hud.select_mouse_target()
                     self.sync_lock_on_sound()
                     return
-                actions = {p.SDLK_r: "activate_overdrive", p.SDLK_v: "ultimate",
-                           p.SDLK_e: "swap", p.SDLK_f: "loadout"}
+                actions = {}
+                hud_action = {"overdrive": "activate_overdrive", "ultimate": "ultimate", "swap": "swap",
+                              "loadout": "loadout"}.get(bound)
+                if hud_action:
+                    actions[event.key] = hud_action
                 if self.debug_controls:
                     actions.update({p.SDLK_F1: "damage_target", p.SDLK_F2: "damage_player",
                                     p.SDLK_F3: "energy_down", p.SDLK_F4: "energy_up",
@@ -2034,15 +2041,17 @@ class MovementApplication:
                                     p.SDLK_t: "toggle_target", p.SDLK_b: "dialogue", p.SDLK_4: "level"})
                     if self.break_assault_settings:
                         actions[p.SDLK_F11] = "practice_break"
-                if self.break_assault_settings:
-                    actions[p.SDLK_c] = "break_assault"
+                if self.break_assault_settings and bound == "assault":
+                    actions[event.key] = "break_assault"
                 if event.key in actions:
                     self.perform_hud_action(actions[event.key])
                     self.energy_level = self.hud.state.energy_level
                     return
             down = event.type == p.SDL_KEYDOWN
-            key = {p.SDLK_w: "w", p.SDLK_a: "a", p.SDLK_s: "s", p.SDLK_d: "d",
-                   p.SDLK_LSHIFT: "left_shift", p.SDLK_RSHIFT: "right_shift"}.get(event.key)
+            bound = self.key_bindings.action(p, event.key)
+            key = MOVE_TOKENS.get(bound)
+            if bound == "dash":
+                key = "right_shift" if event.key == p.SDLK_RSHIFT else "left_shift"
             if key:
                 if down and not self.paused:
                     self.keys.add(key)
@@ -2074,7 +2083,7 @@ class MovementApplication:
                     self.stage.toggle_gate((p.SDLK_6, p.SDLK_7, p.SDLK_8, p.SDLK_9, p.SDLK_0).index(event.key))
                 elif self.debug_controls and event.key in (p.SDLK_1, p.SDLK_2, p.SDLK_3) and not self.paused:
                     self.set_energy_level(event.key - p.SDLK_1 + 1)
-                elif (event.key == p.SDLK_SPACE and not self.paused and not self.casting_ultimate and not self.break_assault
+                elif (bound == "boost" and not self.paused and not self.casting_ultimate and not self.break_assault
                       and not (self.hud and self.hud.blocking)):
                     if self.hud:
                         self.hud.dash_override = None

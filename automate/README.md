@@ -115,3 +115,7 @@ python automate/run.py mcp -- --help
 ## 밸런스 반영
 
 `python automate/run.py balance-export`는 `combat_balance.csv`의 수치를 배포용 설정 JSON에 반영한다. 적 프로필·역할 행(`enemy.*`·`enemy_role.*`)은 해당 프로필이 있는 교전 JSON(`--encounter`로 지정, 생략하면 기본 목록)에 반영한다. 어느 교전 JSON에도 없는 적 키는 실패한다. 달라진 숫자만 바꾸며 `--check`는 차이만 보고한다. [훈련장 명세](../docs/unit-tests/sword_movement.md)
+
+## 튜토리얼 조작 데모 녹화
+
+`python automate/run.py tutorial-demo [dash boost fire]`는 본편 맵 훈련을 `native_gl` 창으로 열어 사전 지정 입력을 녹화하고 `data/tutorial_demos/`에 저장한다. 로컬 게임 에셋이 필요하며 결과는 Git에 넣지 않는다. [수업 표시 규칙](../docs/unit-tests/tutorial_map.md)

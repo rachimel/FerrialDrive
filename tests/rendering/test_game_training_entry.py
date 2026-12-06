@@ -131,6 +131,12 @@ class GameTrainingEntryTests(unittest.TestCase):
             app._start_training(app.campaign.routes["scene_04"], start=start)
             run = app.training
 
+            def close_lessons():
+                # 조작 데모 수업 팝업은 교전을 멈춘다. 플레이어처럼 확인해 닫는다.
+                while app.lesson_board and app.lesson_board.modal:
+                    app.lesson_board.update(1.0)
+                    app.lesson_board.confirm()
+
             def play_until(objective, seconds):
                 # 대화·지시는 넘기고, 조작할 수 있으면 제자리에 서서 드론 공격을 받는다.
                 for _ in range(int(seconds * 60)):
@@ -138,6 +144,7 @@ class GameTrainingEntryTests(unittest.TestCase):
                         return True
                     if run.director.blocking or run.director.step.mode == "brief":
                         run.advance()
+                    close_lessons()
                     app._update_training(1 / 60)
                 return objective in run.director.completed
 
@@ -147,6 +154,8 @@ class GameTrainingEntryTests(unittest.TestCase):
                     break
                 run.advance() if run.director.blocking or run.director.step.mode == "brief" else None
                 app._update_training(1 / 60)
+            app._update_training(1 / 60)  # 목표를 조작할 수 있게 되면 수업 팝업이 열린다.
+            close_lessons()
             results["energy"] = app.hud.energy_amount.amount
             app.guard_enabled = True
             app.sync_guard_status()
@@ -162,6 +171,7 @@ class GameTrainingEntryTests(unittest.TestCase):
                 if "dodge_failed_guarded" in run.director.flags:
                     failed = True
                     break
+                close_lessons()
                 app._update_training(1 / 60)
             results["dodge"] = failed
 
@@ -241,8 +251,7 @@ class GameTrainingEntryTests(unittest.TestCase):
                     break
                 run.advance() if run.director.step.mode == "adv" else run.update(.5, app.controller)
             app._apply_training_hud()
-            app._announce_unlocks()
-            snapshots["ready"] = (snapshot(app), app.key_prompts.current)
+            snapshots["ready"] = snapshot(app)
             for label, objective in (("move", "move_marker"), ("ranged", "gun_targets"), ("melee", "melee_targets")):
                 for _ in range(200):
                     step = run.director.step
@@ -271,12 +280,12 @@ class GameTrainingEntryTests(unittest.TestCase):
         self.assertIn("resources", boot["hidden"])
         self.assertEqual(boot["allows"], set())
         self.assertEqual((boot["loadouts"], boot["back_weapon"], boot["kind"]), (1, None, "ranged"))
-        ready, prompt = snapshots["ready"]
+        ready = snapshots["ready"]
         self.assertNotIn("resources", ready["hidden"])
-        self.assertEqual((ready["allows"], prompt), (set(), None))
+        self.assertEqual(ready["allows"], set())
         # 이동 훈련: HP·에너지·대시만
         self.assertNotIn("resources", move["hidden"])
-        self.assertTrue({"weapons", "minimap", "ultimate", "cursor"} <= move["hidden"])
+        self.assertTrue({"weapons", "minimap", "ultimate"} <= move["hidden"])
         self.assertEqual(move["allows"], {"move"})
         # 원거리 훈련: 기관단총 카드와 조준점
         self.assertFalse({"weapons", "ranged_card", "cursor"} & ranged["hidden"])

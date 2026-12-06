@@ -33,6 +33,7 @@ ROUTES = {
     "gun-fire-audio": "automate/gun_fire_audio.py",
     "gun-hit-audio": "automate/gun_hit_audio.py",
     "guard-audio": "automate/guard_audio.py",
+    "tutorial-demo": "automate/tutorial_demo.py",
     "sound-project": "automate/audacity_project.py",
     "trail-texture": "automate/trail_texture.py",
     "hit-vfx-atlas": "automate/hit_vfx_atlas.py",

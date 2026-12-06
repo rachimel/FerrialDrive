@@ -16,8 +16,7 @@ from ferrial_drive.combat.enemy_drop import EnemyDrops
 from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.continuation import ContinueSession
 from ferrial_drive.level.camera_tour import CameraTour
-from ferrial_drive.adv_scene import TRAINING_UNLOCKS
-from ferrial_drive.level.training_run import (GRADED_EVENTS, TrainingRun, load_training_checkpoints, load_training_key_hints,
+from ferrial_drive.level.training_run import (GRADED_EVENTS, TrainingRun, load_training_checkpoints,
                                               load_training_objectives, load_training_placements)
 from ferrial_drive.training_reactions import TrainingReactions, load_reactions
 from ferrial_drive.ui.components import Button, Rect
@@ -26,8 +25,11 @@ from ferrial_drive.runtime import poll_events
 from ferrial_drive.ui.adv_application import AdvApplication, SAVE_DIR
 from ferrial_drive.ui.course_marker import REACH_FLASH_SECONDS, draw_course_markers, draw_reach_flash
 from ferrial_drive.ui.hud_view import HUD_PARTS
-from ferrial_drive.ui.key_prompt import KeyPrompt, KeyPrompts, draw_key_prompt
-from ferrial_drive.ui.objective_panel import draw_objective_panel, draw_panel_notice
+from ferrial_drive.combat.key_bindings import MOVE_TOKENS
+from ferrial_drive.level.training_lessons import LessonBoard, load_lessons
+from ferrial_drive.ui.lesson_motion import LessonMotion, LessonShot
+from ferrial_drive.ui.lesson_popup import card_keep_out, draw_lesson_modal, draw_practice_card, load_clip
+from ferrial_drive.ui.objective_panel import draw_objective_panel, draw_panel_notice, view_panel_rect
 from ferrial_drive.ui.loading import LoadingCancelled
 from ferrial_drive.ui.movement_hud import MovementHud
 from ferrial_drive.ui.title_menu import advance_menu_hover, submenu_buttons
@@ -42,6 +44,10 @@ from .ui_theme import adv_colors, apply_hud_theme
 
 GAME_DIRECTORY = Path(__file__).resolve().parent
 TUTORIAL_MAP = GAME_DIRECTORY / "tutorial_map.json"
+# 조작 데모 영상(`automate/tutorial_demo.py`가 만든다). 없으면 팝업은 설명과 키만 보인다.
+TUTORIAL_DEMO_DIRECTORY = GAME_DIRECTORY.parent / "data/tutorial_demos"
+LESSON_TEXT = {"ko": ("확인", "H  크게 보기", "카드의 동작을 모두 해내면 완료됩니다"),
+               "en": ("OK", "H  Enlarge", "Perform every action on the card to finish")}
 # 교전 위 ADV 창의 읽음 기록이 실제 씬과 섞이지 않게 쓰는 씬 이름
 TRAINING_ADV_SCENE_ID = "scene_04_training"
 # 맵에서 플레이하는 씬의 대본에서 웨이브 진행 항목을 켜는 조건 이름. 일반 ADV 재생에서는 건너뛴다.
@@ -257,11 +263,11 @@ class GameApplication(EncounterApplication):
         self._guard_reduced = False
         # 체크포인트 저장 알림 문구와 남은 표시 시간(초)
         self._training_notice, self._training_notice_seconds = "", 0.0
-        # 카메라 비춤 경로, 훈련 전 로드아웃(훈련 동안 1세트로 줄인다), 마커 맥동 시간(초)
+        # 카메라 비춤 경로, 훈련 전 로드아웃(훈련 동안 1세트로 줄인다), 마커 맥동·등장 시계(초, 대사 중에도 흐름)
         self._camera_tour = self._full_loadouts = None
-        self._training_seconds = 0.0
-        # 코스 지점에 닿은 섬광: (지점 미터, 반지름 미터, 닿은 시각), 목표별로 본 지점 번호
-        self._course_flashes, self._course_seen = [], {}
+        self._training_seconds = self._marker_seconds = 0.0
+        # 코스 지점에 닿은 퇴장 연출: (지점 미터, 반지름 미터, 닿은 마커 시계, 번호), 목표별로 본 지점 번호
+        self._course_flashes, self._course_seen, self._course_appear = [], {}, {}
         # 대사 동안 붙잡아 둔(passive로 바꾼) 적 ID, Break에서 일으킬 (시각, 적 ID)
         self._dialogue_hold = set()
         self._break_recoveries = []
@@ -279,10 +285,10 @@ class GameApplication(EncounterApplication):
         # 하늘에서 떨어지는 중인 적과, 착지하면 되돌릴 멈춤(passive) 상태
         self.enemy_drops = EnemyDrops()
         self._drop_passive = {}
-        # 새로 연 조작을 알리는 화면 가운데 팝업과 이미 알린 기능 단계
-        self.key_prompts = KeyPrompts()
-        self._announced_unlocks = set()
-        self._key_hints = {}
+        self.lesson_board = None  # 맵 훈련의 조작 데모 수업
+        self._lesson_clips = {}  # 영상 이름 → LessonClip 또는 None. 지금 목표의 것만 올려 둔다.
+        self._lesson_motion = LessonMotion()  # 큰 팝업·연습 카드의 등장·퇴장
+        self._lesson_clock = 0.0
 
     @property
     def accept_text(self):
@@ -607,9 +613,8 @@ class GameApplication(EncounterApplication):
             self.guard_enabled = False
             self.sync_guard_status()
         self._restore_training_checkpoint()
-        self._key_hints = load_training_key_hints(TUTORIAL_MAP, language)
-        self.key_prompts.clear()
-        self._announced_unlocks = set(self.training.director.unlocked)
+        self._release_lesson_clips()
+        self.lesson_board = LessonBoard(load_lessons(TUTORIAL_MAP, language))
         self._apply_training_hud()
         self.hud.combat_overlay = self._draw_training_panel
         adv = AdvApplication(language, scene=self._training_scene(AdvBeat("narration", "…"), language),
@@ -679,20 +684,14 @@ class GameApplication(EncounterApplication):
             objective = run.objectives[objective_id]
             for passed in range(self._course_seen.get(objective_id, 0), min(index, len(objective.course))):
                 self._course_flashes.append((objective.course[passed], objective.course_radius_m,
-                                             self._training_seconds))
+                                             self._marker_seconds, f"{passed + 1:02}"))
             self._course_seen[objective_id] = index
+        # 코스의 현재 지점이 바뀌거나 코스가 처음 나타난 시각을 기록해 등장 연출의 기준으로 쓴다.
+        for points, next_index, _ in run.course_markers():
+            if self._course_appear.get(points[0], (None, 0))[0] != next_index:
+                self._course_appear[points[0]] = (next_index, self._marker_seconds)
         self._course_flashes = [flash for flash in self._course_flashes
-                                if self._training_seconds - flash[2] < REACH_FLASH_SECONDS]
-
-    def _announce_unlocks(self):
-        """새로 연 기능 단계마다 조작 안내 팝업을 대기열에 넣는다. 체크포인트로 이미 연 단계는 알리지 않는다."""
-        unlocked = self.training.director.unlocked
-        for name in TRAINING_UNLOCKS:
-            if name in unlocked and name not in self._announced_unlocks:
-                self._announced_unlocks.add(name)
-                hint = self._key_hints.get(name)
-                if hint is not None:
-                    self.key_prompts.push(KeyPrompt(*hint))
+                                if self._marker_seconds - flash[2] < REACH_FLASH_SECONDS]
 
     def training_allows(self, action):
         """맵 훈련 중이면 진행기가 연 단계에서만 조작을 허용한다. 훈련 밖에서는 모두 허용한다."""
@@ -700,6 +699,44 @@ class GameApplication(EncounterApplication):
             return True
         unlock = TRAINING_ACTION_UNLOCKS.get(action)
         return unlock is not None and unlock in self.training.director.unlocked
+
+    def _lesson_clip(self, lesson):
+        if lesson.clip not in self._lesson_clips:
+            self._lesson_clips[lesson.clip] = load_clip(TUTORIAL_DEMO_DIRECTORY, lesson.clip)
+        return self._lesson_clips[lesson.clip]
+
+    def _release_lesson_clips(self, keep=()):
+        for name in set(self._lesson_clips) - set(keep):
+            clip = self._lesson_clips.pop(name)
+            if clip is not None and self.hud:
+                self.hud.view.renderer.release_image(clip.path)
+
+    def _open_lessons(self):
+        """조작할 수 있는 목표의 수업을 연다. 영상은 팝업이 처음 뜰 때 올리고 지난 목표의 것은 내린다."""
+        run, board = self.training, self.lesson_board
+        if board is None or run.director.step.mode != "wait" or not run.latest or board.modal:
+            return
+        board.open_objective(run.latest)
+        if board.modal:
+            self.keys.clear()
+            self.release_attack()
+            lessons = board.lessons[run.latest]
+            self._release_lesson_clips(lesson.clip for lesson in lessons)
+            for lesson in lessons:
+                if (clip := self._lesson_clip(lesson)) is not None:
+                    self.hud.view.renderer.preload_image(clip.path)
+
+    def _lesson_modal(self):
+        """지금 화면에 띄운 큰 수업 팝업. 일시정지나 대화 중에는 없다."""
+        if self.training is None or self.lesson_board is None or self.paused or self.training.director.frozen:
+            return None
+        return self.lesson_board.modal
+
+    def _lesson_card(self):
+        run = self.training
+        if run is None or self.lesson_board is None or run.director.frozen:
+            return None
+        return self.lesson_board.card(run.latest, run.practiced.get(run.latest, set()))
 
     def _training_blocks(self, event):
         """맵 훈련에서 아직 열지 않은 조작 입력이면 참이다. 키 떼기·ESC·F10은 막지 않는다."""
@@ -709,9 +746,8 @@ class GameApplication(EncounterApplication):
         elif event.type == p.SDL_KEYDOWN:
             if event.key in (p.SDLK_ESCAPE, p.SDLK_F10):
                 return False
-            action = {p.SDLK_w: "move", p.SDLK_a: "move", p.SDLK_s: "move", p.SDLK_d: "move",
-                      p.SDLK_LSHIFT: "move", p.SDLK_RSHIFT: "move", p.SDLK_SPACE: "move", p.SDLK_q: "lock",
-                      p.SDLK_e: "swap", p.SDLK_x: "guard", p.SDLK_r: "overdrive", p.SDLK_c: "assault"}.get(event.key)
+            bound = self.key_bindings.action(p, event.key)
+            action = "move" if bound in MOVE_TOKENS or bound in ("dash", "boost") else bound
             # 로드아웃(F)·필살기(V)·재시작(F5)과 그 밖의 키는 훈련 중에 쓰지 않는다.
             if action is None:
                 return True
@@ -767,8 +803,20 @@ class GameApplication(EncounterApplication):
 
     def _update_training(self, delta_seconds):
         run = self.training
+        # 마커 연출 시계는 대사·수업 팝업·교전 정지 중에도 흐른다. 일시정지에서만 멈춘다.
+        if not self.paused:
+            self._marker_seconds += min(delta_seconds, .1)
         # 대화·지시 동안은 조작만 막고 교전 시간은 흐른다. 깨어 있는 적은 공격하지 않게 붙잡아 둔다.
         # 제목 카드·카메라 비춤과 `pause` 대사만 교전 시간까지 멈춘다. 적 낙하 연출은 어느 때나 이어 간다.
+        if self._lesson_modal():
+            # 수업 팝업이 떠 있는 동안은 교전을 멈추고 데모만 재생한다.
+            self.keys.clear()
+            self.release_attack()
+            self.lesson_board.update(min(delta_seconds, .1))
+            self.hud.pause.update(delta_seconds)
+            self.hud.scanline_motion.update(delta_seconds)
+            self.training_adv.idle_comm(delta_seconds)
+            return
         frozen = run.director.frozen and not self.paused
         stops_time = frozen and run.director.stops_time
         if frozen:
@@ -811,21 +859,25 @@ class GameApplication(EncounterApplication):
                 self._watch_training_events()
             shots = sum(gun.shots_fired for gun in self.guns)
             fired, self._training_shots_seen = max(0, shots - self._training_shots_seen), shots
+            melee = self._training_attacked and self.weapon_animation.kind == "melee"
             run.observe(min(delta_seconds, .1), self.controller, acting=bool(self.keys) or self._training_input,
                         shots=fired, hits=sum(len(gun.hits) for gun in self.guns), guarding=self.guard_enabled,
-                        attacking=self._training_attacked,
-                        melee=self._training_attacked and self.weapon_animation.kind == "melee")
+                        attacking=self._training_attacked, melee=melee)
             self._training_input = self._training_attacked = False
+            if fired:
+                run.practice("attack")
+            if melee:
+                run.practice("melee")
             run.update(min(delta_seconds, .1), self.controller, self._training_enemy_alive)
+            self._open_lessons()
+            if self.lesson_board and not self.lesson_board.modal:
+                self.lesson_board.update(min(delta_seconds, .1))
         if not self.paused:
             self._training_seconds += min(delta_seconds, .1)
         if not (self.training_allows("move") or self.paused):
             self.keys.clear()
         self._apply_training_hud()
-        self._announce_unlocks()
         self._watch_course_progress()
-        if not (self.paused or run.director.frozen):
-            self.key_prompts.update(min(delta_seconds, .1))
         for gate_id, opened in run.pop_gate_commands():
             if opened:
                 self.stage.open_gate(gate_id)
@@ -913,8 +965,15 @@ class GameApplication(EncounterApplication):
         """살아 있거나 아직 투입하지 않은 웨이브의 적이면 참이다."""
         enemy = self.encounter.enemies.get(enemy_id)
         if enemy is None:
-            return any(row["id"] == enemy_id for rows in self.encounter.waves.values() for row in rows)
+            return self._training_enemy_pending(enemy_id)
         return enemy.alive
+
+    def _training_enemy_pending(self, enemy_id):
+        return any(row["id"] == enemy_id for rows in self.encounter.waves.values() for row in rows)
+
+    def _training_enemy_present(self, enemy_id):
+        """이번 판에 투입했거나 투입할 적이면 참이다."""
+        return enemy_id in self.encounter.enemies or self._training_enemy_pending(enemy_id)
 
     def drop_wave(self, name):
         """맵 배치의 웨이브를 투입한다. 적은 하늘에서 떨어지는 동안 멈춰 있고 착지하면 원래 상태로 움직인다."""
@@ -963,6 +1022,7 @@ class GameApplication(EncounterApplication):
         if cast:
             self._assault_target = cast.target_id
         elif self._assault_target is not None:
+            run.practice("assault")
             run.notify("break_assault", self._assault_target)
             self._assault_target = None
         graded = next((run.objectives[objective_id] for objective_id in run.director.active
@@ -993,9 +1053,9 @@ class GameApplication(EncounterApplication):
             else:
                 run.notify("dodge", graded.enemy)
 
-    def guard_player_damage(self, amount):
+    def guard_player_damage(self, amount, direction=None):
         """가드가 피해를 줄였으면 막기·피하기 판정에 남긴다."""
-        damage = super().guard_player_damage(amount)
+        damage = super().guard_player_damage(amount, direction)
         if damage < amount:
             self._guard_reduced = True
         return damage
@@ -1003,8 +1063,14 @@ class GameApplication(EncounterApplication):
     def apply_counter_events(self):
         if self.training is not None:
             for enemy_id, _ in self.encounter.counter_events:
+                self.training.practice("counter")
                 self.training.notify("counter", enemy_id)
         super().apply_counter_events()
+
+    def toggle_guard(self):
+        super().toggle_guard()
+        if self.training is not None:
+            self.training.practice("guard")
 
     def emit_break(self, target_id):
         if self.training is not None:
@@ -1014,23 +1080,63 @@ class GameApplication(EncounterApplication):
     def _draw_training_panel(self, view, opacity):
         projection, camera = self.projection, self.camera
         panel = self.training.panel(self.controller.position_m) if self.training else None
-        for point, radius_m, reached in self._course_flashes:
+        for point, radius_m, reached, number in self._course_flashes:
             radius = radius_m * projection.pixels_per_meter * camera.zoom
             draw_reach_flash(view, camera.world_to_screen(projection.project(point)),
-                             (radius, radius * projection.y_scale), self._training_seconds - reached, opacity)
+                             (radius, radius * projection.y_scale), self._marker_seconds - reached, opacity,
+                             number=number, phase_seconds=reached)
+        # 화면 가장자리에 거리를 표시한 프레임에는 패널의 거리를 생략한다.
+        edge_distance = False
         for points, next_index, radius_m in self.training.course_markers() if self.training else ():
             radius = radius_m * projection.pixels_per_meter * camera.zoom
             screen = [camera.world_to_screen(projection.project(point)) for point in points]
-            draw_course_markers(view, screen, next_index, (radius, radius * projection.y_scale),
-                                self._training_seconds, opacity, distance_m=panel[1] if panel else None)
+            area = view_panel_rect(view)
+            card = self._lesson_card()
+            appeared = self._course_appear.get(points[0])
+            edge_distance |= draw_course_markers(
+                view, screen, next_index, (radius, radius * projection.y_scale), opacity,
+                time_seconds=self._marker_seconds,
+                appear_seconds=None if appeared is None else self._marker_seconds - appeared[1],
+                distance_m=panel[1] if panel else None, keep_out=(area.x + area.width, area.y + area.height),
+                keep_out_right=card_keep_out(view, card, self.key_bindings) if card else None)
         if panel is not None:
-            draw_objective_panel(view, panel[0], panel[1], opacity)
+            remaining = self.training.defeat_progress(self._training_enemy_alive, self._training_enemy_present)
+            if remaining is not None:
+                remaining += ("기" if self.training.language == "ko" else "left",)
+            draw_objective_panel(view, panel[0], None if edge_distance else panel[1], opacity,
+                                 course=self.training.course_progress(), remaining=remaining)
         if self._training_notice_seconds > 0:
             fade = min(1.0, self._training_notice_seconds / CHECKPOINT_NOTICE_FADE_SECONDS)
             draw_panel_notice(view, self._training_notice, opacity * fade)
-        # 조작 안내는 조작할 수 있을 때만 보인다. 대화로 교전이 멈춘 동안은 숨기고 시간도 흘리지 않는다.
-        if self.training is not None and not self.training.director.frozen:
-            draw_key_prompt(view, self.key_prompts.current, opacity * self.key_prompts.opacity)
+        elif self.training is not None and self.training.practice_blocked:
+            draw_panel_notice(view, LESSON_TEXT[self.training.language][2], opacity)
+        board, motion = self.lesson_board, self._lesson_motion
+        # 등장·퇴장 시계는 연출 시계(일시정지에서만 멈춘다)의 프레임 간 차이다.
+        elapsed, self._lesson_clock = max(0.0, self._marker_seconds - self._lesson_clock), self._marker_seconds
+        if board is None or self.training is None or self.training.director.frozen:
+            motion.reset()
+            return
+        confirm, enlarge, _ = LESSON_TEXT[self.training.language]
+        modal, card = self._lesson_modal(), self._lesson_card()
+        if self.paused:
+            motion.modal.reset()  # 일시정지 중에는 큰 팝업을 퇴장 연출 없이 숨긴다.
+        practiced = frozenset(self.training.practiced.get(self.training.latest, ()))
+        motion.update(
+            elapsed,
+            LessonShot(modal, self._lesson_clip(modal), board.elapsed_seconds) if modal else None,
+            LessonShot(card, self._lesson_clip(card), board.elapsed_seconds, practiced) if card else None)
+        if motion.modal.visible:
+            shot = motion.modal.shot
+            draw_lesson_modal(view, shot.lesson, shot.clip, shot.seconds, self.key_bindings, confirm, opacity,
+                              motion.modal.reveal)
+        elif motion.card.visible:
+            shot = motion.card.shot
+            done = shot.practiced
+            if motion.card.leaving_seconds is not None:
+                # 다 해내서 나가는 카드는 마지막 칸까지 채운 채로 나간다.
+                done = frozenset(row.practice for row in shot.lesson.rows)
+            draw_practice_card(view, shot.lesson, shot.clip, shot.seconds, done, self.key_bindings, enlarge, opacity,
+                               motion.card.reveal)
 
     def _close_training(self):
         if self.training_adv is not None:
@@ -1040,11 +1146,13 @@ class GameApplication(EncounterApplication):
         self._defense_health = self._assault_target = None
         self._training_notice_seconds = 0.0
         self._camera_tour = None
-        self._course_flashes, self._course_seen = [], {}
+        self._course_flashes, self._course_seen, self._course_appear = [], {}, {}
         self._dialogue_hold.clear()
         self._break_recoveries = []
         self._ctrl_held.clear()
-        self.key_prompts.clear()
+        self._release_lesson_clips()
+        self._lesson_motion.reset()
+        self.lesson_board = None
         self._restore_full_loadout()
         if self.hud:
             self.hud.combat_overlay = None
@@ -1167,8 +1275,9 @@ class GameApplication(EncounterApplication):
         super().draw()
         if self.training is not None:
             mode = self.training.director.step.mode
-            # 일시정지·설정 화면 위에는 인물을 겹치지 않는다.
-            portrait = not (self.paused or self.hud.pause.opacity > 0 or self.hud.graphics_settings.opened)
+            # 일시정지·설정 화면과 수업 팝업 위에는 인물을 겹치지 않는다.
+            portrait = not (self.paused or self.hud.pause.opacity > 0 or self.hud.graphics_settings.opened
+                            or self._lesson_modal())
             if mode in ("adv", "brief"):
                 self.training_adv.draw_overlay(portrait=portrait)
             elif mode in ("auto", "focus"):
@@ -1185,6 +1294,8 @@ class GameApplication(EncounterApplication):
             result = super().perform_hud_action(action)
             if self.swap_actions:
                 self.swap_actions.pending_missile = False
+            if action in ("swap", "activate_overdrive"):
+                self.training.practice("overdrive" if action == "activate_overdrive" else action)
             return result
         if action != "new_game":
             return super().perform_hud_action(action)
@@ -1272,6 +1383,23 @@ class GameApplication(EncounterApplication):
                     self.training.advance()
                 if event.type not in (p.SDL_KEYUP, p.SDL_MOUSEBUTTONUP, p.SDL_MOUSEMOTION):
                     return
+        p = self.pico
+        if self._lesson_modal() and event.type in (p.SDL_KEYDOWN, p.SDL_MOUSEBUTTONDOWN):
+            # `확인`은 클릭·Space·Enter다. ESC는 일시정지로 보내고 그 밖의 누름은 막는다.
+            if not (event.type == p.SDL_KEYDOWN and event.key == p.SDLK_ESCAPE):
+                if ((event.type == p.SDL_MOUSEBUTTONDOWN and event.button == p.SDL_BUTTON_LEFT)
+                        or (event.type == p.SDL_KEYDOWN and not getattr(event, "repeat", False)
+                            and event.key in (p.SDLK_SPACE, p.SDLK_RETURN))):
+                    self.lesson_board.confirm()
+                return
+        if (self.training is not None and self.lesson_board and not self.paused and event.type == p.SDL_KEYDOWN
+                and event.key == p.SDLK_h and not getattr(event, "repeat", False)
+                and not self.training.director.frozen
+                and self.lesson_board.reopen(self.training.latest,
+                                             self.training.practiced.get(self.training.latest, set()))):
+            self.keys.clear()
+            self.release_attack()
+            return
         if self.training is not None and not self.paused and self._training_blocks(event):
             return
         if self.training is not None and not self.paused and event.type in (self.pico.SDL_KEYDOWN,
@@ -1281,6 +1409,9 @@ class GameApplication(EncounterApplication):
             if event.type == self.pico.SDL_MOUSEBUTTONDOWN and event.button == self.pico.SDL_BUTTON_LEFT:
                 self._training_attacked = True
         was_in_combat = self.hud.scene == "combat"
+        if self.training is not None and not self.paused and event.type == self.pico.SDL_KEYDOWN:
+            if self.key_bindings.action(self.pico, event.key) == "lock":
+                self.training.practice("lock")
         super().handle_event(event)
         if self.hud.scene == "combat" and self.encounter_view is None and self.running:
             self._prepare_encounter()

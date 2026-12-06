@@ -5,36 +5,91 @@
     "training_03": {"player_start": [820, 380]}
   },
   "scene_placements": {"scene_04": "training", "scene_05": "evaluation"},
-  "key_hints": {
-    "title": {"ko": "조작 추가", "en": "NEW CONTROLS"},
-    "move": [
-      {"keys": ["W", "A", "S", "D"], "text": {"ko": "이동", "en": "Move"}},
-      {"keys": ["Shift"], "text": {"ko": "대시 (누르고 있기)", "en": "Dash (hold)"}},
-      {"keys": ["Space"], "text": {"ko": "부스트", "en": "Boost"}}
-    ],
-    "ranged": [
-      {"keys": ["LMB"], "text": {"ko": "사격", "en": "Fire"}},
-      {"keys": ["Q"], "text": {"ko": "마우스 위치의 적 록온", "en": "Lock on to the enemy under the cursor"}}
-    ],
-    "melee": [
-      {"keys": ["E"], "text": {"ko": "무기 전환", "en": "Swap weapons"}},
-      {"keys": ["LMB"], "text": {"ko": "근접 공격", "en": "Melee attack"}}
-    ],
-    "guard": [
-      {"keys": ["X"], "text": {"ko": "가드 켜기·끄기 (켜 두면 받는 피해를 에너지로 줄인다)", "en": "Guard on/off (spends energy to reduce incoming damage)"}}
-    ],
-    "counter": [
-      {"keys": ["E"], "text": {"ko": "공격이 닿는 순간 무기 전환 → 반격", "en": "Swap as an attack lands to counter"}}
-    ],
-    "overdrive": [
-      {"keys": ["R"], "text": {"ko": "STANDBY일 때 Overdrive 발동", "en": "Activate Overdrive during STANDBY"}}
-    ],
-    "assault": [
-      {"keys": ["C"], "text": {"ko": "Break 상태의 적에게 Break Assault", "en": "Break Assault a broken enemy"}}
-    ]
+  "lessons": {
+    "move": {
+      "title": {"ko": "이동", "en": "Move"},
+      "clip": "move",
+      "description": {"ko": "기체를 원하는 방향으로 움직입니다.", "en": "Move the mech in any direction."},
+      "rows": [
+        {"action": "move", "text": {"ko": "이동 방향", "en": "Direction"}}
+      ]
+    },
+    "dash": {
+      "title": {"ko": "대시", "en": "Dash"},
+      "clip": "dash",
+      "description": {"ko": "공격 범위를 벗어나거나 먼 거리를 빠르게 좁힙니다.", "en": "Leave an attack's reach or close a long distance quickly."},
+      "rows": [
+        {"action": "move", "text": {"ko": "이동 방향", "en": "Direction"}},
+        {"action": "dash", "text": {"ko": "누르는 동안 가속", "en": "Hold to accelerate"}}
+      ]
+    },
+    "boost": {
+      "title": {"ko": "부스트", "en": "Boost"},
+      "clip": "boost",
+      "description": {
+        "ko": "진행 방향으로 순간적으로 가속합니다. 틈을 단번에 지날 때 사용합니다.",
+        "en": "Bursts forward in your direction of travel. Use it to clear a gap at once."
+      },
+      "rows": [
+        {"action": "move", "text": {"ko": "이동 방향", "en": "Direction"}},
+        {"action": "boost", "text": {"ko": "누를 때마다 한 번", "en": "Once per press"}}
+      ]
+    },
+    "fire": {
+      "title": {"ko": "록온 사격", "en": "Lock-on Fire"},
+      "clip": "fire",
+      "description": {"ko": "표적을 먼저 록온한 뒤 사격합니다.", "en": "Lock on to a target first, then fire."},
+      "rows": [
+        {"action": "lock", "text": {"ko": "마우스 위치의 적 고정 록온·해제", "en": "Pin / release lock under cursor"}},
+        {"action": "attack", "text": {"ko": "누르는 동안 사격", "en": "Hold to fire"}}
+      ]
+    },
+    "melee": {
+      "title": {"ko": "근접 전투", "en": "Melee Combat"},
+      "clip": "melee",
+      "description": {"ko": "무기를 도검으로 바꿔 가까운 적을 벱니다.", "en": "Swap to the sword and cut down nearby enemies."},
+      "rows": [
+        {"action": "swap", "text": {"ko": "원거리·근접 무기 전환", "en": "Swap ranged / melee"}},
+        {"action": "attack", "practice": "melee", "text": {"ko": "근접 공격", "en": "Melee attack"}}
+      ]
+    },
+    "guard": {
+      "title": {"ko": "가드", "en": "Guard"},
+      "clip": "guard",
+      "description": {"ko": "가드를 켜 두면 받는 피해를 에너지로 줄입니다.", "en": "While guard is on, incoming damage is reduced at an energy cost."},
+      "rows": [
+        {"action": "guard", "text": {"ko": "가드 켜기·끄기", "en": "Guard on / off"}}
+      ]
+    },
+    "counter": {
+      "title": {"ko": "카운터", "en": "Counter"},
+      "clip": "counter",
+      "description": {"ko": "적의 공격이 닿는 순간 무기를 전환하면 반격합니다.", "en": "Swap weapons as an attack lands to counter it."},
+      "rows": [
+        {"action": "swap", "practice": "counter", "text": {"ko": "공격이 닿는 순간 전환", "en": "Swap as the attack lands"}}
+      ]
+    },
+    "assault": {
+      "title": {"ko": "Break Assault", "en": "Break Assault"},
+      "clip": "assault",
+      "description": {"ko": "자세가 무너진 적에게 연속 공격을 가합니다.", "en": "Strike a broken enemy with a chain assault."},
+      "rows": [
+        {"action": "assault", "text": {"ko": "Break 상태의 적에게 시전", "en": "Cast on a broken enemy"}}
+      ]
+    },
+    "overdrive": {
+      "title": {"ko": "Overdrive", "en": "Overdrive"},
+      "clip": "overdrive",
+      "card": false,
+      "description": {"ko": "STANDBY가 뜬 3초 안에 발동하면 기체가 빨라지고 공격이 강해집니다.", "en": "Activate within the 3-second STANDBY window to move faster and hit harder."},
+      "rows": [
+        {"action": "overdrive", "text": {"ko": "STANDBY일 때 발동", "en": "Activate during STANDBY"}}
+      ]
+    }
   },
   "objectives": {
     "move_marker": {
+      "lessons": ["move"],
       "text": {"ko": "지정된 위치로 이동", "en": "Move to the marked point"},
       "course": "move_markers",
       "course_radius": 14,
@@ -42,7 +97,7 @@
       "open_on_complete": ["gate_start"]
     },
     "dash": {
-      "text": {"ko": "닫히는 문을 대시로 통과", "en": "Dash through the closing gates"},
+      "lessons": ["dash", "boost"], "require_practice": ["dash", "boost"], "text": {"ko": "닫히는 문을 대시로 통과", "en": "Dash through the closing gates"},
       "course": [[700, 245]],
       "course_radius": 14,
       "gate_cycle": {"gates": ["gate_dash_1", "gate_dash_2", "gate_dash_3"],
@@ -55,18 +110,18 @@
       "course_radius": 30,
       "open_on_start": ["gate_training", "gate_arena"]
     },
-    "wave_assault": {"drop_wave": "assault", "text": {"ko": "소형 근접형 격파", "en": "Destroy the close-combat units"}, "defeat": ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "A12", "A13", "A14", "A15", "A16", "A17", "A18", "A19", "A20", "A21", "A22", "A23", "A24", "A25", "A26", "A27", "A28"]},
+    "wave_assault": {"lessons": ["overdrive"], "drop_wave": "assault", "text": {"ko": "소형 근접형 격파", "en": "Destroy the close-combat units"}, "defeat": ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "A12", "A13", "A14", "A15", "A16", "A17", "A18", "A19", "A20", "A21", "A22", "A23", "A24", "A25", "A26", "A27", "A28"]},
     "wave_gunner": {"drop_wave": "gunner", "text": {"ko": "소형 사격형 격파", "en": "Destroy the gunner units"}, "defeat": ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10", "S11", "S12", "S13", "S14", "S15", "S16", "S17", "S18", "S19", "S20"]},
     "wave_heavy": {"drop_wave": "heavy", "text": {"ko": "중형 격파", "en": "Destroy the medium units"}, "defeat": ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10", "K11"]},
     "wave_humanoid": {"drop_wave": "humanoid", "text": {"ko": "인간형 격파", "en": "Destroy the humanoid units"}, "defeat": ["H1", "H2", "H3"]},
     "wave_reinforce": {"drop_wave": "reinforce", "text": {"ko": "증원 병력 격파", "en": "Destroy the reinforcements"}, "defeat": ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17", "R18", "R19", "R20", "R21", "R22", "R23", "R24", "R25", "R26", "R27", "R28", "R29", "R30", "R31", "R32", "R33", "R34", "R35", "R36", "R37", "R38", "R39", "R40", "R41", "R42", "R43", "R44", "R45", "R46", "R47", "R48"]},
-    "gun_targets": {"drop_wave": "gun", "text": {"ko": "사격 표적 파괴", "en": "Destroy the shooting targets"}, "defeat": ["G1", "G2", "G3", "G4"]},
-    "melee_targets": {"drop_wave": "melee", "track_melee": true, "text": {"ko": "근접 표적 파괴", "en": "Destroy the melee targets"}, "defeat": ["M1", "M2", "M3", "M4"]},
-    "guard_block": {"drop_wave": "drone", "text": {"ko": "가드로 드론의 공격 받아 내기", "en": "Take the drone's attack on your guard"},
+    "gun_targets": {"lessons": ["fire"], "drop_wave": "gun", "text": {"ko": "사격 표적 파괴", "en": "Destroy the shooting targets"}, "defeat": ["G1", "G2", "G3", "G4"]},
+    "melee_targets": {"lessons": ["melee"], "drop_wave": "melee", "track_melee": true, "text": {"ko": "근접 표적 파괴", "en": "Destroy the melee targets"}, "defeat": ["M1", "M2", "M3", "M4"]},
+    "guard_block": {"lessons": ["guard"], "drop_wave": "drone", "text": {"ko": "가드로 드론의 공격 받아 내기", "en": "Take the drone's attack on your guard"},
                     "engage_on_start": ["D1"], "event": "guard_block", "enemy": "D1", "energy_on_start": 99},
     "dodge": {"text": {"ko": "가드 없이 드론의 공격 피하기", "en": "Evade the drone's attack without guarding"}, "event": "dodge", "enemy": "D1"},
-    "counter": {"text": {"ko": "드론에 반격", "en": "Counter the drone"}, "event": "counter", "enemy": "D1", "recover_on_complete": ["D1"]},
+    "counter": {"lessons": ["counter"], "text": {"ko": "드론에 반격", "en": "Counter the drone"}, "event": "counter", "enemy": "D1", "recover_on_complete": ["D1"]},
     "break": {"text": {"ko": "드론의 자세 무너뜨리기", "en": "Break the drone's posture"}, "event": "break", "enemy": "D1"},
-    "break_assault": {"text": {"ko": "Break Assault", "en": "Break Assault"}, "event": "break_assault", "enemy": "D1"}
+    "break_assault": {"lessons": ["assault"], "text": {"ko": "Break Assault", "en": "Break Assault"}, "event": "break_assault", "enemy": "D1"}
   }
 }

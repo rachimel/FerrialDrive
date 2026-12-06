@@ -678,6 +678,16 @@ class PicoRenderer:
         self._image_entry(path, pin=True)
 
     @batch_barrier
+    def release_image(self, path):
+        """고정해 둔 이미지를 렌더러 종료 전에 내린다. 올리지 않은 이미지는 무시한다."""
+        key = str(Path(path).absolute().resolve())
+        self.pinned_images.discard(key)
+        entry = self.images.pop(key, None)
+        if entry is not None:
+            self.flush_batch()
+            self.pico.SDL_DestroyTexture(entry[0])
+
+    @batch_barrier
     def image(self, path, rect, opacity=1, *, vertical_scale=1.0, tint="#FFFFFF",
               source_rect=None, preserve_aspect=True):
         """이미지 또는 원본의 선택 영역을 표시한다. 기본은 비율 유지다."""

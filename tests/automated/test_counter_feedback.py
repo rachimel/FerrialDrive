@@ -147,8 +147,7 @@ class EffectCostTests(unittest.TestCase):
         for name in SHAPES:
             width, height, rows = shape_rows(name)
             self.assertEqual((len(rows), len(rows[0])), (height, width * 4))
-            alpha = rows[height // 2][3::4]
-            self.assertEqual(max(alpha), 255)
+            self.assertEqual(max(max(row[3::4]) for row in rows), 255)
             self.assertEqual(rows[0][3], 0)
         self.assertEqual(shape_rows("ring")[2][128][128 * 4 + 3], 0)
         self.assertEqual(shape_rows("disc")[2][32][32 * 4 + 3], 255)

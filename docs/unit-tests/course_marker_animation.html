@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>코스 마커 애니메이션 시안</title>
+<style>
+body{margin:0;background:#10161b;color:#cfe;font:14px/1.6 sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+canvas{width:100%;background:#1a232b;border-radius:8px;display:block}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0}
+button{background:#1d9e75;color:#fff;border:0;border-radius:4px;padding:6px 14px;cursor:pointer}
+label{display:flex;gap:6px;align-items:center}
+small{color:#8aa}
+</style>
+</head>
+<body>
+<main>
+<h1>코스 마커 애니메이션 시안</h1>
+<small>맥동(현재·뒤 지점), 현재 지점 테두리 틈의 회전(25초에 한 바퀴), 점선 흐름, 등장·퇴장 전환과 SFX를 한 화면에서 본다. 수치는 시안용이며 구현 상수의 후보다.</small>
+<div class="row">
+<button id="advance">지점 찍기 (퇴장 → 다음 지점 등장)</button>
+<button id="reset">처음부터</button>
+<label>퇴장<select id="exitMode"><option value="b" selected>퍼지는 호 4조각(동시, quint)</option><option value="3">기존 섬광(참고)</option></select></label>
+<label><input type="checkbox" id="sfx">SFX 미리듣기</label>
+<label><input type="checkbox" id="light" checked>발판 조명</label>
+<label>맥동 주기(초)<input type="range" id="pulse" min="1" max="10" step=".5" value="5"><span id="pulseOut">5</span></label>
+
+<small>점선 속도 = 가로 반지름 둘레를 25초에 도는 속도</small>
+</div>
+<canvas id="c" width="960" height="540"></canvas>
+</main>
+<script>
+const ACCENT = "#1D9E75", INK = "#04342C", Y_SCALE = .42, RADIUS = 70;
+const APPEAR_SECONDS = .5, EXIT_SECONDS = .55, PULSE_SCALE = .1;
+const points = [[200, 400], [420, 250], [680, 380], [800, 170]];
+let index = 0, appearAt = 0, exitFx = [], t = 0;
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+const ui = id => document.getElementById(id);
+for (const id of ["pulse"]) ui(id).oninput = () => ui(id + "Out").textContent = ui(id).value;
+
+let audio = null;
+function tone(freq, start, length, type, gain, slide) {
+  if (!ui("sfx").checked) return;
+  audio = audio || new AudioContext();
+  const o = audio.createOscillator(), v = audio.createGain(), now = audio.currentTime + start;
+  o.type = type; o.frequency.setValueAtTime(freq, now);
+  if (slide) o.frequency.exponentialRampToValueAtTime(slide, now + length);
+  v.gain.setValueAtTime(0, now); v.gain.linearRampToValueAtTime(gain, now + .01);
+  v.gain.exponentialRampToValueAtTime(.0001, now + length);
+  o.connect(v).connect(audio.destination); o.start(now); o.stop(now + length + .02);
+}
+const sfxAppear = () => { tone(300, 0, .22, "triangle", .12, 620); tone(900, .08, .18, "sine", .05, 1200); };
+const sfxExit = () => { tone(660, 0, .12, "sine", .12); tone(990, .06, .3, "sine", .1); tone(180, 0, .25, "triangle", .1, 90); };
+
+function ellipse(x, y, rx, ry, color, alpha, width, fill, rotation = 0) {
+  g.globalAlpha = Math.max(0, Math.min(1, alpha));
+  g.beginPath(); g.ellipse(x, y, Math.max(.1, rx), Math.max(.1, ry), rotation, 0, Math.PI * 2);
+  if (fill) { g.fillStyle = color; g.fill(); } else { g.strokeStyle = color; g.lineWidth = width; g.stroke(); }
+  g.globalAlpha = 1;
+}
+const easeOut = k => 1 - Math.pow(1 - Math.min(1, Math.max(0, k)), 5);
+const easeExpo = k => (k = Math.min(1, Math.max(0, k))) >= 1 ? 1 : 1 - Math.pow(2, -10 * k);
+const easeBack = k => { k = Math.min(1, Math.max(0, k)); const c = 1.7; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+
+function later(x, y, number, alpha, step) {
+  const wave = (1 - Math.cos((t / +ui("pulse").value - .2 * step) * 2 * Math.PI)) / 2, k = .7 * (1 + .06 * wave);
+  ellipse(x, y, RADIUS * k, RADIUS * Y_SCALE * k, ACCENT, (.75 + .5 * wave) * .5 * alpha, 3);
+  ellipse(x, y, RADIUS * k * .86, RADIUS * Y_SCALE * k * .86, ACCENT, (.7 + .6 * wave) * .25 * alpha, 1.5);
+  g.globalAlpha = .55 * alpha; g.fillStyle = ACCENT; g.fillRect(x - 14, y - 9, 28, 18);
+  g.fillStyle = "#fff"; g.font = "12px sans-serif"; g.fillText(number, x - 8, y + 4); g.globalAlpha = 1;
+}
+const GAP_COUNT = 4, GAP_HALF = 4 * Math.PI / 180, SPIN_SECONDS = 25;
+function gapRing(x, y, rx, ry, alpha) {
+  const step = 2 * Math.PI / GAP_COUNT, spin = t / SPIN_SECONDS * 2 * Math.PI;
+  g.globalAlpha = Math.max(0, Math.min(1, alpha)); g.strokeStyle = ACCENT; g.lineWidth = 4; g.lineCap = "butt";
+  for (let k = 0; k < GAP_COUNT; k++) {
+    const a = spin + k * step + GAP_HALF, b = spin + (k + 1) * step - GAP_HALF;
+    g.beginPath(); g.ellipse(x, y, Math.max(.1, rx), Math.max(.1, ry), 0, a, b); g.stroke();
+  }
+  g.globalAlpha = 1;
+}
+function lighting(x, y, rx, ry, wave, fade, pole) {
+  g.save(); g.globalCompositeOperation = "lighter";
+  const glow = (cx, cy, w, h, rgb, a) => {
+    const grad = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    grad.addColorStop(0, "rgba(" + rgb + "," + a + ")"); grad.addColorStop(1, "rgba(" + rgb + ",0)");
+    g.save(); g.translate(cx, cy); g.scale(w / 2, h / 2); g.fillStyle = grad; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore();
+  };
+  glow(x, y, rx * 2 * 1.6, ry * 2 * 1.6, "29,158,117", (.16 + .1 * wave) * fade);
+  const orbit = t / 25 * 2 * Math.PI;
+  glow(x + Math.cos(orbit) * rx * .5, y + Math.sin(orbit) * ry * .5, rx * .8, ry * .8, "160,255,220", .3 * (.6 + .4 * wave) * fade);
+  g.restore();
+}
+function current(x, y, number, age) {
+  const grow = easeOut(age / APPEAR_SECONDS), fade = easeOut(age / (APPEAR_SECONDS * .6));
+  const phase = (t / +ui("pulse").value) % 1, wave = (1 - Math.cos(phase * 2 * Math.PI)) / 2;
+  const rx = RADIUS * grow * (1 + PULSE_SCALE * wave), ry = RADIUS * Y_SCALE * grow * (1 + PULSE_SCALE * wave);
+  ellipse(x, y, rx, ry, ACCENT, (.1 + .1 * wave) * fade, 0, true);
+  gapRing(x, y, rx, ry, (.7 + .3 * wave) * fade);
+  ellipse(x, y, rx * .9, ry * .9, ACCENT, (.3 + .2 * wave) * fade, 1.5);
+  const pole = 108 * easeOut((age - .1) / (APPEAR_SECONDS * .8));
+  if (ui("light").checked) lighting(x, y, rx, ry, wave, fade, pole);
+  if (pole > 16) poleTag(x, y, pole, .85 * fade, number);
+}
+const NEW_EXIT_SECONDS = .9;
+function arcs(x, y, rx, ry, spin, scale, alphaOf, widthOf) {
+  const step = 2 * Math.PI / GAP_COUNT;
+  g.strokeStyle = ACCENT; g.lineCap = "butt";
+  for (let k = 0; k < GAP_COUNT; k++) {
+    const a = spin + k * step + GAP_HALF, b = spin + (k + 1) * step - GAP_HALF, sc = scale(k);
+    g.globalAlpha = Math.max(0, Math.min(1, alphaOf(k))); g.lineWidth = widthOf(k);
+    g.beginPath(); g.ellipse(x, y, Math.max(.1, rx * sc), Math.max(.1, ry * sc), 0, a, b); g.stroke();
+  }
+  g.globalAlpha = 1;
+}
+function poleTag(x, y, len, alpha, number) {
+  g.globalAlpha = Math.max(0, Math.min(1, alpha)); g.fillStyle = ACCENT; g.fillRect(x - 1, y - len, 2, len);
+  g.fillRect(x + 1, y - len, 30, 20); g.fillStyle = "#fff"; g.font = "13px sans-serif"; g.fillText(number, x + 8, y - len + 15);
+  g.globalAlpha = 1;
+}
+function newExit(fx) {
+  const age = t - fx.at; if (age >= NEW_EXIT_SECONDS) return false;
+  const { x, y, number, spin } = fx, rx = RADIUS, ry = RADIUS * Y_SCALE;
+  const out = easeOut(age / .7), fade = (1 - Math.min(1, age / .7)) ** 1.5;
+  ellipse(x, y, rx * (1 + .9 * out), ry * (1 + .9 * out), "#fff", .3 * (1 - easeExpo(age / .3)), 0, true);
+  const turn = 135 * Math.PI / 180 * out;
+  arcs(x, y, rx, ry, spin + turn, () => 1 + 1.8 * out, () => .95 * fade, () => 4 * (1 - .55 * out));
+  g.globalAlpha = .5 * fade; g.strokeStyle = ACCENT; g.lineWidth = 2;
+  g.beginPath(); g.ellipse(x, y, rx * (1 + 1.1 * out), ry * (1 + 1.1 * out), 0, 0, 7); g.stroke(); g.globalAlpha = 1;
+  const len = 108 * (1 - easeOut(age / .6));
+  if (len > 16) poleTag(x, y, len, 1 - age / .5, number);
+  return true;
+}
+const SHRINK_SECONDS = .3, FLASH_DELAY = .15;
+function exitFlash(fx) {
+  if (fx.mode === "b") return newExit(fx);
+  const mode = fx.mode, age = t - fx.at - (mode === "1" ? FLASH_DELAY : 0);
+  if (mode === "1" && t - fx.at < SHRINK_SECONDS) current(fx.x, fx.y, fx.number, APPEAR_SECONDS * (1 - (t - fx.at) / SHRINK_SECONDS));
+  if (age < 0) return true;
+  if (age >= EXIT_SECONDS) return t - fx.at < SHRINK_SECONDS;
+  const p = age / EXIT_SECONDS, fade = (1 - p) ** 2;
+  if (mode === "2") {
+    const q = Math.max(0, (age - .1) / EXIT_SECONDS), f2 = (1 - q) ** 2;
+    ellipse(fx.x, fx.y, RADIUS * (1 + 1.8 * q), RADIUS * Y_SCALE * (1 + 1.8 * q), ACCENT, .7 * f2, 3);
+    ellipse(fx.x, fx.y, RADIUS * (1 + 2.6 * p), RADIUS * Y_SCALE * (1 + 2.6 * p), "#fff", .3 * fade, 2);
+  }
+  ellipse(fx.x, fx.y, RADIUS * (1 + p), RADIUS * Y_SCALE * (1 + p), "#fff", .35 * fade, 0, true);
+  ellipse(fx.x, fx.y, RADIUS * (1 + 1.2 * p), RADIUS * Y_SCALE * (1 + 1.2 * p), ACCENT, fade, 4);
+  ellipse(fx.x, fx.y, RADIUS * (1 + .84 * p), RADIUS * Y_SCALE * (1 + .84 * p), "#fff", .6 * fade, 3);
+  return true;
+}
+function dashes(a, b, alpha) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+  const period = 40, dash = 18, edge = 70, offset = (t * 2 * Math.PI * RADIUS / 25) % period;
+  g.strokeStyle = ACCENT; g.lineWidth = 3;
+  for (let d = edge + offset - period; d < len - edge; d += period) {
+    const s = Math.max(d, edge), e = Math.min(d + dash, len - edge);
+    if (e <= s) continue;
+    const edgeFade = Math.min(1, (s - edge) / 40 + .3, (len - edge - e) / 40 + .3);
+    g.globalAlpha = .55 * alpha * Math.max(0, edgeFade);
+    g.beginPath(); g.moveTo(a[0] + ux * s, a[1] + uy * s); g.lineTo(a[0] + ux * e, a[1] + uy * e); g.stroke();
+  }
+  g.globalAlpha = 1;
+}
+function advance() {
+  if (index >= points.length) return;
+  const [x, y] = points[index];
+  exitFx.push({ x, y, at: t, spin: t / SPIN_SECONDS * 2 * Math.PI, mode: ui("exitMode").value, number: String(index + 1).padStart(2, "0") }); sfxExit();
+  index++; appearAt = t;
+  if (index < points.length) setTimeout(sfxAppear, 120);
+}
+function reset() { index = 0; appearAt = t; exitFx = []; sfxAppear(); }
+ui("advance").onclick = advance; ui("reset").onclick = reset;
+
+let last = performance.now();
+function frame(now) {
+  t += (now - last) / 1000; last = now;
+  g.clearRect(0, 0, cv.width, cv.height);
+  const rest = points.slice(index);
+  for (let k = 0; k + 1 < rest.length; k++) dashes(rest[k], rest[k + 1], k === 0 ? 1 : .6);
+  for (let k = rest.length - 1; k >= 1; k--) {
+    const lateAge = t - appearAt - k * .08;
+    later(rest[k][0], rest[k][1], String(index + k + 1).padStart(2, "0"), easeOut(lateAge / .4), k);
+  }
+  if (rest.length) current(rest[0][0], rest[0][1], String(index + 1).padStart(2, "0"), t - appearAt);
+  exitFx = exitFx.filter(exitFlash);
+  if (!rest.length) { g.fillStyle = "#8aa"; g.font = "16px sans-serif"; g.fillText("코스 완료. '처음부터'로 다시 본다.", 360, 270); }
+  requestAnimationFrame(frame);
+}
+appearAt = 0; requestAnimationFrame(frame);
+</script>
+</body>
+</html>
