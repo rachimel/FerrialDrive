@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [data/ 폴더 정리와 대사 스크립트 위치](2026-12-06-data-folder-cleanup.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261206-data-folder-cleanup:scope]]. 검색 단서: “데이터 파일 너무 난잡함”.
 - [소형 적 3D 메시 타당성 비교](2026-12-05-small-enemy-3d-feasibility.md)의 사용자 원 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-small-enemy-3d:U1]], U1의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261205-small-enemy-3d:U1]], U2 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-small-enemy-3d:U2]]. 검색 단서: “프리렌더보단 3D가 유리할 수도”, “애니메이션이 빠졌잖아”.
 - [튜토리얼 조작 데모 팝업](2026-12-05-tutorial-demo.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-tutorial-demo:scope]], U2~U5의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261205-tutorial-demo:U2-U5]]. 검색 단서: “데모 영상”, “키설정에 따라서”.
 - [HUD 압축안과 목표 표시](2026-12-05-hud-minimal.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-hud-minimal:scope]], U1~U6의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261205-hud-minimal:U1-U6]], A1의 항목별 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261205-hud-minimal:A1]]. 검색 단서: “HUD를 현재 베이스에서”, “응, 본편에 구현해”.
@@ -1712,3 +1713,7 @@
 ## FDLOG-20261206-small-enemy-r28-clips
 
 - [소형 적 r28 Unreal 리그·동작과 사망 유형 포즈 표](2026-12-06-small-enemy-r28-unreal-clips.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261206-small-enemy-r28-clips:scope]]. 개별 발언 시각. REASON(U1) [[FDLOG_MISSING_REASON:FDLOG-20261206-small-enemy-r28-clips:U1]]. Unreal 클립 결정의 이유. 검색 단서: `동작은 프로젝트 규칙대로 Unreal 클립으로`.
+
+## FDLOG-20261206-data-folder-cleanup
+
+- [data/ 폴더 정리와 대사 스크립트 위치](2026-12-06-data-folder-cleanup.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261206-data-folder-cleanup:scope]]. 검색 단서: “데이터 파일 너무 난잡함”.
