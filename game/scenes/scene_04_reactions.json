@@ -23,9 +23,6 @@
   "spray_shots": 15,
   "guard_only_seconds": 6.0,
   "off_course_m": 12.0,
-  "melee_objectives": [
-    "melee_targets"
-  ],
   "ranged_objectives": [
     "gun_targets"
   ],
@@ -110,75 +107,6 @@
             "ko": "너 불합격이야."
           },
           "portrait": "contempt"
-        }
-      ]
-    },
-    "wrong_weapon": {
-      "anger": 20,
-      "cooldown_seconds": 4.0,
-      "tiers": [
-        [
-          {
-            "speaker": {
-              "ko": "로제"
-            },
-            "text": {
-              "ko": "다시. 근접 무장이라고 했다."
-            },
-            "portrait": "stern"
-          }
-        ],
-        [
-          {
-            "speaker": {
-              "ko": "로제"
-            },
-            "text": {
-              "ko": "똑바로 안 하냐? E로 바꾸라고!"
-            },
-            "portrait": "shout"
-          }
-        ],
-        [
-          {
-            "speaker": {
-              "ko": "로제"
-            },
-            "text": {
-              "ko": "……지시 불이행으로 기록한다."
-            },
-            "portrait": "sigh"
-          },
-          {
-            "speaker": {
-              "ko": "로제"
-            },
-            "text": {
-              "ko": "쏘고 싶으면 실컷 쏴. 기록은 다 남으니까."
-            },
-            "portrait": "contempt"
-          }
-        ],
-        []
-      ],
-      "game_over": [
-        {
-          "speaker": {
-            "ko": "로제"
-          },
-          "text": {
-            "ko": "지시 하나 못 따르는 놈은 기체에 못 태운다."
-          },
-          "portrait": "glare"
-        },
-        {
-          "speaker": {
-            "ko": "로제"
-          },
-          "text": {
-            "ko": "불합격."
-          },
-          "portrait": "cold"
         }
       ]
     },

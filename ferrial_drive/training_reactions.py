@@ -7,7 +7,6 @@
 
 반응 종류
 - `idle`: 조작할 수 있는데 입력이 없다. `idle_seconds`가 지나면 처음 반응, 이후 `idle_repeat_seconds`마다 다시.
-- `wrong_weapon`: 근접 무장 목표(`melee_objectives`) 중에 사격했다.
 - `spray`: 사격 목표(`ranged_objectives`) 중에 명중 없이 `spray_shots`발을 쐈다.
 - `guard_only`: 몰아붙이기 목표(`pressure_objectives`) 중에 가드만 켜고 `guard_only_seconds` 동안 공격하지 않았다.
 - `off_course`: 코스 목표 중에 다음 지점에서 가장 가까웠던 거리보다 `off_course_m` 넘게 멀어졌다. 실행부가 판정한다.
@@ -22,7 +21,7 @@ from pathlib import Path
 from ferrial_drive.adv_scene import AdvBeat
 from ferrial_drive.json_io import read_json
 
-REACTION_KINDS = ("idle", "wrong_weapon", "spray", "guard_only", "off_course", "defense_failed")
+REACTION_KINDS = ("idle", "spray", "guard_only", "off_course", "defense_failed")
 # 불합격 화면의 제목 카드
 FAILED_TITLE = {"ko": "불합격\n체크포인트부터 다시 시작한다.", "en": "FAILED\nRestarting from the checkpoint."}
 
@@ -46,7 +45,6 @@ class ReactionConfig:
     spray_shots: int
     guard_only_seconds: float
     off_course_m: float
-    melee_objectives: frozenset
     ranged_objectives: frozenset
     pressure_objectives: frozenset
     praise_seconds: dict  # 목표 id → 이 시간 안에 끝내면 칭찬
@@ -116,7 +114,6 @@ def load_reactions(path, language):
         spray_shots=int(_positive(data["spray_shots"], "spray_shots")),
         guard_only_seconds=float(_positive(data["guard_only_seconds"], "guard_only_seconds")),
         off_course_m=float(_positive(data["off_course_m"], "off_course_m")),
-        melee_objectives=frozenset(data["melee_objectives"]),
         ranged_objectives=frozenset(data["ranged_objectives"]),
         pressure_objectives=frozenset(data["pressure_objectives"]),
         praise_seconds={key: float(_positive(value, key)) for key, value in praise["seconds"].items()},
@@ -208,8 +205,6 @@ class TrainingReactions:
             if self._idle >= self._idle_limit:
                 self._idle, self._idle_limit = 0.0, self.config.idle_repeat_seconds
                 self.report("idle", tracked)
-        if shots and any(objective in self.config.melee_objectives for objective in tracked):
-            self.report("wrong_weapon", tracked)
         if any(objective in self.config.ranged_objectives for objective in tracked):
             self._spray = 0 if hits else self._spray + shots
             if self._spray >= self.config.spray_shots:

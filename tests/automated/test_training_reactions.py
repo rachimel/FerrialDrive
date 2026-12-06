@@ -103,23 +103,11 @@ class ReactionRuleTests(unittest.TestCase):
             self.reactions.update(1, ("move_marker",), controllable=False, acting=False)
         self.assertEqual((self.reactions.pending, self.reactions.anger), ([], 0))
 
-    def test_wrong_weapon_goes_again_then_gives_up_silently_then_fails(self):
+    def test_shooting_in_the_melee_drill_is_not_scolded(self):
         self.reactions.start_objective("melee_targets")
-        seen = []
-        for _ in range(5):
-            self.reactions.update(self.config.kinds["wrong_weapon"].cooldown_seconds, ("melee_targets",),
-                                  controllable=True, acting=True, shots=1)
-            seen.append(self.reactions.pop())
-        self.assertTrue(texts(seen[0])[0].startswith("다시"))
-        self.assertIn("똑바로", texts(seen[1])[0])
-        self.assertIn("지시 불이행", texts(seen[2])[0])
-        self.assertIsNone(seen[3])  # 포기한 뒤에는 말없이 분노만 쌓는다.
-        self.assertTrue(seen[4].game_over)
-
-    def test_shooting_in_the_gun_stage_is_not_a_wrong_weapon(self):
-        self.reactions.start_objective("gun_targets")
-        self.reactions.update(1, ("gun_targets",), controllable=True, acting=True, shots=3, hits=1)
-        self.assertEqual(self.reactions.anger, 0)
+        for _ in range(20):
+            self.reactions.update(1, ("melee_targets",), controllable=True, acting=True, shots=3)
+        self.assertEqual((self.reactions.pending, self.reactions.anger), ([], 0))
 
     def test_spray_needs_a_streak_without_hits(self):
         self.reactions.start_objective("gun_targets")
@@ -140,10 +128,9 @@ class ReactionRuleTests(unittest.TestCase):
         self.reactions.complete_objective("gun_targets")
         self.reactions.start_objective("melee_targets")
         for _ in range(3):
-            self.reactions.report("wrong_weapon", ("melee_targets",))
-            self.reactions._cooldowns.clear()
+            self.reactions.report("idle", ("melee_targets",))
         self.reactions.complete_objective("melee_targets")
-        self.assertEqual((self.reactions.rebellion, self.reactions.anger, self.reactions.stage), (60, 0, ""))
+        self.assertEqual((self.reactions.rebellion, self.reactions.anger, self.reactions.stage), (75, 0, ""))
         self.assertEqual(self.reactions.grade, 1)
         self.reactions.rebellion = self.config.rebellion_grades[1]
         self.assertEqual(self.reactions.grade, 2)
