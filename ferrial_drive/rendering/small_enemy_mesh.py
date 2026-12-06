@@ -631,28 +631,52 @@ in vec2 uv;
 uniform sampler2D layer;
 uniform int shadowMode;
 uniform float opacity;
+uniform vec2 targetSize;  // pixels of the current target; layers share its pixel grid (mask may be scaled)
 out vec4 outColor;
 void main() {
-    vec4 value = texture(layer, uv);
+    vec4 value = texture(layer, gl_FragCoord.xy / targetSize);
     outColor = shadowMode == 1 ? vec4(0.0, 0.0, 0.0, value.r * opacity) : value;
 }
 """
 
 
-class SmallEnemyMeshBatch:
-    """직접 OpenGL(`native_gl`) 전용. 생성·그리기는 렌더 스레드의 활성 컨텍스트에서 한다."""
+def load_pose_table(path):
+    """포즈 표 파일(npz: table (F,14,4,4) 열 우선 float32, info (C,4), clips 이름)을 읽는다."""
+    with np.load(path, allow_pickle=False) as data:
+        table = np.ascontiguousarray(data["table"], dtype=np.float32)
+        info = np.ascontiguousarray(data["info"], dtype=np.float32)
+        names = tuple(str(name) for name in data["clips"])
+    if table.ndim != 4 or table.shape[1:] != (BONES, 4, 4):
+        raise ValueError(f"포즈 표 모양이 (F,{BONES},4,4)가 아니다: {table.shape}")
+    if info.shape != (len(names), 4) or not names or len(names) > MAX_CLIPS:
+        raise ValueError("포즈 표 클립 정보와 이름 수가 맞지 않는다.")
+    end = info[:, 0] + info[:, 1]
+    if np.any(info[:, 1] < 1) or end.max() > len(table):
+        raise ValueError("포즈 표 클립 범위가 표 밖이다.")
+    return table, info, names
 
-    def __init__(self, pico, geometry, size, *, msaa=0, shadow_opacity=.45, blend_samples=4, shadow_proxy=False,
-                 shadow_depth=False, shadow_divisor=1, indexed=False, bone_pass=False, detail=0,
-                 direct_body=False, backface_cull=False):
-        """shadow_proxy: 그림자에 대리 형상. shadow_depth: 마스크 깊이로 겹친 그림자 조기 기각.
+
+class SmallEnemyMeshBatch:
+    """직접 OpenGL(`native_gl`) 전용. 생성·그리기는 렌더 스레드의 활성 컨텍스트에서 한다.
+
+    행의 (x, foot_y)는 렌더러의 논리 캔버스 좌표, scale은 모델 배율(화면 줌 포함)이다. 투영·뷰포트는 현재 타깃의
+    논리 뷰포트와 픽셀 뷰포트를 따르므로 출력 배율·레터박스·축소 타깃에서도 다른 월드 그리기와 같은 자리에 놓인다.
+    화면 크기 보조 타깃(그림자 마스크·본체 레이어·깊이)은 현재 타깃 픽셀 크기를 따라 다시 만든다.
+    """
+
+    def __init__(self, pico, geometry, size=None, *, msaa=0, shadow_opacity=.45, blend_samples=4,
+                 shadow_proxy=False, shadow_depth=False, shadow_divisor=1, indexed=False, bone_pass=False, detail=0,
+                 direct_body=False, backface_cull=False, pose_table=None):
+        """size는 이전 호출 호환용이며 쓰지 않는다(타깃 크기를 따른다).
+        shadow_proxy: 그림자에 대리 형상. shadow_depth: 마스크 깊이로 겹친 그림자 조기 기각.
         shadow_divisor: 마스크 해상도 축소(2면 가로·세로 절반, 합성 때 선형 보간).
         indexed: 같은 정점을 합쳐 인덱스로 그린다(정점 변환 캐시 재사용).
         bone_pass: 컴퓨트로 기체×본 행렬을 프레임당 한 번 만들고 정점은 행렬 하나만 읽는다.
         detail: 본체 고정 폴리 수 후보(0 원본, 1 중간, 2 낮음).
         backface_cull: 본체 패스에서 뒷면 삼각형을 래스터 전에 버린다(그림자 패스는 쓰지 않는다).
-        direct_body: 본체를 현재 월드 타깃 텍스처에 후보 깊이 버퍼로 직접 그린다(본체 레이어·합성 제거).
-            렌더 타깃이 텍스처일 때만 쓴다. MSAA와 함께 쓰지 않는다."""
+        direct_body: 현재 타깃이 텍스처면 본체를 후보 깊이 버퍼로 그 텍스처에 직접 그린다(레이어·합성 제거).
+            기본 화면이거나 MSAA면 레이어에 그려 합성한다.
+        pose_table: load_pose_table 결과 (table, info, names). 없으면 절차 초안(bake_clips)을 쓴다."""
         from OpenGL import GL as gl
 
         from ferrial_drive.gl_error_check import raise_if_gl_error
@@ -660,45 +684,52 @@ class SmallEnemyMeshBatch:
 
         if blend_samples not in (2, 4):
             raise ValueError("blend_samples는 2 또는 4다.")
+        if shadow_divisor not in (1, 2, 4):
+            raise ValueError("shadow_divisor는 1·2·4다.")
+        if detail not in range(DETAIL_LEVELS):
+            raise ValueError("detail은 0·1·2다.")
         self.gl = gl
         self.pico = pico
         self.native = pico.fdrive_native_gl
         self.geometry = geometry
-        self.width, self.height = size
         self.msaa = msaa
         self.shadow_opacity = shadow_opacity
         self.blend_samples = blend_samples
-        if shadow_divisor not in (1, 2, 4):
-            raise ValueError("shadow_divisor는 1·2·4다.")
         self.shadow_proxy = shadow_proxy
         self.shadow_depth = shadow_depth
         self.shadow_divisor = shadow_divisor
         self.indexed = indexed
         self.bone_pass = bone_pass
-        if detail not in range(DETAIL_LEVELS):
-            raise ValueError("detail은 0·1·2다.")
-        if direct_body and msaa:
-            raise ValueError("direct_body는 MSAA와 함께 쓰지 않는다.")
         self.detail = detail
         self.backface_cull = backface_cull
         self.direct_body = direct_body
+        if pose_table is None:
+            self.poses, self.clip_info = bake_clips(geometry)
+            self.clip_names = tuple(name for name, _, _ in CLIPS)
+        else:
+            self.poses, self.clip_info, self.clip_names = pose_table
+        if len(self.clip_info) > MAX_CLIPS:
+            raise ValueError("클립 수가 셰이더 한도를 넘는다.")
+        self.clip_index = {name: index for index, name in enumerate(self.clip_names)}
+        # 클립 길이(초): 반복 클립은 frames/fps, 단발 클립은 (frames-1)/fps.
+        self.clip_seconds = {name: float((info[1] - (0 if info[2] > .5 else 1)) / info[3])
+                             for name, info in zip(self.clip_names, self.clip_info)}
+        self.program = self.composite = self.bone_program = None
+        self.vao = 0
+        self.buffers = ()
+        self.target_size = None
+        self.textures = {}
+        self.framebuffers = {}
+        self.renderbuffers = {}
         self.direct_fbos = {}
         self.bone_capacity = 0
         self.bone_count = 0
         self.bones_ready = False
-        self.mask_size = (max(1, size[0] // shadow_divisor), max(1, size[1] // shadow_divisor))
-        self.poses, self.clip_info = bake_clips(geometry)
-        if len(self.clip_info) > MAX_CLIPS:
-            raise ValueError("클립 수가 셰이더 한도를 넘는다.")
-        self.program = self.composite = self.bone_program = None
-        self.vao = 0
-        self.buffers = ()
-        self.textures = ()
-        self.framebuffers = ()
-        self.renderbuffers = ()
         self.row_capacity = 0
         self.storage = {}
+        self.target_storage = {}
         self.submits = 0
+        self.direct_draws = 0
         try:
             vertex_source = VERTEX_BONE_PASS if bone_pass else VERTEX
             self.program = ShaderProgram(pico, ((VERTEX_STAGE, vertex_source), (FRAGMENT_STAGE, FRAGMENT)),
@@ -706,20 +737,20 @@ class SmallEnemyMeshBatch:
                                           "canvasProjection", "camera", "pixelsPerMeter", "depthRange", "lightToward",
                                           "hitTilt", "colors"))
             self.composite = ShaderProgram(pico, ((VERTEX_STAGE, COMPOSITE_VERTEX), (FRAGMENT_STAGE, COMPOSITE_FRAGMENT)),
-                                           ("layer", "shadowMode", "opacity"))
+                                           ("layer", "shadowMode", "opacity", "targetSize"))
             if bone_pass:
                 self.bone_program = ShaderProgram(pico, ((COMPUTE_STAGE, BONE_COMPUTE),),
                                                   ("instanceCount", "poseBones", "blendSamples", "clips", "hitTilt"))
             with self.native.shader_pass(self), self.native.mesh_state(1, initializing=True):
-                self._create_resources()
-            raise_if_gl_error(gl, "소형 적 3D 메시 후보 자원")
+                self._create_mesh_resources()
+            raise_if_gl_error(gl, "소형 적 3D 메시 자원")
         except BaseException:
             self.close()
             raise
 
     # -- 자원 -----------------------------------------------------------------
 
-    def _create_resources(self):
+    def _create_mesh_resources(self):
         gl, g = self.gl, self.geometry
         self.vao = gl.glGenVertexArrays(1)
         vertex, index, rows, poses, bones = gl.glGenBuffers(5)
@@ -746,77 +777,98 @@ class SmallEnemyMeshBatch:
         self.storage.update(vertex_bytes=interleaved.nbytes, index_bytes=indices.nbytes, pose_bytes=self.poses.nbytes)
         self.vertex_count = len(interleaved)
 
-        # 본체 레이어(RGBA8 텍스처 + 깊이), 그림자 마스크(R8). MSAA면 다중 표본 렌더버퍼에 그린 뒤 풀어 쓴다.
-        w, h = self.width, self.height
-        mw, mh = self.mask_size
-        mask_filter = gl.GL_LINEAR if self.shadow_divisor > 1 else gl.GL_NEAREST
-        layers = [(gl.GL_R8, gl.GL_RED, (mw, mh), mask_filter)]
-        if not self.direct_body:
-            layers.append((gl.GL_RGBA8, gl.GL_RGBA, (w, h), gl.GL_NEAREST))
-        names = [int(name) for name in np.atleast_1d(gl.glGenTextures(len(layers)))]
-        mask = names[0]
-        body = names[1] if len(names) > 1 else 0
-        self.textures = (body, mask) if body else (mask,)
-        self.body_texture, self.mask_texture = body, mask
-        for texture, (internal, fmt, (tw, th), sampling) in zip(names, layers):
-            gl.glBindTexture(gl.GL_TEXTURE_2D, texture)
-            gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, internal, tw, th, 0, fmt, gl.GL_UNSIGNED_BYTE, None)
-            gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MIN_FILTER, sampling)
-            gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MAG_FILTER, sampling)
-            gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_WRAP_S, gl.GL_CLAMP_TO_EDGE)
-            gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_WRAP_T, gl.GL_CLAMP_TO_EDGE)
-        gl.glBindTexture(gl.GL_TEXTURE_2D, 0)
-        body_fbo, mask_fbo = gl.glGenFramebuffers(2)
-        framebuffers = [body_fbo, mask_fbo]
-        renderbuffers = [int(name) for name in np.atleast_1d(gl.glGenRenderbuffers(3 if self.msaa else 1))]
-        if self.shadow_depth:
-            renderbuffers.append(int(gl.glGenRenderbuffers(1)))
-        self.renderbuffers = tuple(renderbuffers)
-        gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, mask_fbo)
-        gl.glFramebufferTexture2D(gl.GL_DRAW_FRAMEBUFFER, gl.GL_COLOR_ATTACHMENT0, gl.GL_TEXTURE_2D, mask, 0)
-        if self.shadow_depth:
-            gl.glBindRenderbuffer(gl.GL_RENDERBUFFER, renderbuffers[-1])
-            gl.glRenderbufferStorage(gl.GL_RENDERBUFFER, gl.GL_DEPTH_COMPONENT24, mw, mh)
-            gl.glFramebufferRenderbuffer(gl.GL_DRAW_FRAMEBUFFER, gl.GL_DEPTH_ATTACHMENT, gl.GL_RENDERBUFFER,
-                                         renderbuffers[-1])
-        self._check("그림자 마스크")
-        gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, body_fbo)
-        if body:
-            gl.glFramebufferTexture2D(gl.GL_DRAW_FRAMEBUFFER, gl.GL_COLOR_ATTACHMENT0, gl.GL_TEXTURE_2D, body, 0)
-        if self.msaa:
-            self._check("본체 해석 타깃")
-            msaa_fbo = gl.glGenFramebuffers(1)
-            framebuffers.append(msaa_fbo)
-            color, depth = renderbuffers[1], renderbuffers[2]
-            gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, msaa_fbo)
-            gl.glBindRenderbuffer(gl.GL_RENDERBUFFER, color)
-            gl.glRenderbufferStorageMultisample(gl.GL_RENDERBUFFER, self.msaa, gl.GL_RGBA8, w, h)
-            gl.glFramebufferRenderbuffer(gl.GL_DRAW_FRAMEBUFFER, gl.GL_COLOR_ATTACHMENT0, gl.GL_RENDERBUFFER, color)
-            gl.glBindRenderbuffer(gl.GL_RENDERBUFFER, depth)
-            gl.glRenderbufferStorageMultisample(gl.GL_RENDERBUFFER, self.msaa, gl.GL_DEPTH_COMPONENT24, w, h)
-            gl.glFramebufferRenderbuffer(gl.GL_DRAW_FRAMEBUFFER, gl.GL_DEPTH_ATTACHMENT, gl.GL_RENDERBUFFER, depth)
-            self._check("MSAA 본체")
-        else:
-            gl.glBindRenderbuffer(gl.GL_RENDERBUFFER, renderbuffers[0])
-            gl.glRenderbufferStorage(gl.GL_RENDERBUFFER, gl.GL_DEPTH_COMPONENT24, w, h)
-            gl.glFramebufferRenderbuffer(gl.GL_DRAW_FRAMEBUFFER, gl.GL_DEPTH_ATTACHMENT, gl.GL_RENDERBUFFER,
-                                         renderbuffers[0])
-            if body:
-                self._check("본체")
-        self.framebuffers = tuple(framebuffers)
-        samples = max(1, self.msaa)
-        self.storage.update(body_texture_bytes=w * h * 4 if body else 0, shadow_mask_bytes=mw * mh,
-                            shadow_depth_bytes=mw * mh * 4 if self.shadow_depth else 0,
-                            depth_bytes=w * h * 4 * samples, msaa_color_bytes=w * h * 4 * samples if self.msaa else 0)
-
-    def _check(self, label):
+    def _texture(self, internal, fmt, size, sampling):
         gl = self.gl
+        name = int(np.atleast_1d(gl.glGenTextures(1))[0])
+        gl.glBindTexture(gl.GL_TEXTURE_2D, name)
+        gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, internal, size[0], size[1], 0, fmt, gl.GL_UNSIGNED_BYTE, None)
+        for key, value in ((gl.GL_TEXTURE_MIN_FILTER, sampling), (gl.GL_TEXTURE_MAG_FILTER, sampling),
+                           (gl.GL_TEXTURE_WRAP_S, gl.GL_CLAMP_TO_EDGE), (gl.GL_TEXTURE_WRAP_T, gl.GL_CLAMP_TO_EDGE)):
+            gl.glTexParameteri(gl.GL_TEXTURE_2D, key, value)
+        gl.glBindTexture(gl.GL_TEXTURE_2D, 0)
+        return name
+
+    def _renderbuffer(self, internal, size, samples=0):
+        gl = self.gl
+        name = int(np.atleast_1d(gl.glGenRenderbuffers(1))[0])
+        gl.glBindRenderbuffer(gl.GL_RENDERBUFFER, name)
+        if samples:
+            gl.glRenderbufferStorageMultisample(gl.GL_RENDERBUFFER, samples, internal, size[0], size[1])
+        else:
+            gl.glRenderbufferStorage(gl.GL_RENDERBUFFER, internal, size[0], size[1])
+        gl.glBindRenderbuffer(gl.GL_RENDERBUFFER, 0)
+        return name
+
+    def _framebuffer(self, label, color=None, depth=None, *, color_is_renderbuffer=False):
+        gl = self.gl
+        name = int(np.atleast_1d(gl.glGenFramebuffers(1))[0])
+        gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, name)
+        if color is not None:
+            if color_is_renderbuffer:
+                gl.glFramebufferRenderbuffer(gl.GL_DRAW_FRAMEBUFFER, gl.GL_COLOR_ATTACHMENT0, gl.GL_RENDERBUFFER,
+                                             color)
+            else:
+                gl.glFramebufferTexture2D(gl.GL_DRAW_FRAMEBUFFER, gl.GL_COLOR_ATTACHMENT0, gl.GL_TEXTURE_2D, color, 0)
+        if depth is not None:
+            gl.glFramebufferRenderbuffer(gl.GL_DRAW_FRAMEBUFFER, gl.GL_DEPTH_ATTACHMENT, gl.GL_RENDERBUFFER, depth)
         if gl.glCheckFramebufferStatus(gl.GL_DRAW_FRAMEBUFFER) != gl.GL_FRAMEBUFFER_COMPLETE:
+            gl.glDeleteFramebuffers(1, [name])
             raise RuntimeError(f"소형 적 3D {label} 타깃이 완전하지 않다.")
+        return name
+
+    def _release_targets(self):
+        gl = self.gl
+        fbos = list(self.framebuffers.values()) + list(self.direct_fbos.values())
+        if fbos:
+            gl.glDeleteFramebuffers(len(fbos), fbos)
+        if self.renderbuffers:
+            gl.glDeleteRenderbuffers(len(self.renderbuffers), list(self.renderbuffers.values()))
+        if self.textures:
+            gl.glDeleteTextures(list(self.textures.values()))
+        self.framebuffers, self.renderbuffers, self.textures, self.direct_fbos = {}, {}, {}, {}
+        self.target_storage = {}
+        self.target_size = None
+
+    def _ensure_targets(self, size, *, layer):
+        """현재 타깃 픽셀 크기의 깊이·그림자 마스크, 필요하면 본체 레이어를 준비한다. 패스 안에서 부른다."""
+        gl = self.gl
+        # 텍스처 생성 바인딩이 mesh_state가 되돌리는 유닛 0 안에 머물게 한다.
+        gl.glActiveTexture(gl.GL_TEXTURE0)
+        if size != self.target_size:
+            self._release_targets()
+            self.target_size = size
+            w, h = size
+            d = self.shadow_divisor
+            mask_size = (max(1, w // d), max(1, h // d))
+            self.renderbuffers["depth"] = self._renderbuffer(gl.GL_DEPTH_COMPONENT24, size)
+            self.textures["mask"] = self._texture(gl.GL_R8, gl.GL_RED, mask_size,
+                                                  gl.GL_LINEAR if d > 1 else gl.GL_NEAREST)
+            mask_depth = None
+            if self.shadow_depth:
+                mask_depth = self.renderbuffers["mask_depth"] = self._renderbuffer(gl.GL_DEPTH_COMPONENT24, mask_size)
+            self.framebuffers["mask"] = self._framebuffer("그림자 마스크", self.textures["mask"], mask_depth)
+            self.mask_size = mask_size
+            self.target_storage.update(depth_bytes=w * h * 4, shadow_mask_bytes=mask_size[0] * mask_size[1],
+                                       shadow_depth_bytes=mask_size[0] * mask_size[1] * 4 if mask_depth else 0)
+        if layer and "layer" not in self.framebuffers:
+            w, h = size
+            self.textures["body"] = self._texture(gl.GL_RGBA8, gl.GL_RGBA, size, gl.GL_NEAREST)
+            if self.msaa:
+                self.renderbuffers["msaa_color"] = self._renderbuffer(gl.GL_RGBA8, size, self.msaa)
+                self.renderbuffers["msaa_depth"] = self._renderbuffer(gl.GL_DEPTH_COMPONENT24, size, self.msaa)
+                self.framebuffers["resolve"] = self._framebuffer("본체 해석", self.textures["body"])
+                self.framebuffers["layer"] = self._framebuffer("MSAA 본체", self.renderbuffers["msaa_color"],
+                                                               self.renderbuffers["msaa_depth"],
+                                                               color_is_renderbuffer=True)
+                self.target_storage.update(msaa_color_bytes=w * h * 4 * self.msaa, msaa_depth_bytes=w * h * 4 * self.msaa)
+            else:
+                self.framebuffers["layer"] = self._framebuffer("본체", self.textures["body"], self.renderbuffers["depth"])
+            self.target_storage.update(body_texture_bytes=w * h * 4)
 
     def gpu_bytes(self):
-        return dict(self.storage, row_bytes=self.row_capacity, bone_bytes=self.bone_capacity,
-                    total=sum(self.storage.values()) + self.row_capacity + self.bone_capacity)
+        total = sum(self.storage.values()) + sum(self.target_storage.values()) + self.row_capacity + self.bone_capacity
+        return dict(self.storage, **self.target_storage, row_bytes=self.row_capacity, bone_bytes=self.bone_capacity,
+                    total=total)
 
     # -- 프레임 -----------------------------------------------------------------
 
@@ -824,7 +876,7 @@ class SmallEnemyMeshBatch:
         """rows: float32 (N, ROW_FLOATS). 역할 순으로 정렬돼 있어야 한다."""
         gl = self.gl
         gl.glBindBuffer(gl.GL_SHADER_STORAGE_BUFFER, self.buffers[2])
-        size = max(rows.nbytes, 48)
+        size = max(rows.nbytes, ROW_FLOATS * 4)
         # 매 프레임 저장소를 고아로 만들어 이전 프레임이 읽는 버퍼와 겹치지 않게 한다.
         gl.glBufferData(gl.GL_SHADER_STORAGE_BUFFER, size, rows if rows.nbytes else None, gl.GL_STREAM_DRAW)
         self.row_capacity = size
@@ -865,22 +917,23 @@ class SmallEnemyMeshBatch:
         gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 0, self.buffers[2])
         gl.glBindBufferBase(gl.GL_SHADER_STORAGE_BUFFER, 1, self.buffers[4] if self.bone_pass else self.buffers[3])
 
-    def _uniforms(self, shadow):
+    def _uniforms(self, shadow, logical):
         gl, u = self.gl, self.program.uniforms
         e = radians(CAMERA_ELEVATION_DEGREES)
+        _, _, width, height = logical
         gl.glUniform1i(u["poseBones"], BONES)
         gl.glUniform1i(u["shadowMode"], int(shadow))
         gl.glUniform1i(u["blendSamples"], self.blend_samples)
         gl.glUniform4fv(u["clips"], len(self.clip_info), self.clip_info)
         # 렌더러 규약: 기본 화면은 y를 뒤집고, 텍스처 타깃은 뒤집지 않는다(화면 복사 때 맞춰진다).
         flip = -1. if self.native.target is None else 1.
-        gl.glUniform4f(u["canvasProjection"], 2 / self.width, flip * 2 / self.height, -1., -flip)
+        gl.glUniform4f(u["canvasProjection"], 2 / width, flip * 2 / height, -1., -flip)
         gl.glUniform2f(u["camera"], sin(e), cos(e))
         gl.glUniform1f(u["pixelsPerMeter"], PIXELS_PER_METER)
         gl.glUniform1f(u["hitTilt"], radians(HIT_TILT_DEGREES))
         reach = 8 * PIXELS_PER_METER * 4  # 모델 반경(미터)·배율 여유
         low = -reach
-        high = self.height * cos(e) + reach
+        high = height * cos(e) + reach
         gl.glUniform2f(u["depthRange"], low, 1 / (high - low))
         length = sum(value * value for value in LIGHT_TOWARD) ** .5
         gl.glUniform3f(u["lightToward"], *(value / length for value in LIGHT_TOWARD))
@@ -908,25 +961,25 @@ class SmallEnemyMeshBatch:
 
     @contextmanager
     def _pass(self):
-        with self.native.shader_pass(self), self.native.mesh_state(1):
+        """(논리 뷰포트, 픽셀 뷰포트, 타깃 픽셀 크기)를 넘긴다. 시저는 끈다(패스 종료가 렌더러 값으로 되돌린다)."""
+        native = self.native
+        with native.shader_pass(self) as pixel_viewport, native.mesh_state(1):
             gl = self.gl
-            gl.glViewport(0, 0, self.width, self.height)
             gl.glDisable(gl.GL_SCISSOR_TEST)
             try:
-                yield gl
+                yield gl, native.viewport(), tuple(pixel_viewport), tuple(native.target_size())
             finally:
-                target = self.native.target
+                target = native.target
                 gl.glBindFramebuffer(gl.GL_READ_FRAMEBUFFER, target.framebuffer if target else 0)
-
-    def _layer_target(self):
-        return self.framebuffers[2] if self.msaa else self.framebuffers[0]
 
     def draw_shadows(self, counts):
         """그림자 마스크를 만들고 현재 타깃의 바닥을 어둡게 한다. counts는 역할별 기체 수다."""
         if not sum(counts) or self.shadow_opacity <= 0:
             return
-        with self._pass() as gl:
-            gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, self.framebuffers[1])
+        with self._pass() as (gl, logical, pixels, size):
+            self._ensure_targets(size, layer=False)
+            d = self.shadow_divisor
+            gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, self.framebuffers["mask"])
             gl.glViewport(0, 0, *self.mask_size)
             gl.glClearColor(0, 0, 0, 0)
             if self.shadow_depth:
@@ -936,54 +989,53 @@ class SmallEnemyMeshBatch:
                 gl.glDepthFunc(gl.GL_LESS)
             else:
                 gl.glClear(gl.GL_COLOR_BUFFER_BIT)
+            gl.glViewport(*(value // d for value in pixels))
             gl.glDisable(gl.GL_BLEND)
             self._prepare_bones()
             gl.glUseProgram(self.program.handle)
-            self._uniforms(True)
+            self._uniforms(True, logical)
             self._bind_mesh()
             self._submit(counts, self.geometry.shadow_ranges if self.shadow_proxy else None)
             gl.glDisable(gl.GL_DEPTH_TEST)
-            gl.glViewport(0, 0, self.width, self.height)
-            self._composite(self.mask_texture, shadow=True)
+            self._composite(self.textures["mask"], pixels, size, shadow=True)
 
-    def _direct_target(self):
-        """현재 월드 타깃 텍스처 색 + 후보 깊이 버퍼의 FBO. 타깃 텍스처마다 한 번 만든다."""
-        gl = self.gl
+    def _direct_target(self, size):
+        """현재 월드 타깃 텍스처 색 + 후보 깊이 버퍼의 FBO. (텍스처 이름, 크기)마다 한 번 만든다."""
         target = self.native.target
-        if target is None or not target.framebuffer:
-            raise RuntimeError("direct_body는 텍스처 렌더 타깃이 필요하다.")
-        if (target.width, target.height) != (self.width, self.height):
-            raise RuntimeError("direct_body 타깃 크기가 후보 깊이 버퍼와 다르다.")
-        fbo = self.direct_fbos.get(target.name)
+        key = (target.name, size)
+        fbo = self.direct_fbos.get(key)
         if fbo is None:
-            fbo = int(gl.glGenFramebuffers(1))
-            self.direct_fbos[target.name] = fbo
-            gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, fbo)
-            gl.glFramebufferTexture2D(gl.GL_DRAW_FRAMEBUFFER, gl.GL_COLOR_ATTACHMENT0, gl.GL_TEXTURE_2D,
-                                      target.name, 0)
-            gl.glFramebufferRenderbuffer(gl.GL_DRAW_FRAMEBUFFER, gl.GL_DEPTH_ATTACHMENT, gl.GL_RENDERBUFFER,
-                                         self.renderbuffers[0])
-            self._check("직접 그리기")
+            fbo = self.direct_fbos[key] = self._framebuffer("직접 그리기", target.name, self.renderbuffers["depth"])
         return fbo
+
+    def uses_direct(self):
+        target = self.native.target
+        return bool(self.direct_body and not self.msaa and target is not None and target.framebuffer)
 
     def draw_bodies(self, counts):
         if not sum(counts):
             return
-        with self._pass() as gl:
-            if self.direct_body:
+        with self._pass() as (gl, logical, pixels, size):
+            direct = self.uses_direct()
+            self._ensure_targets(size, layer=not direct)
+            if direct:
                 # 월드 색은 지우지 않고 깊이만 지운다. 본체는 불투명이라 합성 없이 덮어쓴다.
-                gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, self._direct_target())
+                gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, self._direct_target(size))
+                gl.glViewport(*pixels)
                 gl.glClear(gl.GL_DEPTH_BUFFER_BIT)
+                self.direct_draws += 1
             else:
-                gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, self._layer_target())
+                gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, self.framebuffers["layer"])
+                gl.glViewport(0, 0, *size)
                 gl.glClearColor(0, 0, 0, 0)
                 gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT)
+                gl.glViewport(*pixels)
             gl.glEnable(gl.GL_DEPTH_TEST)
             gl.glDepthFunc(gl.GL_LESS)
             gl.glDisable(gl.GL_BLEND)
             self._prepare_bones()
             gl.glUseProgram(self.program.handle)
-            self._uniforms(False)
+            self._uniforms(False, logical)
             self._bind_mesh()
             if self.backface_cull:
                 # 면은 바깥쪽 반시계다. 기본 화면은 y를 뒤집어 그대로 반시계, 텍스처 타깃은 거울이라 시계가 앞면.
@@ -993,25 +1045,27 @@ class SmallEnemyMeshBatch:
             self._submit(counts, self.geometry.detail_ranges[self.detail])
             gl.glDisable(gl.GL_CULL_FACE)
             gl.glDisable(gl.GL_DEPTH_TEST)
-            if self.direct_body:
+            if direct:
                 return
             if self.msaa:
-                gl.glBindFramebuffer(gl.GL_READ_FRAMEBUFFER, self.framebuffers[2])
-                gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, self.framebuffers[0])
-                gl.glBlitFramebuffer(0, 0, self.width, self.height, 0, 0, self.width, self.height,
+                gl.glBindFramebuffer(gl.GL_READ_FRAMEBUFFER, self.framebuffers["layer"])
+                gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, self.framebuffers["resolve"])
+                gl.glBlitFramebuffer(0, 0, size[0], size[1], 0, 0, size[0], size[1],
                                      gl.GL_COLOR_BUFFER_BIT, gl.GL_NEAREST)
-            self._composite(self.body_texture, shadow=False)
+            self._composite(self.textures["body"], pixels, size, shadow=False)
 
-    def _composite(self, texture, *, shadow):
+    def _composite(self, texture, pixels, size, *, shadow):
         gl = self.gl
         target = self.native.target
         gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, target.framebuffer if target else 0)
+        gl.glViewport(*pixels)
         gl.glBindVertexArray(self.native.default_vao.value)
         gl.glUseProgram(self.composite.handle)
         u = self.composite.uniforms
         gl.glUniform1i(u["layer"], 0)
         gl.glUniform1i(u["shadowMode"], int(shadow))
         gl.glUniform1f(u["opacity"], self.shadow_opacity)
+        gl.glUniform2f(u["targetSize"], *size)
         gl.glActiveTexture(gl.GL_TEXTURE0)
         gl.glBindTexture(gl.GL_TEXTURE_2D, texture)
         gl.glEnable(gl.GL_BLEND)
@@ -1025,21 +1079,12 @@ class SmallEnemyMeshBatch:
     def close(self):
         gl = getattr(self, "gl", None)
         if gl is not None:
-            fbos = tuple(getattr(self, "direct_fbos", {}).values())
-            if fbos:
-                gl.glDeleteFramebuffers(len(fbos), fbos)
-            self.direct_fbos = {}
-            if self.framebuffers:
-                gl.glDeleteFramebuffers(len(self.framebuffers), self.framebuffers)
-            if self.renderbuffers:
-                gl.glDeleteRenderbuffers(len(self.renderbuffers), self.renderbuffers)
-            if self.textures:
-                gl.glDeleteTextures(self.textures)
+            self._release_targets()
             if self.buffers:
                 gl.glDeleteBuffers(len(self.buffers), self.buffers)
             if self.vao:
                 gl.glDeleteVertexArrays(1, [self.vao])
-        self.framebuffers = self.renderbuffers = self.textures = self.buffers = ()
+        self.buffers = ()
         self.vao = 0
         for program in (self.program, self.composite, self.bone_program):
             if program is not None:

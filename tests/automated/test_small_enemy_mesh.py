@@ -6,7 +6,7 @@ import numpy as np
 
 from ferrial_drive.rendering.small_enemy_mesh import (BONES, CLIPS, MATERIALS, ROLES, UPPER_BONE, WALK_FRAMES,
                                                       BlockoutGeometry, _bone_of, _pick_area, bake_clips, bake_walk,
-                                                      demo_operations)
+                                                      demo_operations, load_pose_table)
 
 
 class SmallEnemyMeshTest(unittest.TestCase):
@@ -57,6 +57,28 @@ class SmallEnemyMeshTest(unittest.TestCase):
         polygon = picked[0]
         area = np.linalg.norm(np.cross(polygon, np.roll(polygon, -1, axis=0)).sum(axis=0)) / 2
         self.assertAlmostEqual(area, np.sqrt(3), places=5)
+
+    def test_pose_table_file_round_trip_and_validation(self):
+        import tempfile
+        from pathlib import Path
+
+        table, info = bake_clips(self.geometry)
+        names = np.array([name for name, _, _ in CLIPS])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "pose_table.npz"
+            np.savez(path, table=table, info=info, clips=names)
+            loaded, loaded_info, loaded_names = load_pose_table(path)
+            self.assertTrue(np.array_equal(loaded, table))
+            self.assertTrue(np.array_equal(loaded_info, info))
+            self.assertEqual(loaded_names, tuple(names))
+            broken = Path(folder) / "broken.npz"
+            np.savez(broken, table=table[:, :3], info=info, clips=names)
+            with self.assertRaises(ValueError):
+                load_pose_table(broken)
+            short = Path(folder) / "short.npz"
+            np.savez(short, table=table[:10], info=info, clips=names)
+            with self.assertRaises(ValueError):
+                load_pose_table(short)
 
     def test_bone_assignment_by_part_name(self):
         self.assertEqual(_bone_of("Assault_Pelvis"), 0)
