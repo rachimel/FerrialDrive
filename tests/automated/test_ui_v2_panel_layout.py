@@ -27,6 +27,11 @@ class PanelLayoutTests(unittest.TestCase):
         cls.environment.start()
         cls.canvas = PicoCanvas(1920, 1080, "패널 배치 범위").open()
         cls.program = HudPreview(ROOT / "samples/ui_unit_test_v2/ui_config.json", initial_scene="combat")
+        # 현재 설정은 스캔라인을 끈다. 구간 수집 경로는 켠 값으로 확인한다.
+        scanlines = cls.program.config.data["v2"]["style"]["panel_scanlines"]
+        scanlines["motion"]["highlight_opacity"] = 0.22
+        for name, opacity in (("minimap", 0.07), ("dialogue", 0.08), ("panels", 0.06)):
+            scanlines[name]["line_opacity"] = opacity
         cls.renderer = PicoV2Renderer(cls.program.config.font_paths, cls.program.config.font_sizes)
         cls.view = UiV2View(cls.program.config, cls.renderer)
 

@@ -135,7 +135,6 @@ class EnergyFeedbackTests(unittest.TestCase):
         self.assertEqual(strength, 0.22)
         self.assertTrue(any(text == 'HP' and state == ('translation', 'blur') for text, state in labels))
         self.assertTrue(any(text == 'LV' and state == ('translation', 'blur') for text, state in labels))
-        self.assertTrue(any(text == 'V' and state == ('translation', 'blur') for text, state in labels))
         self.assertTrue(any(text == 'SPACE' and not state for text, state in labels))
         self.assertGreater(bounds.width, self.program.config.data['v2']['layout']['energy_bar'][2])
         self.assertFalse(active)

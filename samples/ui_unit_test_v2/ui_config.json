@@ -1017,20 +1017,20 @@
                     "fast_speed_pixels_per_second": 60,
                     "highlight_height_pixels": 24,
                     "combat_highlight_height_pixels": 18,
-                    "highlight_opacity": 0.22
+                    "highlight_opacity": 0
                 },
                 "spacing_pixels": 4,
                 "thickness_pixels": 1,
                 "minimap": {
                     "surface_opacity": 0.42,
-                    "line_opacity": 0.07
+                    "line_opacity": 0
                 },
                 "dialogue": {
                     "surface_opacity": 0.6,
-                    "line_opacity": 0.08
+                    "line_opacity": 0
                 },
                 "panels": {
-                    "line_opacity": 0.06
+                    "line_opacity": 0
                 }
             },
             "panel_frame": {
@@ -1090,9 +1090,9 @@
             "hud_scale": 1.0,
             "lock_thickness_pixels": 2,
             "ultimate_icon_scale": 0.62,
-            "ultimate_border_width_pixels": 3,
+            "ultimate_border_width_pixels": 1.5,
             "ultimate_cooldown_dim_opacity": 0.22,
-            "resource_border_width_pixels": 3,
+            "resource_border_width_pixels": 1.5,
             "counter_text_scale": 0.82,
             "level_bevel_pixels": 12,
             "overdrive_red": [255, 64, 68],
@@ -1130,7 +1130,7 @@
             "map_scale": 0.9,
             "equipment_scale": 1.0,
             "inactive_weapon_scale": 0.8,
-            "weapon_card_shape": "concept",
+            "weapon_card_shape": "compact",
             "weapon_card": {
                 "content_left_pixels": 56,
                 "content_gap_pixels": 12,

@@ -1771,7 +1771,8 @@ class MovementApplication:
                                 color=self.shockwave_color(), key=("enemy", nearby.target_id))
         self.single_shot_requested = False
         if self.hud:
-            loadouts = tuple(replace(loadout, ranged=replace(loadout.ranged, rounds=self.guns[i].ammo))
+            loadouts = tuple(replace(loadout, ranged=replace(loadout.ranged, rounds=self.guns[i].ammo,
+                                                             capacity_rounds=self.guns[i].settings.magazine_rounds))
                              for i, loadout in enumerate(self.hud.state.hud.loadouts))
             if loadouts != self.hud.state.hud.loadouts:
                 self.hud.set_hud(loadouts=loadouts)
@@ -2277,10 +2278,10 @@ class MovementApplication:
             self.finish_assault_effects(assault)
         movement_state = self.controller.presentation_state
         self.movement_vignette.update(dt, movement_state)
-        zoom = self.state_zoom(movement_state)
         self.speed_lines.update(dt, movement_state, self.speed_line_direction(movement), self.window_size,
                                 self.camera.world_to_screen(self.projection.project(self.controller.position_m)),
                                 self.controller.speed_mps)
+        zoom = self.state_zoom(movement_state)
         focus = None if casting else self.locked_target_position()
         cast = self.ultimate.cast if self.casting_ultimate else None
         player_world = self.projection.project(self.controller.position_m)
@@ -3105,8 +3106,8 @@ class MovementApplication:
         if (self.effect_preferences.screen_shade and not self.paused
                 and (self.hud is None or self.hud.scene == "combat")):
             self.movement_vignette.draw(self.renderer)
-        self.draw_finisher_impact()
             self.speed_lines.draw(self.renderer)
+        self.draw_finisher_impact()
         self.draw_assault_letterbox()
         if self.hud:
             if self.shockwave_renderer and self.hud.collecting_orbs and self.hud.scene == "combat":

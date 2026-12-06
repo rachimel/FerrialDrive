@@ -575,17 +575,6 @@ class UiV2View(UiView):
             self.renderer.filtered_polygons((points,), color, opacity * flash * alpha,
                                             self.style["panel_border"]["filter_samples"])
 
-    def ultimate_label(self, text, right, y, color, opacity, *, scale=1, slant_right=False):
-        """필살기 문구와 작은 사선 패널을 같은 위치·투명도로 그린다."""
-        width, height = self.renderer.text_size(text, "hud_small")
-        padding_x, padding_y = self.style["ultimate_label_padding_pixels"]
-        width, height = (width + hm.SLANT_LEAN * height) * scale, height * scale
-        self.panel((right - width - padding_x, y - padding_y,
-                    width + padding_x * 2, height + padding_y * 2), opacity, fill_opacity=hm.ULTIMATE_LABEL_FILL_ALPHA,
-                   fill_color=self.config.colors["panel_surface"], draw_border=False,
-                   slant_right=slant_right, scanlines=False)
-        self.slanted_text(text, right, y, "hud_small", color, opacity, scale=scale, align="right")
-
     def buttons(self, scene, input_state, opacity, offset_x, buttons=None, *, offset_y=0):
         r, c = self.renderer, self.config.colors
         for index, button in enumerate(self.config.buttons[scene] if buttons is None else buttons):
@@ -710,21 +699,11 @@ class UiV2View(UiView):
             else:
                 for x, y, width, height, color in markers:
                     r.rect(Rect(x, y, width, height), color, opacity)
-        r.text("MAP", rect.x, rect.y + rect.height + hm.MINIMAP_LABEL_GAP, "v2_map_label", c["muted"], opacity)
 
     @themed_widget("target")
     def target(self, state, opacity, offset_x, *, draw_marker=True):
-        r, c = self.renderer, self.config.colors
-        hud, body = state.hud, state.target_body
-        if body is None:
-            return
-        x, y, rx, ry = body_diamond((body.x, body.y, body.width, body.height), self.style["lock_body_scale"])
-        if draw_marker:
-            self.lock_marker(LockOnVisual("", body), opacity, offset_x)
-        if hud.target:
-            name_y = y + max(ry + hm.TARGET_NAME_MIN_OFFSET, body.height * hm.TARGET_NAME_BODY_HEIGHT_RATIO)
-            r.text(hud.target.name, x + offset_x, name_y, "target_name", c["text"], opacity,
-                   align="center", max_width=hm.TARGET_NAME_MAX_WIDTH)
+        if state.target_body is not None and draw_marker:
+            self.lock_marker(LockOnVisual("", state.target_body), opacity, offset_x)
 
     @themed_widget("lock")
     def lock_marker(self, visual, opacity, offset_x=0, *, broken=False):
@@ -801,22 +780,14 @@ class UiV2View(UiView):
         geometry = resource_geometry(self.layout, self.style['level_bevel_pixels'])
         cx, cy = geometry.icon_center
         radius = geometry.icon_radius
-        key = self.config.data['v2']['labels']['ultimate_key']
-        key_width, key_height = self.renderer.text_size(key, 'hud_small')
-        level_width, level_height = self.renderer.text_size(hm.BLUR_LEVEL_SAMPLE_TEXT, 'hud_small')
-        padding_x, padding_y = self.style['ultimate_label_padding_pixels']
-        gap = self.style['ultimate_label_gap_pixels']
-        label_right = cx - radius / 2 - gap
-        label_left = label_right - max(key_width + hm.SLANT_LEAN * key_height,
-                                      (level_width + hm.SLANT_LEAN * level_height) * hm.ULTIMATE_LEVEL_SCALE) - padding_x
         value_width, value_height = self.renderer.text_size(f'{state.hud.player_health.current:,.0f}', 'v2_hp')
         hp_width, hp_height = self.renderer.text_size('HP', 'hud_small')
         hp_left, hp_top = geometry.hp_outline[0]
-        left = min(cx - radius, label_left, hp_left)
+        left = min(cx - radius, hp_left)
         right = max(max(x for x, _ in geometry.energy_outline), hp_left + value_width + hm.HP_UNIT_GAP + hp_width)
-        top = min(cy - radius, cy - radius / 2 - key_height - gap - padding_y,
+        top = min(cy - radius,
                   hp_top - max(value_height, hp_height) - self.style['resource_label_gap_pixels'])
-        bottom = max(cy + radius, cy + radius / 2 + gap + level_height * hm.ULTIMATE_LEVEL_SCALE + padding_y,
+        bottom = max(cy + radius,
                      max(y for _, y in geometry.energy_outline))
         pad = self.style['resource_hit_blur']['bounds_padding_pixels']
         return Rect(left - pad, top - pad, right - left + pad * 2, bottom - top + pad * 2)
@@ -972,16 +943,6 @@ class UiV2View(UiView):
         cx, cy = geometry.icon_center
         radius = geometry.icon_radius
         self.ultimate_icon(state, geometry, color, opacity, ultimate_visual)
-        key = self.config.data["v2"]["labels"]["ultimate_key"]
-        level = f"LV. {state.ultimate_level:02d}"
-        key_height = r.text_size(key, "hud_small")[1]
-        gap = self.style["ultimate_label_gap_pixels"]
-        label_right = cx - radius / 2 - gap
-        if self.show_key_hints:
-            self.ultimate_label(key, label_right, cy - radius / 2 - key_height - gap,
-                                c["text"], opacity)
-        self.ultimate_label(level, label_right, cy + radius / 2 + gap,
-                            c["muted"], opacity, scale=hm.ULTIMATE_LEVEL_SCALE, slant_right=True)
 
     def ultimate_icon(self, state, geometry, color, opacity, visual=None):
         """텍스처 마스크를 칠하고 쿨다운 동안 아래부터 원래 밝기를 드러낸다."""
@@ -1142,6 +1103,8 @@ class UiV2View(UiView):
             layout = self.weapon_layout(hud, offset_x, loadout_visual, weapon_swap_visual)
         tabs, index, shift, fade, ranged_weight, motion, strength, maximum, samples = layout
         r, c = self.renderer, self.config.colors
+        if self.style["weapon_card_shape"] == "compact":
+            tabs = self.compact_tabs(tabs)
         for tab_index, (tx, ty, shape) in enumerate(tabs if self.shows("loadout_tabs") else ()):
             alpha = opacity * (1 if tab_index == hud.active_loadout_index else hm.WEAPON_TAB_INACTIVE_ALPHA)
             if self._panel_draw_phase != "content":
@@ -1157,8 +1120,44 @@ class UiV2View(UiView):
                               ranged_weight=ranged_weight, blur_motion=motion, blur_strength=strength,
                               blur_max_length=maximum, blur_samples=samples)
 
+    def compact_tabs(self, tabs):
+        """설정 카드 위에 놓인 탭을 압축 행의 위쪽까지 내린다."""
+        from .weapon_card import COMPACT_BOTTOM_INSET, compact_stack_height
+
+        height = self.layout["weapons"][3]
+        drop = height * 2 + hm.WEAPON_CARD_GAP - COMPACT_BOTTOM_INSET - compact_stack_height()
+        return tuple((x, y + drop, tuple((px, py + drop) for px, py in shape)) for x, y, shape in tabs)
+
+    def compact_weapon_cards(self, loadout, opacity, offset_x, ranged_weight, blur_motion, blur_strength,
+                             blur_max_length, blur_samples):
+        """면이 없어 패널 배경·구간 수집 단계에는 그릴 것이 없다."""
+        from .weapon_card import COMPACT_INACTIVE_ALPHA, compact_rows, draw_compact_row
+
+        if self._panel_layout_only or self._panel_draw_phase == "background":
+            return
+        r = self.renderer
+        x, y, width, height = self.layout["weapons"]
+        rows = compact_rows((x + offset_x, y, width, height), hm.WEAPON_CARD_GAP, ranged_weight)
+        for kind, weapon in (("melee", loadout.melee), ("ranged", loadout.ranged)):
+            if not self.shows(f"{kind}_card"):
+                continue
+            left, top, right, row_height, weight = rows[kind]
+            motion_x = blur_motion[0] + self.style["weapon_depth_offset_pixels"] * blur_motion[1] * (
+                -1 if kind == "ranged" else 1)
+            motion_x = max(-blur_max_length, min(blur_max_length, motion_x))
+            padding = hm.WEAPON_BLUR_BOUNDS_PADDING
+            bounds = Rect(left - padding, top - padding, right - left + padding * 2, row_height + padding * 2)
+            with (r.directional_blur(bounds, (motion_x, 0), blur_strength, blur_samples) if blur_strength
+                  else nullcontext()):
+                draw_compact_row(self, weapon, kind, rows[kind],
+                                 opacity * (COMPACT_INACTIVE_ALPHA + (1 - COMPACT_INACTIVE_ALPHA) * weight))
+
     def weapon_cards(self, hud, loadout, opacity, offset_x, *, ranged_weight, blur_motion=(0, 0),
                      blur_strength=0, blur_max_length=0, blur_samples=hm.WEAPON_BLUR_MIN_SAMPLES):
+        if self.style["weapon_card_shape"] == "compact":
+            self.compact_weapon_cards(loadout, opacity, offset_x, ranged_weight, blur_motion, blur_strength,
+                                      blur_max_length, blur_samples)
+            return
         r, c = self.renderer, self.config.colors
         local = self._panel_draw_phase is not None and blur_strength > 0 and r.blur_available
         collect_range = local and self._panel_draw_phase == "background"
@@ -1517,7 +1516,8 @@ class UiV2View(UiView):
                             self.target_break_meter(active_break, target_rect, opacity)
                         label_y = y + bar_height + (hm.TARGET_LABEL_GAP_WITH_BREAK if active_break is not None
                                                     else hm.TARGET_LABEL_GAP)
-                        r.text("TARGET", x + bar_width, label_y, "target_heading", c["muted"], opacity, align="right")
+                        r.text(hud.target.name, x + bar_width, label_y, "target_name", c["muted"], opacity,
+                               align="right", max_width=hm.TARGET_NAME_MAX_WIDTH)
         for visual in defeated_targets:
             if visual.target_id in break_bar_ids:
                 continue
@@ -1529,8 +1529,6 @@ class UiV2View(UiView):
             with r.scaled(scale, center), widget_colors(self, "target"):
                 self.meter('target_hp', visual.current_ratio, 'enemy', opacity * visual.opacity,
                            visual.trailing_ratio, rect=rect)
-                r.text('TARGET', rect[0] + bar_width, rect[1] + bar_height + hm.TARGET_LABEL_GAP, 'target_heading',
-                       c['muted'], opacity * visual.opacity, align='right')
         if lock_visuals is not None:
             for visual in lock_visuals:
                 if visual.target_id in broken_ids:

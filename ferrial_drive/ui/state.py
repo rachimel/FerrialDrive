@@ -54,8 +54,11 @@ class WeaponInfo:
     additional_attributes: tuple[str, ...] = ()
     auxiliary_kind: str | None = None
     auxiliary_image_path: str | None = None
+    capacity_rounds: int | None = None  # 탄창 용량. 있으면 HUD가 남은 비율을 탄창 칸으로 보인다.
 
     def __post_init__(self):
+        if self.capacity_rounds is not None and (type(self.capacity_rounds) is not int or self.capacity_rounds <= 0):
+            raise ValueError("탄창 용량은 양의 정수 또는 None이어야 한다.")
         if self.rounds is not None and (type(self.rounds) is not int or self.rounds < 0):
             raise ValueError("잔탄수는 0 이상의 정수 또는 None이어야 한다.")
         if not isinstance(self.base_attribute, str):

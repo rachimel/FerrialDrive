@@ -571,8 +571,12 @@ class EncounterIntegrationTests(unittest.TestCase):
                     target_text.assert_not_called()
                     program.hud.apply_target("S1")
                     view.target(program.hud.state, 1, 0, draw_marker=False)
-                    self.assertEqual([call.args[0] for call in target_text.call_args_list],
-                                     [program.hud.enemies["S1"]["name"]])
+                    target_text.assert_not_called()
+                # 표적 이름은 HP 막대 아래에 한 번 쓴다.
+                with patch.object(view.renderer, "text") as combat_text:
+                    view.combat(program.hud.state, lock_visuals=())
+                    self.assertEqual([call.args[0] for call in combat_text.call_args_list
+                                      if call.args[3] == "target_name"], [program.hud.enemies["S1"]["name"]])
                 program.draw_targets()
                 # 안내 띠는 월드 블러 밖 단계에서 그린다.
                 program.draw_world_overlays()

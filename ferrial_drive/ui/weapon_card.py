@@ -18,6 +18,81 @@ def _auxiliary_frame(left, top, size, accent):
     return tuple((polygons, filter_geometry(polygons)) for polygons in (surface, strip))
 
 
+# 압축형 무장 표시(compact). 근접 위·원거리 아래 순서를 유지하고 활성 행만 크게 그린다.
+# 행 높이·폭은 (비활성 값, 활성에서 더하는 값) px이다.
+COMPACT_ROW_HEIGHT, COMPACT_ROW_WIDTH, COMPACT_ROW_GAP = (42, 30), (180, 100), 14
+COMPACT_RIGHT_INSET, COMPACT_BOTTOM_INSET, COMPACT_INACTIVE_ALPHA = 28, 14, 0.62
+COMPACT_IMAGE_HEIGHT, COMPACT_IMAGE_WIDTH = (34, 12), 130
+COMPACT_IMAGE_INSET = 8
+COMPACT_NAME_INSET, COMPACT_UNDERLINE_PIXELS = 28, 128
+# 탄창 칸: 개수, 사이 간격, 높이, 기울기(px)와 빈 칸 불투명도
+MAGAZINE_CELLS, MAGAZINE_GAP, MAGAZINE_PIXELS, MAGAZINE_LEAN, MAGAZINE_EMPTY_ALPHA = 12, 3, 5, 2, 0.22
+
+
+def compact_rows(rect, gap, ranged_weight):
+    """무장 설정 사각형에서 {종류: (왼쪽, 위, 오른쪽, 높이, 활성 비중)}을 정한다. `gap`은 카드 간격이다."""
+    x, y, width, height = rect
+    right = x + width - COMPACT_RIGHT_INSET
+    bottom = y + height * 2 + gap - COMPACT_BOTTOM_INSET
+    weights = {"melee": 1 - ranged_weight, "ranged": ranged_weight}
+    heights = {kind: COMPACT_ROW_HEIGHT[0] + COMPACT_ROW_HEIGHT[1] * weight for kind, weight in weights.items()}
+    top = bottom - sum(heights.values()) - COMPACT_ROW_GAP
+    rows = {}
+    for kind, weight in weights.items():
+        left = right - (COMPACT_ROW_WIDTH[0] + COMPACT_ROW_WIDTH[1] * weight)
+        rows[kind] = left, top, right, heights[kind], weight
+        top += heights[kind] + COMPACT_ROW_GAP
+    return rows
+
+
+def compact_stack_height():
+    """두 행이 차지하는 높이. 활성 비중의 합이 1이므로 전환 중에도 같다."""
+    return 2 * COMPACT_ROW_HEIGHT[0] + COMPACT_ROW_HEIGHT[1] + COMPACT_ROW_GAP
+
+
+def magazine_cells(rounds, capacity):
+    """남은 탄이 있으면 최소 한 칸을 채운다."""
+    return min(MAGAZINE_CELLS, -(-rounds * MAGAZINE_CELLS // capacity))
+
+
+def draw_compact_row(view, weapon, kind, row, opacity):
+    """면 없는 무장 행. 활성 행은 이름·사선·탄창 받침선을, 비활성 행은 작은 실루엣과 가는 선을 보인다.
+
+    잔탄은 숫자 없이 활성 행의 탄창 칸으로만 보인다.
+    """
+    left, top, right, height, weight = row
+    r, c, accent = view.renderer, view.config.colors, view.ui_accent
+    image_height = COMPACT_IMAGE_HEIGHT[0] + COMPACT_IMAGE_HEIGHT[1] * weight
+    view.weapon_image(weapon, kind, Rect(right - COMPACT_IMAGE_INSET - COMPACT_IMAGE_WIDTH,
+                                         top + (height - image_height) / 2, COMPACT_IMAGE_WIDTH, image_height),
+                      opacity)
+    if weight <= 0.5:
+        view.polygon(((right - COMPACT_UNDERLINE_PIXELS, top + height), (right, top + height),
+                      (right, top + height + 1), (right - COMPACT_UNDERLINE_PIXELS, top + height + 1)),
+                     accent, opacity * 0.45, filled=True)
+        return
+    r.text(weapon.name, left + COMPACT_NAME_INSET, top, "v2_weapon_name", c["muted"], opacity,
+           max_width=right - left - COMPACT_NAME_INSET - COMPACT_IMAGE_INSET)
+    view.polygon(((left + 14, top + 2), (left + 19, top + 2), (left + 3, top + height + 2),
+                  (left - 2, top + height + 2)), accent, opacity, filled=True)
+    base_y, base_left = top + height + 2, left - 2
+    span = right - base_left
+    if weapon.rounds is None or weapon.capacity_rounds is None:
+        view.polygon(((base_left, base_y), (right, base_y), (right - 1, base_y + 2), (base_left - 1, base_y + 2)),
+                     accent, opacity, filled=True)
+    else:
+        filled = magazine_cells(weapon.rounds, weapon.capacity_rounds)
+        cell = (span - MAGAZINE_GAP * (MAGAZINE_CELLS - 1)) / MAGAZINE_CELLS
+        for index in range(MAGAZINE_CELLS):
+            x = base_left + index * (cell + MAGAZINE_GAP)
+            view.polygon(((x + MAGAZINE_LEAN, base_y), (x + cell + MAGAZINE_LEAN, base_y),
+                          (x + cell, base_y + MAGAZINE_PIXELS), (x, base_y + MAGAZINE_PIXELS)),
+                         accent, opacity * (1 if index < filled else MAGAZINE_EMPTY_ALPHA), filled=True)
+    view.polygon(((base_left, base_y + 9), (base_left + span * 0.34, base_y + 9),
+                  (base_left + span * 0.34, base_y + 10), (base_left, base_y + 10)),
+                 accent, opacity * 0.5, filled=True)
+
+
 def draw_attribute_icon(view, attribute, x, y, size, opacity):
     """불은 도형으로, 아직 도안이 없는 추가 속성은 머리글자로 표시한다."""
     color = view.config.colors["text"]

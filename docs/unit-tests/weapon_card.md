@@ -19,10 +19,18 @@
 - 실행 진입점은 `tests/sword_movement_test.py`다. 기존 E 무기 교체·F 로드아웃 전환·일시정지·초기화 입력을 사용한다.
 - `ferrial_drive/ui/weapon_card.py`는 카드 내용과 슬롯 도형을 제공한다. `UiV2View.weapon_cards()`는 카드의 배율·이동·투명도·블러, `shared_swap_slot()`은 다음 스왑 아이콘을 담당한다.
 - 무기 교체 0.12초·로드아웃 0.5초, 곡선·입력 예약·일시정지 및 고정 번호 탭은 기존 제어를 따른다. 이동 거리는 카드의 실제 왼쪽 끝으로 계산한다.
-- `v2.style.weapon_card_shape=concept`가 현재 카드다. 기존 `trapezoid/slanted` 표시 경로도 보존한다.
+- 현재 표시는 `v2.style.weapon_card_shape=compact`의 압축 행이다. 아래 **압축 행** 절을 따르며, 이 문서의 카드 도형·치수는 보존한 `concept` 형태의 규격이다. 기존 `trapezoid/slanted` 표시 경로도 보존한다.
 - 카드 배치와 도형 치수는 `v2.layout.weapons`·`v2.style.weapon_card`, 글꼴은 `v2_weapon_attribute`·`v2_weapon_kind`에서 조절한다.
 - 장비 표시 배율은 `equipment_scale=1.0`이다. DPI-aware 캔버스의 물리 픽셀 기준으로 카드 원본 420×132px·공통 슬롯 지름 120px·하단 띠 28px·아래/위 선 18/7px를 사용한다. 글꼴 원본 크기도 이름 18px·속성 48px·구분 18px·잔탄 54px로 정한다. 긴 이름·속성 폭 초과 때만 해당 텍스트를 영역에 맞춘다. 밝은 글자 코어에는 아래쪽 밝기 93%의 미세한 세로 그라데이션을 적용한다.
 - FHD 카드 기준 영역은 `[1484,792,420,132]`이며 2행을 8px 간격으로 놓아 오른쪽·아래 기준 여백 16px를 유지한다. 이름은 `v2_weapon_name`, 잔탄은 `v2_ammo` 역할이다. 다른 DPI/해상도의 실제 표시 검증과 이번 FHD 캡처를 구분한다.
+
+## 압축 행
+
+- 근접 위·원거리 아래의 두 행이다. 활성 행은 높이 72px·폭 280px, 비활성 행은 높이 42px·폭 180px이며 교체 중에는 비중에 따라 보간한다. 면·테두리·속성·구분 문구는 없다.
+- 활성 행은 무기 이름·실루엣·왼쪽 사선과 받침선이다. 비활성 행은 작은 실루엣과 가는 선이다. 잔탄 숫자는 표시하지 않는다.
+- 탄창 용량(`WeaponInfo.capacity_rounds`)이 있으면 받침선은 12칸의 탄창 칸이며 남은 비율을 올림해 채운다. 용량이 없는 무장은 실선이다. 본편은 총기의 `magazine_rounds`를 공급한다.
+- 로드아웃 탭은 압축 행 바로 위에 놓는다. 원형 보조 슬롯·교체 블러는 기존 경로를 쓴다.
+- 구현은 `ferrial_drive/ui/weapon_card.py`의 `compact_rows`·`draw_compact_row`다.
 
 ## 표시 데이터
 
@@ -30,6 +38,7 @@
 
 | 필드 | 역할 |
 | --- | --- |
+| `capacity_rounds` | 탄창 용량(양의 정수) 또는 `None` |
 | `base_attribute` | 기본 속성 표시 문자열. 빈 문자열이면 생략 |
 | `additional_attributes` | 추가 속성 표시 목록. 생성 시 불변 tuple로 보관 |
 | `auxiliary_kind` | `back_weapon`·`counter` 또는 `None` |

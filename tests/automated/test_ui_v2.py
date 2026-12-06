@@ -117,6 +117,10 @@ class UiV2Tests(unittest.TestCase):
         renderer.clip.side_effect = lambda *args: nullcontext()
         renderer.text_size.return_value = (20, 18)
         view = UiV2View(self.program.config, renderer)
+        # 카드형 무장 배치의 퇴장 거리를 확인한다.
+        shape = patch.dict(view.style, weapon_card_shape="concept")
+        shape.start()
+        self.addCleanup(shape.stop)
         self.program.config.data["v2"]["style"]["loadout_blur"]["samples"] = 0
         old_index = self.program.state.hud.active_loadout_index
         self.program.perform("loadout")
@@ -177,7 +181,7 @@ class UiV2Tests(unittest.TestCase):
         self.assertTrue(motion.visual.moving)
         self.assertAlmostEqual(motion.visual.weight_before(), 0.5)
         hud = self.program.state.hud
-        with patch.object(view, "weapon_image") as images:
+        with patch.object(view, "weapon_image") as images, patch.dict(view.style, weapon_card_shape="concept"):
             view.weapon_cards(hud, hud.loadouts[hud.active_loadout_index], 1, 0,
                               ranged_weight=motion.visual.weight_before())
         self.assertEqual([call.args[1] for call in images.call_args_list], ["melee", "ranged"])
@@ -379,8 +383,8 @@ class UiV2Tests(unittest.TestCase):
                         lock_visuals=(), counter_message_opacity=1)
         self.assertEqual(flicker.call_count, 2)
         labels = {call.args[0]: call.args[5] for call in renderer.text.call_args_list
-                  if call.args[0] in ("MAP", "HP", "COUNTER!")}
-        for label in ("MAP", "HP", "COUNTER!"):
+                  if call.args[0] in ("HP", "COUNTER!")}
+        for label in ("HP", "COUNTER!"):
             self.assertEqual(labels[label], 1)
 
     def test_hp_flash_keeps_each_real_damage_interval_and_does_not_restart_older_hits(self):
@@ -752,10 +756,11 @@ class UiV2Tests(unittest.TestCase):
         style = view.style
         geometry = build_panel_geometry((20, 20, 240, 160), style["panel_cut_pixels"],
                                         style["panel_frame"], style["panel_border"])
-        settings = style["panel_scanlines"]["panels"]
-        with view.scanline_frame(None, combat=True):
+        settings = dict(style["panel_scanlines"]["panels"], line_opacity=0.06)
+        with patch.dict(style["panel_scanlines"]["motion"], highlight_opacity=0.22):
+            with view.scanline_frame(None, combat=True):
+                view.panel_scanlines(geometry, 1, settings)
             view.panel_scanlines(geometry, 1, settings)
-        view.panel_scanlines(geometry, 1, settings)
         self.assertEqual([call.kwargs["bright_band"][1] for call in renderer.scanline_layer.call_args_list],
                          [18, 24])
 
