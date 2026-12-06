@@ -1,6 +1,6 @@
 {
   "id": "scene_03",
-  "revision": 1,
+  "revision": 2,
   "summary": {
     "ko": {
       "title": "담당 교관",
@@ -10,7 +10,7 @@
   "backdrop": {
     "art": "training_corridor_v01.png",
     "start_beat": 0,
-    "end_beat": 11
+    "end_beat": 7
   },
   "scripts": {
     "ko": [
@@ -20,15 +20,7 @@
       },
       {
         "kind": "narration",
-        "text": "몇 주간의 기초 훈련을 마치고, 나는 페리얼 운용 훈련시설에 배치됐다."
-      },
-      {
-        "kind": "narration",
-        "text": "회색 콘크리트와 금속으로 이루어진 실내 시설이었다."
-      },
-      {
-        "kind": "narration",
-        "text": "나는 배치 명령서를 확인하며 훈련구역으로 이동했다."
+        "text": "기초 훈련을 마치고 페리얼 운용 훈련시설에 배치됐다."
       },
       {
         "kind": "dialogue",
@@ -36,17 +28,9 @@
         "text": "제3훈련구역……."
       },
       {
-        "kind": "narration",
-        "text": "복도 너머에서 고성이 들려왔다."
-      },
-      {
         "kind": "dialogue",
         "speaker": "여성의 목소리",
         "text": "야! 정지!"
-      },
-      {
-        "kind": "narration",
-        "text": "기계가 부딪치는 둔탁한 소리가 이어졌다."
       },
       {
         "kind": "dialogue",
@@ -62,10 +46,6 @@
         "kind": "dialogue",
         "speaker": "여성의 목소리",
         "text": "사과하라고 했냐? 방금 왜 그렇게 움직였는지 물었잖아."
-      },
-      {
-        "kind": "narration",
-        "text": "나는 훈련구역 안을 들여다봤다."
       },
       {
         "kind": "narration",
@@ -114,10 +94,6 @@
       },
       {
         "kind": "narration",
-        "text": "훈련생이 다시 출발 위치로 돌아갔다."
-      },
-      {
-        "kind": "narration",
         "text": "나는 조용히 자리를 떠나려 했다."
       },
       {
@@ -125,10 +101,6 @@
         "speaker": "여성",
         "text": "야, 거기!",
         "portrait": "glare"
-      },
-      {
-        "kind": "narration",
-        "text": "나는 걸음을 멈췄다."
       },
       {
         "kind": "dialogue",
@@ -154,11 +126,7 @@
       },
       {
         "kind": "narration",
-        "text": "여성이 단말기로 배치 명령서를 확인했다."
-      },
-      {
-        "kind": "narration",
-        "text": "내 얼굴과 서류를 번갈아 살폈다."
+        "text": "여성이 단말기의 배치 명령서와 내 얼굴을 번갈아 확인했다."
       },
       {
         "kind": "dialogue",
@@ -182,21 +150,6 @@
         "kind": "dialogue",
         "speaker": "주인공",
         "text": "알겠습니다!"
-      },
-      {
-        "kind": "narration",
-        "text": "내가 돌아서려는 순간."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "빨리 가.",
-        "portrait": "glare"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "주인공",
-        "text": "……예!"
       },
       {
         "kind": "narration",

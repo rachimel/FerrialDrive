@@ -26,7 +26,7 @@ class AdvBackdropTests(unittest.TestCase):
     def test_campaign_scenes_load_corridor_ranges(self):
         third = AdvScene.load(TUTORIAL / "scene_03.json").backdrop
         sixth = AdvScene.load(TUTORIAL / "scene_06.json").backdrop
-        self.assertEqual((third.start_beat, third.end_beat), (0, 11))
+        self.assertEqual((third.start_beat, third.end_beat), (0, 7))
         self.assertEqual((sixth.start_beat, sixth.end_beat), (0, None))
 
 

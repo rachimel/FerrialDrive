@@ -70,9 +70,9 @@ class PortraitStateTests(unittest.TestCase):
     def test_offscreen_and_onscreen_range_of_scene_03(self):
         beats = AdvScene.load(TUTORIAL / "scene_03.json").scripts["ko"]
         visible = [CONFIG.resolve(beats[:index + 1]).visible for index in range(len(beats))]
-        self.assertFalse(any(visible[:12]))
-        self.assertTrue(all(visible[12:37]))
-        self.assertFalse(visible[37])
+        self.assertFalse(any(visible[:7]))
+        self.assertTrue(all(visible[7:26]))
+        self.assertFalse(visible[26])
 
 
 if __name__ == "__main__":
