@@ -333,11 +333,10 @@ class MeshPath:
     def __init__(self, pico, size, options):
         import numpy as np
 
-        from ferrial_drive.rendering.small_enemy_mesh import (PIXELS_PER_METER, BlockoutGeometry,
-                                                              SmallEnemyMeshBatch, demo_operations, load_blockout,
-                                                              lod_tiers)
+        from ferrial_drive.rendering.small_enemy_mesh import (CLIP_INDEX, BlockoutGeometry, SmallEnemyMeshBatch,
+                                                              demo_operations, load_blockout)
 
-        self.lod_tiers, self.pixels_per_meter = lod_tiers, PIXELS_PER_METER
+        self.death_clip = CLIP_INDEX["death"]
 
         self.np = np
         if MANIFEST.exists() and not options.demo:
@@ -349,10 +348,9 @@ class MeshPath:
                                          blend_samples=options.blend_samples, shadow_proxy=options.shadow_proxy,
                                          shadow_depth=options.shadow_depth, shadow_divisor=options.shadow_divisor,
                                          indexed=options.indexed, bone_pass=options.bone_pass,
-                                         body_tier=0 if options.lod == "auto" else int(options.lod),
-                                         direct_body=options.direct_body)
+                                         detail=int(options.detail), direct_body=options.direct_body,
+                                         backface_cull=options.backface_cull, hidden_cull=options.hidden_cull)
         self.front_to_back = options.front_to_back
-        self.lod = options.lod
         self.scale = options.mesh_scale
         self.counts = (0, 0, 0, 0)
         self.rows = None
@@ -365,17 +363,13 @@ class MeshPath:
         np = self.np
         mask = crowd.visible(200 * self.scale)
         role = crowd.role[mask]
-        # LOD 단계: auto면 기체마다 화면 폭으로 고른다(배율이 같으면 모두 같은 단계). 행은 (단계, 역할) 순.
-        if self.lod == "auto":
-            width = self.geometry.width_m * self.pixels_per_meter * np.full(len(role), self.scale)
-            tier = self.lod_tiers(width)
-        else:
-            tier = np.full(len(role), int(self.lod), dtype=np.int32)
+        # 제출 묶음: 0 생존, 1 사망(사망 클립 재생 중). 행은 (묶음, 역할) 순.
+        group = (crowd.clip[mask] == self.death_clip).astype(np.int32)
         if self.front_to_back:
             # 묶음 안에서 화면 앞(발밑 y가 큰 쪽)부터 그려 깊이 조기 기각을 늘린다.
-            order = np.lexsort((-crowd.position[mask][:, 1], role, tier))
+            order = np.lexsort((-crowd.position[mask][:, 1], role, group))
         else:
-            order = np.lexsort((role, tier))
+            order = np.lexsort((role, group))
         count = len(order)
         rows = np.zeros((count, 12), dtype=np.float32)
         index = np.flatnonzero(mask)[order]
@@ -390,8 +384,8 @@ class MeshPath:
         rows[:, 9] = role[order]
         rows[:, 10] = -crowd.hit_angle[index]
         rows[:, 11] = crowd.hit_amount[index]
-        self.counts = np.zeros((3, 4), dtype=np.int64)
-        np.add.at(self.counts, (tier.astype(int), role.astype(int)), 1)
+        self.counts = np.zeros((2, 4), dtype=np.int64)
+        np.add.at(self.counts, (group, role.astype(int)), 1)
         self.rows = rows
         return count
 
@@ -514,8 +508,9 @@ def run(options):
               "msaa": options.msaa, "motion": options.motion, "blend_samples": options.blend_samples,
               "shadow": {"proxy": options.shadow_proxy, "depth": options.shadow_depth,
                          "divisor": options.shadow_divisor, "off": options.no_shadow},
-              "body": {"indexed": options.indexed, "bone_pass": options.bone_pass, "lod": options.lod,
-                       "front_to_back": options.front_to_back, "direct": options.direct_body},
+              "body": {"indexed": options.indexed, "bone_pass": options.bone_pass, "detail": options.detail,
+                       "front_to_back": options.front_to_back, "direct": options.direct_body,
+                       "backface_cull": options.backface_cull, "hidden_cull": options.hidden_cull},
               "world_target": options.world_target,
               "mesh_scale": options.mesh_scale, "atlas_scale": options.atlas_scale,
               "resolution": [width, height], "fixed_dt": FIXED_DT, "warmup_frames": options.warmup,
@@ -540,8 +535,9 @@ def run(options):
         if isinstance(path, MeshPath):
             g = path.geometry
             result["mesh"] = {"source": path.source, "triangles": g.triangles, "shadow_triangles": g.shadow_triangles,
-                              "lod_triangles": g.lod_triangles, "far_triangles": g.far_triangles,
-                              "vertices": int(len(g.positions)), "width_m": g.width_m,
+                              "detail_triangles": [g.triangles, g.lod_triangles, g.low_triangles],
+                              "hidden_triangles": int(path.batch.hidden_count),
+                              "vertices": int(len(g.positions)),
                               "uploaded_vertices": int(path.batch.vertex_count),
                               "bones": int(path.batch.poses.shape[1]), "pose_frames": int(path.batch.poses.shape[0]),
                               "clip_info": path.batch.clip_info.tolist(),
@@ -713,15 +709,16 @@ SWEEP_SETS = {
         ("b2_bones", ["--bone-pass"]),
         ("b2_sort", ["--front-to-back"]),
         ("b2_direct", ["--direct-body"]),
-        ("b2_lod1", ["--lod", "1"]),
-        ("b2_lod2", ["--lod", "2"]),
-        ("b2_best1", ["--indexed", "--bone-pass", "--direct-body", "--lod", "1"]),
-        ("b2_best2", ["--indexed", "--bone-pass", "--direct-body", "--lod", "2"]),
+        ("b2_backface", ["--backface-cull"]),
+        ("b2_hidden", ["--hidden-cull"]),
+        ("b2_detail1", ["--detail", "1"]),
+        ("b2_detail2", ["--detail", "2"]),
+        ("b2_free", ["--indexed", "--bone-pass", "--direct-body", "--backface-cull", "--hidden-cull"]),
     )),
 }
 CAPTURE_VARIANTS = ("atlas", "mesh", "mesh_msaa4", "atlas_mix", "atlas_mix_x2", "mesh_mix4", "shadow_depth",
                     "shadow_proxy", "shadow_half", "shadow_all", "body_base", "body_all", "body_lod",
-                    "body_all_lod", "b2_base", "b2_direct", "b2_lod1", "b2_lod2", "b2_best2")
+                    "body_all_lod", "b2_base", "b2_direct", "b2_detail1", "b2_detail2", "b2_free")
 
 
 def sweep(options):
@@ -772,9 +769,12 @@ def parse(argv=None):
     parser.add_argument("--no-shadow", action="store_true", help="그림자를 그리지 않는다(바닥값 측정용).")
     parser.add_argument("--indexed", action="store_true", help="같은 정점을 합쳐 인덱스로 그린다.")
     parser.add_argument("--bone-pass", action="store_true", help="컴퓨트로 기체×본 행렬을 먼저 만든다.")
-    parser.add_argument("--lod", choices=("0", "1", "2", "auto"), default="0",
-                        help="본체 LOD 단계 고정 또는 화면 폭으로 자동 선택(auto).")
-    parser.add_argument("--body-lod", dest="lod", action="store_const", const="1", help="--lod 1과 같다(이전 기록 재현).")
+    parser.add_argument("--detail", choices=("0", "1", "2"), default="0",
+                        help="본체 고정 폴리 수 후보(0 원본, 1 중간, 2 낮음).")
+    parser.add_argument("--body-lod", dest="detail", action="store_const", const="1",
+                        help="--detail 1과 같다(이전 기록 재현).")
+    parser.add_argument("--backface-cull", action="store_true", help="본체 패스에서 뒷면을 버린다.")
+    parser.add_argument("--hidden-cull", action="store_true", help="사망 외 동작에서 보이지 않는 면을 뺀다.")
     parser.add_argument("--direct-body", action="store_true", help="본체를 월드 타깃에 직접 그린다(합성 제거).")
     parser.add_argument("--world-target", action="store_true", help="월드를 타깃 텍스처에 그린 뒤 화면에 복사한다.")
     parser.add_argument("--front-to-back", action="store_true", help="역할 묶음 안에서 앞쪽 기체부터 그린다.")
