@@ -73,8 +73,8 @@ class PortraitStateTests(unittest.TestCase):
         beats = AdvScene.load(TUTORIAL / "scene_03.json").scripts["ko"]
         visible = [CONFIG.resolve(beats[:index + 1]).visible for index in range(len(beats))]
         self.assertFalse(any(visible[:12]))
-        self.assertTrue(all(visible[12:40]))
-        self.assertFalse(visible[40])
+        self.assertTrue(all(visible[12:37]))
+        self.assertFalse(visible[37])
 
 
 if __name__ == "__main__":

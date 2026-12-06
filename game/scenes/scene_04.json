@@ -191,7 +191,7 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "자신감 하나는 좋네.",
+        "text": "……확인했다.",
         "portrait": "smirk"
       },
       {
@@ -294,14 +294,14 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "……지금 뭐, 시승기 쓰냐?",
+        "text": "……감상은 필요 없다.",
         "when": "melee_used",
         "portrait": "contempt"
       },
       {
         "kind": "dialogue",
         "speaker": "주인공",
-        "text": "아, 아닙니다!",
+        "text": "죄송합니다!",
         "when": "melee_used"
       },
       {
@@ -844,7 +844,7 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Well, you've got confidence. I'll give you that.",
+        "text": "...Noted.",
         "portrait": "smirk"
       },
       {
@@ -947,14 +947,14 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "...What is this, a test-drive review?",
+        "text": "...I don't need your impressions.",
         "when": "melee_used",
         "portrait": "contempt"
       },
       {
         "kind": "dialogue",
         "speaker": "Protagonist",
-        "text": "N-No, ma'am!",
+        "text": "Sorry, sir!",
         "when": "melee_used"
       },
       {

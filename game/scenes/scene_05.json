@@ -60,7 +60,7 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "누워서 떡 먹기지?",
+        "text": "어렵지 않을 거다.",
         "portrait": "smirk"
       },
       {
@@ -182,14 +182,14 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "아, 그리고. 아까 훈련 기록 봤어. 아주 화려하더라.",
+        "text": "아, 그리고. 아까 훈련 기록 봤어.",
         "when": "rebellion_severe",
         "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "그래서 특별히 준비했어. 적 숫자, 넉넉하게 늘려 놨지.",
+        "text": "그래서 적 숫자를 늘려 놨다.",
         "when": "rebellion_severe",
         "portrait": "smirk"
       },
@@ -341,7 +341,7 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "어머, 끝난 줄 알았어?",
+        "text": "아직 안 끝났다.",
         "when": "rebellion_mild",
         "portrait": "smile"
       },
@@ -389,7 +389,7 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "네 훈련 기록만큼 화려하게 준비했어. 하나도 남김없이 받아 가.",
+        "text": "훈련 기록에 맞춰 준비했다. 전부 상대해.",
         "when": "rebellion_severe",
         "portrait": "smirk"
       },
@@ -477,7 +477,7 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Piece of cake, right?",
+        "text": "It shouldn't be hard.",
         "portrait": "smirk"
       },
       {
@@ -599,14 +599,14 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Oh, and. I saw your training record. Quite the show.",
+        "text": "Also, I saw your earlier training record.",
         "when": "rebellion_severe",
         "portrait": "smile"
       },
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "So I prepared something special. Plenty of extra hostiles.",
+        "text": "So I've increased the enemy count.",
         "when": "rebellion_severe",
         "portrait": "smirk"
       },
@@ -758,7 +758,7 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "Oh my, did you think it was over?",
+        "text": "It's not over.",
         "when": "rebellion_mild",
         "portrait": "smile"
       },
@@ -806,7 +806,7 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "I prepared something as flashy as your training record. Take every last one.",
+        "text": "Prepared to match your training record. Take them all on.",
         "when": "rebellion_severe",
         "portrait": "smirk"
       },

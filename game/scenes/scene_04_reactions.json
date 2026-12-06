@@ -164,8 +164,8 @@
               "en": "Rose"
             },
             "text": {
-              "ko": "……에라, 모르겠다.",
-              "en": "...Ugh. Forget it."
+              "ko": "……지시 불이행으로 기록한다.",
+              "en": "...Logged as failure to follow orders."
             },
             "portrait": "sigh"
           },
@@ -245,8 +245,8 @@
               "en": "Rose"
             },
             "text": {
-              "ko": "관광하러 왔냐? 경로로 복귀해!",
-              "en": "Here for sightseeing? Get back on course!"
+              "ko": "경로로 복귀해!",
+              "en": "Get back on course!"
             },
             "portrait": "shout"
           }
@@ -327,8 +327,8 @@
               "en": "Rose"
             },
             "text": {
-              "ko": "벽이랑 싸우냐? 표적은 저기 있잖아!",
-              "en": "Are you fighting the walls? The targets are over there!"
+              "ko": "표적은 저쪽이다!",
+              "en": "The targets are over there!"
             },
             "portrait": "shout"
           }
@@ -340,8 +340,8 @@
               "en": "Rose"
             },
             "text": {
-              "ko": "……쏜 탄약값, 네 월급에서 깐다.",
-              "en": "...That ammo's coming out of your paycheck."
+              "ko": "……탄약 소모량은 기록에 남는다.",
+              "en": "...Ammo expended goes on your record."
             },
             "portrait": "contempt"
           }
@@ -408,8 +408,8 @@
               "en": "Rose"
             },
             "text": {
-              "ko": "거북이냐? 껍데기에서 나와!",
-              "en": "What are you, a turtle? Come out of the shell!"
+              "ko": "가드를 풀고 공격해!",
+              "en": "Drop the guard and attack!"
             },
             "portrait": "contempt"
           }

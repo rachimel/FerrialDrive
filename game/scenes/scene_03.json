@@ -90,7 +90,7 @@
       {
         "kind": "dialogue",
         "speaker": "여성",
-        "text": "오른쪽에 공간 있잖아. 그건 장식이야?",
+        "text": "오른쪽에 공간이 있었다.",
         "portrait": "smirk"
       },
       {
@@ -194,24 +194,7 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "그리고.",
-        "portrait": "cold"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "주인공",
-        "text": "예?"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "여기 관광 시설 아니야.",
-        "portrait": "contempt"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "구경 끝났으면 빨리 가.",
+        "text": "빨리 가.",
         "portrait": "glare"
       },
       {
@@ -298,7 +281,7 @@
       {
         "kind": "dialogue",
         "speaker": "Woman",
-        "text": "There was a clear opening on your right! What, was it just there for decoration?",
+        "text": "There was space on the right.",
         "portrait": "smirk"
       },
       {
@@ -402,24 +385,7 @@
       {
         "kind": "dialogue",
         "speaker": "Rose",
-        "text": "And another thing.",
-        "portrait": "cold"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Protagonist",
-        "text": "Ma'am?"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Rose",
-        "text": "This isn't a tourist attraction.",
-        "portrait": "contempt"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Rose",
-        "text": "Done sightseeing? Then get moving.",
+        "text": "Move.",
         "portrait": "glare"
       },
       {
