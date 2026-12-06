@@ -1,11 +1,15 @@
 """소형 적 3D 메시 뷰의 재생 규칙·역할·방향·전환·피격 행 검사. GPU와 게임 에셋 없이 실행한다."""
 
+import json
 from math import atan2, isclose, pi
+from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import unittest
 
 from ferrial_drive.combat.enemy_encounter import EnemyProfile
-from ferrial_drive.combat.small_mesh_view import DEFAULT_ATTACK_CLIPS, SmallMeshView, model_yaw, role_of
+from ferrial_drive.combat.small_mesh_view import (DEFAULT_ATTACK_CLIPS, SmallMeshView, load_death_types, model_yaw,
+                                                  role_of)
 from ferrial_drive.rendering.small_enemy_mesh import CLIPS, ROLES, ROW_FLOATS
 
 
@@ -36,6 +40,8 @@ def view():
                                      clip_seconds={name: seconds for name, seconds, _ in CLIPS})
     instance.display_scale, instance.stride_m, instance.transition_seconds = .5, 18., .08
     instance.attack_clips = DEFAULT_ATTACK_CLIPS
+    instance.death_default, instance.death_clips = "death", {}
+    instance.death_styles = {}
     instance.held_enemy_id = None
     instance.elapsed_seconds = 0.
     instance.states = {}
@@ -120,6 +126,36 @@ class SmallMeshViewTest(unittest.TestCase):
         self.assertEqual(v.counts, (1, 1, 0, 1))
         self.assertEqual(rows[:, 9].tolist(), [ROLES.index("assault"), ROLES.index("ranged"), ROLES.index("buffer")])
         self.assertEqual(rows[0, 3], 1.)  # display_scale × zoom
+
+    def test_death_clip_follows_kill_style(self):
+        v = view()
+        # 사망 유형 클립을 표에 덧붙인다. 강타 사망만 길게 둬 유지 시간이 가장 긴 클립을 따르는지 본다.
+        v.batch.clip_index.update(death_gun=20, death_heavy=21)
+        v.batch.clip_seconds.update(death_gun=1., death_heavy=1.5)
+        v.death_clips = {"cut": "death", "blast": "death_gun", "heavy": "death_heavy"}
+        self.assertAlmostEqual(v.death_seconds, 1.5)
+        v.begin_frame(0., None, {"e1": "blast", "e2": "heavy", "e3": "delayed"})
+        clip, seconds, _ = v.playback(enemy(alive=False, death_remaining_seconds=1.))
+        self.assertEqual((clip, seconds), ("death_gun", .5))
+        clip, seconds, _ = v.playback(enemy(alive=False, enemy_id="e2", death_remaining_seconds=0.))
+        self.assertEqual((clip, seconds), ("death_heavy", 1.5))
+        # 짧은 클립은 끝 자세에서 멈춘다.
+        self.assertEqual(v.playback(enemy(alive=False, death_remaining_seconds=0.))[:2], ("death_gun", 1.))
+        # 대응표에 없는 유형과 유형을 모르는 기체는 기본 클립이다.
+        self.assertEqual(v.playback(enemy(alive=False, enemy_id="e3", death_remaining_seconds=1.))[0], "death")
+        self.assertEqual(v.playback(enemy(alive=False, enemy_id="e9", death_remaining_seconds=1.))[0], "death")
+
+    def test_load_death_types(self):
+        self.assertEqual(load_death_types(None), ("death", {}))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "death_types.json"
+            self.assertEqual(load_death_types(path), ("death", {}))
+            path.write_text(json.dumps({"default_clip": "death", "kill_styles": {"blast": "death_gun"}}),
+                            encoding="utf-8")
+            self.assertEqual(load_death_types(path), ("death", {"blast": "death_gun"}))
+            path.write_text(json.dumps({"kill_styles": {"blast": 3}}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_death_types(path)
 
 
 if __name__ == "__main__":

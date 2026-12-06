@@ -4,6 +4,7 @@
 `rendering.small_enemy_mesh.SmallEnemyMeshBatch`가 하고, 이 모듈은 창·실행 루프를 열지 않는다.
 """
 
+import json
 from math import atan2, cos, hypot, pi, radians, sin
 
 import numpy as np
@@ -22,6 +23,20 @@ DEFAULT_ATTACK_CLIPS = {
 HELD_POSE_FRACTION = .45
 DEFAULT_TRANSITION_SECONDS = .08
 DEFAULT_STRIDE_M = 18.
+DEFAULT_DEATH_CLIP = "death"
+
+
+def load_death_types(path):
+    """처치 연출 유형(cut·blast·delayed·heavy) → 사망 클립 대응표. 파일이 없으면 모두 기본 클립이다."""
+    if path is None or not path.is_file():
+        return DEFAULT_DEATH_CLIP, {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    default = data.get("default_clip", DEFAULT_DEATH_CLIP)
+    styles = data.get("kill_styles", {})
+    if not isinstance(default, str) or not isinstance(styles, dict) or not all(
+            isinstance(clip, str) for clip in styles.values()):
+        raise ValueError(f"사망 유형 대응표 형식이 잘못됐다: {path}")
+    return default, dict(styles)
 
 
 def role_of(profile):
@@ -46,6 +61,8 @@ class SmallMeshView:
         self.display_scale = float(config.get("display_scale", 1.))
         self.stride_m = float(config.get("stride_m", DEFAULT_STRIDE_M))
         self.transition_seconds = float(config.get("transition_seconds", DEFAULT_TRANSITION_SECONDS))
+        types = config.get("death_types")
+        self.death_default, self.death_clips = load_death_types(base / types if types else None)
         clips = config.get("attack_clips", {})
         self.attack_clips = {kind: tuple(tuple(span) for span in clips.get(kind, spans))
                              for kind, spans in DEFAULT_ATTACK_CLIPS.items()}
@@ -56,8 +73,8 @@ class SmallMeshView:
             shadow_divisor=2, indexed=True, bone_pass=True, direct_body=True, backface_cull=True,
             pose_table=pose_table, lighting=lighting, material_pbr=config.get("material_pbr"))
         try:
-            for name in ("walk", "hit", "break", "death", *(span[0] for spans in self.attack_clips.values()
-                                                             for span in spans)):
+            for name in ("walk", "hit", "break", self.death_default, *self.death_clips.values(),
+                         *(span[0] for spans in self.attack_clips.values() for span in spans)):
                 if name not in self.batch.clip_index:
                     raise ValueError(f"소형 메시 포즈 표에 클립이 없다: {name}")
             self.bounds = self._screen_bounds(geometry)
@@ -66,6 +83,7 @@ class SmallMeshView:
             self.batch.close()
             raise
         self.hit_reactions = None
+        self.death_styles = {}
         self.jolt_pixels = 1.
         self.held_enemy_id = None
         self.elapsed_seconds = 0.
@@ -75,7 +93,13 @@ class SmallMeshView:
 
     @property
     def death_seconds(self):
-        return self.batch.clip_seconds["death"]
+        """사망 상태 유지 시간. 가장 긴 사망 클립을 끝까지 재생한다."""
+        seconds = self.batch.clip_seconds
+        return max(seconds[name] for name in (self.death_default, *self.death_clips.values()))
+
+    def death_clip(self, enemy_id):
+        """처치 연출 유형에 맞는 사망 클립. 유형을 모르면 기본 클립이다."""
+        return self.death_clips.get(self.death_styles.get(enemy_id), self.death_default)
 
     def _screen_bounds(self, geometry):
         """쉬는 자세의 모든 방향에서 화면 범위(왼쪽, 위, 폭, 높이; 발밑 기준 px, 줌 1)."""
@@ -109,9 +133,11 @@ class SmallMeshView:
             top = max(top, float(geometry.positions[start:start + count, 2].max()))
         return -top * cos(radians(CAMERA_ELEVATION_DEGREES)) * PIXELS_PER_METER * self.display_scale
 
-    def begin_frame(self, elapsed_seconds, hit_reactions=None):
+    def begin_frame(self, elapsed_seconds, hit_reactions=None, death_styles=None):
+        """death_styles: 적 ID → 처치 연출 유형(`kill_effects.choose_style` 결과)."""
         self.elapsed_seconds = elapsed_seconds
         self.hit_reactions = hit_reactions
+        self.death_styles = death_styles if death_styles is not None else {}
         if hit_reactions is not None:
             self.jolt_pixels = max(1e-6, hit_reactions.style["jolt_pixels"])
 
@@ -129,7 +155,9 @@ class SmallMeshView:
         yaw = model_yaw(fx, fy)
         phase = enemy.phase
         if not enemy.alive:
-            return "death", max(0., self.death_seconds - enemy.death_remaining_seconds), yaw
+            clip = self.death_clip(enemy.enemy_id)
+            elapsed = max(0., self.death_seconds - enemy.death_remaining_seconds)
+            return clip, min(elapsed, self._clip_length(clip)), yaw
         if self.held_enemy_id is not None and enemy.enemy_id == self.held_enemy_id:
             return "hit", self._clip_length("hit") * HELD_POSE_FRACTION, yaw
         if phase == "break":

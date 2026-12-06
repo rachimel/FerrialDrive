@@ -69,6 +69,7 @@ class EncounterView:
         self.show_result = True
         # 총에 맞은 적의 점멸·튕김 상태(GunHitReactions). 없으면 본체를 그대로 그린다.
         self.hit_reactions = None
+        self.death_styles = None
         self.crowd_atlas = None
         self.crowd_arrays = None
         if resolve_crowd_backend()[0] == "arrays":
@@ -230,7 +231,8 @@ class EncounterView:
             mesh.begin_frame(encounter.elapsed_seconds + encounter.reaction_elapsed_seconds)
         small = self.small_mesh
         if small is not None:
-            small.begin_frame(encounter.elapsed_seconds + encounter.reaction_elapsed_seconds, self.hit_reactions)
+            small.begin_frame(encounter.elapsed_seconds + encounter.reaction_elapsed_seconds, self.hit_reactions,
+                              self.death_styles)
             small.held_enemy_id = self.held_enemy[0] if self.held_enemy is not None else None
         shared_radius = encounter.settings.get("rendering", {}).get("shared_frame_distance_m")
         instance_batches = (scope is not None and self.batch_crowd_atlas and self.crowd_atlas is not None

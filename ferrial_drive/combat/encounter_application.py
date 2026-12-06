@@ -160,6 +160,8 @@ class EncounterApplication(MovementApplication):
         self.target_geometry_context = None
         self.combat_collection = None
         self.kill_effects = KillEffects(self.config.get("kill_effects"))
+        # 쓰러진 적 ID → 처치 연출 유형. 3D 메시가 유형별 사망 클립을 고른다. 연출이 꺼져도 유지한다.
+        self.death_styles = {}
 
     def prepare_combat_collection(self):
         import pico2d.pico2d as pico
@@ -420,6 +422,7 @@ class EncounterApplication(MovementApplication):
         self.melee_cue_ids = set()
         self.counter_landings, self.primary_landing_id = [], None
         self.kill_effects.reset()
+        self.death_styles.clear()
         super().reset()
         if self.practice_shotgun:
             self.equip_practice_shotgun()
@@ -1035,10 +1038,14 @@ class EncounterApplication(MovementApplication):
                 continue
             source, direction, cut_axis, finishing = self.kill_causes.pop(enemy_id, (None, (0., 1.), None, False))
             style = choose_style(source, enemy.profile.kind, finishing=finishing, large_kinds=effects.large_kinds)
+            self.death_styles[enemy_id] = style
             center, ground = self.kill_effect_points(enemy)
             events += effects.spawn(style, center, ground, direction, cut_axis, enemy.profile.hit_radius_pixels,
                                     key=enemy_id)
         self.encounter.defeat_events.clear()
+        enemies = self.encounter.enemies
+        for enemy_id in [key for key in self.death_styles if enemies.get(key) is None]:
+            del self.death_styles[enemy_id]
         for effect in effects.items:
             enemy = self.encounter.enemies.get(effect.key)
             if enemy is not None:
@@ -1120,6 +1127,7 @@ class EncounterApplication(MovementApplication):
         if self.encounter_view:
             self.sync_held_enemy()
             self.encounter_view.hit_reactions = self.gun_hit_reactions
+            self.encounter_view.death_styles = self.death_styles
             self.draw_kill_effects(floor=True)
             with self.timings.scope("combat.enemies.draw"):
                 self.encounter_view.draw(
