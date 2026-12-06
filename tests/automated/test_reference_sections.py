@@ -6,7 +6,7 @@ import numpy as np
 
 from Tools.blender_pipeline.measure_depth import parse_exclude
 from Tools.blender_pipeline.model_panels import body_rings, fit_plane, polar_resample, resample_contour
-from Tools.blender_pipeline.reference_sections import (inset_polygon, interp_window, align_ring, part_block_points, part_loft_sections, part_sections, reduce_corners, simplify_closed,
+from Tools.blender_pipeline.reference_sections import (inset_polygon, interp_window, align_ring, part_block_points, part_loft_sections, x_window, part_sections, reduce_corners, simplify_closed,
                                                        slice_contour, smooth_sections)
 
 
@@ -158,6 +158,14 @@ class LoftSectionTests(unittest.TestCase):
         widths = [max(p[1] for p in s['points']) for s in out]
         for z, w in zip([s['z'] for s in out], widths):
             self.assertAlmostEqual(w, .3 + .2 * z, delta=.025)
+
+
+class XWindowTests(unittest.TestCase):
+    def test_keyed_x_window_interpolates(self):
+        self.assertEqual(x_window({'x': [-1, 1]}, 3), [-1, 1])
+        self.assertIsNone(x_window({}, 3))
+        lo, hi = x_window({'x': [[0, -1, .4], [2, -1, .8]]}, 1)
+        self.assertAlmostEqual(lo, -1); self.assertAlmostEqual(hi, .6)
 
 
 class PolarResampleTests(unittest.TestCase):
