@@ -1,6 +1,6 @@
 {
   "id": "scene_05",
-  "revision": 1,
+  "revision": 2,
   "summary": {
     "ko": {
       "title": "종합 모의전",
@@ -56,25 +56,8 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "어렵지 않을 거다.",
-        "portrait": "smirk"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "주인공",
-        "text": "……예."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "뭐 해? 곧 적 나온다.",
+        "text": "뭐 해? 곧 적 나온다. 빨리 준비해.",
         "portrait": "glare"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "빨리 준비해.",
-        "portrait": "stern"
       },
       {
         "kind": "cue",
@@ -91,7 +74,7 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "시작하기 전에 하나만 더. 화면 아래 에너지 게이지 보이지?",
+        "text": "시작하기 전에 하나만 더. 에너지 게이지다.",
         "when": "scripted_waves",
         "portrait": "explain"
       },
@@ -105,28 +88,21 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "가만히 있으면 서서히 빠지고, 가드로 막을 때도 깎인다. 계속 몰아붙여야 유지돼.",
+        "text": "가만히 있거나 가드로 막으면 깎인다. 몰아붙여야 유지돼.",
         "when": "scripted_waves",
         "portrait": "stern"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "레벨 3에서 게이지를 끝까지 채우면 Overdrive 게이지가 따로 차오른다.",
+        "text": "레벨 3에서 게이지를 채우면 Overdrive 게이지가 찬다. 다 차면 STANDBY가 뜬다. 3초 안에 R을 눌러.",
         "when": "scripted_waves",
         "portrait": "explain"
       },
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "그것까지 다 차면 STANDBY가 뜬다. 3초 안에 R을 눌러.",
-        "when": "scripted_waves",
-        "portrait": "neutral"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "Overdrive 동안은 기체가 빨라지고 공격도 훨씬 세진다. 대신 끝나면 에너지는 바닥부터 다시 쌓아야 해.",
+        "text": "Overdrive 중엔 기체가 빨라지고 공격이 세진다. 끝나면 에너지는 바닥이다.",
         "when": "scripted_waves",
         "portrait": "explain"
       },
@@ -240,22 +216,6 @@
         "portrait": "stern"
       },
       {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "왜, 많아? 네가 자초한 결과야.",
-        "when": "rebellion_mild",
-        "display": "auto",
-        "portrait": "smile"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "아까 그 자신감 다 어디 갔어?",
-        "when": "rebellion_severe",
-        "display": "auto",
-        "portrait": "smirk"
-      },
-      {
         "kind": "narration",
         "text": "사격형 기체를 모두 격파한다.",
         "when": "scripted_waves",
@@ -296,23 +256,9 @@
       {
         "kind": "dialogue",
         "speaker": "로제",
-        "text": "인간형 전투 기체다.",
+        "text": "인간형 전투 기체다. 앞의 것들과는 다르다.",
         "when": "scripted_waves",
         "portrait": "stern"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "앞에 나온 것들이랑은 좀 다를 거야.",
-        "when": "scripted_waves",
-        "portrait": "explain"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "어디 한번 잘해 봐.",
-        "when": "scripted_waves",
-        "portrait": "smirk"
       },
       {
         "kind": "dialogue",
@@ -409,14 +355,6 @@
         "when": "rebellion_severe",
         "display": "auto",
         "portrait": "smile"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "힘내. 버틸 수 있으면 말이지.",
-        "when": "rebellion_severe",
-        "display": "auto",
-        "portrait": "smirk"
       },
       {
         "kind": "narration",
