@@ -62,7 +62,7 @@ from ferrial_drive.rendering.motion_vectors import target_phase
 from ferrial_drive.rendering.muzzle_flash import MuzzleFlashes
 from ferrial_drive.settings import GameSettingsStore
 from ferrial_drive.ui.components import Rect
-from ferrial_drive.ui.crosshair import CrosshairState
+from ferrial_drive.ui.crosshair import CrosshairState, SmoothedValue
 from ferrial_drive.ui.damage import UltimateDamageGroups
 from ferrial_drive.ui.energy import energy_color
 from ferrial_drive.ui.pico_renderer import PicoRenderer
@@ -166,6 +166,8 @@ class MovementApplication:
         self.gun_contact = GunContactEffects(weapon_settings.get("contact_effects"))
         self.gun_hit_reactions = GunHitReactions(self.config.get("gun_hit_reactions"))
         self.player_hit_reactions = PlayerHitReactions(self.config.get("player_hit_reactions"))
+        self.crosshair_spread = SmoothedValue(
+            self.config.get("crosshair", {}).get("spread_transition_seconds", 0.12))
         self.muzzle_flashes = MuzzleFlashes(effects.get("muzzle_flash"))
         self.drawn_player_pose = None  # (동작 이름, 이번 프레임에 그린 본 행렬)
         self.last_sword_orb_strike = None
@@ -779,6 +781,7 @@ class MovementApplication:
         ranged = (self.weapon_animation.kind == "ranged" if self.weapons_enabled
                   else self.hud.state.hud.active_weapon_kind == "ranged")
         if not ranged or not self.weapons_enabled:
+            self.crosshair_spread.reset()
             return CrosshairState("smg" if ranged else "melee")
         gun = self.gun
         aiming = self.hud.aiming
@@ -789,6 +792,8 @@ class MovementApplication:
         else:
             kind = "smg"
             spread = gun.settings.aim_spread_degrees if aiming else gun.settings.hip_spread_degrees
+        # 위치는 마우스에 그대로 두고, 조준·교체로 단번에 바뀌는 탄퍼짐만 보간한다.
+        spread = self.crosshair_spread.set_target(spread)
         target = self.ranged_aim_position()
         x, y = self.camera.world_to_screen((target.x, target.y))
         root_x, root_y = self.camera.world_to_screen(self.projection.project(self.controller.position_m))
@@ -2288,6 +2293,7 @@ class MovementApplication:
                                target_zoom=1.5 if casting else zoom,
                                focus_world=(focus.x, focus.y) if focus is not None else None)
         self.camera_impact.update(real_dt)
+        self.crosshair_spread.update(real_dt)
         self.update_combo_punch(real_dt)
         if missile_shake is not None:
             self.camera_impact.trigger(("missile", self.frame), missile_shake, amplitude_pixels=MISSILE_BLAST_SHAKE_PIXELS)

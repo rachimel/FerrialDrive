@@ -28,6 +28,44 @@ GAUGE_START_DEGREES, GAUGE_END_DEGREES = 55.0, 125.0   # 화면 아래가 90도�
 LOW_AMMO_RATIO = 0.25
 
 
+def smoothstep(ratio):
+    ratio = max(0.0, min(1.0, ratio))
+    return ratio * ratio * (3 - 2 * ratio)
+
+
+class SmoothedValue:
+    """목표가 바뀌면 현재 표시값에서 새 목표까지 지정한 시간 동안 smoothstep으로 옮긴다.
+
+    조준 시작·해제와 무기 교체처럼 값이 단번에 바뀌는 경우에만 쓴다. 단위는 호출하는 쪽이 정한다.
+    """
+
+    def __init__(self, duration_seconds):
+        if not duration_seconds >= 0:
+            raise ValueError("보간 시간은 0 이상이어야 한다.")
+        self.duration_seconds = duration_seconds
+        self.value = self.start = self.target = None
+        self.elapsed_seconds = 0.0
+
+    def set_target(self, target):
+        if self.target is None or self.duration_seconds == 0:
+            self.value = self.start = self.target = target
+        elif target != self.target:
+            self.start, self.target, self.elapsed_seconds = self.value, target, 0.0
+        return self.value
+
+    def update(self, delta_seconds):
+        if self.target is None or self.value == self.target:
+            return self.value
+        self.elapsed_seconds += delta_seconds
+        ratio = self.elapsed_seconds / self.duration_seconds
+        self.value = (self.target if ratio >= 1
+                      else self.start + (self.target - self.start) * smoothstep(ratio))
+        return self.value
+
+    def reset(self):
+        self.value = self.start = self.target = None
+
+
 def spread_gap(state):
     gap = state.distance_pixels * tan(radians(state.spread_degrees))
     return max(GAP_MIN, min(GAP_MAX, gap))

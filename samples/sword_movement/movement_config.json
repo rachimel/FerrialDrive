@@ -816,6 +816,7 @@
       "sword_idle": 12
     }
   },
+  "crosshair": {"spread_transition_seconds": 0.12},
   "gun_hit_reactions": {
     "flash_seconds": 0.085,
     "flash_interval_seconds": 0.115,
