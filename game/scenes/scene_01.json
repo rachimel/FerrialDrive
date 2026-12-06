@@ -11,6 +11,10 @@
       "text": "The protagonist follows the evacuees to Velan, a major city near the border, and finds a room on the outskirts.\nNo work turns up and their savings shrink. They turn to the one option left, the one they had hoped to avoid."
     }
   },
+  "opening": {
+    "art": "scene01_station_v10.png",
+    "beats": 3
+  },
   "backdrop": {
     "art": "scene01_hostel_v02.png",
     "start_beat": 3

@@ -109,3 +109,12 @@
 - **발견한 문제:** I18 군중·소품 투영 위치를 카메라 규약 부호를 확인하지 않고 계산할 뻔함 → objid 범위로 부호(sg=-1) 검증 후 사용. I19 EEVEE AO·하늘빛 방향 두 시도가 효과 미미 → 같은 방식 반복 대신 Cycles·법선 기반으로 전환.
 - **검증:** 각 단계 재렌더·SBR·발밑 검사(OK 126, 차량에 가려짐 8, 사람에 가려짐 184, 건물 3)와 전후 확대를 AI가 직접 확인. 판본 `out/sbr_v10_press_r17~r27` 보존. 최종본 `out/sbr_v10_press.png`(사용자 최종 OK).
 - **미완료:** PSD 레이어 출력, 게임 연결(`data/runtime/adv/`, `scene_01.json` opening, 실제 `AdvApplication` 화면 대조), 군중 라이브러리 첫 빌드 오류(I16) 원인.
+
+## PSD 출력과 게임 연결 (2026-12-06 KST)
+
+- **사용자 제안:** U50 PSD·게임 연결 진행. U51 시계탑 창 간격 → 같은 크기(2.6 m)로 4.4 m 간격(5.5/9.9/14.3 m).
+- **AI 판단·구현:**
+  - PSD: Blender 툰 방식은 패스별 레이어가 없어 최종 그림을 objid 범주로 겹치지 않게 나눈 레이어(하늘·바닥·건물·역·차량·소품·군중·근경 인물·기타) + 숨긴 `99 참고 패스`(선 없는 칠·AO 전 칠·AO·해 그림자)로 저장. 코어 `psd_io.write_psd`/`verify_psd` 사용(`export_psd_v10.py`). 로컬 `out/scene01_station_v10.psd`(Git 제외).
+  - 게임: `data/runtime/adv/scene01_station_v10.png`(Git 제외, 최종본과 SHA-256 동일)를 `game/scenes/scene_01.json`의 `opening`(`beats: 3`)으로 연결. 기존 `backdrop`(숙소, `start_beat: 3`)과 겹치지 않는다. `docs/tutorial/README.md`에 SCENE 01 값을 적었다.
+- **검증:** PSD 재개방 대조 레이어 12장 불일치 0·병합 차이 0, 보이는 레이어 합성 = 최종본(화소 차이 0, 기타 11 px). ADV 자동 테스트 39개 통과(3개 로컬 조건 건너뜀). 실제 `AdvApplication`에 SCENE 01을 띄워 항목 0~3 화면을 native_gl·opengl 두 렌더러로 캡처(`adv_capture_scene01.py`, 임시 저장 폴더): 항목 0~2에 역 광장, 3에 숙소, 글자·하단 그러데이션이 역·군중·차량을 가리지 않음, 두 렌더러 평균 차이 0.001.
+- **미검증:** 타이틀부터의 직접 재생, 영어 화면, 다른 해상도.
