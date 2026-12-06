@@ -140,7 +140,7 @@ python Tools/adv_background/check_psd_match.py 기준.psd 후보.psd
 
 ## SCENE 00과의 관계
 
-- SCENE 00 v33 빌더(로컬 `data/candidates/adv_scene00/20261130_layers/`)는 아직 exec 연쇄 구조다. 이 코어로 다시 쓰지 않았다.
+- SCENE 00 v33 빌더(로컬 `data/candidates/adv_scene00/20261130_layers/`)는 exec 연쇄 구조였고 이 코어로 다시 쓰지 않았다. 2026-12-06에 이 후보 폴더를 삭제해 빌더 원본은 더 없다. 현행 배경 결과물은 `data/runtime/adv/`에 있다.
 - 코어 검증(2026-12-02): v33 빌더 사본에서 정의부(카메라·캔버스·레이어·합성)와 저장부(PSD 쓰기·대조)만 `legacy.py`와 `psd_io.py`로 바꿔 실행했다. 원본 실행과 PSD가 바이트 단위로 같았다(242레이어, `check_psd_match` 불일치 0, 미리보기 해시 동일, 빌드 약 2분). 원본 폴더 파일은 수정하지 않았다.
 - 요소 ID별 시드는 새 씬부터 쓴다. SCENE 00의 패스 단위 공유 난수는 그대로다.
 
