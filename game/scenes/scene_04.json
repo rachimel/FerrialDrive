@@ -1,6 +1,6 @@
 {
   "id": "scene_04",
-  "revision": 2,
+  "revision": 3,
   "summary": {
     "ko": {
       "title": "기초 훈련",
@@ -170,28 +170,6 @@
       },
       {
         "kind": "dialogue",
-        "speaker": "주인공",
-        "text": "이 정도면 할 만하네요."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "……그래?",
-        "portrait": "surprised"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "주인공",
-        "text": "예."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "……확인했다.",
-        "portrait": "smirk"
-      },
-      {
-        "kind": "dialogue",
         "speaker": "로제",
         "text": "좋아. 다음.",
         "portrait": "neutral"
@@ -280,39 +258,6 @@
         "kind": "narration",
         "text": "주인공이 검을 사용해 표적을 공격한다.",
         "objective_wait": "melee_targets"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "주인공",
-        "text": "생각보다 베는 맛이 있네요.",
-        "when": "melee_used"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "……감상은 필요 없다.",
-        "when": "melee_used",
-        "portrait": "contempt"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "주인공",
-        "text": "죄송합니다!",
-        "when": "melee_used"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "군용 기체니까 그 정도 힘은 당연히 나오지.",
-        "when": "melee_used",
-        "portrait": "pout"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "로제",
-        "text": "실전에서 그러다 반격당하지나 마.",
-        "when": "melee_used",
-        "portrait": "cold"
       },
       {
         "kind": "dialogue",

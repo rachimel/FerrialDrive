@@ -233,7 +233,7 @@ class SceneConnectionTests(unittest.TestCase):
         return None
 
     def test_melee_drill_ending_depends_on_drawing_the_blade(self):
-        self.assertEqual(self.after_melee_drill(melee=True), "생각보다 베는 맛이 있네요.")
+        self.assertEqual(self.after_melee_drill(melee=True), "좋아. 다음.")
         self.setUp()
         self.assertEqual(self.after_melee_drill(melee=False), "……야.")
 
