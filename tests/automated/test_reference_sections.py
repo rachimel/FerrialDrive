@@ -6,7 +6,7 @@ import numpy as np
 
 from Tools.blender_pipeline.measure_depth import parse_exclude
 from Tools.blender_pipeline.model_panels import body_rings, fit_plane, polar_resample, resample_contour
-from Tools.blender_pipeline.reference_sections import (inset_polygon, interp_window, part_block_points, part_sections, simplify_closed,
+from Tools.blender_pipeline.reference_sections import (inset_polygon, interp_window, align_ring, part_block_points, part_loft_sections, part_sections, reduce_corners, simplify_closed,
                                                        slice_contour, smooth_sections)
 
 
@@ -89,6 +89,48 @@ class BlockPointsTests(unittest.TestCase):
                                 {'name': 'Box', 'z': [.2, .4], 'dz': .2, 'y': [[0, -1, 1]]})
         self.assertEqual(len(pts), 8)                       # 높이 2개 × 사각 꼭짓점 4개
         self.assertEqual({p[2] for p in pts}, {.2, .4})
+
+
+class LoftSectionTests(unittest.TestCase):
+    def test_reduce_keeps_corners_of_dense_square(self):
+        sq = [(x / 10, 0) for x in range(10)] + [(1, y / 10) for y in range(10)] + \
+             [(1 - x / 10, 1) for x in range(10)] + [(0, 1 - y / 10) for y in range(10)]
+        self.assertEqual(sorted(reduce_corners(sq, 4)), [(0, 0), (0, 1), (1, 0), (1, 1)])
+
+    def test_align_ring_finds_shift(self):
+        prev = [(1, 0), (0, 1), (-1, 0), (0, -1)]
+        ring = [(0, -1.1), (1.1, 0), (0, 1.1), (-1.1, 0)]
+        self.assertEqual(align_ring(prev, ring)[0], (1.1, 0))
+
+    def test_loft_sections_have_matching_corners(self):
+        zs = np.round(np.arange(0, 1.01, .02), 3); ys = np.round(np.arange(-1, 1.01, .02), 3)
+        front = np.array([np.where(np.abs(ys) <= .3 + .2 * z, .4, np.nan) for z in zs])   # 위로 넓어지는 상자
+        back = np.array([np.where(np.abs(ys) <= .3 + .2 * z, -.4, np.nan) for z in zs])
+        out = part_loft_sections({'zs': zs, 'ys': ys, 'front': front, 'back': back},
+                                 {'name': 'B', 'z': [.2, .6], 'dz': .2, 'y': [[0, -1, 1]], 'corners': 4, 'track_smooth': 1})
+        self.assertEqual([len(s['points']) for s in out], [4, 4, 4])
+        for a, b in zip(out[0]['points'], out[2]['points']):     # 같은 번호는 같은 모서리(부호 유지)
+            self.assertEqual(np.sign(a[1]), np.sign(b[1])); self.assertEqual(np.sign(a[0]), np.sign(b[0]))
+
+    def test_end_taper_adds_shrunken_tip(self):
+        zs = np.round(np.arange(0, 1.01, .02), 3); ys = np.round(np.arange(-1, 1.01, .02), 3)
+        front = np.tile(np.where(np.abs(ys) <= .5, .4, np.nan), (len(zs), 1))
+        back = np.tile(np.where(np.abs(ys) <= .5, -.4, np.nan), (len(zs), 1))
+        out = part_loft_sections({'zs': zs, 'ys': ys, 'front': front, 'back': back},
+                                 {'name': 'B', 'z': [.3, .5], 'dz': .1, 'y': [[0, -1, 1]], 'corners': 4, 'track_smooth': 1,
+                                  'end_taper': {'bottom': [.1, .2]}})
+        self.assertEqual(out[0]['z'], .2)
+        self.assertLess(max(abs(p[1]) for p in out[0]['points']), .11)
+
+    def test_track_fit_follows_linear_taper(self):
+        zs = np.round(np.arange(0, 1.01, .02), 3); ys = np.round(np.arange(-1, 1.01, .02), 3)
+        front = np.array([np.where(np.abs(ys) <= .3 + .2 * z, .4, np.nan) for z in zs])
+        back = np.array([np.where(np.abs(ys) <= .3 + .2 * z, -.4, np.nan) for z in zs])
+        out = part_loft_sections({'zs': zs, 'ys': ys, 'front': front, 'back': back},
+                                 {'name': 'B', 'z': [.2, .8], 'dz': .1, 'y': [[0, -1, 1]], 'corners': 4, 'track_fit': 1, 'track_smooth': 1})
+        widths = [max(p[1] for p in s['points']) for s in out]
+        for z, w in zip([s['z'] for s in out], widths):
+            self.assertAlmostEqual(w, .3 + .2 * z, delta=.025)
 
 
 class PolarResampleTests(unittest.TestCase):
