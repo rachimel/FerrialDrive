@@ -97,6 +97,12 @@ class LoftSectionTests(unittest.TestCase):
              [(1 - x / 10, 1) for x in range(10)] + [(0, 1 - y / 10) for y in range(10)]
         self.assertEqual(sorted(reduce_corners(sq, 4)), [(0, 0), (0, 1), (1, 0), (1, 1)])
 
+    def test_reduce_pads_small_section(self):
+        tri = [(0, 0), (1, 0), (0, 1)]
+        out = reduce_corners(tri, 5)
+        self.assertEqual(len(out), 5)
+        self.assertTrue(set(tri) <= set(out))
+
     def test_align_ring_finds_shift(self):
         prev = [(1, 0), (0, 1), (-1, 0), (0, -1)]
         ring = [(0, -1.1), (1.1, 0), (0, 1.1), (-1.1, 0)]
@@ -131,6 +137,17 @@ class LoftSectionTests(unittest.TestCase):
                                  {'name': 'B', 'z': [.3, .7], 'dz': .1, 'y': [[0, -1, 1]], 'corners': 4,
                                   'track_median': 3, 'track_smooth': 1})
         self.assertAlmostEqual(max(p[0] for p in out[2]['points']), .4, places=3)
+
+    def test_end_taper_per_axis_narrows_width_only(self):
+        zs = np.round(np.arange(0, 1.01, .02), 3); ys = np.round(np.arange(-1, 1.01, .02), 3)
+        front = np.tile(np.where(np.abs(ys) <= .5, .4, np.nan), (len(zs), 1))
+        back = np.tile(np.where(np.abs(ys) <= .5, -.4, np.nan), (len(zs), 1))
+        out = part_loft_sections({'zs': zs, 'ys': ys, 'front': front, 'back': back},
+                                 {'name': 'B', 'z': [.3, .5], 'dz': .1, 'y': [[0, -1, 1]], 'corners': 4, 'track_smooth': 1,
+                                  'end_taper': {'bottom': [.1, 1.0, .1]}})
+        tip = out[0]['points']
+        self.assertLess(max(abs(p[1]) for p in tip), .06)
+        self.assertGreater(max(abs(p[0]) for p in tip), .35)
 
     def test_track_fit_follows_linear_taper(self):
         zs = np.round(np.arange(0, 1.01, .02), 3); ys = np.round(np.arange(-1, 1.01, .02), 3)
