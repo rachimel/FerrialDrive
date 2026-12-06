@@ -6,7 +6,7 @@ from pathlib import Path
 from ferrial_drive.adv_scene import AdvBackdrop, AdvScene
 
 
-TUTORIAL = Path(__file__).resolve().parents[2] / "docs" / "tutorial"
+TUTORIAL = Path(__file__).resolve().parents[2] / "game" / "scenes"
 
 
 class AdvBackdropTests(unittest.TestCase):

@@ -10,7 +10,7 @@ from ferrial_drive.level.training_run import TrainingRun, load_training_checkpoi
 
 ROOT = Path(__file__).resolve().parents[2]
 MAP = ROOT / "game/tutorial_map.json"
-SCENE = AdvScene.load(ROOT / "docs/tutorial/scene_04.json")
+SCENE = AdvScene.load(ROOT / "game/scenes/scene_04.json")
 
 
 def controller(position, *, dash=False, boost=0.0):

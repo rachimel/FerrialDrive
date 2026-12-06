@@ -84,7 +84,7 @@ NEW_GAME_TREMBLE_SECONDS = 1.0
 NEW_GAME_TREMBLE_SETTLE_SECONDS = 0.22
 NEW_GAME_TREMBLE_PIXELS = 16
 NEW_GAME_TREMBLE_HZ = 17
-CAMPAIGN_PATH = GAME_DIRECTORY.parent / "docs/tutorial/campaign.json"
+CAMPAIGN_PATH = GAME_DIRECTORY.parent / "game/scenes/campaign.json"
 CAMPAIGN_SAVE_DIR = GAME_DIRECTORY.parent / "data/local/adv/campaign"
 ENCOUNTER_RESULT_SECONDS = 0.65
 # 크레딧 아래 안내 문구 띠의 높이와 휠 한 칸의 이동량(px)

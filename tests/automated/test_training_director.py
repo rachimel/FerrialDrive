@@ -228,7 +228,7 @@ class Scene04TrainingTests(unittest.TestCase):
              "break_assault"]
 
     def play(self, language, *defense_flags):
-        scene = AdvScene.load(Path(__file__).resolve().parents[2] / "docs/tutorial/scene_04.json")
+        scene = AdvScene.load(Path(__file__).resolve().parents[2] / "game/scenes/scene_04.json")
         director = TrainingDirector(scene.scripts[language])
         started, shown = [], []
         for _ in range(500):
@@ -271,7 +271,7 @@ class CampaignStageTests(unittest.TestCase):
     def test_training_and_evaluation_are_played_on_the_map(self):
         from ferrial_drive.adv_campaign import AdvCampaign
 
-        campaign = AdvCampaign(Path(__file__).resolve().parents[2] / "docs/tutorial/campaign.json")
+        campaign = AdvCampaign(Path(__file__).resolve().parents[2] / "game/scenes/campaign.json")
         self.assertEqual(campaign.routes["scene_04"].stage, "map_training")
         self.assertEqual(campaign.routes["scene_04"].next_scene, "scene_05")
         evaluation = campaign.routes["scene_05"]
@@ -281,7 +281,7 @@ class CampaignStageTests(unittest.TestCase):
                             if key not in ("scene_04", "scene_05")))
 
     def test_scene05_waves_follow_the_script_only_on_the_map(self):
-        scene = AdvScene.load(Path(__file__).resolve().parents[2] / "docs/tutorial/scene_05.json")
+        scene = AdvScene.load(Path(__file__).resolve().parents[2] / "game/scenes/scene_05.json")
         cases = ((), ("rebellion_mild",), ("rebellion_severe",))
         for language, extra in ((language, extra) for language in ("ko", "en") for extra in cases):
             with self.subTest(language=language, flags=extra):
@@ -309,7 +309,7 @@ class CampaignStageTests(unittest.TestCase):
     def test_stage_must_be_known_and_not_an_encounter(self):
         from ferrial_drive.adv_campaign import AdvCampaign
 
-        scene = (Path(__file__).resolve().parents[2] / "docs/tutorial/scene_04.json").read_bytes()
+        scene = (Path(__file__).resolve().parents[2] / "game/scenes/scene_04.json").read_bytes()
         cases = ((None, None), ("arena", "맵 훈련 연결 오류"), ("map_training", "맵 훈련 연결 오류"))
         for stage, message in cases:
             with self.subTest(stage=stage), TemporaryDirectory() as folder:
@@ -335,7 +335,7 @@ class CheckpointSlotTests(unittest.TestCase):
         from ferrial_drive.adv_scene import AdvPlayback
         from ferrial_drive.ui.adv_application import AdvApplication
 
-        campaign = AdvCampaign(Path(__file__).resolve().parents[2] / "docs/tutorial/campaign.json")
+        campaign = AdvCampaign(Path(__file__).resolve().parents[2] / "game/scenes/campaign.json")
         scene = campaign.routes["scene_04"].scene
         with TemporaryDirectory() as folder:
             app = AdvApplication("ko", scene=scene, scenes=campaign.scenes, save_dir=Path(folder))

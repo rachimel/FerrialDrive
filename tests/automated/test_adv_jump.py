@@ -11,7 +11,7 @@ from ferrial_drive.ui.adv_application import AdvApplication
 from ferrial_drive.ui.adv_jump_panel import CANCEL_BUTTON, CONFIRM_BUTTON, PANEL
 
 
-CAMPAIGN = Path(__file__).resolve().parents[2] / "docs" / "tutorial" / "campaign.json"
+CAMPAIGN = Path(__file__).resolve().parents[2] / "game" / "scenes" / "campaign.json"
 
 
 def jump_app(campaign):

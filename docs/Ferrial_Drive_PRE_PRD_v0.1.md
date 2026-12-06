@@ -582,7 +582,7 @@
 - **반응 흐름:** 미숙한 수행에 경멸적인 시선과 차가운 존댓말로 지적 → 실패가 반복되면 강한 질책 → 지나치게 반복되면 어이없어함 → 말문이 막혀 무반응으로 넘어감.
 - **대사 초안:** “진심으로 하는 게 맞나요?”, “야, 지금 장난하냐!?”
 - 무반응 단계에서도 **조작 안내와 진행 피드백은 계속 제공**한다.
-- 발동 조건·분노 수치·출력 빈도와 대사·분위기 구성은 [scene_04_reactions.json](tutorial/scene_04_reactions.json)과 `ferrial_drive/training_reactions.py`에서 관리하며 시험값이다.
+- 발동 조건·분노 수치·출력 빈도와 대사·분위기 구성은 [scene_04_reactions.json](../game/scenes/scene_04_reactions.json)과 `ferrial_drive/training_reactions.py`에서 관리하며 시험값이다.
 - 필수 완료 조건이나 발표용 설명에 포함하지 않는다.
 - 교관의 속마음과 행동 동기는 **8.1절의 캐릭터 디테일**을 참고한다.
 

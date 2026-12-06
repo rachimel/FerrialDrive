@@ -12,7 +12,7 @@ JRPG식 3/4 Top-Down 화면과 사전 렌더링한 2D 에셋을 사용한다.
 | SCENE 00~03 | 한·영 ADV, 저장·불러오기·AUTO·SKIP·Backlog·Jump | [본편 ADV 스크립트](docs/tutorial/README.md) |
 | SCENE 04 | 튜토리얼 맵 훈련: 이동·대시 → 사격·근접 → 가드 막기·피하기·카운터·Break·Break Assault, 단계별 조작 공개와 체크포인트, 교관 반응과 분노 누적 시 불합격 재시작 | [맵 훈련](docs/unit-tests/tutorial_map.md#맵-훈련-scene-04) |
 | SCENE 05 | 같은 맵의 종합 평가: 낙하 웨이브 교전, 승패에 따른 ADV 분기와 재시도 | [종합 평가](docs/unit-tests/tutorial_map.md#종합-평가-scene-05) |
-| SCENE 06 | 마무리 ADV 후 타이틀 복귀 | [캠페인 목록](docs/tutorial/campaign.json) |
+| SCENE 06 | 마무리 ADV 후 타이틀 복귀 | [캠페인 목록](game/scenes/campaign.json) |
 
 본편 연결과 완성은 구분한다. 훈련·평가의 사람 직접 플레이, 난이도, 프레임 시간, 외관 승인의 확인 범위는 각 명세를 따른다. 로제의 Live2D 스탠딩·통신창은 로컬 시험 모델로 연결했으며 모델이 없는 환경에서는 대사만 표시한다. 타이틀·ADV에서 교전으로 들어갈 때는 별도 스레드가 그리는 [교전 로딩화면](docs/unit-tests/loading_boot.md)을 표시한다.
 

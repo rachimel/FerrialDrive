@@ -39,7 +39,7 @@ class AdvTvEffectTests(unittest.TestCase):
             AdvOpening(art=None, beats=1, effect="tv")
 
     def test_scene_00_uses_tv_news(self):
-        scene = AdvScene.load(ROOT / "docs" / "tutorial" / "scene_00.json")
+        scene = AdvScene.load(ROOT / "game" / "scenes" / "scene_00.json")
         self.assertEqual(scene.opening.effect, tv.TV_NEWS_EFFECT)
 
 

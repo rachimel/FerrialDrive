@@ -36,7 +36,7 @@ from ferrial_drive.ui.portrait_state import PortraitConfig, PortraitState
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SCENE_PATH = ROOT / "docs" / "tutorial" / "scene_00.json"
+SCENE_PATH = ROOT / "game" / "scenes" / "scene_00.json"
 SAVE_DIR = ROOT / "data" / "local" / "adv" / "scene_00"
 OPENING_ART_DIR = ROOT / "data" / "runtime" / "adv"
 FONT_PATH = ROOT / "data" / "fonts" / "SUITE-otf" / "SUITE-Regular.otf"

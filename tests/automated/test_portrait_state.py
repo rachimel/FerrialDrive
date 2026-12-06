@@ -9,7 +9,7 @@ from ferrial_drive.training_reactions import load_reactions
 from ferrial_drive.ui.portrait_state import HIDE, PortraitConfig, PortraitState
 
 ROOT = Path(__file__).resolve().parents[2]
-TUTORIAL = ROOT / "docs" / "tutorial"
+TUTORIAL = ROOT / "game" / "scenes"
 CONFIG = PortraitConfig.load(ROOT / "game" / "rose_portrait.json", ROOT)
 POSES = json.loads((ROOT / "Tools" / "portrait_editor" / "rose_pose_values.json").read_text(encoding="utf-8"))
 SCENES = ("scene_03", "scene_04", "scene_05", "scene_05_defeat", "scene_05_result", "scene_06")

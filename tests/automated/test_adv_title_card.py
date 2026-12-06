@@ -9,7 +9,7 @@ from ferrial_drive.adv_scene import AdvScene
 from ferrial_drive.ui.adv_title_card import EXIT_SECONDS, START_DELAY_SECONDS, TitleCard
 
 
-TUTORIAL = Path(__file__).resolve().parents[2] / "docs" / "tutorial"
+TUTORIAL = Path(__file__).resolve().parents[2] / "game" / "scenes"
 TEXT = "몇 주 후\n루비아 공화국 국경 인근\n도시 벨란"
 
 

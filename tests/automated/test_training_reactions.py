@@ -13,7 +13,7 @@ from ferrial_drive.training_reactions import REACTION_KINDS, TrainingReactions, 
 
 ROOT = Path(__file__).resolve().parents[2]
 MAP = ROOT / "game/tutorial_map.json"
-CAMPAIGN = AdvCampaign(ROOT / "docs/tutorial/campaign.json")
+CAMPAIGN = AdvCampaign(ROOT / "game/scenes/campaign.json")
 REACTIONS = CAMPAIGN.routes["scene_04"].reactions
 
 
