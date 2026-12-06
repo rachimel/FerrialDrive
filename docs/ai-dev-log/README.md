@@ -951,3 +951,4 @@ Ferrial Drive 프로젝트 대화에서 나온 결정과 작업 흐름을 요약
 - [소형 적 r28 3D 본편 연결](2026-12-06-small-enemy-3d-integration.md) — 훈련·Combat Test 소형을 3D 인스턴스 메시로, 크기 1.6배·판정 반영, 동작은 절차 초안, 직접 플레이·성능 확인 전.
 - [훈련 장면 직접 조작 벤치마크와 NumPy 시작 메모리](2026-12-05-training-benchmark-scene.md) — 튜토리얼 플레이에 벤치 체크박스, 본편 import의 약 3 GiB 커밋 원인 수정, 직접 조작 보고서 전, 미커밋.
 - [조작 데모 팝업 등장·퇴장과 전 단계 영상 수업](2026-12-06-lesson-popup-motion.md) — 큰 팝업·연습 카드 등장·퇴장(B안), 이동·근접·가드·카운터·Assault·Overdrive 수업·영상 추가, `key_prompt` 제거, 직접 플레이·SCENE 05 실제 진행 전.
+- [소형 적 r28 Unreal 리그·동작과 사망 유형 포즈 표](2026-12-06-small-enemy-r28-unreal-clips.md) — 14본 강체 리그·다리 IK 레시피·클립 11개(사망 4종은 JSON 정의) → glTF → `pose_table.npz`·`death_types.json`, 근접·사망 사용자 OK, 게임 속도 대비 보폭 불일치 보고, 본편 재생 미검증.

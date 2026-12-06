@@ -1,0 +1,83 @@
+{
+ "version": 1,
+ "description": "r28 소형 적 사망 유형. 유형마다 클립 하나. kill_styles는 본편 처치 연출 키(cut·delayed·blast·heavy)다. 키 필드를 생략하면 앞 키 값을 유지한다.",
+ "fields": {
+  "t": "초",
+  "ease": "앞 키에서 이 키까지의 보간: smooth·linear·in(가속)·out(감속). 기본 smooth",
+  "body": "몸체 이동 [x 앞, y 왼쪽, z 위] m. z에 \"ground\"를 쓰면 몸체·회전대·상체 최저점이 지면 +1cm가 되는 높이로 푼다",
+  "ground_offset": "z가 ground일 때 더할 높이 m(튕김)",
+  "rotation": "몸체 [yaw, pitch, roll] 도. pitch 양수는 기수 숙임, roll 양수는 오른쪽 내림",
+  "upper": "상체 이동 m",
+  "upper_rotation": "상체 [yaw, pitch, roll] 도",
+  "feet": "{\"mode\": \"ground\", \"splay\": m 또는 {다리: m}} 지면에서 바깥으로 벌림, {\"mode\": \"hang\", \"droop\": m} 몸체에 매달려 늘어짐"
+ },
+ "default_clip": "death",
+ "types": [
+  {
+   "clip": "death",
+   "kill_styles": ["cut"],
+   "note": "검 처치: 충격에 들썩인 뒤 오른쪽 앞부터 빠르게 무너져 배를 깐다.",
+   "frames": 12,
+   "keys": [
+    {"t": 0},
+    {"t": 0.06, "ease": "out", "body": [-0.08, 0, 0.1], "rotation": [0, -10, -5], "upper": [-0.05, 0, 0.05], "upper_rotation": [0, -14, 0]},
+    {"t": 0.4, "ease": "in", "body": [0.1, -0.08, "ground"], "rotation": [0, 2, 2.5], "upper": [0.16, -0.14, -0.02], "upper_rotation": [-14, 24, 13], "feet": {"mode": "ground", "splay": {"FL": 0.65, "BL": 0.65, "FR": 0.85, "BR": 0.85}}},
+    {"t": 0.48, "ease": "out", "ground_offset": 0.07},
+    {"t": 0.58, "ease": "in", "ground_offset": 0},
+    {"t": 1.0}
+   ]
+  },
+  {
+   "clip": "death_gun",
+   "kill_styles": ["blast"],
+   "note": "총 처치: 두 번 맞아 뒤로 밀리고 뒷다리부터 꺾여 기수를 든 채 주저앉는다.",
+   "frames": 12,
+   "keys": [
+    {"t": 0},
+    {"t": 0.05, "ease": "out", "body": [-0.15, 0, 0.05], "rotation": [0, -9, 0], "upper": [-0.12, 0, 0.02], "upper_rotation": [0, -12, 0]},
+    {"t": 0.12, "body": [-0.12, 0, 0], "rotation": [0, -4, 0], "upper": [-0.06, 0, 0], "upper_rotation": [0, -5, 0]},
+    {"t": 0.17, "ease": "out", "body": [-0.32, 0, 0.06], "rotation": [0, -12, 4], "upper": [-0.14, 0, 0.03], "upper_rotation": [6, -16, 0]},
+    {"t": 0.45, "ease": "in", "body": [-0.45, 0.03, "ground"], "rotation": [0, -9, 3], "upper": [-0.1, 0, 0], "upper_rotation": [10, -4, 6], "feet": {"mode": "ground", "splay": {"FL": 0.3, "FR": 0.3, "BL": 0.65, "BR": 0.65}}},
+    {"t": 0.53, "ease": "out", "ground_offset": 0.05},
+    {"t": 0.62, "ease": "in", "ground_offset": 0},
+    {"t": 1.0}
+   ]
+  },
+  {
+   "clip": "death_delayed",
+   "kill_styles": ["delayed"],
+   "note": "마지막 타 처치: 굳어서 떨다가 본편 지연 폭발(0.28초)에 튀어 오른 뒤 평평하게 무너진다.",
+   "frames": 12,
+   "keys": [
+    {"t": 0},
+    {"t": 0.04, "ease": "out", "body": [0, 0, 0.04], "rotation": [0, -3, 0], "upper_rotation": [0, -4, 0]},
+    {"t": 0.1, "ease": "linear", "body": [0, 0.01, 0.06], "rotation": [0, -3, 2]},
+    {"t": 0.16, "ease": "linear", "body": [0, -0.01, 0.04], "rotation": [0, -3, -2]},
+    {"t": 0.22, "ease": "linear", "body": [0, 0.01, 0.06], "rotation": [0, -3, 2]},
+    {"t": 0.28, "ease": "linear", "body": [0, 0, 0.05], "rotation": [0, -3, 0]},
+    {"t": 0.34, "ease": "out", "body": [-0.05, 0.05, 0.28], "rotation": [0, -8, -10], "upper": [0, 0, 0.25], "upper_rotation": [25, -20, 18], "feet": {"mode": "hang", "droop": 0.05}},
+    {"t": 0.56, "ease": "in", "body": [0, 0, "ground"], "rotation": [0, 0, 0], "upper": [0.05, 0.1, -0.02], "upper_rotation": [30, 10, -8], "feet": {"mode": "ground", "splay": 0.75}},
+    {"t": 0.63, "ease": "out", "ground_offset": 0.05},
+    {"t": 0.7, "ease": "in", "ground_offset": 0},
+    {"t": 1.0}
+   ]
+  },
+  {
+   "clip": "death_heavy",
+   "kill_styles": ["heavy"],
+   "note": "큰 적·Break 처치: 뒤로 띄워져 다리가 늘어진 채 날다가 두 번 튕기고 착지한다.",
+   "frames": 12,
+   "keys": [
+    {"t": 0},
+    {"t": 0.05, "ease": "out", "body": [-0.2, 0, 0.1], "rotation": [0, -15, 0], "upper_rotation": [0, -10, 0], "feet": {"mode": "hang", "droop": 0}},
+    {"t": 0.3, "ease": "out", "body": [-0.7, 0, 0.95], "rotation": [0, -14, 6], "upper_rotation": [10, -20, 0], "feet": {"mode": "hang", "droop": 0.1}},
+    {"t": 0.5, "ease": "in", "body": [-1.0, 0, "ground"], "rotation": [0, -6, 3], "upper_rotation": [12, -6, 4], "feet": {"mode": "ground", "splay": 0.6}},
+    {"t": 0.6, "ease": "out", "ground_offset": 0.18, "rotation": [0, -12, 4], "feet": {"mode": "hang", "droop": 0.15}},
+    {"t": 0.7, "ease": "in", "ground_offset": 0, "rotation": [0, -2, 2], "feet": {"mode": "ground", "splay": 0.7}},
+    {"t": 0.76, "ease": "out", "ground_offset": 0.06},
+    {"t": 0.82, "ease": "in", "ground_offset": 0, "rotation": [0, 0, 1.5], "upper": [0.05, 0, -0.02], "upper_rotation": [15, 12, 4], "feet": {"mode": "ground", "splay": 0.8}},
+    {"t": 1.0}
+   ]
+  }
+ ]
+}

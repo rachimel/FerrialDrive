@@ -1708,3 +1708,7 @@
 ## FDLOG-20261206-lesson-popup-motion
 
 - [조작 데모 팝업 등장·퇴장과 전 단계 영상 수업](2026-12-06-lesson-popup-motion.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261206-lesson-popup-motion:scope]]. 개별 발언 시각. 검색 단서: `조작 팝업 나올시 등장과 퇴장 애니메이션`, `key_prompt는 제거`, `수업 먼저 만들기`. REASON(U2) [[FDLOG_MISSING_REASON:FDLOG-20261206-lesson-popup-motion:U2]]. 정정한 이유. 검색 단서: `구버전으로 얘기하고 있음`. ACCEPTANCE(A2) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261206-lesson-popup-motion:A2]]. 설계안에 대한 `일단 괜찮은데`의 대상. 검색 단서: `일단 괜찮은데`.
+
+## FDLOG-20261206-small-enemy-r28-clips
+
+- [소형 적 r28 Unreal 리그·동작과 사망 유형 포즈 표](2026-12-06-small-enemy-r28-unreal-clips.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261206-small-enemy-r28-clips:scope]]. 개별 발언 시각. REASON(U1) [[FDLOG_MISSING_REASON:FDLOG-20261206-small-enemy-r28-clips:U1]]. Unreal 클립 결정의 이유. 검색 단서: `동작은 프로젝트 규칙대로 Unreal 클립으로`.
