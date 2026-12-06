@@ -24,6 +24,7 @@ HELD_POSE_FRACTION = .45
 DEFAULT_TRANSITION_SECONDS = .08
 DEFAULT_STRIDE_M = 18.
 DEFAULT_DEATH_CLIP = "death"
+DEFAULT_WALK_CLIP = "walk"
 
 
 def load_death_types(path):
@@ -37,6 +38,20 @@ def load_death_types(path):
             isinstance(clip, str) for clip in styles.values()):
         raise ValueError(f"사망 유형 대응표 형식이 잘못됐다: {path}")
     return default, dict(styles)
+
+
+def load_walk_types(path):
+    """역할 → 걷기 클립과 클립별 모델 보폭(m/주기). 파일이 없으면 모든 역할이 기본 클립이다."""
+    if path is None or not path.is_file():
+        return DEFAULT_WALK_CLIP, {}, {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    default = data.get("default_clip", DEFAULT_WALK_CLIP)
+    roles, strides = data.get("roles", {}), data.get("stride_model_m", {})
+    if (not isinstance(default, str) or not isinstance(roles, dict) or not isinstance(strides, dict)
+            or not all(isinstance(clip, str) for clip in roles.values())
+            or not all(isinstance(value, (int, float)) and value > 0 for value in strides.values())):
+        raise ValueError(f"걷기 유형 대응표 형식이 잘못됐다: {path}")
+    return default, dict(roles), {clip: float(value) for clip, value in strides.items()}
 
 
 def role_of(profile):
@@ -63,6 +78,11 @@ class SmallMeshView:
         self.transition_seconds = float(config.get("transition_seconds", DEFAULT_TRANSITION_SECONDS))
         types = config.get("death_types")
         self.death_default, self.death_clips = load_death_types(base / types if types else None)
+        walks = config.get("walk_types")
+        self.walk_default, self.walk_clips, strides = load_walk_types(base / walks if walks else None)
+        # stride_m은 기본 걷기 한 주기의 게임 거리다. 다른 걷기는 모델 보폭 비율만큼 늘이거나 줄인다.
+        reference = strides.get(self.walk_default)
+        self.walk_strides = {clip: self.stride_m * value / reference for clip, value in strides.items()} if reference else {}
         clips = config.get("attack_clips", {})
         self.attack_clips = {kind: tuple(tuple(span) for span in clips.get(kind, spans))
                              for kind, spans in DEFAULT_ATTACK_CLIPS.items()}
@@ -73,7 +93,8 @@ class SmallMeshView:
             shadow_divisor=2, indexed=True, bone_pass=True, direct_body=True, backface_cull=True,
             pose_table=pose_table, lighting=lighting, material_pbr=config.get("material_pbr"))
         try:
-            for name in ("walk", "hit", "break", self.death_default, *self.death_clips.values(),
+            for name in (self.walk_default, *self.walk_clips.values(), "hit", "break", self.death_default,
+                         *self.death_clips.values(),
                          *(span[0] for spans in self.attack_clips.values() for span in spans)):
                 if name not in self.batch.clip_index:
                     raise ValueError(f"소형 메시 포즈 표에 클립이 없다: {name}")
@@ -183,7 +204,10 @@ class SmallMeshView:
         if moving and not backwards:
             yaw = model_yaw(mx, my)
         distance = -enemy.locomotion_m if backwards else enemy.locomotion_m
-        return "walk", distance / self.stride_m * self._clip_length("walk"), yaw
+        # 위상은 이동 거리 ÷ 보폭이라 재생 속도가 실제 이동 속도에 비례한다.
+        clip = self.walk_clips.get(role_of(enemy.profile), self.walk_default)
+        stride = self.walk_strides.get(clip, self.stride_m)
+        return clip, distance / stride * self._clip_length(clip), yaw
 
     def _transition(self, eid, clip, seconds):
         """(이전 클립, 이전 시각, 현재 가중치). 바뀐 순간의 이전 자세를 잡아 두고 전환 시간 동안 섞는다."""

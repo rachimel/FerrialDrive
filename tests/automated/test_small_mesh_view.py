@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import unittest
 
 from ferrial_drive.combat.enemy_encounter import EnemyProfile
-from ferrial_drive.combat.small_mesh_view import (DEFAULT_ATTACK_CLIPS, SmallMeshView, load_death_types, model_yaw,
-                                                  role_of)
+from ferrial_drive.combat.small_mesh_view import (DEFAULT_ATTACK_CLIPS, SmallMeshView, load_death_types,
+                                                  load_walk_types, model_yaw, role_of)
 from ferrial_drive.rendering.small_enemy_mesh import CLIPS, ROLES, ROW_FLOATS
 
 
@@ -42,6 +42,7 @@ def view():
     instance.attack_clips = DEFAULT_ATTACK_CLIPS
     instance.death_default, instance.death_clips = "death", {}
     instance.death_styles = {}
+    instance.walk_default, instance.walk_clips, instance.walk_strides = "walk", {}, {}
     instance.held_enemy_id = None
     instance.elapsed_seconds = 0.
     instance.states = {}
@@ -156,6 +157,35 @@ class SmallMeshViewTest(unittest.TestCase):
             path.write_text(json.dumps({"kill_styles": {"blast": 3}}), encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_death_types(path)
+
+    def test_walk_clip_follows_role_and_stride(self):
+        v = view()
+        v.batch.clip_index.update(walk_guardian=30, walk_ranged=31)
+        v.batch.clip_seconds.update(walk_guardian=2., walk_ranged=2.)
+        v.walk_clips = {"guardian": "walk_guardian", "ranged": "walk_ranged"}
+        v.walk_strides = {"walk": 18., "walk_guardian": 36.}  # 가디언 보폭이 기본의 두 배
+        step = SimpleNamespace(x=1., y=0.)
+        clip, seconds, _ = v.playback(enemy(profile=profile(role="guardian"), locomotion_step_m=step, locomotion_m=9.))
+        self.assertEqual((clip, seconds), ("walk_guardian", .5))  # 9m ÷ 36m × 2초
+        clip, seconds, _ = v.playback(enemy(profile=profile(role="ranged"), locomotion_step_m=step, locomotion_m=9.))
+        self.assertEqual((clip, seconds), ("walk_ranged", 1.))  # 보폭 없는 클립은 stride_m
+        # 같은 시간에 두 배 빨리 움직이면 위상도 두 배 나아간다(속도 비례).
+        _, faster, _ = v.playback(enemy(profile=profile(role="ranged"), locomotion_step_m=step, locomotion_m=18.))
+        self.assertAlmostEqual(faster, 2 * seconds)
+        self.assertEqual(v.playback(enemy(profile=profile(role="buffer"), locomotion_step_m=step,
+                                          locomotion_m=9.))[0], "walk")
+
+    def test_load_walk_types(self):
+        self.assertEqual(load_walk_types(None), ("walk", {}, {}))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "walk_types.json"
+            path.write_text(json.dumps({"default_clip": "walk", "roles": {"guardian": "walk_guardian"},
+                                        "stride_model_m": {"walk": 1.5, "walk_guardian": 1.5}}), encoding="utf-8")
+            self.assertEqual(load_walk_types(path), ("walk", {"guardian": "walk_guardian"},
+                                                     {"walk": 1.5, "walk_guardian": 1.5}))
+            path.write_text(json.dumps({"stride_model_m": {"walk": 0}}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_walk_types(path)
 
 
 if __name__ == "__main__":

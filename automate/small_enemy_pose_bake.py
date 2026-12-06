@@ -5,6 +5,7 @@
   모델 기저로 바꾸고(바인드 관절 위치와 blockout 피봇으로 구한 부호 순열) → 포즈 표 본 순서로 재배치한다.
 - 출력: `table` (F,14,4,4) float32 열 우선, `info` (C,4) start·frames·loop·fps, `clips` 이름 배열.
   `small_enemy_mesh.bake_clips`와 같은 규약(반복 클립은 끝 프레임 제외, 단발은 끝 자세 포함)이다.
+- 역할별 걷기: 표 옆 `walk_types.json`에 역할 → 걷기 클립과 클립별 보폭(모델 m/주기)을 쓴다.
 - 사망 유형: 표 옆 `death_types.json`에 처치 연출 키(cut·delayed·blast·heavy) → 사망 클립 대응을 쓴다.
 - 검사: 바인드 palette가 단위 행렬인지, 관절 위치가 blockout 피봇과 같은지, 선택한 설계 키와의 차이.
 
@@ -110,8 +111,8 @@ def table_checks(rig, table, info, names):
         frames = rows[int(start):int(start + count)]
         lowest = [float(np.einsum("nj,nj->n", frame[bones][:, 2, :], vertices).min()) for frame in frames]
         result[name] = {"min_z_m": round(min(lowest), 4), "frame_of_min": int(np.argmin(lowest))}
-        if name == "walk":
-            speed = motion.STRIDE_M / (count / fps)
+        if name in motion.WALK_BY_CLIP:
+            speed = motion.WALK_BY_CLIP[name].stride_m / (count / fps)
             slips = {}
             for index, leg in enumerate(motion.LEGS):
                 foot = np.append(rig.rest_feet[leg], 1)
@@ -145,9 +146,15 @@ def main(argv=None):
                  "clips": [recipe.clip for recipe in motion.DEATH_RECIPES if recipe.clip in names]}
     (output.parent / "death_types.json").write_text(json.dumps(death_map, indent=1, ensure_ascii=False), encoding="utf-8")
     report["death_types"] = death_map
+    # 역할 → 걷기 클립과 클립별 보폭(모델 m/주기). 원본은 automate/small_enemy_walk_types.json이다.
+    walk_map = {"version": 1, "default_clip": motion.WALK_DOCUMENT["default_clip"],
+                "roles": {role: gait.clip for gait in motion.WALK_GAITS for role in gait.roles if gait.clip in names},
+                "stride_model_m": {gait.clip: gait.stride_m for gait in motion.WALK_GAITS if gait.clip in names}}
+    (output.parent / "walk_types.json").write_text(json.dumps(walk_map, indent=1, ensure_ascii=False), encoding="utf-8")
+    report["walk_types"] = walk_map
     report.update({"output": str(output), "sha256": sha256(output), "table_shape": list(table.shape),
                    "info": info.tolist(), "names": list(names), "blockout_sha256": sha256(motion.BLOCKOUT),
-                   "walk_stride_model_m": motion.STRIDE_M, "source_gltf": str(args.gltf)})
+                   "source_gltf": str(args.gltf)})
     output.with_suffix(".json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps({key: value for key, value in report.items() if key != "info"}, indent=1, ensure_ascii=False))
 

@@ -223,6 +223,7 @@ Combat Test의 `crowd_compute` 설정은 직접 OpenGL의 군집 아틀라스에
 
 - 설정: `blockout`(블록아웃 매니페스트), `pose_table`(Unreal 클립을 구운 npz, 없으면 절차 초안), `display_scale`(모델 m → 화면 배율, 현재 0.78 = 현행 아틀라스의 약 1.6배), `detail`(1 중간 폴리 수), `stride_m`(걷기 한 주기 이동 거리), 선택 `attack_clips`(공격 단계 → 클립 구간 비율)·`material_pbr`·`transition_seconds`.
 - 사망 클립: `death_types`(포즈 표 옆 `death_types.json`)가 처치 연출 유형(`kill_effects.choose_style`의 cut·blast·delayed·heavy) → 사망 클립을 정한다. 앱이 쓰러진 순간의 유형을 적 ID별로 `death_styles`에 두고 교전 뷰가 메시 뷰에 넘긴다. 처치 연출이 꺼져도 유지한다. 유형을 모르거나 대응표가 없으면 `default_clip`이다. 사망 유지 시간은 가장 긴 사망 클립 길이다.
+- 걷기 클립: `walk_types`(포즈 표 옆 `walk_types.json`)가 역할 → 걷기 클립(walk·walk_ranged·walk_guardian·walk_buffer)과 클립별 모델 보폭을 정한다. 위상은 이동 거리 ÷ 보폭이라 재생 속도가 실제 이동 속도에 비례한다. `stride_m`은 기본 `walk` 한 주기의 게임 거리이고 다른 걷기는 모델 보폭 비율로 늘이거나 줄인다. 대응표가 없으면 모든 역할이 `walk`다. 원본 정의는 `automate/small_enemy_walk_types.json`이다.
 - 형상: 강체 파츠 14본(몸체·다리 4×회전대/넓적다리/정강이·상체). 공유 하체 1회 + 역할별 상체 4회 인스턴스 제출. 역할은 프로필 `role`, 없으면 원거리 공격 유무로 ranged/assault 상체.
 - 동작: 포즈 표(프레임×본 mat4)를 SSBO로 두고 컴퓨트가 기체×본 행렬(이전·현재 클립 4샘플 80ms 전환·yaw·배율·피격 기울기)을 프레임당 한 번 만든다. 재생 규칙은 소형 아틀라스와 같은 상태 판정(`combat/small_mesh_view.py`).
 - 그리기: 렌더러의 논리·픽셀 뷰포트로 투영하고, 현재 타깃이 텍스처면 후보 깊이 버퍼를 붙여 직접 그린다(월드 SMAA 전). 기본 화면이면 레이어에 그려 합성한다. 뒷면 컬링, 정점 공유. 조명은 플레이어 `lighting.json`의 key 광원·환경·노출 PBR이고, 지면 그림자는 같은 광원 방향으로 사영한 대리 형상의 반해상도 마스크(깊이 조기 기각)다.

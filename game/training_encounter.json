@@ -1,6 +1,6 @@
 {
   "rendering": {
-    "small_runtime_mesh": {"blockout": "../data/runtime/enemy_mesh/small_r28/blockout.json", "pose_table": "../data/runtime/enemy_mesh/small_r28/pose_table.npz", "death_types": "../data/runtime/enemy_mesh/small_r28/death_types.json", "display_scale": 0.78, "detail": 1, "stride_m": 18},
+    "small_runtime_mesh": {"blockout": "../data/runtime/enemy_mesh/small_r28/blockout.json", "pose_table": "../data/runtime/enemy_mesh/small_r28/pose_table.npz", "death_types": "../data/runtime/enemy_mesh/small_r28/death_types.json", "walk_types": "../data/runtime/enemy_mesh/small_r28/walk_types.json", "display_scale": 0.78, "detail": 1, "stride_m": 18},
     "enemy_type_layers": true,
     "humanoid_mesh_instanced": true,
     "humanoid_runtime_mesh": "../data/runtime/enemy_mesh/shock_bot_r02_10k/catalog.json",

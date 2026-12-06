@@ -1,0 +1,67 @@
+{
+ "version": 1,
+ "description": "r28 소형 적 역할별 걷기. 역할마다 반복 클립 하나. 게임은 이동 거리 ÷ 보폭으로 위상을 정하므로 재생 속도가 실제 이동 속도에 비례한다.",
+ "fields": {
+  "frames": "12fps 키 수(짝수). 한 주기 길이 = frames/12초",
+  "phases": "다리별 유각(발 들기) 시작 위상 0~1",
+  "swing": "한 주기 중 발을 드는 비율. 나머지는 지지(접지)",
+  "stride_m": "한 주기에 몸체가 나아가는 모델 m. 지지발은 이 속도로 뒤로 밀려 접지를 유지한다",
+  "lift_m": "발 드는 높이 m",
+  "swing_power": "유각 앞뒤 이동의 가감속 지수(1 보통, 클수록 늦게 출발해 빨리 내리찍는다)",
+  "body": "몸체 고정 이동 [x, y, z] m(낮추기·들기)",
+  "lean_deg": "몸체 고정 pitch 도(양수 앞숙임)",
+  "bob_m": "다리 하나 들 때 몸체가 내려가는 양 m",
+  "sway_m": "좌우 체중 이동 m",
+  "pitch_deg": "앞·뒷다리 들 때 몸체 끄덕임 도",
+  "roll_deg": "좌우 체중 이동에 따른 기울기 도",
+  "upper_yaw_deg": "상체 좌우 흔들림 도",
+  "upper_stabilize": "상체가 몸체 끄덕임·기울기를 상쇄하는 비율(0~1)"
+ },
+ "default_clip": "walk",
+ "types": [
+  {
+   "clip": "walk",
+   "roles": ["assault"],
+   "note": "돌격: 낮게 숙인 빠른 대각 속보. 두 다리씩 들고 몸을 앞으로 기울인다.",
+   "frames": 16,
+   "phases": {"FL": 0.0, "BR": 0.0, "FR": 0.5, "BL": 0.5},
+   "swing": 0.42, "stride_m": 1.5, "lift_m": 0.3, "swing_power": 1.0,
+   "body": [0.0, 0.0, -0.07], "lean_deg": 3.0,
+   "bob_m": 0.018, "sway_m": 0.015, "pitch_deg": 0.6, "roll_deg": 0.8,
+   "upper_yaw_deg": 1.0, "upper_stabilize": 0.3
+  },
+  {
+   "clip": "walk_ranged",
+   "roles": ["ranged"],
+   "note": "원거리: 조준을 유지하는 안정 보행. 한 다리씩 낮게 들고 상체는 수평을 지킨다.",
+   "frames": 24,
+   "phases": {"BL": 0.0, "FL": 0.25, "BR": 0.5, "FR": 0.75},
+   "swing": 0.25, "stride_m": 1.1, "lift_m": 0.2, "swing_power": 1.0,
+   "body": [0.0, 0.0, 0.0], "lean_deg": 0.0,
+   "bob_m": 0.012, "sway_m": 0.03, "pitch_deg": 0.6, "roll_deg": 0.8,
+   "upper_yaw_deg": 0.5, "upper_stabilize": 0.95
+  },
+  {
+   "clip": "walk_guardian",
+   "roles": ["guardian"],
+   "note": "가디언: 높은 자세의 무거운 행진. 다리를 높이 들었다가 내리찍고 몸이 크게 출렁인다.",
+   "frames": 28,
+   "phases": {"BL": 0.0, "FL": 0.25, "BR": 0.5, "FR": 0.75},
+   "swing": 0.25, "stride_m": 1.5, "lift_m": 0.42, "swing_power": 2.2,
+   "body": [0.0, 0.0, 0.05], "lean_deg": -1.0,
+   "bob_m": 0.045, "sway_m": 0.07, "pitch_deg": 1.8, "roll_deg": 2.2,
+   "upper_yaw_deg": 1.5, "upper_stabilize": 0.2
+  },
+  {
+   "clip": "walk_buffer",
+   "roles": ["buffer"],
+   "note": "버퍼: 미끄러지듯 이어지는 보행. 지지 구간이 길고 발을 낮게 들며 상체가 천천히 떠 흔들린다.",
+   "frames": 20,
+   "phases": {"BL": 0.0, "FL": 0.25, "BR": 0.5, "FR": 0.75},
+   "swing": 0.22, "stride_m": 1.2, "lift_m": 0.15, "swing_power": 0.8,
+   "body": [0.0, 0.0, 0.02], "lean_deg": 0.0,
+   "bob_m": 0.008, "sway_m": 0.02, "pitch_deg": 0.4, "roll_deg": 0.5,
+   "upper_yaw_deg": 4.0, "upper_stabilize": 0.6
+  }
+ ]
+}

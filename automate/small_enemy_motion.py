@@ -41,11 +41,7 @@ UE_FLIP = np.diag((1., -1., 1.))
 BASE_CLIPS = (("walk", 24, True), ("windup", 8, False), ("attack", 4, False), ("recovery", 6, False),
          ("fire", 6, False), ("hit", 6, False), ("break", 18, False), ("death", 12, False))
 
-# 걷기: 4박 보행(옆 순서). 다리마다 유각 시작 위상. 지지 비율 0.75, 한 주기 2초에 몸체가 STRIDE_M 전진.
-WALK_PHASE = {"BL": 0., "FL": .25, "BR": .5, "FR": .75}
-WALK_SWING = .25
-STRIDE_M = 1.2
-FOOT_LIFT_M = .3
+# 걷기는 역할별 보행 파라미터 JSON(WALK_TYPES)으로 정한다.
 
 
 # ---------------------------------------------------------------------------
@@ -220,36 +216,69 @@ def _quaternion(matrix):
 # 클립 자세(t: 클립 시작부터 초, p: 0~1 진행률)
 
 
-def _swing_bump(phase):
-    return sin(pi * phase / WALK_SWING) if phase < WALK_SWING else 0.
+WALK_TYPES = ROOT / "automate/small_enemy_walk_types.json"
 
 
-def walk_pose(rig, t, seconds):
-    cycle = (t / seconds) % 1
-    half_stance = STRIDE_M * (1 - WALK_SWING) / 2
-    feet, front, rear = {}, 0., 0.
-    for leg in LEGS:
-        rest = rig.rest_feet[leg]
-        phase = (cycle - WALK_PHASE[leg]) % 1
-        if phase < WALK_SWING:
-            u = phase / WALK_SWING
-            x = half_stance * (2 * smooth(u) - 1)
-            z = FOOT_LIFT_M * sin(pi * u)
-        else:
-            u = (phase - WALK_SWING) / (1 - WALK_SWING)
-            x, z = half_stance * (1 - 2 * u), 0.
-        feet[leg] = rest + (x, 0, z)
-        bump = _swing_bump(phase)
-        if leg[0] == "F":
-            front += bump
-        else:
-            rear += bump
-    sway = -sin(2 * pi * cycle)
-    bob = -.025 * (front + rear)
-    pitch = radians(1.2) * (front - rear)
-    roll = -radians(1.4) * sway
-    return {"body": (0, .05 * sway, bob), "body_rotation": euler(pitch=pitch, roll=roll), "feet": feet,
-            "upper_rotation": euler(yaw=radians(2.) * sin(2 * pi * cycle - .6), pitch=-.5 * pitch, roll=-.6 * roll)}
+class WalkGait:
+    """보행 파라미터 한 벌. 지지발은 stride_m/주기 속도로 뒤로 밀려 접지를 유지한다."""
+
+    def __init__(self, row):
+        self.clip, self.frames, self.roles = row["clip"], int(row["frames"]), tuple(row.get("roles", ()))
+        self.phases = {leg: float(row["phases"][leg]) for leg in LEGS}
+        self.swing, self.stride_m, self.lift_m = float(row["swing"]), float(row["stride_m"]), float(row["lift_m"])
+        self.power = float(row.get("swing_power", 1.))
+        self.body = np.array(row.get("body", (0, 0, 0)), dtype=float)
+        self.lean = radians(row.get("lean_deg", 0.))
+        self.bob_m, self.sway_m = float(row["bob_m"]), float(row["sway_m"])
+        self.pitch, self.roll = radians(row["pitch_deg"]), radians(row["roll_deg"])
+        self.upper_yaw, self.stabilize = radians(row["upper_yaw_deg"]), float(row["upper_stabilize"])
+        if self.frames % 2 or not 0 < self.swing < 1:
+            raise ValueError(f"{self.clip}: 짝수 키 수와 0~1 유각 비율이 필요하다.")
+
+    def __call__(self, rig, t, seconds):
+        cycle = (t / seconds) % 1
+        half_stance = self.stride_m * (1 - self.swing) / 2
+        feet, front, rear = {}, 0., 0.
+        for leg in LEGS:
+            rest = rig.rest_feet[leg]
+            phase = (cycle - self.phases[leg]) % 1
+            if phase < self.swing:
+                u = phase / self.swing
+                shaped = u ** self.power  # 1보다 크면 늦게 출발해 빨리 내리찍는다
+                x = half_stance * (2 * smooth(shaped) - 1)
+                # 높이는 보통 속도로 들고 정점(power>1이면 늦게) 뒤 남은 구간에 내린다. 들기 전 끌림을 막는다.
+                peak = .5 ** (1 / self.power)
+                lift_u = .5 * u / peak if u < peak else .5 + .5 * (u - peak) / (1 - peak)
+                z = self.lift_m * sin(pi * lift_u)
+                bump = sin(pi * u)
+            else:
+                u = (phase - self.swing) / (1 - self.swing)
+                x, z, bump = half_stance * (1 - 2 * u), 0., 0.
+            feet[leg] = rest + (x + self.body[0], self.body[1], z)
+            if leg[0] == "F":
+                front += bump
+            else:
+                rear += bump
+        sway = -sin(2 * pi * cycle)
+        pitch = self.lean + self.pitch * (front - rear)
+        roll = -self.roll * sway
+        body = self.body + (0, self.sway_m * sway, -self.bob_m * (front + rear))
+        return {"body": body, "body_rotation": euler(pitch=pitch, roll=roll), "feet": feet,
+                "upper_rotation": euler(yaw=self.upper_yaw * sin(2 * pi * cycle - .6), pitch=-self.stabilize * pitch,
+                                        roll=-self.stabilize * roll)}
+
+
+def load_walk_types(path=WALK_TYPES):
+    document = json.loads(Path(path).read_text(encoding="utf-8"))
+    gaits = [WalkGait(row) for row in document["types"]]
+    roles = [role for gait in gaits for role in gait.roles]
+    if len(roles) != len(set(roles)) or len({g.clip for g in gaits}) != len(gaits) or "walk" not in {g.clip for g in gaits}:
+        raise ValueError("걷기 유형의 클립·역할이 겹치거나 기본 클립 walk가 없다.")
+    return document, gaits
+
+
+WALK_DOCUMENT, WALK_GAITS = load_walk_types()
+WALK_BY_CLIP = {gait.clip: gait for gait in WALK_GAITS}
 
 
 def _melee_pose(body, pitch, upper, upper_pitch):
@@ -440,12 +469,15 @@ def load_death_types(path=DEATH_TYPES):
 
 
 DEATH_DOCUMENT, DEATH_RECIPES = load_death_types()
-_DEATH_FRAMES = {recipe.clip: recipe.frames for recipe in DEATH_RECIPES}
-CLIPS = (tuple((name, _DEATH_FRAMES.get(name, frames), loop) for name, frames, loop in BASE_CLIPS)
-         + tuple((recipe.clip, recipe.frames, False) for recipe in DEATH_RECIPES if recipe.clip != "death"))
+_DEFINED_FRAMES = {**{recipe.clip: recipe.frames for recipe in DEATH_RECIPES},
+                   **{gait.clip: gait.frames for gait in WALK_GAITS}}
+# 기존 8클립(이름·순서 고정) 뒤에 사망 유형, 그 뒤에 역할별 걷기를 붙인다.
+CLIPS = (tuple((name, _DEFINED_FRAMES.get(name, frames), loop) for name, frames, loop in BASE_CLIPS)
+         + tuple((recipe.clip, recipe.frames, False) for recipe in DEATH_RECIPES if recipe.clip != "death")
+         + tuple((gait.clip, gait.frames, True) for gait in WALK_GAITS if gait.clip != "walk"))
 
 
-POSES = {"walk": walk_pose, "windup": windup_pose, "attack": attack_pose, "recovery": recovery_pose,
+POSES = {**WALK_BY_CLIP, "windup": windup_pose, "attack": attack_pose, "recovery": recovery_pose,
          "fire": fire_pose, "hit": hit_pose, "break": break_pose,
          **{recipe.clip: recipe for recipe in DEATH_RECIPES}}
 
@@ -610,20 +642,21 @@ def check(rig, table=None):
             lowest.append(float(z.min()))
         report[name] = {"min_z_m": round(min(lowest), 4), "frame_of_min": int(np.argmin(lowest))}
     # 걷기: 지지 중 발끝의 월드(몸체 전진 반영) 이동.
-    frames = CLIPS[0][1]
-    seconds = clip_seconds(frames)
-    speed = STRIDE_M / seconds
-    matrices = table_matrices(rig, "walk", frames, True)
-    slips = {}
-    for index, leg in enumerate(LEGS):
-        foot = np.append(rig.rest_feet[leg], 1)
-        tibia = 3 + index * 3
-        world = np.array([(matrix[tibia] @ foot)[:3] + (speed * i / TABLE_FPS, 0, 0) for i, matrix in enumerate(matrices)])
-        planted = world[:, 2] < rig.rest_feet[leg][2] + .002
-        steps = np.linalg.norm(np.diff(world[:, :2], axis=0), axis=1)[planted[1:] & planted[:-1]]
-        slips[leg] = round(float(steps.max()) if len(steps) else 0., 5)
-    report["walk_planted_slip_m_per_frame"] = slips
-    report["walk_stride_m"] = STRIDE_M
+    for gait in WALK_GAITS:
+        seconds = clip_seconds(gait.frames)
+        speed = gait.stride_m / seconds
+        matrices = table_matrices(rig, gait.clip, gait.frames, True)
+        slips = {}
+        for index, leg in enumerate(LEGS):
+            foot = np.append(rig.rest_feet[leg], 1)
+            tibia = 3 + index * 3
+            world = np.array([(matrix[tibia] @ foot)[:3] + (speed * i / TABLE_FPS, 0, 0)
+                              for i, matrix in enumerate(matrices)])
+            planted = world[:, 2] < rig.rest_feet[leg][2] + .002
+            steps = np.linalg.norm(np.diff(world[:, :2], axis=0), axis=1)[planted[1:] & planted[:-1]]
+            slips[leg] = round(float(steps.max()) if len(steps) else 0., 5)
+        report[gait.clip]["planted_slip_m_per_frame"] = slips
+        report[gait.clip]["stride_m"] = gait.stride_m
     report["reach_violations"] = len(rig.reach_violations)
     return report
 

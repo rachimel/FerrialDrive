@@ -128,10 +128,15 @@ def gifs(stage, size, scale, stride_m, output, speeds=(1., .5)):
     batch = stage.batches[0]
     lengths = clip_lengths(batch)
     walk_seconds = lengths["walk"]
+    strides, role_clips = {}, {}
+    walk_map = Path(stage.table_path).parent / "walk_types.json"
+    if walk_map.is_file():
+        document = json.loads(walk_map.read_text(encoding="utf-8"))
+        strides, role_clips = document["stride_model_m"], document["roles"]
     results = []
     for name in batch.clip_names:
         seconds = lengths[name]
-        loop = name == "walk"
+        loop = name.startswith("walk")
         hold = 0. if loop else .35
         for speed in speeds:
             frames = []
@@ -145,7 +150,7 @@ def gifs(stage, size, scale, stride_m, output, speeds=(1., .5)):
                     foot = height * .7
                     placements.append((0, x, foot, yaw, scale, name, t, 0))
                     if loop:
-                        ticks += ground_ticks(x, foot, scale, stride_m * t / walk_seconds, width, yaw)
+                        ticks += ground_ticks(x, foot, scale, strides.get(name, stride_m) * t / seconds, width, yaw)
                 stage.draw(placements, ticks)
                 frames.append(read_frame(width, height))
                 stage.canvas.present()
@@ -154,10 +159,11 @@ def gifs(stage, size, scale, stride_m, output, speeds=(1., .5)):
             results.append(str(path))
     # 역할 4종 걷기
     frames = []
-    for index in range(round(walk_seconds * 30)):
+    clips = [role_clips.get(role, "walk") for role in ROLES]
+    for index in range(round(max(lengths[clip] for clip in clips) * 2 * 30)):
         t = index / 30
-        placements = [(0, width * (role + .5) / len(ROLES), height * .7, -pi / 6, scale * .8, "walk", t, role)
-                      for role in range(len(ROLES))]
+        placements = [(0, width * (role + .5) / len(ROLES), height * .7, -pi / 6, scale * .8, clips[role],
+                       t % lengths[clips[role]], role) for role in range(len(ROLES))]
         stage.draw(placements)
         frames.append(read_frame(width, height))
         stage.canvas.present()
@@ -191,6 +197,7 @@ def main(argv=None):
             batches.append(SmallEnemyMeshBatch(canvas.pico, geometry))
         try:
             stage = Stage(canvas, batches)
+            stage.table_path = args.table
             report["sheets"] = sheet(stage, size, args.sheet_scale, args.compare, output)
             if not args.no_gif:
                 report["gifs"] = gifs(stage, size, args.scale, args.stride, output)
