@@ -611,7 +611,7 @@ class EncounterApplication(MovementApplication):
             self.apply_counter_events()
             return
         direction = self.projection.project((hit.direction.x, hit.direction.y))
-        contact = self.apply_player_damage(hit.damage, direction)
+        contact = self.apply_player_damage(hit.damage, direction, hit.attack_kind)
         if contact is not None and hit.attack_kind == "melee":
             self.gun_contact.emit_melee(contact, Vec2(*direction))
 
@@ -964,6 +964,7 @@ class EncounterApplication(MovementApplication):
             self.encounter.advance_reactions(seconds)
             self.gun_contact.update(seconds)
             self.gun_hit_reactions.update(seconds)
+            self.player_hit_reactions.update(seconds)
         self.sync_encounter_health()
         if not self.paused:
             self.update_kill_effects(1 / 60 if self.script else min(delta_seconds, .1))

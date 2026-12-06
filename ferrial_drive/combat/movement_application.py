@@ -35,6 +35,7 @@ from ferrial_drive.combat.entity_storage import EntityRegistry
 from ferrial_drive.combat.projectile_storage import projectile_storage
 from ferrial_drive.combat.gun_contact import GunContactEffects
 from ferrial_drive.combat.gun_hit_reactions import GunHitReactions
+from ferrial_drive.combat.player_hit_reactions import PlayerHitReactions
 from ferrial_drive.combat.hit_shockwaves import HitShockwaves
 from ferrial_drive.combat.weapon_animation import HELD_GUN_MOTIONS, WeaponAnimation, WeaponMotion
 from ferrial_drive.combat.swap_actions import MISSILE_BLAST_HIT_COUNT, MISSILE_BLAST_SHAKE_PIXELS, SwapActions
@@ -164,6 +165,7 @@ class MovementApplication:
         self.ricochet_gate = RicochetGate()
         self.gun_contact = GunContactEffects(weapon_settings.get("contact_effects"))
         self.gun_hit_reactions = GunHitReactions(self.config.get("gun_hit_reactions"))
+        self.player_hit_reactions = PlayerHitReactions(self.config.get("player_hit_reactions"))
         self.muzzle_flashes = MuzzleFlashes(effects.get("muzzle_flash"))
         self.drawn_player_pose = None  # (동작 이름, 이번 프레임에 그린 본 행렬)
         self.last_sword_orb_strike = None
@@ -615,6 +617,7 @@ class MovementApplication:
         self.finisher_effects.debris.density = self.finisher_effects.contact.density = density
         self.finisher_effects.slashes_visible = effects.impact_effects
         self.gun_contact.density = self.action_effects.density = self.gun_hit_reactions.density = density
+        self.player_hit_reactions.density = density
         if self.ground_effects is not None:
             self.ground_effects.density = density
 
@@ -679,6 +682,7 @@ class MovementApplication:
         self.weapon_animation.reset()
         self.gun_contact.reset()
         self.gun_hit_reactions.reset()
+        self.player_hit_reactions.reset()
         self.muzzle_flashes.reset()
         self.gun_recoil.reset()
         for gun, tail in zip(self.guns, self.burst_tails):
@@ -954,8 +958,8 @@ class MovementApplication:
         levels = self.config.get("sword_effects", {}).get("levels", ())
         return levels[self.energy_level - 1]["color"] if levels else "#9DDFEA"
 
-    def apply_player_damage(self, amount, direction=None):
-        """실제 HP가 줄어든 피격만 몸통 위치의 충격파로 연결한다."""
+    def apply_player_damage(self, amount, direction=None, attack_kind="melee"):
+        """실제 HP가 줄어든 피격만 몸통 위치의 충격파와 장갑 파편으로 연결한다."""
         if self.casting_ultimate and self.ultimate.slot.invulnerable:
             return
         if self.break_assault:
@@ -966,7 +970,11 @@ class MovementApplication:
             amount = self.guard_player_damage(amount, direction)
         self.hud.perform("damage_player", damage_amount=amount)
         if self.hud.state.hud.player_health.current < before:
-            return self.emit_player_shockwave(direction)
+            contact = self.emit_player_shockwave(direction)
+            incoming = Vec2(*(direction or (1, 0))).normalized(Vec2(1, 0))
+            foot = Vec2(*self.projection.project(self.controller.position_m))
+            self.player_hit_reactions.impact(attack_kind, contact, incoming, foot, y_scale=self.projection.y_scale)
+            return contact
 
     def guard_free(self):
         """Overdrive 대기·발동 중에는 가드의 에너지 비용만 면제한다."""
@@ -1836,9 +1844,11 @@ class MovementApplication:
 
     def draw_muzzle_ground_light(self):
         if self.gun_renderer is not None:
+            energy = self.renderer.rgba(self.current_energy_color())[:3]
             self.gun_renderer.hit_reactions.draw_ground(
-                self.camera, self.gun_hit_reactions, self.renderer.rgba(self.current_energy_color())[:3],
-                self.projection.y_scale)
+                self.camera, self.gun_hit_reactions, energy, self.projection.y_scale)
+            for reactions in self.player_hit_reactions.kinds.values():
+                self.gun_renderer.hit_reactions.draw_ground(self.camera, reactions, energy, self.projection.y_scale)
         if self.weapons_enabled and self.gun_renderer is not None and not self.casting_ultimate:
             self.gun_renderer.muzzle_renderer.draw_ground(
                 self.camera, self.muzzle_flashes, self.renderer.rgba(self.current_energy_color())[:3],
@@ -2143,6 +2153,7 @@ class MovementApplication:
         if not self.paused and not (self.hud and self.hud.blocking):
             self.gun_contact.update(dt)
             self.gun_hit_reactions.update(dt)
+            self.player_hit_reactions.update(dt)
             self.muzzle_flashes.update(dt)
             self.hit_shockwaves.update(dt)
             if self.guard_field:
@@ -3019,6 +3030,11 @@ class MovementApplication:
             self.gun_renderer.hit_reactions.draw(self.camera, self.gun_hit_reactions,
                                                  r.rgba(self.current_energy_color())[:3],
                                                  overdrive=bool(self.hud and self.hud.state.overdrive))
+        if self.gun_renderer is not None:
+            for reactions in self.player_hit_reactions.kinds.values():
+                if reactions.active:
+                    self.gun_renderer.hit_reactions.draw(self.camera, reactions,
+                                                         r.rgba(self.current_energy_color())[:3])
         if self.shockwave_renderer and (self.hit_shockwaves.debris.pieces or self.hit_shockwaves.sword_bursts.items):
             self.shockwave_renderer.draw_overlay(self.camera, self.hit_shockwaves)
         self.draw_finisher_effects()

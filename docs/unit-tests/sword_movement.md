@@ -280,6 +280,8 @@ Combat v1.5의 총탄 명중은 실제 탄도 방향을 월드 좌표로 역투�
 
 총탄에 맞은 적의 표시 반응은 [gun_hit_reactions.py](../../ferrial_drive/combat/gun_hit_reactions.py)가 상태를, [pico_gun_hit_reactions.py](../../ferrial_drive/rendering/pico_gun_hit_reactions.py)가 표시를 소유한다. 몸체는 윤곽이 밝게 점멸하고 탄 진행 방향으로 밀렸다가 감쇠 진동으로 돌아온다. 접점에는 약한 번짐, 반대편으로 뚫고 나가는 광선과 불똥, 발밑 바닥의 타원 조명과 먼지가 난다. 색은 쇳가루색이며 Overdrive는 에너지색이다. 연사 중에는 점멸 간격과 파편 묶음 간격을 두고 같은 적의 반응은 하나로 합치며, 반응·광선·파편에는 상한이 있다. 파편은 사용자 설정의 먼지 비율을 따른다. 값은 `movement_config.json`의 `gun_hit_reactions`에서 조정한다. 점멸은 군중 아틀라스에서는 [silhouette_flash.py](../../ferrial_drive/rendering/silhouette_flash.py)의 가산 합성, 인간형 런타임 메시에서는 메시 덧그리기다. 판정·피해·넉백은 바꾸지 않는다. `crowd_arrays` 선택 경로에는 튕김이 적용되지 않는다.
 
+적 공격에 HP가 줄어든 플레이어는 [player_hit_reactions.py](../../ferrial_drive/combat/player_hit_reactions.py)가 장갑 파편·불똥·접점 번짐을 근접·원거리별로 낸다. 파편은 공격이 온 쪽으로 튀고 같은 렌더러를 쓴다. 가드가 전부 흡수한 피격에는 내지 않는다. 값은 `movement_config.json`의 `player_hit_reactions`(`melee`·`ranged`)에서 조정한다.
+
 총탄 사거리는 총구에서 월드 거리 75m이며 `weapons.range_m`으로 조절한다. 실제 발사 방향을 역투영해 투영 좌표상의 이동 한도를 계산하므로 방향·카메라 줌과 무관하게 같은 월드 거리에서 소멸한다. 록온 거리는 별도다. Bullet Trail은 LV1/LV2/LV3에서 108/135/162 투영 px이며 Overdrive도 현재 레벨의 길이를 따른다. `weapons.effects.length_pixels`와 `length_scales_by_energy_level`로 조절하며 실제 누적 이동 거리보다 길어지지 않는다.
 
 SMG 피해는 LV1/LV2/LV3/Overdrive에서 15/20/25/35이며 발사 시 고정한다. Overdrive는 실제 10초, 빈 탄창에서도 탄약 소모 없이 사격한다. Bullet Trail은 현재 에너지색을 사용한다. 금속 명중 불꽃은 10개·폭 3.2px·최대 0.24초이며 주황색 외곽과 흰 중심을 가산 합성한다. 카메라 명중 진폭은 일반 10px·Overdrive 16px이며 발사 반동은 별도 최대 2px다. 관통·국소 폭발은 위 전투 수치를 따른다. 적 도형 배치·인스턴싱 및 설정은 [Combat v1.5 안내](../../samples/combat_test_v1_5/README.md)를 따른다.
