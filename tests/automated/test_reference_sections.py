@@ -122,6 +122,16 @@ class LoftSectionTests(unittest.TestCase):
         self.assertEqual(out[0]['z'], .2)
         self.assertLess(max(abs(p[1]) for p in out[0]['points']), .11)
 
+    def test_track_median_removes_single_jump(self):
+        zs = np.round(np.arange(0, 1.01, .02), 3); ys = np.round(np.arange(-1, 1.01, .02), 3)
+        front = np.tile(np.where(np.abs(ys) <= .5, .4, np.nan), (len(zs), 1))
+        back = np.tile(np.where(np.abs(ys) <= .5, -.4, np.nan), (len(zs), 1))
+        front[25] = np.where(np.abs(ys) <= .5, .7, np.nan)         # z 0.5 한 단면만 튄다
+        out = part_loft_sections({'zs': zs, 'ys': ys, 'front': front, 'back': back},
+                                 {'name': 'B', 'z': [.3, .7], 'dz': .1, 'y': [[0, -1, 1]], 'corners': 4,
+                                  'track_median': 3, 'track_smooth': 1})
+        self.assertAlmostEqual(max(p[0] for p in out[2]['points']), .4, places=3)
+
     def test_track_fit_follows_linear_taper(self):
         zs = np.round(np.arange(0, 1.01, .02), 3); ys = np.round(np.arange(-1, 1.01, .02), 3)
         front = np.array([np.where(np.abs(ys) <= .3 + .2 * z, .4, np.nan) for z in zs])
