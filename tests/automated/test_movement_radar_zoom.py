@@ -105,14 +105,22 @@ class RadarZoomTests(unittest.TestCase):
 
     def test_application_uses_configured_zoom_and_freezes_when_paused(self):
         app = MovementApplication(ROOT / "samples/sword_movement/movement_config.json", demo=True)
+        zoom = app.config["camera_zoom"]
+        scales, steps = zoom["scale_by_state"], int(zoom["transition_seconds"] / .1) + 1
+        self.assertEqual(app.camera.zoom, scales["idle"])
+        self.assertLess(scales["boost"], scales["dash"])
+        self.assertLess(scales["dash"], scales["idle"])
         app.playback = Mock()
         app.controller.update = Mock()
         app.controller.state = "dash"
         app.controller.strong_dash = True
         app.keys = {"d", "left_shift"}
-        for _ in range(3):
+        app.update(.1)
+        self.assertGreater(app.camera.zoom, scales["dash"])
+        self.assertLess(app.camera.zoom, scales["idle"])
+        for _ in range(steps):
             app.update(.1)
-        self.assertEqual(app.camera.zoom, .9)
+        self.assertEqual(app.camera.zoom, scales["dash"])
         app.controller.state = "boost"
         app.update(.1)
         before = app.camera.zoom
@@ -120,14 +128,23 @@ class RadarZoomTests(unittest.TestCase):
         app.update(.5)
         self.assertEqual(app.camera.zoom, before)
         app.paused = False
-        for _ in range(3):
+        for _ in range(steps):
             app.update(.1)
-        self.assertEqual(app.camera.zoom, .85)
+        self.assertEqual(app.camera.zoom, scales["boost"])
         app.controller.state = "idle"
-        for _ in range(3):
+        for _ in range(steps):
             app.update(.1)
-        self.assertEqual(app.camera.zoom, 1)
+        self.assertEqual(app.camera.zoom, scales["idle"])
 
+    def test_reset_starts_at_given_zoom_without_transition(self):
+        camera = LookAheadCamera(1920, 1080, zoom_transition_seconds=.45)
+        camera.reset((0, 0), .85)
+        self.assertEqual(camera.zoom, .85)
+        camera.update((0, 0), None, .1, target_zoom=.85)
+        self.assertEqual(camera.zoom, .85)
+        for zoom in (0, -1, float("nan")):
+            with self.assertRaises(ValueError):
+                camera.reset((0, 0), zoom)
 
 
 class OffscreenRadarTests(unittest.TestCase):

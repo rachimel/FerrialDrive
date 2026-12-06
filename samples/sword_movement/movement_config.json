@@ -157,12 +157,12 @@
     }
   },
   "camera_zoom": {
-    "transition_seconds": 0.2,
+    "transition_seconds": 0.45,
     "scale_by_state": {
-      "idle": 1.0,
-      "run": 1.0,
-      "dash": 0.9,
-      "boost": 0.85
+      "idle": 0.85,
+      "run": 0.85,
+      "dash": 0.72,
+      "boost": 0.65
     }
   },
   "camera_impact": {
@@ -194,6 +194,19 @@
   "camera_dash_kick": {
     "amplitude_pixels": 38,
     "duration_seconds": 0.18
+  },
+  "speed_lines": {
+    "spawn_per_second": {"run": 0, "dash": 30, "boost": 140},
+    "opacity": {"run": 0, "dash": 0.25, "boost": 0.55},
+    "length_pixels": [140, 380],
+    "reference_speed_mps": 100,
+    "length_speed_exponent": 0.7,
+    "width_pixels": [3, 7],
+    "flow_pixels_per_second": 2600,
+    "lifetime_seconds": 0.26,
+    "clear_radius": 0.42,
+    "color": "#E6F7FF",
+    "max_lines": 160
   },
   "boost_feedback": {
     "kick_pixels": 56,

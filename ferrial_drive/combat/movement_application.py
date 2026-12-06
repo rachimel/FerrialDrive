@@ -57,6 +57,7 @@ from ferrial_drive.rendering.combat_action_effects import CombatActionEffects
 from ferrial_drive.rendering.pico_gun_effects import PicoGunEffects
 from ferrial_drive.rendering.rim_light import standby_rim
 from ferrial_drive.rendering.movement_vignette import MovementVignette
+from ferrial_drive.rendering.speed_lines import SpeedLines
 from ferrial_drive.diagnostics import TimingRecorder
 from ferrial_drive.json_io import read_json
 from ferrial_drive.rendering.motion_vectors import target_phase
@@ -259,13 +260,14 @@ class MovementApplication:
         self.camera = LookAheadCamera(*self.window_size, max_offset_units=100,
                                       response_seconds=0.15,
                                       zoom_transition_seconds=self.config.get("camera_zoom", {}).get("transition_seconds", 0.2))
-        self.camera.reset(self.projection.project(self.controller.position_m))
+        self.camera.reset(self.projection.project(self.controller.position_m), self.state_zoom("idle"))
         self.camera_impact = CameraImpact(**self.config.get("camera_impact", {}))
         self.combat_clock = CombatClock()
         self.counter_feedback = CounterFeedback(CounterFeedbackSettings.from_config(self.config.get("counter_feedback")))
         self.dash_camera_kick = CameraImpact(**{"enabled": self.camera_impact.enabled, "amplitude_pixels": 0,
                                               **self.config.get("camera_dash_kick", {})})
         self.movement_vignette = MovementVignette(self.config.get("movement_vignette"))
+        self.speed_lines = SpeedLines(self.config.get("speed_lines"))
         self.timings = TimingRecorder(enabled=profile is not None)
         self.profile_path = Path(profile) if profile else None
         self.demo, self.running, self.paused, self.grid = demo, True, False, True
@@ -710,7 +712,7 @@ class MovementApplication:
         self.playback.reset()
         if self.combat:
             self.combat.combo.reset()
-        self.camera.reset(self.projection.project(self.controller.position_m))
+        self.camera.reset(self.projection.project(self.controller.position_m), self.state_zoom("idle"))
         self.camera_impact.reset()
         self.combat_clock.reset()
         self.counter_feedback.reset()
@@ -719,6 +721,7 @@ class MovementApplication:
         self.pose_events = []
         self.dash_camera_kick.reset()
         self.movement_vignette.reset()
+        self.speed_lines.reset()
         self.keys.clear()
         self.release_attack()
         if self.ground_effects:
@@ -837,6 +840,11 @@ class MovementApplication:
         self.camera_impact.trigger(strike_id, direction, overdrive=overdrive, amplitude_pixels=base * shake_scale)
         self.sync_camera_feedback()
         return target, direction
+
+    def speed_line_direction(self, movement):
+        """속도선의 화면 진행 방향. 부스트 중이면 고정된 부스트 방향, 아니면 현재 이동 입력을 쓴다."""
+        world = self.controller.boost_direction if self.controller.boost_remaining_seconds > 0 else movement
+        return self.projection.project(world) if any(world) else (0.0, 0.0)
 
     def start_boost_feedback(self):
         """부스트 추진이 시작되는 프레임에 진행 반대로 카메라를 밀고 짧게 확대한다. 설정이 없으면 하지 않는다."""
@@ -2270,6 +2278,9 @@ class MovementApplication:
         movement_state = self.controller.presentation_state
         self.movement_vignette.update(dt, movement_state)
         zoom = self.state_zoom(movement_state)
+        self.speed_lines.update(dt, movement_state, self.speed_line_direction(movement), self.window_size,
+                                self.camera.world_to_screen(self.projection.project(self.controller.position_m)),
+                                self.controller.speed_mps)
         focus = None if casting else self.locked_target_position()
         cast = self.ultimate.cast if self.casting_ultimate else None
         player_world = self.projection.project(self.controller.position_m)
@@ -3095,6 +3106,7 @@ class MovementApplication:
                 and (self.hud is None or self.hud.scene == "combat")):
             self.movement_vignette.draw(self.renderer)
         self.draw_finisher_impact()
+            self.speed_lines.draw(self.renderer)
         self.draw_assault_letterbox()
         if self.hud:
             if self.shockwave_renderer and self.hud.collecting_orbs and self.hud.scene == "combat":

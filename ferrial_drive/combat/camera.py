@@ -18,11 +18,13 @@ class LookAheadCamera:
         self.zoom_transition_seconds = zoom_transition_seconds
         self.reset((0, 0))
 
-    def reset(self, player_world):
+    def reset(self, player_world, zoom=1):
         self.position = tuple(player_world)
         self.velocity_pixels_per_second = (0, 0)
         self.feedback_offset_pixels = (0, 0)
-        self.zoom_animation = ScalarAnimation(1, 1, 0)
+        if not isfinite(zoom) or zoom <= 0:
+            raise ValueError("카메라 시작 확대는 양의 유한한 값이다.")
+        self.zoom_animation = ScalarAnimation(zoom, zoom, 0)
         # 타격 순간의 짧은 확대(카메라 펀치). 확대 애니메이션 값에 곱하며 1이면 영향이 없다.
         self.punch_zoom = 1.0
 
