@@ -6,7 +6,7 @@ import numpy as np
 
 from Tools.blender_pipeline.measure_depth import parse_exclude
 from Tools.blender_pipeline.model_panels import body_rings, fit_plane, polar_resample, resample_contour
-from Tools.blender_pipeline.reference_sections import (inset_polygon, interp_window, part_sections,
+from Tools.blender_pipeline.reference_sections import (inset_polygon, interp_window, part_block_points, part_sections, simplify_closed,
                                                        slice_contour, smooth_sections)
 
 
@@ -73,6 +73,22 @@ class SliceContourTests(unittest.TestCase):
         self.assertAlmostEqual(max(xs), .35, places=3)
         with self.assertRaises(ValueError):
             part_sections(data, {'name': 'Empty', 'z': [.2, .2], 'y': [[0, .8, 1]]})
+
+
+class BlockPointsTests(unittest.TestCase):
+    def test_simplify_keeps_square_corners(self):
+        sq = [(x / 10, 0) for x in range(10)] + [(1, y / 10) for y in range(10)] +              [(1 - x / 10, 1) for x in range(10)] + [(0, 1 - y / 10) for y in range(10)]
+        out = simplify_closed(sq, .01)
+        self.assertEqual(sorted((round(x, 6), round(y, 6)) for x, y in out), [(0, 0), (0, 1), (1, 0), (1, 1)])
+
+    def test_block_points_from_box_depth(self):
+        zs = np.round(np.arange(0, 1.01, .02), 3); ys = np.round(np.arange(-1, 1.01, .02), 3)
+        front = np.tile(np.where(np.abs(ys) <= .5, .4, np.nan), (len(zs), 1))
+        back = np.tile(np.where(np.abs(ys) <= .5, -.4, np.nan), (len(zs), 1))
+        pts = part_block_points({'zs': zs, 'ys': ys, 'front': front, 'back': back},
+                                {'name': 'Box', 'z': [.2, .4], 'dz': .2, 'y': [[0, -1, 1]]})
+        self.assertEqual(len(pts), 8)                       # 높이 2개 × 사각 꼭짓점 4개
+        self.assertEqual({p[2] for p in pts}, {.2, .4})
 
 
 class PolarResampleTests(unittest.TestCase):
