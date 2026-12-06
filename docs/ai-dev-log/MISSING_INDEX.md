@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [ADV 배경의 형상 원형을 3D 에셋 배치로 결정](2026-12-06-adv-background-form-source.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261206-adv-background-form-source:scope]], A1을 고른 이유 [[FDLOG_MISSING_REASON:FDLOG-20261206-adv-background-form-source:A1]]. 검색 단서: “배경도 솔직히 비슷한 문제”, “1번으로 확정”.
 - [data/ 폴더 정리와 대사 스크립트 위치](2026-12-06-data-folder-cleanup.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261206-data-folder-cleanup:scope]]. 검색 단서: “데이터 파일 너무 난잡함”.
 - [소형 적 3D 메시 타당성 비교](2026-12-05-small-enemy-3d-feasibility.md)의 사용자 원 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-small-enemy-3d:U1]], U1의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261205-small-enemy-3d:U1]], U2 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-small-enemy-3d:U2]]. 검색 단서: “프리렌더보단 3D가 유리할 수도”, “애니메이션이 빠졌잖아”.
 - [튜토리얼 조작 데모 팝업](2026-12-05-tutorial-demo.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261205-tutorial-demo:scope]], U2~U5의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261205-tutorial-demo:U2-U5]]. 검색 단서: “데모 영상”, “키설정에 따라서”.
@@ -1717,3 +1718,7 @@
 ## FDLOG-20261206-data-folder-cleanup
 
 - [data/ 폴더 정리와 대사 스크립트 위치](2026-12-06-data-folder-cleanup.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261206-data-folder-cleanup:scope]]. 검색 단서: “데이터 파일 너무 난잡함”.
+
+## FDLOG-20261206-adv-background-form-source
+
+- [ADV 배경의 형상 원형을 3D 에셋 배치로 결정](2026-12-06-adv-background-form-source.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261206-adv-background-form-source:scope]]. 개별 발언 시각. REASON(A1) [[FDLOG_MISSING_REASON:FDLOG-20261206-adv-background-form-source:A1]]. 1번을 고른 이유. 검색 단서: “배경도 솔직히 비슷한 문제”, “1번으로 확정”.
