@@ -17,20 +17,21 @@ from .target_entries import TargetEntries
 
 
 class MovementHud(HudPreview):
+    manual_lock_id = None
     target_columns = None  # 교전 표적의 좌표 원본. 인스턴스마다 만들며, 없는 HUD는 항목이 좌표를 갖는다.
 
     def __init__(self, config_path, preset_path, *, camera_motion_blur=None, settings_store=None, theme_file=None, overdrive_settings=None, energy_settings=None, targeting=None, player=None, initial_scene="combat", continuation=None):
         if (targeting or {}).get("acquisition", "visible") != "visible":
             raise ValueError("훈련장 록온 획득은 화면 가시성을 사용한다.")
         self.distance_switch = {"enabled": False, "far_ratio": .7, "near_ratio": .55,
-            "closer_ratio": .75, "switch_delay_seconds": .25, "manual_hold_seconds": 1,
+            "closer_ratio": .75, "switch_delay_seconds": .25,
             **(targeting or {}).get("screen_distance_switch", {})}
         settings = self.distance_switch
         if (type(settings["enabled"]) is not bool
                 or any(not isfinite(settings[key]) for key in settings if key != "enabled")
                 or not 0 < settings["near_ratio"] < settings["far_ratio"]
                 or not 0 < settings["closer_ratio"] < 1
-                or min(settings["switch_delay_seconds"], settings["manual_hold_seconds"]) < 0):
+                or settings["switch_delay_seconds"] < 0):
             raise ValueError("화면 거리 교체 비율·대기 시간이 유효하지 않다.")
         self.player = player
         super().__init__(config_path, initial_scene=initial_scene, preset_path=preset_path, theme_file=theme_file,
@@ -78,7 +79,6 @@ class MovementHud(HudPreview):
         super().reset()
         self.visibility_released_ids = set()
         self.distance_switch_active = False
-        self.manual_lock_remaining_seconds = 0
         self.player_world_bounds = None
         if getattr(self, "world_camera", None) is not None:
             self.camera = self.world_camera
@@ -88,6 +88,7 @@ class MovementHud(HudPreview):
         self._visible_geometry = None
         self.auto_target.reset()
         self.apply_target(None)
+        self.set_manual_lock(None)
         self.defeated_targets.tracks.clear()
         self.lock_motion.reset(None, None)
         self.break_tracks = {}
@@ -304,6 +305,15 @@ class MovementHud(HudPreview):
     def visible_candidate_ids(self):
         return self._world_contacts(False)[0]
 
+    def current_view_ids(self):
+        """지금 카메라 화면에 본체가 걸친 활성 표적. 플레이어 중심 화면 조건은 적용하지 않는다."""
+        columns = self._synced_target_columns()
+        if columns is not None:
+            cx, cy = self.camera.position
+            return columns.visible_ids(cx, cy, cx, cy, *self.camera.screen_center, self.camera.zoom)
+        return {key for key, entry in self.enemies.items()
+                if self.target_is_active(entry) and self.bounds_intersect_view(self.target_bounds(key))}
+
     def retire_targets(self, keys):
         """사망 처리가 끝난 표적을 순회 대상에서 뺀다. 처치 연출의 ID 조회는 유지한다."""
         if keys and isinstance(self.enemies, TargetEntries):
@@ -399,12 +409,26 @@ class MovementHud(HudPreview):
     def screen_distance_ratio(self, target_id):
         return self._screen_distances()(target_id)
 
+    def set_manual_lock(self, target_id):
+        """Q로 고정한 표적. None이면 자동 록온이다."""
+        self.manual_lock_id = self.lock_motion.pinned_id = target_id
+
+    def apply_target(self, target_id):
+        # 사망·화면 이탈 등으로 선택이 바뀌면 고정도 함께 풀린다.
+        if target_id != self.manual_lock_id:
+            self.set_manual_lock(None)
+        super().apply_target(target_id)
+
     def select_mouse_target(self):
-        """Q 입력의 즉시 선택. 후보가 없으면 기존 표적을 유지한다."""
+        """Q 입력의 즉시 선택과 고정. 고정한 표적을 다시 고르면 자동 록온으로 돌아간다.
+
+        후보가 없으면 기존 표적과 고정 상태를 유지한다.
+        """
         self.update_world_view(0)
         if self.mouse is None or not self.targets_enabled or not self.player_intersects_view():
             return None
-        candidates = self.visible_candidate_ids() - self.visibility_released_ids
+        # 직접 입력은 보이는 적 전부를 고른다. 플레이어 중심 화면 제한은 자동 획득에만 남긴다.
+        candidates = self.current_view_ids() - self.visibility_released_ids
         if not candidates:
             return None
         mouse = self.camera.screen_to_world(self.mouse, include_feedback=False)
@@ -414,20 +438,17 @@ class MovementHud(HudPreview):
         self.apply_target(target_id)
         self.set_target_size(self.target_scale)
         self.distance_switch_active = False
-        self.manual_lock_remaining_seconds = self.distance_switch["manual_hold_seconds"]
+        self.set_manual_lock(None if target_id == self.manual_lock_id else target_id)
         return target_id
 
-    def distance_switch_preference(self, visible, delta_seconds):
+    def distance_switch_preference(self, visible):
         """현재 표적·후보 집합·대기 시간만 고른다. 실제 선택은 공통 선택기가 수행한다."""
         selected = self.selected_target_id
-        self.manual_lock_remaining_seconds = max(0, self.manual_lock_remaining_seconds - delta_seconds)
-        if self.manual_lock_remaining_seconds < 1e-9:
-            self.manual_lock_remaining_seconds = 0
         if selected is None or selected not in self.enemies or not self.target_is_active(self.enemies[selected]):
             self.distance_switch_active = False
-            self.manual_lock_remaining_seconds = 0
+            self.set_manual_lock(None)
             return None, visible, None
-        if self.manual_lock_remaining_seconds > 0:
+        if selected == self.manual_lock_id:
             return selected, visible, None
         settings = self.distance_switch
         if not settings["enabled"]:
@@ -478,7 +499,7 @@ class MovementHud(HudPreview):
                     self.player_world)}
             excluded = self.visibility_released_ids
         visible.difference_update(excluded)
-        preferred, visible, delay = self.distance_switch_preference(visible, delta_seconds)
+        preferred, visible, delay = self.distance_switch_preference(visible)
         super().update_world_view(delta_seconds, update_camera=False, active_visible_ids=visible,
                                   excluded_target_ids=excluded, preferred_id=preferred, switch_delay_seconds=delay,
                                   update_markers=update_markers, radar_contacts=contacts)
@@ -516,7 +537,7 @@ class MovementHud(HudPreview):
             names = {"idle": "대기", "run": "약출력 대시", "dash": "강출력 대시", "boost": "부스트"}
             name = "공격" if attack is not None else names[controller.presentation_state]
             self.state = replace(self.state, dialogue=DialogueInfo("이동·UI 훈련장", (
-                "**WASD** 약출력 · **Shift** 강출력 · **Space** 부스트 · **좌클릭** 공격 · **Q** 록온",
+                "**WASD** 약출력 · **Shift** 강출력 · **Space** 부스트 · **좌클릭** 공격 · **Q** 고정",
                 "**F1** 표적 피해 · **F2** 피격 · **F3/F4** 에너지 · **R** Overdrive · **F6** 강제 발동 · **F7** 크기 · **F8** 흡수",
                 f"{name} · {controller.speed_mps:.1f}m/s · 명중 {training_hits} · **E/F** 무장/로드아웃 · **T/V/B** UI · **F5** 초기화"),
                 dynamic_prefix_line=2))

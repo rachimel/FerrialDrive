@@ -70,6 +70,7 @@ class LockOnVisual:
     label_progress: float = 1
     border_position: float = 3.5
     offset_pixels: tuple[float, float] = (0, 0)
+    pinned: bool = False
 
 
 @dataclass
@@ -107,6 +108,7 @@ class LockOnMotion:
         self.hit_damping = hit_damping
         self.tracks = []
         self.selected_id = None
+        self.pinned_id = None
 
     def reset(self, target_id, body):
         self.tracks.clear()
@@ -174,5 +176,6 @@ class LockOnMotion:
             patrol_age = max(0, track.age - self.enter_seconds - self.label_seconds)
             result.append(LockOnVisual(track.target_id, track.body, angle, scale, opacity,
                                        label, accent_position(patrol_age, self.move_seconds, self.hold_seconds,
-                                                              self.minimum_speed_ratio), offset))
+                                                              self.minimum_speed_ratio), offset,
+                                      not track.leaving and track.target_id == self.pinned_id))
         return tuple(result)

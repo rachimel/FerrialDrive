@@ -167,8 +167,7 @@ class TargetColumnTests(unittest.TestCase):
                                 hud.target_columns = backend
                                 hud.selected_target_id = selected
                                 hud.distance_switch_active = active
-                                hud.manual_lock_remaining_seconds = 0
-                                preferred, found, delay = hud.distance_switch_preference(set(visible), 0)
+                                preferred, found, delay = hud.distance_switch_preference(set(visible))
                                 results.append((preferred, set(found), delay, hud.distance_switch_active))
                                 hud.target_columns = columns
                         hud.target_columns = columns

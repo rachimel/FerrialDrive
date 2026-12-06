@@ -751,10 +751,12 @@ class UiV2View(UiView):
         length = self.style.get('accent_profile', {}).get('length_sides', hm.LOCK_ACCENT_LENGTH_SIDES)
         for position in (visual.border_position, visual.border_position + 2):
             self.accent_stroke(outline_segment(points, position - length / 2, length), label_color, alpha)
-        if visual.label_progress <= 0:
+        # 고정 록온은 표지를 계속 띄워 자동 록온과 구분한다.
+        held = broken or visual.pinned
+        if visual.label_progress <= 0 or not held and visual.label_progress >= 1:
             return
         angle = atan2(points[0][1] - points[3][1], points[0][0] - points[3][0])
-        label = "BREAK" if broken else "LOCK ON"
+        label = "BREAK" if broken else "FIXED" if visual.pinned else "LOCK ON"
         label_width, label_height = r.text_size(label, "target_heading")
         ux, uy = cos(angle), sin(angle)
         nx, ny = -uy, ux

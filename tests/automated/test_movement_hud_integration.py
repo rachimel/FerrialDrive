@@ -133,6 +133,83 @@ class MovementHudIntegrationTests(unittest.TestCase):
                     self.hud.update_world_view(0)
                     self.assertEqual(self.hud.selected_target_id, expected)
 
+    def test_manual_lock_uses_current_view_while_auto_acquisition_stays_player_centered(self):
+        px, py = self.hud.player_world
+        half_width, _ = self.app.camera.screen_center
+        self.app.camera.zoom_animation = ScalarAnimation(1, 1, 0)
+        # 카메라를 오른쪽으로 치우쳐, 화면에는 보이지만 플레이어 중심 화면 밖인 적을 만든다.
+        self.app.camera.position = (px + 300, py)
+        near = SwordTarget("A", Vec2(px + 100, py), 26, position_m=(0, 0))
+        edge = SwordTarget("B", Vec2(px + half_width + 200, py), 26, position_m=(0, 0))
+        self.app.sword_targets = [near, edge]
+        self.app.bind_hud_world()
+        self.hud.apply_target(None)
+        self.hud.auto_target.reset()
+        self.hud.mouse = self.app.camera.world_to_screen((edge.center.x, edge.center.y))
+        self.hud.update_world_view(0)
+        self.assertEqual(self.hud.selected_target_id, "A")
+        self.assertNotIn("B", self.hud.visible_candidate_ids())
+        self.assertEqual(self.hud.select_mouse_target(), "B")
+        self.hud.update_world_view(0)
+        self.assertEqual(self.hud.selected_target_id, "B")
+        # 화면 이탈로 해제한 적은 Q로도 바로 되잡지 않는다.
+        self.hud.apply_target(None)
+        self.hud.auto_target.reset()
+        self.hud.visibility_released_ids = {"B"}
+        self.assertEqual(self.hud.select_mouse_target(), "A")
+
+    def test_manual_lock_stays_pinned_until_repeated_input_or_target_loss(self):
+        px, py = self.hud.player_world
+        half_width, _ = self.app.camera.screen_center
+        self.app.camera.zoom_animation = ScalarAnimation(1, 1, 0)
+        self.app.camera.position = (px, py)
+        self.hud.distance_switch.update(enabled=True)
+        near = SwordTarget("A", Vec2(px + 60, py), 26, position_m=(0, 0))
+        far = SwordTarget("B", Vec2(px + half_width * .9, py), 26, position_m=(0, 0))
+        self.app.sword_targets = [near, far]
+        self.app.bind_hud_world()
+        self.hud.apply_target(None)
+        self.hud.auto_target.reset()
+        on_near, on_far = (self.app.camera.world_to_screen((t.center.x, t.center.y)) for t in (near, far))
+        self.hud.mouse = on_far
+        self.assertEqual(self.hud.select_mouse_target(), "B")
+        self.assertEqual(self.hud.manual_lock_id, "B")
+        # 거리 교체와 마우스 교체 조건이 오래 이어져도 고정 표적을 유지한다.
+        self.hud.mouse = on_near
+        for _ in range(100):
+            self.hud.update_world_view(.1)
+        self.assertEqual(self.hud.selected_target_id, "B")
+        self.assertEqual([v.target_id for v in self.hud.lock_motion.visuals if v.pinned], ["B"])
+        # 고정 표적을 다시 고르면 선택은 둔 채 자동 록온으로 돌아간다.
+        self.hud.mouse = on_far
+        self.assertEqual(self.hud.select_mouse_target(), "B")
+        self.assertIsNone(self.hud.manual_lock_id)
+        self.assertFalse(any(v.pinned for v in self.hud.lock_motion.visuals))
+        self.hud.mouse = on_near
+        for _ in range(20):
+            self.hud.update_world_view(.1)
+        self.assertEqual(self.hud.selected_target_id, "A")
+        # 고정 표적이 사망하면 고정이 풀리고 자동 선택이 이어받는다.
+        self.hud.mouse = on_far
+        self.hud.select_mouse_target()
+        entry = self.hud.enemies["B"]
+        entry["health"] = replace(entry["health"], current=0)
+        self.hud.target_activity_changed("B")
+        self.hud.update_world_view(0)
+        self.assertEqual(self.hud.selected_target_id, "A")
+        self.assertIsNone(self.hud.manual_lock_id)
+        # 플레이어가 화면을 벗어나 해제되거나 초기화해도 고정은 남지 않는다.
+        self.hud.mouse = on_near
+        self.hud.select_mouse_target()
+        self.assertEqual(self.hud.manual_lock_id, "A")
+        self.app.camera.position = (px + half_width * 10, py)
+        self.hud.update_world_view(0)
+        self.assertIsNone(self.hud.selected_target_id)
+        self.assertIsNone(self.hud.manual_lock_id)
+        self.hud.set_manual_lock("A")
+        self.hud.reset_training()
+        self.assertIsNone(self.hud.manual_lock_id)
+
     def test_encounter_visibility_reuses_geometry_and_rechecks_health(self):
         self.place_range_target((0, 0))
         hud = self.hud
@@ -274,7 +351,7 @@ class MovementHudIntegrationTests(unittest.TestCase):
         self.hud.update_world_view(2)
         self.assertEqual(self.hud.selected_target_id, "A")
 
-    def test_q_selects_mouse_nearest_immediately_and_protects_it_from_auto_switch(self):
+    def test_q_key_pins_mouse_nearest_and_second_press_releases(self):
         import pico2d.pico2d as pico
         self.prepare_screen_switch()
         self.hud.auto_target.reset("B")
@@ -284,17 +361,21 @@ class MovementHudIntegrationTests(unittest.TestCase):
         self.app.handle_event(key)
         self.assertTrue(self.app.running)
         self.assertEqual(self.hud.selected_target_id, "A")
-        self.hud.update_world_view(.99)
-        self.assertEqual(self.hud.selected_target_id, "A")
-        self.hud.update_world_view(.01)
-        self.hud.update_world_view(.25)
-        self.assertEqual(self.hud.selected_target_id, "B")
+        for _ in range(50):
+            self.hud.update_world_view(.1)
+        self.assertEqual((self.hud.selected_target_id, self.hud.manual_lock_id), ("A", "A"))
         key.repeat = True
         self.app.handle_event(key)
-        self.assertEqual(self.hud.selected_target_id, "B")
+        self.assertEqual(self.hud.manual_lock_id, "A")
         key.repeat = False
         self.app.paused = True
         self.app.handle_event(key)
+        self.assertEqual(self.hud.manual_lock_id, "A")
+        self.app.paused = False
+        self.app.handle_event(key)
+        self.assertIsNone(self.hud.manual_lock_id)
+        self.hud.update_world_view(0)
+        self.hud.update_world_view(.25)
         self.assertEqual(self.hud.selected_target_id, "B")
         key.key = pico.SDLK_F10
         self.app.handle_event(key)

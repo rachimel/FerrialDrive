@@ -153,8 +153,7 @@
       "far_ratio": 0.7,
       "near_ratio": 0.55,
       "closer_ratio": 0.75,
-      "switch_delay_seconds": 0.25,
-      "manual_hold_seconds": 1.0
+      "switch_delay_seconds": 0.25
     }
   },
   "camera_zoom": {
