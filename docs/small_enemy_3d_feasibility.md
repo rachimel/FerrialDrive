@@ -1,6 +1,6 @@
 # 소형 적 3D 메시 타당성 비교
 
-소형 적(블록아웃 r28, 공통 하체 + 역할별 상체)을 현행 2D 프리렌더 아틀라스 대신 3D 인스턴스 메시로 그리는 방식의 비교 자료다. **결정 문서가 아니다.** 후보는 기본 실행 경로에 연결하지 않았다. 판단은 사용자가 한다.
+소형 적(블록아웃 r28, 공통 하체 + 역할별 상체)을 현행 2D 프리렌더 아틀라스 대신 3D 인스턴스 메시로 그리는 방식의 비교 자료다. 2026-12-06 사용자가 3D로 정하고(12-15 시연 데모 마감) 훈련·Combat Test 본편에 연결했다. 현행 구조는 [렌더링 문서](rendering.md#소형-적-3d-메시)를 따른다. 아래 측정은 연결 전 후보 기준이다.
 
 - 후보 코드: [`ferrial_drive/rendering/small_enemy_mesh.py`](../ferrial_drive/rendering/small_enemy_mesh.py)
 - 독립 측정: [`tests/small_enemy_3d_bench.py`](../tests/small_enemy_3d_bench.py)

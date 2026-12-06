@@ -216,3 +216,14 @@ Combat Test의 `crowd_compute` 설정은 직접 OpenGL의 군집 아틀라스에
 새 동작은 Unreal의 같은 Skeleton으로 제작한 뒤 `runtime_mesh_export`로 출력하고 메시와 상대 참조 파일을 런타임 패키지에 둔다. 카탈로그의 `motions`와 교전 상태의 연결을 갱신한다. 공격 동작 교체 시 `attack_cuts_seconds`를 새 동작의 준비·공격·회수 경계에 맞춘다. 로컬 메시 패키지를 불러올 수 없는 환경에는 스프라이트 호환 경로가 있다.
 
 플레이어는 같은 깊이의 관절을 묶어 부모 월드 행렬과 곱한다. 본체·무장·잔상은 각자 요청한 클립 시각과 방향을 사용한다. 지면 입자 표현은 설정의 발생량·수명·상한을 적용하고 동일한 인스턴스 순서로 제출한다.
+
+### 소형 적 3D 메시
+
+훈련(`game/training_encounter.json`)과 Combat Test(`samples/combat_test_v1_5/encounter.json`)의 `rendering.small_runtime_mesh`가 있으면 소형(`kind: small`) 적을 신 디자인 r28의 3D 인스턴스 메시로 그린다. 직접 OpenGL이 아니거나 로컬 데이터(`data/runtime/enemy_mesh/small_r28/blockout.json`)가 없으면 기존 소형 아틀라스를 쓴다.
+
+- 설정: `blockout`(블록아웃 매니페스트), `pose_table`(Unreal 클립을 구운 npz, 없으면 절차 초안), `display_scale`(모델 m → 화면 배율, 현재 0.78 = 현행 아틀라스의 약 1.6배), `detail`(1 중간 폴리 수), `stride_m`(걷기 한 주기 이동 거리), 선택 `attack_clips`(공격 단계 → 클립 구간 비율)·`material_pbr`·`transition_seconds`.
+- 형상: 강체 파츠 14본(몸체·다리 4×회전대/넓적다리/정강이·상체). 공유 하체 1회 + 역할별 상체 4회 인스턴스 제출. 역할은 프로필 `role`, 없으면 원거리 공격 유무로 ranged/assault 상체.
+- 동작: 포즈 표(프레임×본 mat4)를 SSBO로 두고 컴퓨트가 기체×본 행렬(이전·현재 클립 4샘플 80ms 전환·yaw·배율·피격 기울기)을 프레임당 한 번 만든다. 재생 규칙은 소형 아틀라스와 같은 상태 판정(`combat/small_mesh_view.py`).
+- 그리기: 렌더러의 논리·픽셀 뷰포트로 투영하고, 현재 타깃이 텍스처면 후보 깊이 버퍼를 붙여 직접 그린다(월드 SMAA 전). 기본 화면이면 레이어에 그려 합성한다. 뒷면 컬링, 정점 공유. 조명은 플레이어 `lighting.json`의 key 광원·환경·노출 PBR이고, 지면 그림자는 같은 광원 방향으로 사영한 대리 형상의 반해상도 마스크(깊이 조기 기각)다.
+- 교전 연결: 교전 뷰와 군집 배열 경로에서 small을 메시 행으로 빼고 종류 층 순서(근거리 → 원거리 → 인간형)에서 그림자·본체를 한 번씩 그린다. 피격 점멸은 행에 넣는다. 총구·공격 효과·라벨은 행마다 처리하고, 록온 상자는 몸통 중심 기준 화면 범위, 근접 예고는 실제 머리 높이를 쓴다.
+- 판정: 표시 크기에 맞춰 소형의 `radius_m` 2.4·`hit_radius_pixels` 38을 `combat_balance.csv`에서 관리한다. 비교·성능 근거는 [소형 적 3D 비교](small_enemy_3d_feasibility.md).
