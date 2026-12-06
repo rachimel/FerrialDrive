@@ -1,6 +1,6 @@
 {
   "rendering": {
-    "small_runtime_mesh": {"blockout": "../../data/runtime/enemy_mesh/small_r28/blockout.json", "pose_table": "../../data/runtime/enemy_mesh/small_r28/pose_table.npz", "display_scale": 0.5, "detail": 1, "stride_m": 18},
+    "small_runtime_mesh": {"blockout": "../../data/runtime/enemy_mesh/small_r28/blockout.json", "pose_table": "../../data/runtime/enemy_mesh/small_r28/pose_table.npz", "display_scale": 0.78, "detail": 1, "stride_m": 18},
     "backend": "auto",
     "enemy_type_layers": true,
     "crowd_compute": true,
@@ -34,7 +34,7 @@
   "profiles": {
     "small": {
       "name": "소형", "kind": "small", "health": 180,
-      "radius_m": 1.5, "height_pixels": 24, "hit_radius_pixels": 24,
+      "radius_m": 2.4, "height_pixels": 24, "hit_radius_pixels": 38,
       "speed_mps": 38, "melee_reach_m": 7, "melee_damage": 35,
       "preferred_range_m": 25, "fire_range_m": 80, "shot_damage": 10,
       "projectile_speed_mps": 70, "projectile_range_m": 160,

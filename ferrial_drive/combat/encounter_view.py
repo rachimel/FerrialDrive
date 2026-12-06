@@ -637,7 +637,7 @@ class EncounterView:
         if profile.kind == "humanoid" and self.humanoid_mesh is not None:
             return self.humanoid_mesh.bounds[1] * MELEE_CUE_HEAD_RATIO
         if profile.kind == "small" and self.small_mesh is not None:
-            return self.small_mesh.bounds[1] * MELEE_CUE_HEAD_RATIO
+            return self.small_mesh.head_pixels
         sprite = self.sprites.get(profile.kind)
         bounds = sprite.reference_body_bounds() if sprite is not None else None
         return bounds[1] * MELEE_CUE_HEAD_RATIO if bounds is not None else -profile.height_pixels

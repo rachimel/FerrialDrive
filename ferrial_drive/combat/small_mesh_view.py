@@ -61,6 +61,7 @@ class SmallMeshView:
                 if name not in self.batch.clip_index:
                     raise ValueError(f"소형 메시 포즈 표에 클립이 없다: {name}")
             self.bounds = self._screen_bounds(geometry)
+            self.head_pixels = self._head_pixels(geometry)
         except BaseException:
             self.batch.close()
             raise
@@ -91,8 +92,22 @@ class SmallMeshView:
         xs, ups = np.concatenate(xs), np.concatenate(ups)
         scale = PIXELS_PER_METER * self.display_scale
         left, right = xs.min() * scale, xs.max() * scale
-        top, bottom = -ups.max() * scale, -ups.min() * scale
-        return float(left), float(top), float(right - left), float(bottom - top)
+        # 세로 중심은 몸통(몸체·상체 본) 높이에 둔다. 표적 표시가 범위 중심(top + height/2)을 쓴다.
+        # 긴 차체가 돌 때의 위아래 끝까지 덮도록 중심에서 대칭으로 넓힌다.
+        torso = np.isin(geometry.attributes[:, 0], (0, geometry.attributes[:, 0].max()))
+        z = geometry.positions[torso, 2]
+        center = (z.min() + z.max()) / 2 * cos(e)
+        half = max(ups.max() - center, center - ups.min())
+        top = -(center + half) * scale
+        return float(left), float(top), float(right - left), float(2 * half * scale)
+
+    def _head_pixels(self, geometry):
+        """발밑에서 머리(하체+돌격 상체의 최고점)까지의 화면 높이(위쪽이 음수, 줌 1). 근접 예고 신호 위치."""
+        top = 0.
+        for group in ("lower", "assault"):
+            start, count = geometry.ranges[group]
+            top = max(top, float(geometry.positions[start:start + count, 2].max()))
+        return -top * cos(radians(CAMERA_ELEVATION_DEGREES)) * PIXELS_PER_METER * self.display_scale
 
     def begin_frame(self, elapsed_seconds, hit_reactions=None):
         self.elapsed_seconds = elapsed_seconds

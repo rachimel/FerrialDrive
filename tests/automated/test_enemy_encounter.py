@@ -308,10 +308,11 @@ class EnemyRulesTests(unittest.TestCase):
         self.assertEqual(encounter.enemies["test"].knockback_remaining_seconds, 0)
 
     def test_knockback_stops_at_arena_boundary(self):
-        encounter = world(position=(998, 500))
+        radius = json.loads(ENCOUNTER.read_text(encoding="utf-8"))["profiles"]["small"]["radius_m"]
+        encounter = world(position=(999.5 - radius, 500))
         encounter.knock_back("test", Vec2(1, 0))
         encounter.advance_reactions(.12)
-        self.assertEqual(encounter.enemies["test"].position_m.x, 998.5)
+        self.assertAlmostEqual(encounter.enemies["test"].position_m.x, 1000 - radius)
 
     def test_sprite_death_plays_once_even_without_knockback(self):
         encounter = world()

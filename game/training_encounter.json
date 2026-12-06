@@ -1,6 +1,6 @@
 {
   "rendering": {
-    "small_runtime_mesh": {"blockout": "../data/runtime/enemy_mesh/small_r28/blockout.json", "pose_table": "../data/runtime/enemy_mesh/small_r28/pose_table.npz", "display_scale": 0.5, "detail": 1, "stride_m": 18},
+    "small_runtime_mesh": {"blockout": "../data/runtime/enemy_mesh/small_r28/blockout.json", "pose_table": "../data/runtime/enemy_mesh/small_r28/pose_table.npz", "display_scale": 0.78, "detail": 1, "stride_m": 18},
     "enemy_type_layers": true,
     "humanoid_mesh_instanced": true,
     "humanoid_runtime_mesh": "../data/runtime/enemy_mesh/shock_bot_r02_10k/catalog.json",
@@ -23,8 +23,8 @@
     "distance_m_by_kind": {"humanoid": 0.07}
   },
   "profiles": {
-    "eval_assault": {"name": "소형 근접형", "kind": "small", "health": 180, "radius_m": 1.5, "height_pixels": 24, "hit_radius_pixels": 24, "speed_mps": 48, "melee_reach_m": 9, "melee_damage": 45, "preferred_range_m": 1, "fire_range_m": 1.5, "shot_damage": 13, "projectile_speed_mps": 70, "projectile_range_m": 160, "windup_seconds": 0.32, "active_seconds": 0.14, "recovery_seconds": 0.45, "color": "#EBB66D", "melee_windup_seconds": 0.7, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6},
-    "eval_gunner": {"name": "소형 사격형", "kind": "small", "health": 180, "radius_m": 1.5, "height_pixels": 24, "hit_radius_pixels": 24, "speed_mps": 48, "melee_reach_m": 9, "melee_damage": 45, "preferred_range_m": 25, "fire_range_m": 80, "shot_damage": 13, "projectile_speed_mps": 70, "projectile_range_m": 160, "windup_seconds": 0.32, "active_seconds": 0.14, "recovery_seconds": 0.45, "color": "#EBB66D", "melee_windup_seconds": 0.7, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6, "attacks": ["melee", "ranged"], "burst_count": 3},
+    "eval_assault": {"name": "소형 근접형", "kind": "small", "health": 180, "radius_m": 2.4, "height_pixels": 24, "hit_radius_pixels": 38, "speed_mps": 48, "melee_reach_m": 9, "melee_damage": 45, "preferred_range_m": 1, "fire_range_m": 1.5, "shot_damage": 13, "projectile_speed_mps": 70, "projectile_range_m": 160, "windup_seconds": 0.32, "active_seconds": 0.14, "recovery_seconds": 0.45, "color": "#EBB66D", "melee_windup_seconds": 0.7, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6},
+    "eval_gunner": {"name": "소형 사격형", "kind": "small", "health": 180, "radius_m": 2.4, "height_pixels": 24, "hit_radius_pixels": 38, "speed_mps": 48, "melee_reach_m": 9, "melee_damage": 45, "preferred_range_m": 25, "fire_range_m": 80, "shot_damage": 13, "projectile_speed_mps": 70, "projectile_range_m": 160, "windup_seconds": 0.32, "active_seconds": 0.14, "recovery_seconds": 0.45, "color": "#EBB66D", "melee_windup_seconds": 0.7, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6, "attacks": ["melee", "ranged"], "burst_count": 3},
     "eval_heavy": {"name": "중형", "kind": "medium", "health": 480, "radius_m": 2.8, "height_pixels": 38, "hit_radius_pixels": 36, "speed_mps": 26, "melee_reach_m": 7, "melee_damage": 45, "preferred_range_m": 45, "fire_range_m": 120, "shot_damage": 58, "projectile_speed_mps": 110, "projectile_range_m": 220, "windup_seconds": 0.4, "active_seconds": 0.1, "recovery_seconds": 0.55, "color": "#C98A75", "melee_windup_seconds": 0.9, "cue_lead_seconds": 0.45, "strike_seconds": 0.12, "windup_hold_fraction": 0.6, "burst_count": 2},
     "humanoid": {
       "name": "Shock Bot", "kind": "humanoid", "health": 1200,

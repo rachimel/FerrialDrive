@@ -125,3 +125,9 @@ enemy_role.support.refresh_seconds,0.25,막·강화 소속과 지원 위치를 �
 enemy_role.support.flock_radius_m,45,가디언·버퍼가 따라갈 아군을 찾는 반경(m)
 enemy_role.support.rear_offset_m,10,아군 무게중심에서 플레이어 반대쪽으로 물러서는 거리(m)
 enemy_role.support.min_player_distance_m,22,가디언·버퍼가 플레이어와 유지하는 최소 거리(m)
+enemy.eval_assault.radius_m,2.4,훈련 평가 소형 근접형 판정 반경(m) · r28 3D 표시 1.6배에 맞춤
+enemy.eval_assault.hit_radius_pixels,38,훈련 평가 소형 근접형 피격 반경(화면 px · 줌 1)
+enemy.eval_gunner.radius_m,2.4,훈련 평가 소형 사격형 판정 반경(m) · r28 3D 표시 1.6배에 맞춤
+enemy.eval_gunner.hit_radius_pixels,38,훈련 평가 소형 사격형 피격 반경(화면 px · 줌 1)
+enemy.small.radius_m,2.4,Combat Test 소형 판정 반경(m) · r28 3D 표시 1.6배에 맞춤
+enemy.small.hit_radius_pixels,38,Combat Test 소형 피격 반경(화면 px · 줌 1)

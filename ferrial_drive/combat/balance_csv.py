@@ -90,6 +90,7 @@ ENEMY_PROFILE_FIELDS = {
     "projectile_range_m": float, "windup_seconds": float, "active_seconds": float, "recovery_seconds": float,
     "melee_windup_seconds": float, "cue_lead_seconds": float, "strike_seconds": float, "burst_count": int,
     "lunge_range_m": float, "lunge_speed_mps": float, "spacing_m": float,
+    "hit_radius_pixels": float,
 }
 ENEMY_ZERO_FIELDS = {"melee_windup_seconds", "cue_lead_seconds", "strike_seconds", "lunge_range_m", "lunge_speed_mps",
                      "spacing_m"}
