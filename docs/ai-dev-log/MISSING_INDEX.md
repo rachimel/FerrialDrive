@@ -1676,7 +1676,7 @@
 
 ## FDLOG-20261202-adv-scene01-station
 
-- [SCENE 01 중앙역 광장 배경](2026-12-02-adv-scene01-station-background.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-adv-scene01-station:scope]]. 개별 발언 시각. 검색 단서: `1단 배경 더 만들어`, `승인, 밑그림 진행`.
+- [SCENE 01 중앙역 광장 배경](2026-12-02-adv-scene01-station-background.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261202-adv-scene01-station:scope]]. 개별 발언 시각. 검색 단서: `1단 배경 더 만들어`, `승인, 밑그림 진행`. TIME(v05-v10) [[FDLOG_MISSING_TIME:FDLOG-20261202-adv-scene01-station:v05-v10]]. v05~v10 개별 발언 시각. 검색 단서: `응, 사람부터`, `응, 받아`, `0.75 확정`.
 
 ## FDLOG-20261202-v078-remodel
 
