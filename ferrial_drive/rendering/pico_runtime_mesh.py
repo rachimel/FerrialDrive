@@ -384,6 +384,9 @@ class RuntimeMeshPose:
 
 
 class PicoRuntimeMesh:
+    # 색 패스의 뒷면 컬링. 그림자 깊이 패스는 광원 쪽 뒷면도 깊이에 남도록 쓰지 않는다.
+    BACKFACE_CULL = True
+    FRONT_FACE = 0x0900  # GL_CW: 정점 셰이더의 .xzy 교환이 거울 변환이라 시계 방향이 앞면이다.
     def __init__(self, pico, catalog, lighting, projection, quality, timings, *, texture_size=None, upscale_aa="off",
                  enemy=False, bicubic_upscale=False, render_scale=1.0):
         """render_scale은 화면 크기를 유지한 채 자세를 그리는 대상 해상도만 키운다. 1이면 카탈로그 크기다."""
@@ -714,11 +717,18 @@ class PicoRuntimeMesh:
                              start * self.geometry.index_size)
         return 1
 
-    def _begin_target(self, framebuffer, size):
+    def _begin_target(self, framebuffer, size, *, cull=False):
+        """cull은 색 패스에서만 켠다. 되돌리기는 mesh_state 계약(컬링 끔·CCW)이 맡는다."""
         gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, framebuffer)
         gl.glViewport(0, 0, *size)
-        for state in (gl.GL_BLEND, gl.GL_CULL_FACE, gl.GL_SCISSOR_TEST):
+        for state in (gl.GL_BLEND, gl.GL_SCISSOR_TEST):
             gl.glDisable(state)
+        if cull and self.BACKFACE_CULL:
+            gl.glEnable(gl.GL_CULL_FACE)
+            gl.glCullFace(gl.GL_BACK)
+            gl.glFrontFace(self.FRONT_FACE)
+        else:
+            gl.glDisable(gl.GL_CULL_FACE)
         gl.glEnable(gl.GL_DEPTH_TEST)
         gl.glDepthFunc(gl.GL_LESS)
         gl.glDepthMask(True)
@@ -782,7 +792,7 @@ class PicoRuntimeMesh:
         """muzzle_light는 (표면 좌표 cm 위치, 반경 cm, RGB 0~1, 세기)인 점광원 하나다."""
         p = self.pico
         with self.timings.scope(self.mesh_scope + ".submit"), self.pass_.batch(), _mesh_bindings(self):
-            self._begin_target(self.fbo, self.size)
+            self._begin_target(self.fbo, self.size, cull=True)
             self._color_state(energy_color, self_shadow=draws is self.shadowed, rim=rim, fade=fade,
                               tint=tint, tint_mix=tint_mix, brightness=brightness, muzzle_light=muzzle_light)
             submissions = self._draw_pose(draws)
@@ -844,7 +854,7 @@ class PicoRuntimeMesh:
                 draws = self.body(name, seconds, False, angles, upper_held=("weapon_sword",),
                                   back=back, group_visibility=group_visibility)
                 with self.timings.scope(self.mesh_scope + ".echo_prepare"), self.pass_.batch(), _mesh_bindings(self):
-                    self._begin_target(self.fbo, self.size)
+                    self._begin_target(self.fbo, self.size, cull=True)
                     self._color_state(energy_color, tint=tint, tint_mix=tint_mix)
                     submissions = self._draw_pose(draws)
                     self.draws += submissions

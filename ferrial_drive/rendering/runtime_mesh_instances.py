@@ -244,7 +244,7 @@ class RuntimeMeshInstances:
         with shader.batch(), _mesh_bindings(mesh):
             if stage:
                 stage.mark("batch_state_enter")
-            mesh._begin_target(fbo, size)
+            mesh._begin_target(fbo, size, cull=not shadow)
             if stage:
                 stage.mark("target_depth_clear")
             if shadow:

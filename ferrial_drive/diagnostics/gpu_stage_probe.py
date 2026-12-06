@@ -117,10 +117,10 @@ class GpuStageProbe:
         if self.mode == "half":
             from ferrial_drive.rendering.pico_runtime_mesh import PicoRuntimeMesh
             def target(original):
-                def wrapped(mesh, fbo, size):
+                def wrapped(mesh, fbo, size, **kwargs):
                     if mesh is self.active_mesh:
                         size = tuple(max(1, value//2) for value in size)
-                    return original(mesh, fbo, size)
+                    return original(mesh, fbo, size, **kwargs)
                 return wrapped
             p.replace(PicoRuntimeMesh, "_begin_target", target)
         if self.mode == "discard":
