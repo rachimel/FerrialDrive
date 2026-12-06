@@ -333,10 +333,9 @@ class MeshPath:
     def __init__(self, pico, size, options):
         import numpy as np
 
-        from ferrial_drive.rendering.small_enemy_mesh import (CLIP_INDEX, BlockoutGeometry, SmallEnemyMeshBatch,
-                                                              demo_operations, load_blockout)
+        from ferrial_drive.rendering.small_enemy_mesh import (BlockoutGeometry, SmallEnemyMeshBatch, demo_operations,
+                                                              load_blockout)
 
-        self.death_clip = CLIP_INDEX["death"]
 
         self.np = np
         if MANIFEST.exists() and not options.demo:
@@ -349,7 +348,7 @@ class MeshPath:
                                          shadow_depth=options.shadow_depth, shadow_divisor=options.shadow_divisor,
                                          indexed=options.indexed, bone_pass=options.bone_pass,
                                          detail=int(options.detail), direct_body=options.direct_body,
-                                         backface_cull=options.backface_cull, hidden_cull=options.hidden_cull)
+                                         backface_cull=options.backface_cull)
         self.front_to_back = options.front_to_back
         self.scale = options.mesh_scale
         self.counts = (0, 0, 0, 0)
@@ -363,13 +362,11 @@ class MeshPath:
         np = self.np
         mask = crowd.visible(200 * self.scale)
         role = crowd.role[mask]
-        # 제출 묶음: 0 생존, 1 사망(사망 클립 재생 중). 행은 (묶음, 역할) 순.
-        group = (crowd.clip[mask] == self.death_clip).astype(np.int32)
         if self.front_to_back:
-            # 묶음 안에서 화면 앞(발밑 y가 큰 쪽)부터 그려 깊이 조기 기각을 늘린다.
-            order = np.lexsort((-crowd.position[mask][:, 1], role, group))
+            # 역할 묶음 안에서 화면 앞(발밑 y가 큰 쪽)부터 그려 깊이 조기 기각을 늘린다.
+            order = np.lexsort((-crowd.position[mask][:, 1], role))
         else:
-            order = np.lexsort((role, group))
+            order = np.argsort(role, kind="stable")
         count = len(order)
         rows = np.zeros((count, 12), dtype=np.float32)
         index = np.flatnonzero(mask)[order]
@@ -384,8 +381,7 @@ class MeshPath:
         rows[:, 9] = role[order]
         rows[:, 10] = -crowd.hit_angle[index]
         rows[:, 11] = crowd.hit_amount[index]
-        self.counts = np.zeros((2, 4), dtype=np.int64)
-        np.add.at(self.counts, (group, role.astype(int)), 1)
+        self.counts = tuple(int(value) for value in np.bincount(role.astype(int), minlength=4)[:4])
         self.rows = rows
         return count
 
@@ -510,7 +506,7 @@ def run(options):
                          "divisor": options.shadow_divisor, "off": options.no_shadow},
               "body": {"indexed": options.indexed, "bone_pass": options.bone_pass, "detail": options.detail,
                        "front_to_back": options.front_to_back, "direct": options.direct_body,
-                       "backface_cull": options.backface_cull, "hidden_cull": options.hidden_cull},
+                       "backface_cull": options.backface_cull},
               "world_target": options.world_target,
               "mesh_scale": options.mesh_scale, "atlas_scale": options.atlas_scale,
               "resolution": [width, height], "fixed_dt": FIXED_DT, "warmup_frames": options.warmup,
@@ -536,7 +532,6 @@ def run(options):
             g = path.geometry
             result["mesh"] = {"source": path.source, "triangles": g.triangles, "shadow_triangles": g.shadow_triangles,
                               "detail_triangles": [g.triangles, g.lod_triangles, g.low_triangles],
-                              "hidden_triangles": int(path.batch.hidden_count),
                               "vertices": int(len(g.positions)),
                               "uploaded_vertices": int(path.batch.vertex_count),
                               "bones": int(path.batch.poses.shape[1]), "pose_frames": int(path.batch.poses.shape[0]),
@@ -769,7 +764,6 @@ def parse(argv=None):
     parser.add_argument("--body-lod", dest="detail", action="store_const", const="1",
                         help="--detail 1과 같다(이전 기록 재현).")
     parser.add_argument("--backface-cull", action="store_true", help="본체 패스에서 뒷면을 버린다.")
-    parser.add_argument("--hidden-cull", action="store_true", help="사망 외 동작에서 보이지 않는 면을 뺀다.")
     parser.add_argument("--direct-body", action="store_true", help="본체를 월드 타깃에 직접 그린다(합성 제거).")
     parser.add_argument("--world-target", action="store_true", help="월드를 타깃 텍스처에 그린 뒤 화면에 복사한다.")
     parser.add_argument("--front-to-back", action="store_true", help="역할 묶음 안에서 앞쪽 기체부터 그린다.")

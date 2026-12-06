@@ -48,9 +48,6 @@ DETAIL_LEVELS = 3
 LOW_SKIP_PARTS = ("Pin", "Eye", "Web", "Coil")
 LOW_RING_POINTS = 4
 LOW_MAX_RINGS = 3
-# 제출 묶음: 0 생존(안 보이는 면 제거 가능), 1 사망(사망 동작은 몸이 크게 기울어 원본 범위로 그린다).
-GROUPS = 2
-HIDDEN_MARGIN_DEGREES = 2.
 
 
 # ---------------------------------------------------------------------------
@@ -473,32 +470,6 @@ def bake_walk(geometry, frames=WALK_FRAMES):
     return table
 
 
-def hidden_triangles(geometry, poses, clip_info, *, skip_clips=("death",),
-                     elevation_degrees=CAMERA_ELEVATION_DEGREES, tilt_degrees=HIT_TILT_DEGREES,
-                     margin_degrees=HIDDEN_MARGIN_DEGREES):
-    """skip_clips를 뺀 모든 포즈 프레임에서 어느 방향(yaw)으로 돌려도 카메라를 향하지 않는 삼각형.
-
-    고도 e로 내려다보는 고정 카메라에서 법선의 고도각이 e - 90도 이하인 면은 어느 yaw에서도 뒷면이다.
-    본 회전으로 가장 위를 향한 순간의 고도각에 피격 기울기 최대값과 여유를 더해도 그 아래인 면만 숨긴다.
-    반환: bool (전체 삼각형 수,). geometry의 모든 범위(원본·축소·그림자)에 대해 계산한다.
-    """
-    normals = geometry.normals[0::3].astype(float)
-    bones = geometry.attributes[0::3, 0].astype(int)
-    keep = np.ones(len(poses), dtype=bool)
-    for name in skip_clips:
-        start, frames = clip_info[CLIP_INDEX[name]][:2]
-        keep[int(start):int(start + frames)] = False
-    # 표는 열 우선(전치) 저장이다. 실제 회전 = 저장값의 3×3을 다시 전치.
-    rotations = poses[keep][:, :, :3, :3].transpose(0, 1, 3, 2).astype(float)
-    highest = np.full(len(normals), -1.)
-    for bone in np.unique(bones):
-        chosen = bones == bone
-        rotated_z = np.einsum("fj,tj->ft", rotations[:, bone, 2, :], normals[chosen])
-        highest[chosen] = rotated_z.max(axis=0)
-    angle = np.degrees(np.arcsin(np.clip(highest, -1, 1)))
-    return angle + tilt_degrees + margin_degrees < elevation_degrees - 90
-
-
 # ---------------------------------------------------------------------------
 # GPU 배치
 
@@ -673,16 +644,13 @@ class SmallEnemyMeshBatch:
 
     def __init__(self, pico, geometry, size, *, msaa=0, shadow_opacity=.45, blend_samples=4, shadow_proxy=False,
                  shadow_depth=False, shadow_divisor=1, indexed=False, bone_pass=False, detail=0,
-                 direct_body=False, backface_cull=False, hidden_cull=False):
+                 direct_body=False, backface_cull=False):
         """shadow_proxy: 그림자에 대리 형상. shadow_depth: 마스크 깊이로 겹친 그림자 조기 기각.
         shadow_divisor: 마스크 해상도 축소(2면 가로·세로 절반, 합성 때 선형 보간).
         indexed: 같은 정점을 합쳐 인덱스로 그린다(정점 변환 캐시 재사용).
         bone_pass: 컴퓨트로 기체×본 행렬을 프레임당 한 번 만들고 정점은 행렬 하나만 읽는다.
         detail: 본체 고정 폴리 수 후보(0 원본, 1 중간, 2 낮음).
         backface_cull: 본체 패스에서 뒷면 삼각형을 래스터 전에 버린다(그림자 패스는 쓰지 않는다).
-        hidden_cull: 사망을 뺀 동작에서 어느 방향으로도 보이지 않는 면을 인덱스에서 뺀다.
-            묶음별 수((2, 4): 생존, 사망)를 받으면 행이 (묶음, 역할) 순이어야 하고 사망 묶음은 원본 범위로 그린다.
-            역할별 수(4개)만 받으면 모두 생존 묶음이다.
         direct_body: 본체를 현재 월드 타깃 텍스처에 후보 깊이 버퍼로 직접 그린다(본체 레이어·합성 제거).
             렌더 타깃이 텍스처일 때만 쓴다. MSAA와 함께 쓰지 않는다."""
         from OpenGL import GL as gl
@@ -713,8 +681,6 @@ class SmallEnemyMeshBatch:
             raise ValueError("direct_body는 MSAA와 함께 쓰지 않는다.")
         self.detail = detail
         self.backface_cull = backface_cull
-        self.hidden_cull = hidden_cull
-        self.hidden_count = 0
         self.direct_body = direct_body
         self.direct_fbos = {}
         self.bone_capacity = 0
@@ -770,20 +736,6 @@ class SmallEnemyMeshBatch:
         for location, (count, offset) in enumerate(((3, 0), (3, 12), (2, 24))):
             gl.glEnableVertexAttribArray(location)
             gl.glVertexAttribPointer(location, count, gl.GL_FLOAT, gl.GL_FALSE, stride, ct.c_void_p(offset))
-        # 생존 묶음 범위: 안 보이는 면을 뺀 인덱스를 뒤에 붙인다(정점은 공유). 끄면 원본 범위 그대로.
-        detail_ranges = g.detail_ranges[self.detail]
-        self.alive_ranges = detail_ranges
-        if self.hidden_cull:
-            hidden = hidden_triangles(g, self.poses, self.clip_info)
-            triangles = indices.reshape(-1, 3)
-            parts, offset, self.alive_ranges = [indices], len(indices), {}
-            for group, (start, count) in detail_ranges.items():
-                kept = triangles[start // 3:(start + count) // 3][~hidden[start // 3:(start + count) // 3]].ravel()
-                parts.append(kept)
-                self.alive_ranges[group] = (offset, len(kept))
-                offset += len(kept)
-                self.hidden_count += count // 3 - len(kept) // 3
-            indices = np.ascontiguousarray(np.concatenate(parts), dtype=np.uint32)
         gl.glBindBuffer(gl.GL_ELEMENT_ARRAY_BUFFER, index)
         gl.glBufferData(gl.GL_ELEMENT_ARRAY_BUFFER, indices.nbytes, indices, gl.GL_STATIC_DRAW)
         gl.glBindVertexArray(self.native.default_vao.value)
@@ -935,32 +887,16 @@ class SmallEnemyMeshBatch:
         colors = [self.geometry.materials[name] for name in MATERIALS]
         gl.glUniform3fv(u["colors"], 3, np.asarray(colors, dtype=np.float32))
 
-    @staticmethod
-    def _groups(counts):
-        """역할별 수(4개) 또는 묶음×역할 수((2, 4): 생존, 사망)를 묶음별 목록으로 바꾼다."""
-        counts = np.asarray(counts, dtype=np.int64)
-        if counts.ndim == 1:
-            groups = np.zeros((GROUPS, len(ROLES)), dtype=np.int64)
-            groups[0] = counts
-            return groups
-        return counts
-
-    def _submit_groups(self, groups, ranges_of):
-        first = 0
-        for group, counts in enumerate(groups):
-            if counts.sum():
-                self._submit(counts, ranges_of(group), first)
-            first += int(counts.sum())
-
-    def _submit(self, counts, ranges=None, first=0):
+    def _submit(self, counts, ranges=None):
         gl, g = self.gl, self.geometry
         ranges = ranges or g.ranges
         u = self.program.uniforms
         total = int(sum(counts))
         start, count = ranges["lower"]
-        gl.glUniform1i(u["firstRow"], first)
+        gl.glUniform1i(u["firstRow"], 0)
         gl.glDrawElementsInstanced(gl.GL_TRIANGLES, count, gl.GL_UNSIGNED_INT, ct.c_void_p(start * 4), total)
         self.submits += 1
+        first = 0
         for role, role_count in zip(ROLES, counts):
             if role_count:
                 start, count = ranges[role]
@@ -986,9 +922,8 @@ class SmallEnemyMeshBatch:
         return self.framebuffers[2] if self.msaa else self.framebuffers[0]
 
     def draw_shadows(self, counts):
-        """그림자 마스크를 만들고 현재 타깃의 바닥을 어둡게 한다. counts는 역할별 또는 단계×역할 기체 수다."""
-        groups = self._groups(counts)
-        if not groups.sum() or self.shadow_opacity <= 0:
+        """그림자 마스크를 만들고 현재 타깃의 바닥을 어둡게 한다. counts는 역할별 기체 수다."""
+        if not sum(counts) or self.shadow_opacity <= 0:
             return
         with self._pass() as gl:
             gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER, self.framebuffers[1])
@@ -1006,8 +941,7 @@ class SmallEnemyMeshBatch:
             gl.glUseProgram(self.program.handle)
             self._uniforms(True)
             self._bind_mesh()
-            shadow_ranges = self.geometry.shadow_ranges if self.shadow_proxy else None
-            self._submit_groups(groups, lambda group: shadow_ranges)
+            self._submit(counts, self.geometry.shadow_ranges if self.shadow_proxy else None)
             gl.glDisable(gl.GL_DEPTH_TEST)
             gl.glViewport(0, 0, self.width, self.height)
             self._composite(self.mask_texture, shadow=True)
@@ -1033,8 +967,7 @@ class SmallEnemyMeshBatch:
         return fbo
 
     def draw_bodies(self, counts):
-        groups = self._groups(counts)
-        if not groups.sum():
+        if not sum(counts):
             return
         with self._pass() as gl:
             if self.direct_body:
@@ -1057,8 +990,7 @@ class SmallEnemyMeshBatch:
                 gl.glEnable(gl.GL_CULL_FACE)
                 gl.glCullFace(gl.GL_BACK)
                 gl.glFrontFace(gl.GL_CCW if self.native.target is None else gl.GL_CW)
-            full = self.geometry.detail_ranges[self.detail]
-            self._submit_groups(groups, lambda group: self.alive_ranges if group == 0 else full)
+            self._submit(counts, self.geometry.detail_ranges[self.detail])
             gl.glDisable(gl.GL_CULL_FACE)
             gl.glDisable(gl.GL_DEPTH_TEST)
             if self.direct_body:

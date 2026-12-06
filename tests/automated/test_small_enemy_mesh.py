@@ -4,10 +4,9 @@ import unittest
 
 import numpy as np
 
-from ferrial_drive.rendering.small_enemy_mesh import (BONES, CAMERA_ELEVATION_DEGREES, CLIP_INDEX, CLIPS,
-                                                      MATERIALS, ROLES, UPPER_BONE, WALK_FRAMES, BlockoutGeometry,
-                                                      _bone_of, _pick_area, bake_clips, bake_walk, demo_operations,
-                                                      hidden_triangles)
+from ferrial_drive.rendering.small_enemy_mesh import (BONES, CLIPS, MATERIALS, ROLES, UPPER_BONE, WALK_FRAMES,
+                                                      BlockoutGeometry, _bone_of, _pick_area, bake_clips, bake_walk,
+                                                      demo_operations)
 
 
 class SmallEnemyMeshTest(unittest.TestCase):
@@ -48,31 +47,6 @@ class SmallEnemyMeshTest(unittest.TestCase):
         self.assertLess(len(vertices), len(self.geometry.positions))
         original = np.hstack((self.geometry.positions, self.geometry.normals, self.geometry.attributes))
         self.assertTrue(np.array_equal(vertices[indices], original))
-
-    def test_hidden_triangles_are_downward_and_skip_death(self):
-        poses, info = bake_clips(self.geometry)
-        # 시연 도형도 공격 숙임 + 피격 기울기면 바닥이 보일 수 있어 숨김이 없다. 걷기만·기울기 없음으로 본다.
-        walk_only = tuple(name for name, _, _ in CLIPS if name != "walk")
-        hidden = hidden_triangles(self.geometry, poses, info, skip_clips=walk_only, tilt_degrees=0)
-        normals_z = self.geometry.normals[0::3, 2]
-        self.assertTrue(hidden.any())
-        # 숨긴 면은 모두 쉬는 자세에서 아래를 향한다. 위를 향한 면은 숨기지 않는다.
-        self.assertTrue(np.all(normals_z[hidden] < 0))
-        self.assertFalse(hidden[normals_z > 0].any())
-        # 모든 동작을 넣으면(사망 포함) 숨김이 같거나 줄어든다.
-        everything = hidden_triangles(self.geometry, poses, info, skip_clips=(), tilt_degrees=0)
-        self.assertTrue(np.all(hidden | ~everything))
-        self.assertLessEqual(everything.sum(), hidden.sum())
-
-    def test_hidden_rule_matches_camera_geometry(self):
-        # 법선이 수직 아래면 고도 e 카메라는 어느 yaw에서도 못 본다. 기울기·여유를 다 쓰면 경계를 넘는다.
-        poses, info = bake_clips(self.geometry)
-        steep = hidden_triangles(self.geometry, poses, info, tilt_degrees=0, margin_degrees=0)
-        loose = hidden_triangles(self.geometry, poses, info, tilt_degrees=90 - CAMERA_ELEVATION_DEGREES,
-                                 margin_degrees=1)
-        self.assertGreaterEqual(steep.sum(), loose.sum())
-        self.assertFalse(loose.any())
-        self.assertIn("death", CLIP_INDEX)
 
     def test_pick_area_keeps_widest_quad_of_hexagon(self):
         angles = np.linspace(0, 2 * np.pi, 6, endpoint=False)
