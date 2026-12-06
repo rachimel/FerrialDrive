@@ -213,6 +213,9 @@ class EnemyEncounter:
                       if any(profile.role in ACTIVE_ROLES for profile in self.profiles.values()) else None)
         storage = projectile_storage(self.registry) if projectiles is None else projectiles
         self._projectiles = ProjectileGroup(storage, EnemyProjectileView)
+        # 보호 중인 적은 피해와 제압치 누적을 받지 않는다(훈련 드론). 카운터 제압은 막지 않는다.
+        self.shielded_ids = set()
+        self.shield_blocks = 0  # 보호가 피해를 무시한 횟수
         self.reset()
 
     @property
@@ -279,6 +282,8 @@ class EnemyEncounter:
         self.reaction_elapsed_seconds = 0.
         self.result = "running"
         self.shots_fired = 0
+        self.shielded_ids.clear()
+        self.shield_blocks = 0
         if self.roles is not None:
             self.roles.reset()
 
@@ -323,6 +328,9 @@ class EnemyEncounter:
         if type(amount) is not int or amount < 0:
             raise ValueError("피해량은 0 이상의 정수여야 한다.")
         enemy = self.enemies[enemy_id]
+        if enemy_id in self.shielded_ids:
+            self.shield_blocks += amount > 0
+            return enemy.health, enemy.health
         if defer_defeat and 0 < enemy.health <= amount:
             enemy.defeat_deferred = True
         before, after = self._set_enemy_health(enemy, enemy.health - amount)
@@ -360,6 +368,10 @@ class EnemyEncounter:
         spawns = {row["id"]: self._spawn_enemy(row, set(self.enemies)) for row in rows}
         self.enemies.update(spawns)
         return list(spawns)
+
+    def set_shielded(self, enemy_id, shielded):
+        """적을 보호하거나 보호를 푼다. 아직 투입하지 않은 적의 ID도 받는다."""
+        (self.shielded_ids.add if shielded else self.shielded_ids.discard)(enemy_id)
 
     def set_passive(self, enemy_id, passive):
         """적을 멈춰 두거나 다시 움직이게 한다. 이동 속도·공격 거리를 기록에 다시 쓴다."""
@@ -430,7 +442,7 @@ class EnemyEncounter:
     def add_break_impact(self, enemy_id, amount):
         """실제 명중한 적의 제압치를 더하고 새로 제압됐는지 반환한다."""
         enemy = self.enemies.get(enemy_id)
-        if amount <= 0 or not self._can_break(enemy):
+        if amount <= 0 or enemy_id in self.shielded_ids or not self._can_break(enemy):
             return False
         points = self.break_gauges.get(enemy_id, 0) + amount
         if points < self.break_settings.capacity:

@@ -147,14 +147,16 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 | `dash` | 통로의 대시 문 세 개를 주기적으로 여닫음, 대시·부스트 수업 | 대시와 부스트를 해낸 뒤 이동 통로 끝 지점 도착 | 대시 문 세 개와 훈련장 입구 열기 |
 | `gun_targets` | G1~G4 낙하 | G1~G4 전멸 | |
 | `melee_targets` | M1~M4 낙하 | M1~M4 전멸 | 근접 무장으로 공격했는지에 따라 `melee_used`·`melee_unused` 조건(`track_melee`) |
-| `guard_block` | D1 낙하, 드론 깨우기, 일반 에너지 99 보장(`energy_on_start`) | 드론 공격 한 번(예고~타격 끝) 안에 가드가 피해를 줄임. 줄이지 못하고 맞으면 실패(`off`·`depleted`), 닿지 않은 공격은 판정 안 함 | 실패하면 꾸중 뒤 “다시.”에서 재시도 |
+| `guard_block` | D1 낙하, 드론 깨우기, 드론 보호(`shield_on_start`), 일반 에너지 99 보장(`energy_on_start`) | 드론 공격 한 번(예고~타격 끝) 안에 가드가 피해를 줄임. 줄이지 못하고 맞으면 실패(`off`·`depleted`), 닿지 않은 공격은 판정 안 함 | 실패하면 꾸중 뒤 “다시.”에서 재시도 |
 | `dodge` | | 가드를 쓰지 않고 피해 없이 공격 한 번이 끝남. 가드로 줄이면 `guarded`, 맞으면 `hit` 실패 | 실패하면 꾸중 뒤 “다시.”에서 재시도 |
 | `counter` | | 드론에 범위 카운터(성공하면 드론이 무너진다) | 드론을 일으킨다 |
-| `break` | Break Assault 수업 | 드론 Break(공격 누적 또는 카운터) | 조작을 막지 않고 “지금이야! 들어가!”가 흐르며 C를 연다 |
+| `break` | Break Assault 수업, 드론 보호 해제(`unshield_on_start`) | 드론 Break(공격 누적 또는 카운터) | 조작을 막지 않고 “지금이야! 들어가!”가 흐르며 C를 연다 |
 | `break_assault` | 팝업 없이 Assault 연습 카드를 이어 보임 | 드론 대상 Break Assault 종료 | |
 
+- 드론은 막기 훈련부터 Break 훈련 전까지 보호 상태다. 피해와 제압치 누적을 받지 않아 지시 전에 무너지거나 부서지지 않는다(`EnemyEncounter.shielded_ids`). 명중 효과는 그대로 나오고 피해 숫자·HIT·에너지 흡수는 없다. 보호 중인 드론을 6번(`early_attack_hits`) 맞히면 로제가 끼어들고 분노가 쌓인다. 카운터는 반격 단계(`unlock`의 `counter`)를 연 뒤에만 성립하며 보호와 상관없이 드론을 무너뜨린다. 보호 중임을 알리는 화면 표시는 없다.
 - 가드는 피해를 절반쯤 줄이고 에너지를 쓸 뿐 무피해로 막지 않는다. 막기·피하기에 실패하면 이유별 꾸중(첫 실패는 설명, 이후는 짧게)을 보이고 “다시.” 항목(`objective_retry`)에서 대기로 돌아가 성공할 때까지 반복한다. 조건 이름은 `<목표>_failed`·`_failed_<이유>`·`_failed_first`·`_failed_again`·`_first_try`다. 다시 해서 성공하면 첫 시도 칭찬 없이 넘어간다. 교관 반응·분노·불합격은 [본편 ADV 스크립트](../tutorial/README.md)를 따른다. 표적은 처음부터 서 있으며 근접 표적을 앞 단계에서 쓰러뜨리면 근접 목표가 시작되자마자 끝난다. 표적의 무기 제한은 없다.
 - 확인(2026-12-01): 진행기·훈련 진행·캠페인 검사(`test_training_director.py` 11개, `test_level_training_run.py` 6개, `test_level_encounter.py`의 passive 검사)를 통과했다. 실제 창(native_gl)에서 흉내 낸 키·클릭으로 TRAINING 01(이동·대시·부스트, 문 두 개)을 진행했다. SCENE 04 전체는 이동·대시·표적 처치·카운터 성공을 대신 처리하고, 드론의 실제 공격(방어 실패 판정), Break 수치 누적, 실제 Break Assault 시전, SCENE 05 전환을 본편 경로로 확인했다. 같은 앱에서 두 번, 타이틀 복귀 뒤 새 앱에서 다시 진행해도 끝까지 갔다. 다섯 번 중 한 번은 방어 단계에서 드론이 Break 상태로 남아 멈췄고 같은 순서로 재현하지 못했다(원인 미확인). 사람의 직접 플레이, 실제 사격·근접·가드·회피·카운터 입력, 프레임 시간은 미검증이다.
+- 확인(2026-12-06, 드론 보호·Break 순간·근접 단계 핀잔 삭제): `test_training_director`·`test_training_lessons`·`test_training_reactions`·`test_level_training_run`·`test_enemy_encounter`의 해당 검사와 실제 창 검사 `test_game_training_entry` 13개(native_gl)를 통과했다. 실제 창에서 본편 피해·제압 누적 경로로 때려 보호 중인 드론의 HP·제압 상태가 변하지 않고 HIT가 오르지 않음, 6번 맞힌 뒤 조기 공격 반응 1회, 반격 단계 전 카운터 불성립, Break 훈련에서 보호 해제를 확인했다. 로컬 실제 에셋으로 Break → “지금이야! 들어가!”가 조작을 막지 않고 흐름 → 팝업 없음 → C 시전 → `break_assault` 완료를 확인했다(피해·제압·시전은 검사가 직접 호출). 미검증: 사람의 직접 플레이와 체감, 실제 사격·근접 입력으로 드론을 때렸을 때의 조기 공격 반응 빈도, 반응 대사 문안의 사용자 승인, SDL `opengl` 렌더러. 12-01에 기록한 ‘드론이 Break 상태로 남아 멈춤’은 재현하지 못했고, 지시 전 Break 경로를 막은 것이 그 원인을 없앴는지는 확인하지 못했다.
 
 ### 조작 데모 수업
 

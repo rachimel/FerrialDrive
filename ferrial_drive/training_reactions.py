@@ -8,6 +8,7 @@
 반응 종류
 - `idle`: 조작할 수 있는데 입력이 없다. `idle_seconds`가 지나면 처음 반응, 이후 `idle_repeat_seconds`마다 다시.
 - `spray`: 사격 목표(`ranged_objectives`) 중에 명중 없이 `spray_shots`발을 쐈다.
+- `early_attack`: 보호 중인 적(지시 전의 훈련 드론)을 `early_attack_hits`번 때렸다. 명중 수는 실행부가 알린다.
 - `guard_only`: 몰아붙이기 목표(`pressure_objectives`) 중에 가드만 켜고 `guard_only_seconds` 동안 공격하지 않았다.
 - `off_course`: 코스 목표 중에 다음 지점에서 가장 가까웠던 거리보다 `off_course_m` 넘게 멀어졌다. 실행부가 판정한다.
 - `defense_failed`: 방어 실패. 꾸중 대사는 씬에 있으므로 분노만 쌓는다.
@@ -21,7 +22,7 @@ from pathlib import Path
 from ferrial_drive.adv_scene import AdvBeat
 from ferrial_drive.json_io import read_json
 
-REACTION_KINDS = ("idle", "spray", "guard_only", "off_course", "defense_failed")
+REACTION_KINDS = ("idle", "spray", "early_attack", "guard_only", "off_course", "defense_failed")
 # 불합격 화면의 제목 카드
 FAILED_TITLE = {"ko": "불합격\n체크포인트부터 다시 시작한다.", "en": "FAILED\nRestarting from the checkpoint."}
 
@@ -43,6 +44,7 @@ class ReactionConfig:
     idle_seconds: float
     idle_repeat_seconds: float
     spray_shots: int
+    early_attack_hits: int
     guard_only_seconds: float
     off_course_m: float
     ranged_objectives: frozenset
@@ -112,6 +114,7 @@ def load_reactions(path, language):
         idle_seconds=float(_positive(data["idle_seconds"], "idle_seconds")),
         idle_repeat_seconds=float(_positive(data["idle_repeat_seconds"], "idle_repeat_seconds")),
         spray_shots=int(_positive(data["spray_shots"], "spray_shots")),
+        early_attack_hits=int(_positive(data["early_attack_hits"], "early_attack_hits")),
         guard_only_seconds=float(_positive(data["guard_only_seconds"], "guard_only_seconds")),
         off_course_m=float(_positive(data["off_course_m"], "off_course_m")),
         ranged_objectives=frozenset(data["ranged_objectives"]),
@@ -151,6 +154,7 @@ class TrainingReactions:
         self._idle = 0.0
         self._idle_limit = config.idle_seconds
         self._spray = 0
+        self._early_attack = 0
         self._guard_only = 0.0
         self._objective_seconds = {}  # 진행 중 목표 → 지난 초
         self._objective_clean = {}  # 진행 중 목표 → 반응 없이 진행 중이면 참
@@ -166,7 +170,7 @@ class TrainingReactions:
         self._objective_seconds[objective] = 0.0
         self._objective_clean[objective] = True
         self._idle, self._idle_limit = 0.0, self.config.idle_seconds
-        self._spray, self._guard_only = 0, 0.0
+        self._spray, self._early_attack, self._guard_only = 0, 0, 0.0
 
     def complete_objective(self, objective, *, failed=False):
         seconds = self._objective_seconds.pop(objective, None)
@@ -183,7 +187,8 @@ class TrainingReactions:
             self.rebellion += self.anger
             self.stage, self.anger, self.counts = "", 0, {}
 
-    def update(self, seconds, active, *, controllable, acting, shots=0, hits=0, guarding=False, attacking=False):
+    def update(self, seconds, active, *, controllable, acting, shots=0, hits=0, guarding=False, attacking=False,
+               blocked_hits=0):
         """매 프레임 부른다. `active`는 진행 중인 목표 id들, `controllable`은 조작할 수 있는 상태다."""
         if self.failed:
             return
@@ -210,6 +215,11 @@ class TrainingReactions:
             if self._spray >= self.config.spray_shots:
                 self._spray = 0
                 self.report("spray", tracked)
+        if blocked_hits:
+            self._early_attack += blocked_hits
+            if self._early_attack >= self.config.early_attack_hits:
+                self._early_attack = 0
+                self.report("early_attack", tracked)
         if any(objective in self.config.pressure_objectives for objective in tracked):
             if attacking or shots or not guarding:
                 self._guard_only = 0.0

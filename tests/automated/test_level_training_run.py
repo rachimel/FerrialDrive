@@ -149,6 +149,14 @@ class TrainingRunTests(unittest.TestCase):
         self.assertEqual(texts[:2], ["가드 안 켰잖아. X부터 눌러.", "가드는 맞기 전에 켜 둬야 의미가 있어. 맞고 나서 켜면 늦는다."])
         self.assertNotIn("에너지가 바닥이면 가드도 소용없어. 계기판 봐.", texts)
 
+    def test_drone_is_shielded_from_the_guard_drill_until_the_break_drill(self):
+        self.reach_wait("guard_block")
+        self.assertEqual(self.run.pop_shield_commands(), [("D1", True)])
+        self.reach_wait("counter")
+        self.assertEqual(self.run.pop_shield_commands(), [])
+        self.reach_wait("break")
+        self.assertEqual(self.run.pop_shield_commands(), [("D1", False)])
+
     def test_counter_recovers_the_drone_before_the_break_drill(self):
         self.reach_wait("counter")
         self.run.pop_recover_commands()

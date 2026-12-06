@@ -117,6 +117,22 @@ class ReactionRuleTests(unittest.TestCase):
         self.reactions.update(0.05, ("gun_targets",), controllable=True, acting=True, shots=self.config.spray_shots)
         self.assertEqual(self.reactions.counts, {"spray": 1})
 
+    def test_hitting_the_shielded_drone_is_scolded_after_a_few_hits(self):
+        self.reactions.start_objective("guard_block")
+        hits = self.config.early_attack_hits
+        self.reactions.update(0.1, ("guard_block",), controllable=True, acting=True, blocked_hits=hits - 1)
+        self.assertEqual(self.reactions.pending, [])
+        self.reactions.update(0.1, ("guard_block",), controllable=True, acting=True, blocked_hits=1)
+        self.assertIn("잠가", texts(self.reactions.pop())[0])
+        self.assertEqual(self.reactions.counts, {"early_attack": 1})
+        # 재발 대기 중에는 다시 말하지 않고, 다음 목표에서는 명중 수를 새로 센다.
+        self.reactions.update(0.1, ("guard_block",), controllable=True, acting=True, blocked_hits=hits)
+        self.assertEqual(self.reactions.pending, [])
+        self.reactions.start_objective("dodge")
+        self.reactions._cooldowns.clear()
+        self.reactions.update(0.1, ("dodge",), controllable=True, acting=True, blocked_hits=hits - 1)
+        self.assertEqual(self.reactions.pending, [])
+
     def test_guarding_without_attacking_in_the_break_drill(self):
         self.reactions.start_objective("break")
         self.reactions.update(self.config.guard_only_seconds + 0.1, ("break",), controllable=True, acting=True,

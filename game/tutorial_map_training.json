@@ -118,10 +118,10 @@
     "gun_targets": {"lessons": ["fire"], "drop_wave": "gun", "text": {"ko": "사격 표적 파괴", "en": "Destroy the shooting targets"}, "defeat": ["G1", "G2", "G3", "G4"]},
     "melee_targets": {"lessons": ["melee"], "drop_wave": "melee", "track_melee": true, "text": {"ko": "근접 표적 파괴", "en": "Destroy the melee targets"}, "defeat": ["M1", "M2", "M3", "M4"]},
     "guard_block": {"lessons": ["guard"], "drop_wave": "drone", "text": {"ko": "가드로 드론의 공격 받아 내기", "en": "Take the drone's attack on your guard"},
-                    "engage_on_start": ["D1"], "event": "guard_block", "enemy": "D1", "energy_on_start": 99},
+                    "engage_on_start": ["D1"], "shield_on_start": ["D1"], "event": "guard_block", "enemy": "D1", "energy_on_start": 99},
     "dodge": {"text": {"ko": "가드 없이 드론의 공격 피하기", "en": "Evade the drone's attack without guarding"}, "event": "dodge", "enemy": "D1"},
     "counter": {"lessons": ["counter"], "text": {"ko": "드론에 반격", "en": "Counter the drone"}, "event": "counter", "enemy": "D1", "recover_on_complete": ["D1"]},
-    "break": {"lessons": ["assault"], "text": {"ko": "드론의 자세 무너뜨리기", "en": "Break the drone's posture"}, "event": "break", "enemy": "D1"},
+    "break": {"lessons": ["assault"], "unshield_on_start": ["D1"], "text": {"ko": "드론의 자세 무너뜨리기", "en": "Break the drone's posture"}, "event": "break", "enemy": "D1"},
     "break_assault": {"lessons": ["assault"], "text": {"ko": "Break Assault", "en": "Break Assault"}, "event": "break_assault", "enemy": "D1"}
   }
 }

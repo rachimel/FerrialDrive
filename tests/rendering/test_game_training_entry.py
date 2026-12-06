@@ -372,6 +372,45 @@ class GameTrainingEntryTests(unittest.TestCase):
 
         return run, step, reach_wait, close_lessons
 
+    def test_drone_is_protected_until_the_break_drill(self):
+        results = {}
+
+        def drive(app):
+            run, step, reach_wait, close_lessons = self.start_training03(app)
+            results["guard"] = reach_wait("guard_block")
+            for _ in range(900):  # 수업 팝업을 닫고 드론이 착지할 때까지 기다린다.
+                close_lessons()
+                step()
+                if "D1" in app.encounter.enemies and not app.enemy_drops.active:
+                    break
+            drone = app.encounter.enemies["D1"]
+            full = drone.health
+            # 본편의 피해·제압 누적 경로로 때린다.
+            app.hud.damage_target("D1", 100)
+            app.apply_break_impact("D1", "pdw_impact", scale=1000)
+            results["shielded"] = (drone.health == full, drone.phase != "break", app.encounter.shield_blocks,
+                                   app.hud.state.hud.combo_count)
+            results["counter"] = ("counter" in run.director.unlocked, app.resolve_swap_counter(None))
+            for _ in range(run.reactions.config.early_attack_hits):
+                app.hud.damage_target("D1", 100)
+            step()
+            results["scolded"] = run.reactions.counts.get("early_attack", 0)
+            results["break"] = reach_wait("break")
+            step()
+            close_lessons()
+            step()
+            app.hud.damage_target("D1", 100)
+            results["open"] = (drone.health, "D1" in app.encounter.shielded_ids)
+            results["full"] = full
+
+        self.run_entry(drive)
+        self.assertTrue(results["guard"])
+        self.assertEqual(results["shielded"], (True, True, 1, 0))
+        self.assertEqual(results["counter"], (False, False))
+        self.assertEqual(results["scolded"], 1)
+        self.assertTrue(results["break"])
+        self.assertEqual(results["open"], (results["full"] - 100, False))
+
     def test_break_moment_keeps_the_controls_and_assault_follows(self):
         results = {}
 

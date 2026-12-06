@@ -6,7 +6,9 @@
 실행부가 알리는 사건(`event`: guard_block·dodge·counter·break·break_assault)이다.
 `energy_on_start`는 목표가 시작될 때 실행부가 보장할 최소 일반 에너지량이다. `engage_on_start`의 적은
 목표가 시작될 때 실행부가 움직이게 한다. `drop_wave`는 목표가 시작될 때 실행부가 투입할 맵 배치의
-웨이브 이름이다(하늘에서 떨어져 등장). `gate_cycle`은 목표가 진행되는 동안 게이트를 시간차를 두고
+웨이브 이름이다(하늘에서 떨어져 등장). `shield_on_start`의 적은 목표가 시작될 때부터 피해와 제압치 누적을
+받지 않고, `unshield_on_start`의 적은 목표가 시작될 때 다시 받는다(지시 전에 드론이 무너지거나 부서지지 않게 한다).
+`gate_cycle`은 목표가 진행되는 동안 게이트를 시간차를 두고
 주기적으로 여닫는다(`gates`, `period_seconds`, `open_seconds`, `offsets_seconds`). 끝나면 `open_on_complete`로 연다.
 """
 
@@ -41,6 +43,8 @@ class TrainingObjective:
     track_melee: bool = False  # 끝날 때 근접 무장을 썼는지에 따라 MELEE_FLAGS 조건을 켠다
     energy_on_start: float = 0.0  # 시작할 때 이만큼 일반 에너지가 없으면 채운다(가드 훈련용)
     require_practice: tuple = ()  # 코스의 마지막 지점은 이 동작을 모두 해낸 뒤에 인정한다
+    shield_on_start: tuple = ()  # 시작할 때부터 피해·제압치 누적을 받지 않게 할 적 id
+    unshield_on_start: tuple = ()  # 시작할 때 보호를 풀 적 id
 
     def make_gate_cycle(self):
         return GateCycle(**self.gate_cycle) if self.gate_cycle else None
@@ -132,7 +136,8 @@ def load_training_objectives(map_path, gate_ids):
             objective_id, entry["text"], *gates, reach, bool(entry.get("dash_then_boost", False)),
             tuple(entry.get("defeat", ())), tuple(entry.get("engage_on_start", ())), event, entry.get("enemy", ""),
             course, radius, cycle, entry.get("drop_wave", ""), tuple(entry.get("recover_on_complete", ())),
-            course_gates, bool(entry.get("track_melee", False)), energy, practice)
+            course_gates, bool(entry.get("track_melee", False)), energy, practice,
+            tuple(entry.get("shield_on_start", ())), tuple(entry.get("unshield_on_start", ())))
         objectives[objective_id].make_gate_cycle()  # 설정 검증
     return objectives
 
@@ -161,6 +166,7 @@ class TrainingRun:
         self.dropped_waves = set()  # 이미 투입을 요청한 웨이브
         self.recover_commands = []  # 실행부가 pop_recover_commands()로 가져가 Break에서 일으킬 적 id
         self.energy_commands = []  # 실행부가 pop_energy_commands()로 가져가 보장할 최소 에너지량
+        self.shield_commands = []  # 실행부가 pop_shield_commands()로 가져가는 (적 id, 보호 여부)
         self.failures = {}  # 막기·피하기 목표 id → 실패 횟수
         self.dashed = set()  # 대시를 쓴 dash_then_boost 목표
         self.practiced = {}  # 목표 id → 조작할 수 있는 동안 해낸 동작
@@ -207,9 +213,10 @@ class TrainingRun:
         """플레이어가 조작할 수 있는 상태면 참이다. 반응 판정은 이때만 한다."""
         return not self.director.frozen and self.director.step.mode not in ("finished", "game_over")
 
-    def observe(self, seconds, controller, *, acting, shots=0, hits=0, guarding=False, attacking=False, melee=False):
-        """실행부가 매 프레임 플레이어 행동을 알린다. `melee`는 이번 프레임에 근접 무장으로 공격했는지다.
-        반응이 생기면 진행기에 끼워 넣는다."""
+    def observe(self, seconds, controller, *, acting, shots=0, hits=0, guarding=False, attacking=False, melee=False,
+                blocked_hits=0):
+        """실행부가 매 프레임 플레이어 행동을 알린다. `melee`는 이번 프레임에 근접 무장으로 공격했는지,
+        `blocked_hits`는 보호 중인 적이 무시한 명중 수다. 반응이 생기면 진행기에 끼워 넣는다."""
         if melee:
             self.melee_used.update(objective_id for objective_id in self.director.active
                                    if self.objectives[objective_id].track_melee)
@@ -218,7 +225,8 @@ class TrainingRun:
         if self.controllable:
             self._watch_course(controller)
         self.reactions.update(seconds, tuple(self.director.active), controllable=self.controllable, acting=acting,
-                              shots=shots, hits=hits, guarding=guarding, attacking=attacking)
+                              shots=shots, hits=hits, guarding=guarding, attacking=attacking,
+                              blocked_hits=blocked_hits)
         self._show_reactions()
 
     def _watch_course(self, controller):
@@ -331,6 +339,10 @@ class TrainingRun:
         commands, self.energy_commands = self.energy_commands, []
         return commands
 
+    def pop_shield_commands(self):
+        commands, self.shield_commands = self.shield_commands, []
+        return commands
+
     def pop_recover_commands(self):
         commands, self.recover_commands = self.recover_commands, []
         return commands
@@ -391,6 +403,8 @@ class TrainingRun:
             self.engage_commands += list(self.objectives[objective_id].engage_on_start)
             if self.objectives[objective_id].energy_on_start > 0:
                 self.energy_commands.append(self.objectives[objective_id].energy_on_start)
+            self.shield_commands += [(enemy_id, True) for enemy_id in self.objectives[objective_id].shield_on_start]
+            self.shield_commands += [(enemy_id, False) for enemy_id in self.objectives[objective_id].unshield_on_start]
             wave = self.objectives[objective_id].drop_wave
             # 재시도로 목표를 다시 열어도 웨이브는 한 번만 투입한다.
             if wave and wave not in self.dropped_waves:

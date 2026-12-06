@@ -78,6 +78,25 @@ class EnemyRulesTests(unittest.TestCase):
             self.assertEqual(encounter.advance_limit_m(
                 Vec2(500, 500), Vec2(1, 0), lane_margin_m=2.5, stop_gap_m=1), float("inf"))
 
+    def test_shielded_enemy_ignores_damage_and_break_charge_but_can_be_countered(self):
+        encounter = world("humanoid")
+        enemy = encounter.enemies["test"]
+        full = enemy.health
+        encounter.set_shielded("test", True)
+        self.assertEqual(encounter.damage_enemy("test", 50), (full, full))
+        self.assertEqual(encounter.damage_enemy("test", 0), (full, full))
+        self.assertEqual((enemy.health, encounter.shield_blocks, encounter.changed_health_ids), (full, 1, set()))
+        self.assertFalse(encounter.add_break_impact("test", encounter.break_settings.capacity))
+        self.assertEqual(encounter.break_ratio("test"), 0)
+        # 카운터 제압은 보호와 상관없이 걸린다.
+        self.assertTrue(encounter.counter_break("test", Vec2(1, 0)))
+        self.assertEqual(enemy.phase, "break")
+        encounter.set_shielded("test", False)
+        self.assertEqual(encounter.damage_enemy("test", 50), (full, full - 50))
+        encounter.set_shielded("later", True)  # 아직 투입하지 않은 적도 미리 보호할 수 있다.
+        encounter.reset()
+        self.assertEqual((encounter.shielded_ids, encounter.shield_blocks), (set(), 0))
+
     def test_alive_break_uses_its_own_motion_and_death_keeps_the_original(self):
         encounter = world("humanoid")
         enemy = encounter.enemies["test"]

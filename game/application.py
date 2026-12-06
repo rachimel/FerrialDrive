@@ -282,6 +282,8 @@ class GameApplication(EncounterApplication):
         self._training_restart_position = 0
         self._training_input = self._training_attacked = False
         self._training_shots_seen = 0
+        # 보호 중인 훈련 드론이 무시한 명중 수 중 이미 교관 반응에 알린 수
+        self._shield_blocks_seen = 0
         # 하늘에서 떨어지는 중인 적과, 착지하면 되돌릴 멈춤(passive) 상태
         self.enemy_drops = EnemyDrops()
         self._drop_passive = {}
@@ -607,6 +609,7 @@ class GameApplication(EncounterApplication):
         self._training_restart_position = start
         self._training_input = self._training_attacked = False
         self._training_shots_seen = sum(gun.shots_fired for gun in self.guns)
+        self._shield_blocks_seen = self.encounter.shield_blocks
         self._limit_training_loadout()
         # 가드는 꺼 둔 채 시작한다. 가드 단계가 열리면 X로 켠다(켜 두면 공격을 받을 때 자동으로 막는다).
         if self.guard_settings and "guard" not in self.training.director.unlocked:
@@ -866,9 +869,11 @@ class GameApplication(EncounterApplication):
             shots = sum(gun.shots_fired for gun in self.guns)
             fired, self._training_shots_seen = max(0, shots - self._training_shots_seen), shots
             melee = self._training_attacked and self.weapon_animation.kind == "melee"
+            blocks = self.encounter.shield_blocks
+            blocked, self._shield_blocks_seen = max(0, blocks - self._shield_blocks_seen), blocks
             run.observe(min(delta_seconds, .1), self.controller, acting=bool(self.keys) or self._training_input,
                         shots=fired, hits=sum(len(gun.hits) for gun in self.guns), guarding=self.guard_enabled,
-                        attacking=self._training_attacked, melee=melee)
+                        attacking=self._training_attacked, melee=melee, blocked_hits=blocked)
             self._training_input = self._training_attacked = False
             if fired:
                 run.practice("attack")
@@ -902,6 +907,8 @@ class GameApplication(EncounterApplication):
                 self.encounter.release_break(enemy_id)
         for wave in run.pop_wave_commands():
             self.drop_wave(wave)
+        for enemy_id, shielded in run.pop_shield_commands():
+            self.encounter.set_shielded(enemy_id, shielded)
         for enemy_id in run.pop_engage_commands():
             if enemy_id in self._drop_passive:
                 self._drop_passive[enemy_id] = False
@@ -1065,6 +1072,12 @@ class GameApplication(EncounterApplication):
         if damage < amount:
             self._guard_reduced = True
         return damage
+
+    def resolve_swap_counter(self, hit):
+        # 맵 훈련에서는 반격 단계를 연 뒤에만 카운터가 성립한다. 그 전의 전환은 드론을 무너뜨리지 않는다.
+        if self.training is not None and "counter" not in self.training.director.unlocked:
+            return False
+        return super().resolve_swap_counter(hit)
 
     def apply_counter_events(self):
         if self.training is not None:

@@ -21,6 +21,7 @@
   "idle_seconds": 8.0,
   "idle_repeat_seconds": 7.0,
   "spray_shots": 15,
+  "early_attack_hits": 6,
   "guard_only_seconds": 6.0,
   "off_course_m": 12.0,
   "ranged_objectives": [
@@ -247,6 +248,76 @@
             "ko": "불합격."
           },
           "portrait": "glare"
+        }
+      ]
+    },
+    "early_attack": {
+      "anger": 15,
+      "cooldown_seconds": 5.0,
+      "tiers": [
+        [
+          {
+            "speaker": {
+              "ko": "로제"
+            },
+            "text": {
+              "ko": "드론은 아직 잠가 놨다. 지시 전에는 공격이 안 들어가."
+            },
+            "portrait": "explain"
+          }
+        ],
+        [
+          {
+            "speaker": {
+              "ko": "로제"
+            },
+            "text": {
+              "ko": "때려도 소용없다고 했지. 지시부터 들어."
+            },
+            "portrait": "stern"
+          }
+        ],
+        [
+          {
+            "speaker": {
+              "ko": "로제"
+            },
+            "text": {
+              "ko": "공격 중지! 아직 때리라고 안 했다."
+            },
+            "portrait": "shout"
+          }
+        ],
+        [
+          {
+            "speaker": {
+              "ko": "로제"
+            },
+            "text": {
+              "ko": "……지시 불이행으로 기록한다."
+            },
+            "portrait": "sigh"
+          }
+        ]
+      ],
+      "game_over": [
+        {
+          "speaker": {
+            "ko": "로제"
+          },
+          "text": {
+            "ko": "지시를 무시하는 조종사는 기체에 못 태운다."
+          },
+          "portrait": "glare"
+        },
+        {
+          "speaker": {
+            "ko": "로제"
+          },
+          "text": {
+            "ko": "불합격."
+          },
+          "portrait": "cold"
         }
       ]
     },
