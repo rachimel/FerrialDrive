@@ -348,7 +348,8 @@ class MeshPath:
                                          shadow_depth=options.shadow_depth, shadow_divisor=options.shadow_divisor,
                                          indexed=options.indexed, bone_pass=options.bone_pass,
                                          detail=int(options.detail), direct_body=options.direct_body,
-                                         backface_cull=options.backface_cull)
+                                         backface_cull=options.backface_cull,
+                                         lighting=Path(options.lighting) if options.lighting else None)
         self.front_to_back = options.front_to_back
         self.scale = options.mesh_scale
         self.counts = (0, 0, 0, 0)
@@ -368,7 +369,7 @@ class MeshPath:
         else:
             order = np.argsort(role, kind="stable")
         count = len(order)
-        rows = np.zeros((count, 12), dtype=np.float32)
+        rows = np.zeros((count, 16), dtype=np.float32)
         index = np.flatnonzero(mask)[order]
         rows[:, 0:2] = crowd.position[index]
         rows[:, 2] = -crowd.heading[index]  # 화면 y는 아래, 모델 북쪽은 위
@@ -764,6 +765,7 @@ def parse(argv=None):
     parser.add_argument("--body-lod", dest="detail", action="store_const", const="1",
                         help="--detail 1과 같다(이전 기록 재현).")
     parser.add_argument("--backface-cull", action="store_true", help="본체 패스에서 뒷면을 버린다.")
+    parser.add_argument("--lighting", help="플레이어 조명 파일(lighting.json). 주면 플레이어와 같은 PBR로 그린다.")
     parser.add_argument("--direct-body", action="store_true", help="본체를 월드 타깃에 직접 그린다(합성 제거).")
     parser.add_argument("--world-target", action="store_true", help="월드를 타깃 텍스처에 그린 뒤 화면에 복사한다.")
     parser.add_argument("--front-to-back", action="store_true", help="역할 묶음 안에서 앞쪽 기체부터 그린다.")

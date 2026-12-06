@@ -15,8 +15,11 @@ from contextlib import contextmanager
 import ctypes as ct
 import json
 from math import cos, exp, pi, radians, sin
+from pathlib import Path
 
 import numpy as np
+
+from .part_pbr import PBR_FUNCTIONS, PBR_UNIFORMS
 
 ROLES = ("assault", "ranged", "guardian", "buffer")
 MANIFEST_ROLE = {"assault": "Assault", "ranged": "Ranged", "guardian": "Guardian", "buffer": "Buffer"}
@@ -36,7 +39,10 @@ CLIP_INDEX = {name: index for index, (name, _, _) in enumerate(CLIPS)}
 MAX_CLIPS = 16
 CAMERA_ELEVATION_DEGREES = 18.72
 PIXELS_PER_METER = 25.6
-ROW_FLOATS = 12  # (x, foot_y, yaw, scale), (clipA, secondsA, clipB, secondsB), (weightB, role, hitAngle, hitAmount)
+ROW_FLOATS = 16  # (x, foot_y, yaw, scale), (clipA, secondsA, clipB, secondsB), (weightB, role, hitAngle, hitAmount),
+#                  (flash, 예비 3개)
+SURFACE_CENTER_CM = 220.  # 플레이어 조명 그림자 축의 기준 높이(PicoRuntimeMesh와 같음)
+DEFAULT_MATERIAL_PBR = {"Lower": (.55, .5, .5), "Upper": (.45, .42, .5), "Glow": (0., 1., 0.)}  # (metal, rough, spec)
 LIGHT_TOWARD = (-.45, .35, .82)  # 지면 기준 광원 쪽 방향(동, 북, 위)
 HIT_TILT_DEGREES = 12
 # 그림자 대리 형상에서 빼는 파츠(포크 판 안쪽의 작은 결합부). 포크 판(Cheek)은 그림자 면적이 커서 남긴다.
@@ -494,6 +500,8 @@ uniform vec2 depthRange;    // (min, 1/range) of screen-pixel depth
 uniform vec3 lightToward;
 uniform float hitTilt;
 out vec3 worldNormal;
+out vec3 surfacePosition;
+out float flash;
 flat out int material;
 mat4 samplePose(float clip, float seconds, int bone) {
     vec4 info = clips[int(clip)];
@@ -506,7 +514,7 @@ mat4 samplePose(float clip, float seconds, int bone) {
     return poses[(start + f0) * poseBones + bone] * (1.0 - w) + poses[(start + f1) * poseBones + bone] * w;
 }
 void main() {
-    int row = 3 * (firstRow + gl_InstanceID);
+    int row = 4 * (firstRow + gl_InstanceID);
     vec4 a = rows[row];
     int bone = int(boneMaterial.x);
 #if BONE_PASS
@@ -532,6 +540,9 @@ void main() {
         n = n * ca + cross(k, n) * sa + k * dot(k, n) * (1.0 - ca);
     }
 #endif
+    // Player surface space: centimetres, +y toward the camera (model +y is north), unscaled by screen zoom.
+    surfacePosition = vec3(p.x, -p.y, p.z) * (100.0 / max(a.w, 0.0001));
+    flash = rows[row + 3].x;
     if (shadowMode == 1) {
         p.xy -= lightToward.xy * (p.z / lightToward.z);
         p.z = 0.0;
@@ -578,7 +589,7 @@ void main() {
     if (id >= instanceCount * poseBones) return;
     int instance = id / poseBones;
     int bone = id - instance * poseBones;
-    int row = 3 * instance;
+    int row = 4 * instance;
     vec4 a = rows[row], b = rows[row + 1], c = rows[row + 2];
     mat4 m = samplePose(b.z, b.w, bone);
     if (blendSamples == 4) m = samplePose(b.x, b.y, bone) * (1.0 - c.x) + m * c.x;
@@ -596,26 +607,49 @@ void main() {
 """
 
 FRAGMENT = b"""#version 430 core
+#ifndef PBR_LIGHTING
+#define PBR_LIGHTING 0
+#endif
 in vec3 worldNormal;
+in vec3 surfacePosition;
+in float flash;
 flat in int material;
 uniform int shadowMode;
 uniform vec3 colors[3];
 uniform vec3 lightToward;
+uniform vec4 materialPbr[3];
+uniform vec3 viewDirection;
 out vec4 outColor;
-vec3 linearToSrgb(vec3 c) {
-    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
-}
+//LIGHTING_FUNCTIONS
 void main() {
     if (shadowMode == 1) { outColor = vec4(1.0); return; }
     vec3 base = colors[material];
-    if (material == 2) { outColor = vec4(linearToSrgb(min(base * 1.6, vec3(1.0))), 1.0); return; }
-    vec3 n = normalize(worldNormal);
-    float diffuse = max(dot(n, lightToward), 0.0);
-    float sky = 0.5 + 0.5 * n.z;
-    vec3 lit = base * (0.18 + 0.32 * sky + 1.05 * diffuse);
-    outColor = vec4(linearToSrgb(lit), 1.0);
+    vec3 color;
+    if (material == 2) {
+        color = linearToSrgb(min(base * 1.6, vec3(1.0)));
+    } else {
+        vec3 n = normalize(worldNormal);
+#if PBR_LIGHTING
+        color = shadePbr(base, vec3(n.x, -n.y, n.z), surfacePosition, materialPbr[material].xyz, vec2(0.0), 1.0,
+                         viewDirection);
+#else
+        float diffuse = max(dot(n, lightToward), 0.0);
+        float sky = 0.5 + 0.5 * n.z;
+        color = linearToSrgb(base * (0.18 + 0.32 * sky + 1.05 * diffuse));
+#endif
+    }
+    // Hit flash: blend toward white in display space.
+    color = mix(color, vec3(1.0), clamp(flash, 0.0, 1.0) * 0.75);
+    outColor = vec4(color, 1.0);
 }
 """
+
+LAMBERT_FUNCTIONS = b"""vec3 linearToSrgb(vec3 c) {
+    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}"""
+FRAGMENT_LAMBERT = FRAGMENT.replace(b"//LIGHTING_FUNCTIONS", LAMBERT_FUNCTIONS)
+FRAGMENT_PBR = FRAGMENT.replace(b"#version 430 core\n", b"#version 430 core\n#define PBR_LIGHTING 1\n", 1).replace(
+    b"//LIGHTING_FUNCTIONS", PBR_FUNCTIONS)
 
 COMPOSITE_VERTEX = b"""#version 430 core
 out vec2 uv;
@@ -666,7 +700,7 @@ class SmallEnemyMeshBatch:
 
     def __init__(self, pico, geometry, size=None, *, msaa=0, shadow_opacity=.45, blend_samples=4,
                  shadow_proxy=False, shadow_depth=False, shadow_divisor=1, indexed=False, bone_pass=False, detail=0,
-                 direct_body=False, backface_cull=False, pose_table=None):
+                 direct_body=False, backface_cull=False, pose_table=None, lighting=None, material_pbr=None):
         """size는 이전 호출 호환용이며 쓰지 않는다(타깃 크기를 따른다).
         shadow_proxy: 그림자에 대리 형상. shadow_depth: 마스크 깊이로 겹친 그림자 조기 기각.
         shadow_divisor: 마스크 해상도 축소(2면 가로·세로 절반, 합성 때 선형 보간).
@@ -676,7 +710,10 @@ class SmallEnemyMeshBatch:
         backface_cull: 본체 패스에서 뒷면 삼각형을 래스터 전에 버린다(그림자 패스는 쓰지 않는다).
         direct_body: 현재 타깃이 텍스처면 본체를 후보 깊이 버퍼로 그 텍스처에 직접 그린다(레이어·합성 제거).
             기본 화면이거나 MSAA면 레이어에 그려 합성한다.
-        pose_table: load_pose_table 결과 (table, info, names). 없으면 절차 초안(bake_clips)을 쓴다."""
+        pose_table: load_pose_table 결과 (table, info, names). 없으면 절차 초안(bake_clips)을 쓴다.
+        lighting: 플레이어 조명 파일(lighting.json) 경로. 주면 플레이어와 같은 key 광원·환경·노출의 PBR로 그리고
+            그림자 사영도 key 광원 방향을 따른다. 없으면 단순 Lambert(측정 기준선).
+        material_pbr: 재질 이름 → (metal, roughness, specular). 없으면 DEFAULT_MATERIAL_PBR."""
         from OpenGL import GL as gl
 
         from ferrial_drive.gl_error_check import raise_if_gl_error
@@ -711,6 +748,18 @@ class SmallEnemyMeshBatch:
         if len(self.clip_info) > MAX_CLIPS:
             raise ValueError("클립 수가 셰이더 한도를 넘는다.")
         self.clip_index = {name: index for index, name in enumerate(self.clip_names)}
+        self.light = None
+        self.environment_cache = self.environment_key = None
+        self.environment = 0
+        self.light_toward = np.asarray(LIGHT_TOWARD, dtype=float) / np.linalg.norm(LIGHT_TOWARD)
+        pbr = dict(DEFAULT_MATERIAL_PBR, **(material_pbr or {}))
+        self.material_pbr = np.asarray([(*pbr[name], 0.) for name in MATERIALS], dtype=np.float32)
+        if lighting is not None:
+            lighting = Path(lighting)
+            self.light = json.loads(lighting.read_text(encoding="utf-8"))
+            key = np.asarray(self.light["key_position"][:3], dtype=float) - (0, 0, SURFACE_CENTER_CM)
+            toward = np.array((key[0], -key[1], key[2]))  # 표면(+y 카메라 쪽) → 모델(+y 북쪽)
+            self.light_toward = toward / np.linalg.norm(toward)
         # 클립 길이(초): 반복 클립은 frames/fps, 단발 클립은 (frames-1)/fps.
         self.clip_seconds = {name: float((info[1] - (0 if info[2] > .5 else 1)) / info[3])
                              for name, info in zip(self.clip_names, self.clip_info)}
@@ -732,10 +781,17 @@ class SmallEnemyMeshBatch:
         self.direct_draws = 0
         try:
             vertex_source = VERTEX_BONE_PASS if bone_pass else VERTEX
-            self.program = ShaderProgram(pico, ((VERTEX_STAGE, vertex_source), (FRAGMENT_STAGE, FRAGMENT)),
+            fragment_source = FRAGMENT_PBR if self.light is not None else FRAGMENT_LAMBERT
+            self.program = ShaderProgram(pico, ((VERTEX_STAGE, vertex_source), (FRAGMENT_STAGE, fragment_source)),
                                          ("firstRow", "poseBones", "shadowMode", "blendSamples", "clips",
                                           "canvasProjection", "camera", "pixelsPerMeter", "depthRange", "lightToward",
-                                          "hitTilt", "colors"))
+                                          "hitTilt", "colors", "materialPbr", "viewDirection", *PBR_UNIFORMS))
+            if self.light is not None:
+                from .atlas_texture_cache import AtlasTextureCache
+
+                self.environment_cache = AtlasTextureCache(pico, synchronize_upload=False)
+                self.environment_key, environment = self.environment_cache.acquire(self.light["environment"],
+                                                                                   lighting.parent)
             self.composite = ShaderProgram(pico, ((VERTEX_STAGE, COMPOSITE_VERTEX), (FRAGMENT_STAGE, COMPOSITE_FRAGMENT)),
                                            ("layer", "shadowMode", "opacity", "targetSize"))
             if bone_pass:
@@ -743,6 +799,11 @@ class SmallEnemyMeshBatch:
                                                   ("instanceCount", "poseBones", "blendSamples", "clips", "hitTilt"))
             with self.native.shader_pass(self), self.native.mesh_state(1, initializing=True):
                 self._create_mesh_resources()
+                if self.light is not None:
+                    gl.glActiveTexture(gl.GL_TEXTURE0)
+                    if pico.SDL_GL_BindTexture(environment["texture"], None, None):
+                        raise RuntimeError("소형 적 환경 텍스처를 OpenGL과 연결할 수 없다.")
+                    self.environment = int(gl.glGetIntegerv(gl.GL_TEXTURE_BINDING_2D))
             raise_if_gl_error(gl, "소형 적 3D 메시 자원")
         except BaseException:
             self.close()
@@ -935,10 +996,20 @@ class SmallEnemyMeshBatch:
         low = -reach
         high = height * cos(e) + reach
         gl.glUniform2f(u["depthRange"], low, 1 / (high - low))
-        length = sum(value * value for value in LIGHT_TOWARD) ** .5
-        gl.glUniform3f(u["lightToward"], *(value / length for value in LIGHT_TOWARD))
+        gl.glUniform3f(u["lightToward"], *self.light_toward)
         colors = [self.geometry.materials[name] for name in MATERIALS]
         gl.glUniform3fv(u["colors"], 3, np.asarray(colors, dtype=np.float32))
+        if self.light is not None and not shadow:
+            # 플레이어 표면 좌표의 시선(카메라 쪽 +y, 고도 e)과 조명 상수. 환경은 유닛 0(mesh_state가 되돌림).
+            gl.glUniform3f(u["viewDirection"], 0., cos(e), sin(e))
+            gl.glUniform4fv(u["materialPbr"], 3, self.material_pbr)
+            for key, name in (("pbrEnvironmentSize", "environment_size"), ("pbrKeyPosition", "key_position"),
+                              ("pbrKeyColor", "key_color"), ("pbrKeyDirection", "key_direction")):
+                gl.glUniform4f(u[key], *self.light[name])
+            gl.glUniform1f(u["pbrExposure"], self.light["exposure"])
+            gl.glUniform1i(u["pbrEnvironment"], 0)
+            gl.glActiveTexture(gl.GL_TEXTURE0)
+            gl.glBindTexture(gl.GL_TEXTURE_2D, self.environment)
 
     def _submit(self, counts, ranges=None):
         gl, g = self.gl, self.geometry
@@ -1090,3 +1161,8 @@ class SmallEnemyMeshBatch:
             if program is not None:
                 program.close()
         self.program = self.composite = self.bone_program = None
+        if self.environment_cache is not None:
+            if self.environment_key is not None:
+                self.environment_cache.release(self.environment_key)
+            self.environment_key = None
+            self.environment_cache = None
