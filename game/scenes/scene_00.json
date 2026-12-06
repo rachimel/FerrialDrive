@@ -1,6 +1,6 @@
 {
   "id": "scene_00",
-  "revision": 3,
+  "revision": 4,
   "summary": {
     "ko": {
       "title": "떠나는 거리",
@@ -13,26 +13,18 @@
   },
   "opening": {
     "art": "scene00_attack_layers_v33.png",
-    "beats": 6,
+    "beats": 4,
     "effect": "tv_news"
   },
   "backdrop": {
     "art": "street_unicorn_preview.jpg",
-    "start_beat": 6
+    "start_beat": 4
   },
   "scripts": {
     "ko": [
       {
         "kind": "quote",
         "text": "아데인 제국의 자율 경비 로봇이 국경 인접 지역에서 통제 불능 상태에 빠졌습니다."
-      },
-      {
-        "kind": "quote",
-        "text": "해당 로봇은 민간 시설과 보안 병력을 가리지 않고 공격한 것으로 알려졌습니다."
-      },
-      {
-        "kind": "quote",
-        "text": "제국 대변인은 긴급 담화를 통해 이번 사태에 유감을 표명했습니다."
       },
       {
         "kind": "quote",
@@ -45,7 +37,7 @@
       },
       {
         "kind": "quote",
-        "text": "한편 루비아 공화국 정부는 이번 사태에 대해 강한 우려를 표명하며, 제국 측에 신속한 사태 수습과 재발 방지 대책을 요구했습니다."
+        "text": "루비아 공화국 정부는 제국에 사태 수습과 재발 방지를 요구했습니다."
       },
       {
         "kind": "narration",
@@ -53,11 +45,7 @@
       },
       {
         "kind": "narration",
-        "text": "평소와 다를 것 없는 조용한 거리."
-      },
-      {
-        "kind": "narration",
-        "text": "하지만 며칠 전부터 마을 분위기가 조금씩 달라지고 있었다."
+        "text": "거리는 조용했지만, 며칠 전부터 분위기가 달라지고 있었다."
       },
       {
         "kind": "narration",
@@ -65,19 +53,7 @@
       },
       {
         "kind": "narration",
-        "text": "평소라면 인사를 건넸을 사람들이 오늘은 서로 심각한 표정으로 이야기를 나누고 있었다."
-      },
-      {
-        "kind": "narration",
-        "text": "아직 이곳에는 아무 일도 일어나지 않았다."
-      },
-      {
-        "kind": "narration",
-        "text": "그런데도 사람들은 떠날 준비를 하고 있었다."
-      },
-      {
-        "kind": "narration",
-        "text": "마을을 떠나는 차량도, 아직 평소처럼 출근하는 사람도 있었다."
+        "text": "아직 아무 일도 없었지만, 사람들은 떠날 준비를 하고 있었다."
       },
       {
         "kind": "narration",
@@ -110,11 +86,7 @@
       },
       {
         "kind": "narration",
-        "text": "나는 단말기에 표시된 메시지를 다시 읽었다."
-      },
-      {
-        "kind": "narration",
-        "text": "창밖으로 시선을 돌렸다. 며칠 전까지만 해도 이웃들의 차량으로 가득했던 거리는 이제 한산했다."
+        "text": "거리는 한산했다."
       },
       {
         "kind": "dialogue",
@@ -133,14 +105,6 @@
       },
       {
         "kind": "quote",
-        "text": "The robot reportedly attacked civilian facilities and security personnel indiscriminately."
-      },
-      {
-        "kind": "quote",
-        "text": "An imperial spokesperson expressed regret over the incident in an emergency address."
-      },
-      {
-        "kind": "quote",
         "text": "\"The Imperial Government is committing every available resource to resolving this crisis. We assure the people of both nations that this incident will not spread beyond the affected region.\"",
         "speaker": "Emergency Address — Imperial Spokesperson"
       },
@@ -150,7 +114,7 @@
       },
       {
         "kind": "quote",
-        "text": "Meanwhile, the Luvia Republic has expressed grave concern and called on the Empire to resolve the situation swiftly and implement measures to prevent a recurrence."
+        "text": "The Luvia Republic government has demanded that the Empire contain the incident and prevent a recurrence."
       },
       {
         "kind": "narration",
@@ -158,11 +122,7 @@
       },
       {
         "kind": "narration",
-        "text": "The street was as quiet as ever."
-      },
-      {
-        "kind": "narration",
-        "text": "Yet something about the town had changed over the past few days."
+        "text": "The street was quiet, but the mood in town had been shifting for days."
       },
       {
         "kind": "narration",
@@ -170,19 +130,7 @@
       },
       {
         "kind": "narration",
-        "text": "People who would normally stop to say hello now spoke in hushed, serious voices."
-      },
-      {
-        "kind": "narration",
-        "text": "Nothing had happened here. Not yet."
-      },
-      {
-        "kind": "narration",
-        "text": "Even so, people were preparing to leave."
-      },
-      {
-        "kind": "narration",
-        "text": "Some vehicles were heading out of town. Others were still making their usual commute."
+        "text": "Nothing had happened here yet, but people were already preparing to leave."
       },
       {
         "kind": "narration",
@@ -215,11 +163,7 @@
       },
       {
         "kind": "narration",
-        "text": "I read the message again."
-      },
-      {
-        "kind": "narration",
-        "text": "Then I glanced outside. The street that had been crowded with my neighbors' vehicles just days ago was nearly empty."
+        "text": "The street was empty."
       },
       {
         "kind": "narration",
