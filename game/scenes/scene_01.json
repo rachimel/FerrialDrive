@@ -1,6 +1,6 @@
 {
   "id": "scene_01",
-  "revision": 2,
+  "revision": 3,
   "summary": {
     "ko": {
       "title": "벨란",
@@ -9,11 +9,11 @@
   },
   "opening": {
     "art": "scene01_station_v11.png",
-    "beats": 3
+    "beats": 2
   },
   "backdrop": {
     "art": "scene01_hostel_v02.png",
-    "start_beat": 3
+    "start_beat": 2
   },
   "scripts": {
     "ko": [
@@ -23,27 +23,19 @@
       },
       {
         "kind": "narration",
-        "text": "크라셴을 떠난 지 몇 주가 흘렀다."
+        "text": "크라셴을 떠나 피난 행렬을 따라 벨란에 도착했다."
       },
       {
         "kind": "narration",
-        "text": "피난 행렬을 따라 도착한 벨란은 생각보다 훨씬 붐비는 도시였다."
+        "text": "외곽에 겨우 숙소를 잡았다."
       },
       {
         "kind": "narration",
-        "text": "나는 도시 외곽의 한적한 곳에 겨우 숙소를 잡았다."
+        "text": "단기 일자리는 이미 피난민들로 마감됐고, 남은 공고는 내가 갖추지 못한 자격을 요구했다."
       },
       {
         "kind": "narration",
-        "text": "이곳이라면 어떻게든 일자리를 구할 수 있을 거라고 생각했다."
-      },
-      {
-        "kind": "narration",
-        "text": "하지만 단기 일자리는 이미 피난민들로 마감됐고, 남은 공고는 내가 갖추지 못한 자격을 요구했다."
-      },
-      {
-        "kind": "narration",
-        "text": "단말기에 잔고와 지출 내역이 떠올랐다. 숙박비, 식비, 교통비."
+        "text": "단말기의 잔고는 줄어들고 있었다."
       },
       {
         "kind": "dialogue",
@@ -57,10 +49,6 @@
       {
         "kind": "narration",
         "text": "아직 알아보지 않은 곳이 하나 남아 있었다."
-      },
-      {
-        "kind": "narration",
-        "text": "솔직히 내키지는 않았지만, 달리 방법이 없었다."
       },
       {
         "kind": "dialogue",
