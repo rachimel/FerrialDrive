@@ -1,6 +1,6 @@
 {
   "id": "scene_02",
-  "revision": 2,
+  "revision": 3,
   "summary": {
     "ko": {
       "title": "지원 동기",
@@ -15,15 +15,7 @@
       },
       {
         "kind": "narration",
-        "text": "넓은 접수 대기실."
-      },
-      {
-        "kind": "narration",
-        "text": "대기석에는 지원자 몇 명만 앉아 있었다."
-      },
-      {
-        "kind": "narration",
-        "text": "창구의 행정 절차는 대부분 자동화되어 있었다."
+        "text": "대기석에는 지원자 몇 명뿐이었고, 창구 절차는 대부분 자동화되어 있었다."
       },
       {
         "kind": "dialogue",
@@ -42,7 +34,7 @@
       },
       {
         "kind": "narration",
-        "text": "담당관이 한심하다는 눈으로 나를 쳐다보며 단말기를 조작했다."
+        "text": "담당관이 단말기를 조작했다."
       },
       {
         "kind": "dialogue",
@@ -67,16 +59,7 @@
       {
         "kind": "dialogue",
         "speaker": "모병 담당관",
-        "text": "알겠습니다."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "모병 담당관",
         "text": "페리얼 운용 인원은 상시 모집 중입니다. 운전 경험이 있으면 지원 자격은 충분합니다."
-      },
-      {
-        "kind": "narration",
-        "text": "담당관이 다음 서류로 넘어갔다."
       },
       {
         "kind": "cue",
@@ -94,10 +77,6 @@
         "kind": "dialogue",
         "speaker": "주인공",
         "text": "……붙었네."
-      },
-      {
-        "kind": "narration",
-        "text": "나는 잠시 결과를 바라봤다."
       },
       {
         "kind": "dialogue",
