@@ -61,8 +61,9 @@ def _lines(rows, language, label):
         raise ValueError(f"반응 대사가 비었다: {label}")
     result = []
     for row in rows:
-        text = row.get("text", {}).get(language)
-        speaker = row.get("speaker", {}).get(language)
+        # 반응 대사는 한국어만 제작한다. 다른 언어를 요청하면 한국어를 쓴다.
+        text = row.get("text", {}).get(language) or row.get("text", {}).get("ko")
+        speaker = row.get("speaker", {}).get(language) or row.get("speaker", {}).get("ko")
         if not (isinstance(text, str) and text.strip() and isinstance(speaker, str) and speaker.strip()):
             raise ValueError(f"반응 대사에 {language} 화자·문장이 필요하다: {label}")
         result.append((speaker, text, row.get("portrait", "")))

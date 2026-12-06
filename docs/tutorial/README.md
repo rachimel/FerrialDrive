@@ -21,7 +21,7 @@ SCENE 01은 숙소를 잡는 대사(항목 번호 3)부터 로컬 숙소 배경�
 ## 씬 추가
 
 1. UTF-8 JSON으로 씬 파일을 만든다. `id`는 목록 안에서 유일한 영문 소문자·숫자·밑줄 조합으로 정한다. `revision`에는 1 이상의 정수를 적는다.
-2. `scripts.ko`와 `scripts.en`에 대사를 표시할 순서대로 적는다. 양쪽 재생 항목의 의미와 순서를 맞추면 재생 중 언어를 바꿀 때 같은 위치가 이어진다. 대사 순서를 바꾸거나 삭제해 이전 저장 위치가 달라지면 `revision`을 올린다.
+2. `scripts.ko`에 대사를 표시할 순서대로 적는다. 대사는 한국어만 제작하며 영어 대본은 두지 않는다. 다른 언어를 선택해도 한국어 대본을 재생한다(`AdvScene.script`). 대사 순서를 바꾸거나 삭제해 이전 저장 위치가 달라지면 `revision`을 올린다.
 3. [campaign.json](../../game/scenes/campaign.json)의 `scenes`에 `source`와 `next`를 적어 씬을 연결한다. 마지막은 `next`를 생략한다. `start`로 새 게임 시작점을 지정한다.
 
 ```json
@@ -29,8 +29,7 @@ SCENE 01은 숙소를 잡는 대사(항목 번호 3)부터 로컬 숙소 배경�
   "id": "scene_example",
   "revision": 1,
   "scripts": {
-    "ko": [{"kind": "dialogue", "speaker": "교관", "text": "준비됐나?"}],
-    "en": [{"kind": "dialogue", "speaker": "Instructor", "text": "Are you ready?"}]
+    "ko": [{"kind": "dialogue", "speaker": "교관", "text": "준비됐나?"}]
   }
 }
 ```
@@ -55,7 +54,7 @@ SCENE 01은 숙소를 잡는 대사(항목 번호 3)부터 로컬 숙소 배경�
 
 ## 인물 스탠딩과 통신창
 
-선택 필드 `portrait`는 로제의 분위기 이름 또는 `hide`다. 한·영의 같은 항목에 같은 값을 적는다. 값이 없으면 설정의 화자 대사에서 기본 분위기로 나타나고, 제목 카드·인용·화면 밖 화자에서 사라지며, 그 밖의 항목은 직전 상태를 유지한다. 화자 목록·분위기·배치·홀로그램 값은 [rose_portrait.json](../../game/rose_portrait.json)에서 조정한다. 분위기는 [포즈 값](../../Tools/portrait_editor/rose_pose_values.json)의 포즈에 파라미터를 덮어쓴 것이다. 방어 훈련 반응 대사([scene_04_reactions.json](../../game/scenes/scene_04_reactions.json))도 같은 값을 쓴다.
+선택 필드 `portrait`는 로제의 분위기 이름 또는 `hide`다. 값이 없으면 설정의 화자 대사에서 기본 분위기로 나타나고, 제목 카드·인용·화면 밖 화자에서 사라지며, 그 밖의 항목은 직전 상태를 유지한다. 화자 목록·분위기·배치·홀로그램 값은 [rose_portrait.json](../../game/rose_portrait.json)에서 조정한다. 분위기는 [포즈 값](../../Tools/portrait_editor/rose_pose_values.json)의 포즈에 파라미터를 덮어쓴 것이다. 방어 훈련 반응 대사([scene_04_reactions.json](../../game/scenes/scene_04_reactions.json))도 같은 값을 쓴다.
 
 - ADV 장면과 맵 훈련의 정지 대화는 오른쪽 스탠딩으로 표시한다.
 - 맵 훈련의 자동·간단 대사와 목표 대기 중에는 대화창 화자 이름 위의 작은 통신창에 얼굴을 중앙으로 맞춰 표시한다. `comm_persist`를 끄면 대사가 있을 때만 표시한다.

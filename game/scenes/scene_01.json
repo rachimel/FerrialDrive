@@ -5,10 +5,6 @@
     "ko": {
       "title": "벨란",
       "text": "피난 행렬을 따라 국경 인근의 대도시 벨란에 도착한 주인공은 외곽에 숙소를 잡는다.\n일자리는 구해지지 않고 잔고는 줄어든다. 주인공은 내키지 않아 남겨 두었던 마지막 선택지를 알아보기로 한다."
-    },
-    "en": {
-      "title": "Velan",
-      "text": "The protagonist follows the evacuees to Velan, a major city near the border, and finds a room on the outskirts.\nNo work turns up and their savings shrink. They turn to the one option left, the one they had hoped to avoid."
     }
   },
   "opening": {
@@ -70,58 +66,6 @@
         "kind": "dialogue",
         "speaker": "주인공",
         "text": "……어쩔 수 없지."
-      }
-    ],
-    "en": [
-      {
-        "kind": "title_card",
-        "text": "Several weeks later\nVelan, a major city near the border\nof the Luvia Republic"
-      },
-      {
-        "kind": "narration",
-        "text": "Several weeks had passed since I left Krashen."
-      },
-      {
-        "kind": "narration",
-        "text": "I had followed the stream of evacuees to Velan. The city was far more crowded than I had imagined."
-      },
-      {
-        "kind": "narration",
-        "text": "I managed to find a place to stay in a quiet corner of the outskirts."
-      },
-      {
-        "kind": "narration",
-        "text": "I thought I'd find work here somehow."
-      },
-      {
-        "kind": "narration",
-        "text": "But other evacuees had already taken the temporary jobs, and the remaining openings required qualifications I didn't have."
-      },
-      {
-        "kind": "narration",
-        "text": "My terminal showed my balance and expenses: rent, food, transportation."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Protagonist",
-        "text": "I really need to start earning soon."
-      },
-      {
-        "kind": "narration",
-        "text": "When I left home, I thought I'd only have to wait until things settled down."
-      },
-      {
-        "kind": "narration",
-        "text": "There was one place I hadn't tried yet."
-      },
-      {
-        "kind": "narration",
-        "text": "I wasn't thrilled about it, but I was out of options."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Protagonist",
-        "text": "...Guess I've got no choice."
       }
     ]
   }

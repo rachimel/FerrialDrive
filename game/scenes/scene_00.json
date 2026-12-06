@@ -5,10 +5,6 @@
     "ko": {
       "title": "떠나는 거리",
       "text": "국경 인접 지역에서 아데인 제국의 자율 경비 로봇이 통제 불능에 빠졌다는 뉴스가 나온다. 거리의 이웃들은 하나둘 떠날 준비를 한다.\n남아 있던 주인공은 직장의 잠정 중단 통보를 받고, 결국 짐을 챙기기 시작한다."
-    },
-    "en": {
-      "title": "An Emptying Street",
-      "text": "News reports that Ardein Empire security robots have gone out of control near the border. Neighbors begin preparing to leave.\nThe protagonist stays behind until their workplace suspends operations, then starts packing."
     }
   },
   "opening": {
@@ -96,82 +92,6 @@
       {
         "kind": "narration",
         "text": "나는 짐을 챙기기 시작했다."
-      }
-    ],
-    "en": [
-      {
-        "kind": "quote",
-        "text": "An autonomous security robot belonging to the Ardein Empire has gone out of control in a region near the border."
-      },
-      {
-        "kind": "quote",
-        "text": "\"The Imperial Government is committing every available resource to resolving this crisis. We assure the people of both nations that this incident will not spread beyond the affected region.\"",
-        "speaker": "Emergency Address — Imperial Spokesperson"
-      },
-      {
-        "kind": "quote",
-        "text": "The confirmed casualties so far include twelve people with minor injuries, five seriously injured, and seven missing. The number of fatalities has yet to be determined."
-      },
-      {
-        "kind": "quote",
-        "text": "The Luvia Republic government has demanded that the Empire contain the incident and prevent a recurrence."
-      },
-      {
-        "kind": "narration",
-        "text": "I turned off the television and looked out the window."
-      },
-      {
-        "kind": "narration",
-        "text": "The street was quiet, but the mood in town had been shifting for days."
-      },
-      {
-        "kind": "narration",
-        "text": "More and more vehicles were parked along the road, loaded with luggage. Neighbors gathered in small groups, talking among themselves."
-      },
-      {
-        "kind": "narration",
-        "text": "Nothing had happened here yet, but people were already preparing to leave."
-      },
-      {
-        "kind": "narration",
-        "text": "I was one of those who stayed."
-      },
-      {
-        "kind": "title_card",
-        "text": "A few days later"
-      },
-      {
-        "kind": "narration",
-        "text": "The shop I used to visit had already pulled down its shutters."
-      },
-      {
-        "kind": "cue",
-        "text": "A message from my workplace appeared on my terminal."
-      },
-      {
-        "kind": "quote",
-        "text": "Due to recent developments in the region and the departure of personnel, business operations will be suspended until further notice."
-      },
-      {
-        "kind": "quote",
-        "text": "No date has been set for reopening."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Protagonist",
-        "text": "...Until further notice?"
-      },
-      {
-        "kind": "narration",
-        "text": "The street was empty."
-      },
-      {
-        "kind": "narration",
-        "text": "I let out a sigh."
-      },
-      {
-        "kind": "narration",
-        "text": "I started packing."
       }
     ]
   }

@@ -5,10 +5,6 @@
     "ko": {
       "title": "지원 동기",
       "text": "주인공은 루비아 공화국군 모병센터를 찾아 돈을 벌기 위해 지원했다고 답한다.\n신체검사 결과는 군 복무 적합. 페리얼 운용 기초교육 대상자로 분류된다."
-    },
-    "en": {
-      "title": "Reason for Applying",
-      "text": "At a Luvia Republican Armed Forces recruitment center, the protagonist says they applied for the money.\nThe medical exam finds them fit to serve, and they are selected for basic Ferrial operator training."
     }
   },
   "scripts": {
@@ -107,103 +103,6 @@
         "kind": "dialogue",
         "speaker": "주인공",
         "text": "이제 적어도 다음 달 생활비 걱정은 안 해도 되겠지."
-      }
-    ],
-    "en": [
-      {
-        "kind": "title_card",
-        "text": "Luvia Republican Armed Forces\nRecruitment Center"
-      },
-      {
-        "kind": "narration",
-        "text": "A spacious waiting area."
-      },
-      {
-        "kind": "narration",
-        "text": "Only a handful of applicants sat in the waiting seats."
-      },
-      {
-        "kind": "narration",
-        "text": "Most of the administrative work at the counter was automated."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Recruiting Officer",
-        "text": "Purpose of enlistment?"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Protagonist",
-        "text": "To make some money."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Recruiting Officer",
-        "text": "..."
-      },
-      {
-        "kind": "narration",
-        "text": "The officer gave me a look of disbelief, then started tapping away at a terminal."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Recruiting Officer",
-        "text": "Have you ever heard of a Ferrial?"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Protagonist",
-        "text": "Never."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Recruiting Officer",
-        "text": "Ever driven a car?"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Protagonist",
-        "text": "Plenty."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Recruiting Officer",
-        "text": "Understood."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Recruiting Officer",
-        "text": "We're always recruiting Ferrial operators. A driving record is all you need to qualify."
-      },
-      {
-        "kind": "narration",
-        "text": "The officer moved on to the next form."
-      },
-      {
-        "kind": "cue",
-        "text": "Medical Examination Results"
-      },
-      {
-        "kind": "quote",
-        "text": "FIT FOR MILITARY SERVICE"
-      },
-      {
-        "kind": "quote",
-        "text": "Assigned to Basic Operator Training"
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Protagonist",
-        "text": "...I passed."
-      },
-      {
-        "kind": "narration",
-        "text": "I stared at the result for a moment."
-      },
-      {
-        "kind": "dialogue",
-        "speaker": "Protagonist",
-        "text": "At least I won't have to worry about next month's living expenses."
       }
     ]
   }

@@ -97,6 +97,15 @@ class AdvScene:
     backdrop: AdvBackdrop | None = None
     summaries: dict[str, AdvSummary] | None = None
 
+    def script(self, language):
+        """대사는 한국어만 제작한다. 다른 언어를 요청하면 한국어 대본을 돌려준다."""
+        return self.scripts.get(language) or self.scripts["ko"]
+
+    def summary(self, language):
+        if not self.summaries:
+            return None
+        return self.summaries.get(language) or self.summaries.get("ko")
+
     def position_from_revision(self, revision, position):
         if type(position) is not int or position < 0:
             raise ValueError("ADV 저장 위치 오류")
@@ -218,7 +227,7 @@ class AdvPlayback:
         self.scene = scene
         self.language = language
         self.flags = frozenset(flags)
-        self.beats = tuple(beat for beat in scene.scripts[language] if not beat.when or beat.when in self.flags)
+        self.beats = tuple(beat for beat in scene.script(language) if not beat.when or beat.when in self.flags)
         if type(position) is not int or not 0 <= position <= len(self.beats):
             raise ValueError("ADV 재생 위치가 장면 범위를 벗어났다.")
         self.position = position

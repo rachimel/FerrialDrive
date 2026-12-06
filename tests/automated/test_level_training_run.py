@@ -214,12 +214,11 @@ class TrainingRunTests(unittest.TestCase):
         self.assertEqual((fresh.start_checkpoint, fresh.restore_gates, fresh.restore_defeated), ("", (), ()))
 
     def test_every_training_title_card_is_a_checkpoint(self):
-        for language in ("ko", "en"):
-            names = [beat.checkpoint for beat in SCENE.scripts[language] if beat.checkpoint]
-            self.assertEqual(names, ["training_01", "training_02", "training_03"])
-            for beat in SCENE.scripts[language]:
-                if beat.checkpoint:
-                    self.assertEqual((beat.kind, beat.when), ("title_card", ""))
+        names = [beat.checkpoint for beat in SCENE.scripts["ko"] if beat.checkpoint]
+        self.assertEqual(names, ["training_01", "training_02", "training_03"])
+        for beat in SCENE.scripts["ko"]:
+            if beat.checkpoint:
+                self.assertEqual((beat.kind, beat.when), ("title_card", ""))
 
     def test_panel_progress_counts_course_points_and_present_targets(self):
         self.assertIsNone(self.run.course_progress())
@@ -241,7 +240,7 @@ class TrainingRunTests(unittest.TestCase):
         self.assertIs(self.run.director.step.beat, beat)
 
     def test_english_panel_text(self):
-        self.run = TrainingRun(SCENE.scripts["en"], self.objectives, "en")
+        self.run = TrainingRun(SCENE.script("en"), self.objectives, "en")
         self.skip_dialogue(self.start)
         self.assertEqual(self.run.panel(self.start)[0], "Move to the marked point")
 

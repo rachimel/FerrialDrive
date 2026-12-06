@@ -68,7 +68,7 @@ class GameSettings:
     effects_volume_percent: int = 100
     upscale_aa: str = DEFAULT_UPSCALE_AA
     damage_number_single: bool = False
-    language: str = "en"
+    language: str = "ko"
     adv: AdvPreferences = AdvPreferences()
     fps_limit: int = DEFAULT_GAME_FPS_LIMIT
     vsync: bool = False
@@ -173,7 +173,7 @@ class GameSettingsStore:
                             data["graphics"].get("upscale_aa", DEFAULT_UPSCALE_AA),
                             data.get("interface", {}).get("damage_number_single",
                                 data.get("interface", {}).get("ultimate_damage_single", False)),
-                            language=data.get("interface", {}).get("language", "en"),
+                            language=data.get("interface", {}).get("language", "ko"),
                             adv=AdvPreferences.from_document(data["adv"]) if "adv" in data else self.adv_defaults,
                             fps_limit=data["graphics"].get("fps_limit", DEFAULT_GAME_FPS_LIMIT),
                             vsync=data["graphics"].get("vsync", False),

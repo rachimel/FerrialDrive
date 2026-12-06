@@ -73,13 +73,12 @@ class ReactionRuleTests(unittest.TestCase):
     def idle(self, seconds, objective="move_marker"):
         self.reactions.update(seconds, (objective,), controllable=True, acting=False)
 
-    def test_both_languages_have_every_kind_and_the_same_tier_shape(self):
+    def test_has_every_kind_and_other_languages_fall_back_to_korean(self):
         english = load_reactions(REACTIONS, "en")
         self.assertEqual(set(self.config.kinds), set(REACTION_KINDS))
         for kind in REACTION_KINDS:
-            self.assertEqual([len(tier) for tier in self.config.kinds[kind].tiers],
-                             [len(tier) for tier in english.kinds[kind].tiers], kind)
-        self.assertEqual(len(self.config.praise_tiers), len(english.praise_tiers))
+            self.assertEqual(self.config.kinds[kind].tiers, english.kinds[kind].tiers, kind)
+        self.assertEqual(self.config.praise_tiers, english.praise_tiers)
 
     def test_idle_nags_escalate_then_fail_the_stage(self):
         self.reactions.start_objective("move_marker")
@@ -113,7 +112,7 @@ class ReactionRuleTests(unittest.TestCase):
             seen.append(self.reactions.pop())
         self.assertTrue(texts(seen[0])[0].startswith("다시"))
         self.assertIn("똑바로", texts(seen[1])[0])
-        self.assertIn("에라", texts(seen[2])[0])
+        self.assertIn("지시 불이행", texts(seen[2])[0])
         self.assertIsNone(seen[3])  # 포기한 뒤에는 말없이 분노만 쌓는다.
         self.assertTrue(seen[4].game_over)
 

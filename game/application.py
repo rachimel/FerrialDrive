@@ -601,7 +601,7 @@ class GameApplication(EncounterApplication):
                                          if grade == self._rebellion_grade)
         if self._rebellion_eased:
             flags += (REBELLION_EASED_FLAG,)
-        self.training = TrainingRun(route.scene.scripts[language], load_training_objectives(TUTORIAL_MAP, gates),
+        self.training = TrainingRun(route.scene.script(language), load_training_objectives(TUTORIAL_MAP, gates),
                                     language, start=start, flags=flags, reactions=reactions)
         self.training_route = route
         self._training_restart_position = start
@@ -760,7 +760,7 @@ class GameApplication(EncounterApplication):
         """체크포인트 항목 위치를 SCENE 04의 ADV 재생 위치로 바꿔 자동 슬롯에 저장하고 알린다."""
         route, run = self.training_route, self.training
         self._training_restart_position = position
-        beats = route.scene.scripts[run.language]
+        beats = route.scene.script(run.language)
         # 저장 형식은 조건 없는 대사만 센 ADV 재생 위치다. 체크포인트는 조건 대사보다 앞에 있다.
         playback_position = sum(1 for beat in beats[:position] if not beat.when)
         storage = AdvStorage(self.adv_save_dir, route.scene, scenes=self.campaign.scenes)
@@ -778,7 +778,7 @@ class GameApplication(EncounterApplication):
         beat = playback.current
         if beat is None or not beat.checkpoint:
             return 0
-        beats = route.scene.scripts[playback.language]
+        beats = route.scene.script(playback.language)
         return next(index for index, candidate in enumerate(beats) if candidate is beat)
 
     @staticmethod

@@ -41,12 +41,10 @@ class PortraitStateTests(unittest.TestCase):
         for name, mood in CONFIG.moods.items():
             self.assertIn(mood["pose"], poses, name)
 
-    def test_every_instructor_line_names_a_known_mood_in_both_languages(self):
+    def test_every_instructor_line_names_a_known_mood(self):
         for name in SCENES:
             scene = AdvScene.load(TUTORIAL / f"{name}.json")
-            korean, english = scene.scripts["ko"], scene.scripts["en"]
-            self.assertEqual([beat.portrait for beat in korean], [beat.portrait for beat in english], name)
-            for beat in (*korean, *english):
+            for beat in scene.scripts["ko"]:
                 if beat.portrait:
                     self.assertIn(beat.portrait, {*CONFIG.moods, HIDE}, name)
                 if beat.speaker in CONFIG.speakers:

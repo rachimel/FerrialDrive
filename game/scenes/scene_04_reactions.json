@@ -43,12 +43,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "……뭐 해? 움직여.",
-              "en": "...What are you doing? Move."
+              "ko": "……뭐 해? 움직여."
             },
             "portrait": "stern"
           }
@@ -56,23 +54,19 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "야. 지금 자냐?",
-              "en": "Hey. Are you asleep in there?"
+              "ko": "야. 지금 자냐?"
             },
             "portrait": "glare"
           },
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "조종석에서 졸면 그대로 관이 되는 거야.",
-              "en": "Doze off in that seat and it becomes your coffin."
+              "ko": "조종석에서 졸면 그대로 관이 되는 거야."
             },
             "portrait": "cold"
           }
@@ -80,23 +74,19 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "통신 고장 났어? 대답이라도 해!",
-              "en": "Is your comm dead? At least answer me!"
+              "ko": "통신 고장 났어? 대답이라도 해!"
             },
             "portrait": "shout"
           },
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "마지막으로 말한다. 움직여.",
-              "en": "Last warning. Move."
+              "ko": "마지막으로 말한다. 움직여."
             },
             "portrait": "glare"
           }
@@ -105,23 +95,19 @@
       "game_over": [
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "……됐다. 내 말이 안 들리는 모양이네.",
-            "en": "...Forget it. Seems you can't hear me."
+            "ko": "……됐다. 내 말이 안 들리는 모양이네."
           },
           "portrait": "sigh"
         },
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "너 불합격이야.",
-            "en": "You fail."
+            "ko": "너 불합격이야."
           },
           "portrait": "contempt"
         }
@@ -134,12 +120,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "다시. 근접 무장이라고 했다.",
-              "en": "Again. I said melee weapon."
+              "ko": "다시. 근접 무장이라고 했다."
             },
             "portrait": "stern"
           }
@@ -147,12 +131,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "똑바로 안 하냐? E로 바꾸라고!",
-              "en": "Are you even listening? Switch with E!"
+              "ko": "똑바로 안 하냐? E로 바꾸라고!"
             },
             "portrait": "shout"
           }
@@ -160,23 +142,19 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "……지시 불이행으로 기록한다.",
-              "en": "...Logged as failure to follow orders."
+              "ko": "……지시 불이행으로 기록한다."
             },
             "portrait": "sigh"
           },
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "쏘고 싶으면 실컷 쏴. 기록은 다 남으니까.",
-              "en": "Shoot all you want. It's all going on your record."
+              "ko": "쏘고 싶으면 실컷 쏴. 기록은 다 남으니까."
             },
             "portrait": "contempt"
           }
@@ -186,23 +164,19 @@
       "game_over": [
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "지시 하나 못 따르는 놈은 기체에 못 태운다.",
-            "en": "I can't put someone who won't follow a single order in a machine."
+            "ko": "지시 하나 못 따르는 놈은 기체에 못 태운다."
           },
           "portrait": "glare"
         },
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "불합격.",
-            "en": "You fail."
+            "ko": "불합격."
           },
           "portrait": "cold"
         }
@@ -215,12 +189,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "어디 가? 마커는 그쪽이 아니야.",
-              "en": "Where are you going? The marker's not that way."
+              "ko": "어디 가? 마커는 그쪽이 아니야."
             },
             "portrait": "explain"
           }
@@ -228,12 +200,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "화면에 표시된 지점 안 보여?",
-              "en": "Can't you see the marker on your screen?"
+              "ko": "화면에 표시된 지점 안 보여?"
             },
             "portrait": "stern"
           }
@@ -241,12 +211,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "경로로 복귀해!",
-              "en": "Get back on course!"
+              "ko": "경로로 복귀해!"
             },
             "portrait": "shout"
           }
@@ -254,12 +222,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "……일부러 그러는 거지?",
-              "en": "...You're doing this on purpose, aren't you?"
+              "ko": "……일부러 그러는 거지?"
             },
             "portrait": "contempt"
           }
@@ -268,23 +234,19 @@
       "game_over": [
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "표시된 길도 못 따라가는 조종사는 필요 없어.",
-            "en": "I don't need a pilot who can't even follow a marker."
+            "ko": "표시된 길도 못 따라가는 조종사는 필요 없어."
           },
           "portrait": "cold"
         },
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "불합격이다.",
-            "en": "You fail."
+            "ko": "불합격이다."
           },
           "portrait": "glare"
         }
@@ -297,12 +259,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "아무 데나 쏘지 말라고 했지.",
-              "en": "I told you not to fire at random."
+              "ko": "아무 데나 쏘지 말라고 했지."
             },
             "portrait": "stern"
           }
@@ -310,12 +270,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "탄약 공짜 아니다. 표적 보고 쏴.",
-              "en": "Ammo isn't free. Look at the target and shoot."
+              "ko": "탄약 공짜 아니다. 표적 보고 쏴."
             },
             "portrait": "cold"
           }
@@ -323,12 +281,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "표적은 저쪽이다!",
-              "en": "The targets are over there!"
+              "ko": "표적은 저쪽이다!"
             },
             "portrait": "shout"
           }
@@ -336,12 +292,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "……탄약 소모량은 기록에 남는다.",
-              "en": "...Ammo expended goes on your record."
+              "ko": "……탄약 소모량은 기록에 남는다."
             },
             "portrait": "contempt"
           }
@@ -350,23 +304,19 @@
       "game_over": [
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "이대로 실전 나가면 아군부터 맞히겠네.",
-            "en": "Send you out like this and you'd hit our own side first."
+            "ko": "이대로 실전 나가면 아군부터 맞히겠네."
           },
           "portrait": "contempt"
         },
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "불합격.",
-            "en": "You fail."
+            "ko": "불합격."
           },
           "portrait": "glare"
         }
@@ -378,12 +328,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "막고만 있으면 안 무너진다고 했지.",
-              "en": "I told you guarding alone won't break it."
+              "ko": "막고만 있으면 안 무너진다고 했지."
             },
             "portrait": "stern"
           }
@@ -391,12 +339,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "때려. 몰아붙여!",
-              "en": "Hit it. Push!"
+              "ko": "때려. 몰아붙여!"
             },
             "portrait": "shout"
           }
@@ -404,12 +350,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "가드를 풀고 공격해!",
-              "en": "Drop the guard and attack!"
+              "ko": "가드를 풀고 공격해!"
             },
             "portrait": "contempt"
           }
@@ -417,12 +361,10 @@
         [
           {
             "speaker": {
-              "ko": "로제",
-              "en": "Rose"
+              "ko": "로제"
             },
             "text": {
-              "ko": "……하아. 언제까지 숨어 있을 건데.",
-              "en": "...Ugh. How long are you going to hide?"
+              "ko": "……하아. 언제까지 숨어 있을 건데."
             },
             "portrait": "sigh"
           }
@@ -431,23 +373,19 @@
       "game_over": [
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "겁먹은 건 이해해. 그래도 싸울 생각 없는 놈은 못 내보낸다.",
-            "en": "I get that you're scared. But I can't send out someone who won't fight."
+            "ko": "겁먹은 건 이해해. 그래도 싸울 생각 없는 놈은 못 내보낸다."
           },
           "portrait": "cold"
         },
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "불합격.",
-            "en": "You fail."
+            "ko": "불합격."
           },
           "portrait": "stern"
         }
@@ -458,23 +396,19 @@
       "game_over": [
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "몇 번을 맞는 거야. 실전이었으면 벌써 몇 번은 죽었어.",
-            "en": "How many times are you going to get hit? You'd have died several times over by now."
+            "ko": "몇 번을 맞는 거야. 실전이었으면 벌써 몇 번은 죽었어."
           },
           "portrait": "glare"
         },
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "불합격.",
-            "en": "You fail."
+            "ko": "불합격."
           },
           "portrait": "cold"
         }
@@ -484,12 +418,10 @@
   "game_over": [
     {
       "speaker": {
-        "ko": "로제",
-        "en": "Rose"
+        "ko": "로제"
       },
       "text": {
-        "ko": "기체 정지. 이 훈련 처음부터 다시 한다.",
-        "en": "Shut it down. We're running this drill again from the start."
+        "ko": "기체 정지. 이 훈련 처음부터 다시 한다."
       },
       "portrait": "stern"
     }
@@ -507,23 +439,19 @@
       [
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "뭐야, 생각보다 잘하네?",
-            "en": "Huh. You're better than I expected."
+            "ko": "뭐야, 생각보다 잘하네?"
           },
           "portrait": "surprised"
         },
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "그렇다고 우쭐하지는 마.",
-            "en": "Don't let it go to your head."
+            "ko": "그렇다고 우쭐하지는 마."
           },
           "portrait": "smirk"
         }
@@ -531,12 +459,10 @@
       [
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "……빠르네.",
-            "en": "...Fast."
+            "ko": "……빠르네."
           },
           "portrait": "surprised"
         }
@@ -544,12 +470,10 @@
       [
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "흠. 나쁘지 않아.",
-            "en": "Hm. Not bad."
+            "ko": "흠. 나쁘지 않아."
           },
           "portrait": "smile"
         }
@@ -557,12 +481,10 @@
       [
         {
           "speaker": {
-            "ko": "로제",
-            "en": "Rose"
+            "ko": "로제"
           },
           "text": {
-            "ko": "계속 그렇게만 해.",
-            "en": "Keep it up."
+            "ko": "계속 그렇게만 해."
           },
           "portrait": "smile"
         }

@@ -34,7 +34,7 @@ class AdvCampaign:
             scene = AdvScene.load(file)
             if not re.fullmatch(r"[a-z0-9_]+", scene.scene_id) or scene.scene_id in self.routes:
                 raise ValueError(f"ADV 씬 ID 오류: {scene.scene_id}")
-            if set(scene.scripts) != {"ko", "en"} or type(scene.revision) is not int or scene.revision < 1:
+            if "ko" not in scene.scripts or type(scene.revision) is not int or scene.revision < 1:
                 raise ValueError(f"ADV 씬 언어 또는 판본 오류: {scene.scene_id}")
             reactions = None
             if entry.get("reactions"):

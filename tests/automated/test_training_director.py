@@ -229,7 +229,7 @@ class Scene04TrainingTests(unittest.TestCase):
 
     def play(self, language, *defense_flags):
         scene = AdvScene.load(Path(__file__).resolve().parents[2] / "game/scenes/scene_04.json")
-        director = TrainingDirector(scene.scripts[language])
+        director = TrainingDirector(scene.script(language))
         started, shown = [], []
         for _ in range(500):
             started += director.pop_started()
@@ -285,7 +285,7 @@ class CampaignStageTests(unittest.TestCase):
         cases = ((), ("rebellion_mild",), ("rebellion_severe",))
         for language, extra in ((language, extra) for language in ("ko", "en") for extra in cases):
             with self.subTest(language=language, flags=extra):
-                director = TrainingDirector(scene.scripts[language], flags={"scripted_waves", *extra})
+                director = TrainingDirector(scene.script(language), flags={"scripted_waves", *extra})
                 started = []
                 for _ in range(200):
                     started += director.pop_started()
@@ -303,7 +303,7 @@ class CampaignStageTests(unittest.TestCase):
                 self.assertEqual(started, ["arena_entry", "wave_assault", "wave_gunner", "wave_heavy",
                                            "wave_humanoid"] + ["wave_reinforce"] * bool(extra))
                 # ADV로 재생하면 웨이브 항목은 건너뛴다.
-                plain = TrainingDirector(scene.scripts[language])
+                plain = TrainingDirector(scene.script(language))
                 self.assertEqual(plain.active, {})
 
     def test_stage_must_be_known_and_not_an_encounter(self):

@@ -45,7 +45,7 @@ def tutorial_application(checkpoint=None, **options):
             if not self.running:
                 return
             route = self.campaign.routes[TRAINING_SCENE_ID]
-            beats = route.scene.scripts[self.game_settings.language]
+            beats = route.scene.script(self.game_settings.language)
             self._start_training(route, start=checkpoint_position(beats, checkpoint))
 
         def _enter_adv(self, scene_id, *, intro=False):

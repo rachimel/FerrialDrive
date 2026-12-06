@@ -1194,8 +1194,7 @@ class AdvApplication:
     def draw(self):
         if self.overlay == "jump":
             self._draw_scene()
-            summaries = self.scene.summaries
-            draw_jump_panel(self.renderer, summaries.get(self.playback.language) if summaries else None,
+            draw_jump_panel(self.renderer, self.scene.summary(self.playback.language),
                             self._label, self._wrap)
         elif self.overlay:
             self._draw_overlay()
