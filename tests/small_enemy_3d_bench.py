@@ -701,24 +701,19 @@ SWEEP_SETS = {
         ("body_all", ["--indexed", "--bone-pass", "--front-to-back"]),
         ("body_all_lod", ["--indexed", "--bone-pass", "--front-to-back", "--body-lod"]),
     )),
-    # 5차: 본체 2차. 모두 월드 타깃 텍스처에 그린다(본편과 같은 구조, 직접 그리기 조건).
+    # 5차: 본체 2차. 사용자가 고른 중간 폴리 수(--detail 1)에 개선을 쌓는다. 모두 월드 타깃 텍스처에 그린다.
     "body2": tuple((name, ["--path", "mesh", "--motion", "mixed", "--shadow-proxy", "--shadow-depth",
                            "--shadow-divisor", "2", "--world-target"] + extra) for name, extra in (
         ("b2_base", []),
-        ("b2_indexed", ["--indexed"]),
-        ("b2_bones", ["--bone-pass"]),
-        ("b2_sort", ["--front-to-back"]),
-        ("b2_direct", ["--direct-body"]),
-        ("b2_backface", ["--backface-cull"]),
-        ("b2_hidden", ["--hidden-cull"]),
         ("b2_detail1", ["--detail", "1"]),
-        ("b2_detail2", ["--detail", "2"]),
-        ("b2_free", ["--indexed", "--bone-pass", "--direct-body", "--backface-cull", "--hidden-cull"]),
+        ("b2_d1_cull", ["--detail", "1", "--backface-cull"]),
+        ("b2_d1_cull_direct", ["--detail", "1", "--backface-cull", "--direct-body"]),
+        ("b2_d1_all", ["--detail", "1", "--backface-cull", "--direct-body", "--indexed", "--bone-pass"]),
     )),
 }
 CAPTURE_VARIANTS = ("atlas", "mesh", "mesh_msaa4", "atlas_mix", "atlas_mix_x2", "mesh_mix4", "shadow_depth",
                     "shadow_proxy", "shadow_half", "shadow_all", "body_base", "body_all", "body_lod",
-                    "body_all_lod", "b2_base", "b2_direct", "b2_detail1", "b2_detail2", "b2_free")
+                    "body_all_lod", "b2_base", "b2_detail1", "b2_d1_all")
 
 
 def sweep(options):
