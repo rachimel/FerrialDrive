@@ -4,7 +4,7 @@
 - 대화 범위: 2026-12-07 KST 낮. 사용자 첫 요청 “씬 배경 작업 ㄱㄱ”부터 계획서 작성까지.
 - 기록 작성: 2026-12-07 13:39 KST.
 - 근거: 현재 대화, `game/scenes/scene_00.json`, `docs/private/adv_resource_inventory.md` BG-02, 로컬 계획서 `data/candidates/adv_scene00_street/20261207_window/scene.json`·`plan.md`(Git 제외).
-- **상태:** 계획서 승인(게이트 1), 실제 모듈·차량 Blender 밑그림 확정(게이트 2). 짐·셔터 CC0 후보 선택 대기. 판 예산 0/10(밑그림은 판에 넣지 않음).
+- **상태:** 계획서 승인(게이트 1), 밑그림 확정(게이트 2). 짐·셔터 에셋 선택·받음, 루프 캐리어(CC BY) 선택 대기. 판 예산 0/10(밑그림은 판에 넣지 않음).
 
 ## 1. 사용자가 제안한 것
 
@@ -64,12 +64,15 @@ AI가 구도 시안을 직접 보고 발견했다(사용자 평가 전).
   - 짐 후보: OpenGameArt node/136473 ‘cases’(loafbrr_1, 페이지 표기 CC0, 바퀴 하드 캐리어+서류 가방, glTF·blend 포함, 미리보기는 뚜껑 열린 상태), Poly Haven `vintage_suitcase`(빈티지 가방 2개)·`cardboard_box_01`(테이프 감은 상자)·`plastic_crate_01`·`_02`·`wooden_crate_01`.
   - 못 찾은 것: CC0 더플백·배낭·루프 캐리어·묶는 끈. 검색 결과의 대부분은 CC0가 아닌 유료·로열티 프리 조건이었다(CGTrader 등).
   - 일람: 로컬 `data/candidates/adv_scene00_street/20261207_window/candidates/prop_candidates.png`.
-- 상태: 사용자 선택과 다운로드 승인 대기.
+- **사용자 제안 4 (U4):** 후보 선택 — 짐 L1(OpenGameArt 하드 캐리어+서류 가방)·L3 종이 상자·L4·L5 플라스틱 상자, 셔터 S1(문 셔터를 상점 칸마다), 지붕 짐은 “무료 루프 캐리어 더 찾기”(AI는 CC-BY 등 저작자 표시 조건까지 넓힌다고 제시). 선택 이유는 따로 말하지 않았다 [[FDLOG_MISSING_REASON:FDLOG-20261207-adv-scene00-street-window:U4]].
+- AI 수행: 선택 에셋을 `data/source/adv/free_candidates/20261207_scene00_props/`(Git 제외)에 받았다(Poly Haven glTF 1k 네 종, OpenGameArt 압축 8,675,247 B). 파일별 SHA-256은 같은 폴더 `SHA256SUMS.txt`. OpenGameArt 압축의 `README.txt`에서 CC0를 다시 확인했다. 로컬 `BACKGROUND_CREDITS.txt`에 [5]·[6]을 추가했다.
+- 루프 캐리어 재조사: 일반 웹 검색 결과는 유료·로열티 프리 조건뿐이었다. Sketchfab 공개 검색 API(다운로드 가능, 라이선스 필터)에서 CC0 결과는 없었다. CC BY 후보는 R1 `Simple Generic RoofBox`(iwak.rebus, 407면, 받침대 달린 하드 박스)와 R3 `Roof Cargo Box`(nickralbovsky, 445,301면, 부드러운 짐가방형 스캔)다. `BSR Roof Box`는 실제로 오두막 모델이라 뺐다. Sketchfab 다운로드는 로그인이 필요해 사용자가 직접 받아야 한다. 일람 `candidates/roofbox_candidates.png`.
+- 상태: 루프 캐리어 선택 대기.
 
 ## 확인 상태
 
 - 계획서: `adv-plan` 검사 통과(문제 0). 사용자 승인(U2).
 - 밑그림(AI 판정, 사용자 확인 전): 2층에서 내려다본 각도, 우리 쪽 그늘(쿨톤)과 맞은편 보도·차량 줄의 아침 직사광(따뜻한 색) 경계가 계획 계산대로 맞은편 주차 띠 앞에 온다. 짐 싣는 차량 줄과 상점 전면이 글자 영역 위에서 읽힌다. 길 끝은 건물로 닫혀 하늘이 거의 보이지 않는다. 두 상태의 화면 차이 14.3%(차량·그 그림자 자리).
-- 미정: 피난 짐 CC0 후보(O1), 셔터 형상 출처(O2), 소실점 왼쪽 띠 폭(O3), 게임 두 장 전환 코드(O4, 최종 게이트 뒤 별도 작업).
+- 미정: 지붕 짐 루프 캐리어(O1 일부), 소실점 왼쪽 띠 폭(O3), 게임 두 장 전환 코드(O4, 최종 게이트 뒤 별도 작업).
 - 미검증: 인물·짐·상점 실내광·셔터가 들어간 화면, SBR, 실제 게임 화면, 맞은편 건물 열의 반복감 판정, 하늘(현재 SCENE 01 `sky_v03` 그대로).
 - 커밋: 기록·절차서만 커밋. 계획서·밑그림·스크립트는 `data/`(Git 제외). 업로드 없음.
