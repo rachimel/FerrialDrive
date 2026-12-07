@@ -39,6 +39,8 @@ class CompareSheetRequestTest(unittest.TestCase):
                          (compare_sheet.LABEL_WIDTH + 150 * 2, compare_sheet.TITLE_HEIGHT + 200 * 3))
         self.assertEqual(config['dark_materials'], ['Frame'])
         self.assertEqual(config['rows'][0]['weld_distance'], 0.0)
+        self.assertFalse(config['show_emission'])
+        self.assertTrue(compare_sheet.check_request(request(show_emission=True))['show_emission'])
 
     def test_image_row_is_single_line(self):
         rows = [{'label': '콘셉트', 'image': 'concept.png', 'crops': {'front': [0, 0, 10, 20]}},
@@ -59,6 +61,7 @@ class CompareSheetRequestTest(unittest.TestCase):
             request(output='sheet.jpg'),
             request(unknown=1),
             request(px_per_m=20000),
+            request(show_emission=1),
         ]
         for item in bad:
             with self.assertRaises(ValueError):
