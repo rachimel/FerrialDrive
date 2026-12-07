@@ -56,6 +56,7 @@
   - 선택 뒤 AI 수행(반복감 대응, AI 판단): `Building_Small_1`의 구성을 따른 두 번째 계열을 만들었다(`layouts/arch_a.json`·`arch_b.json`: 금속 1층 → `Cornice_Metal` 띠 → 4m 폭 `Brick_Window_CurvedDouble` 벽 → 맨사드, `Brick_CornerColumn`이 바닥부터 관통). 조립 스크립트에 4m 칸(`slots`)과 모서리 기둥(`columns`)을 추가했다. 처음에 기둥을 모서리 칸 중심에 놓아 벽에 묻혔고, 기준점이 벽 모서리 점인 오른쪽 앞 모서리용 조각임을 완성 건물 폭(12.46m = 12m + 0.23m×2)으로 확인해 고쳤다. 두 계열을 번갈아 세운 `street_mansard_b`(g·arch_a·e·arch_b)를 렌더했다(`compare_street_mansard.png`). AI 판정으로 지붕선은 하나로 묶이고 창·1층·모서리 처리가 건물마다 달라 반복감이 줄었다. 사용자 평가 전이다.
   - 남은 관찰(AI): arch 계열 1층에서 모서리 조각의 벽면이 금속 진열창 옆에 약 1m 띠로 남는다. arch_a 기둥 밑동 근처에 사선 한 줄이 보인다(원인 미확인). 건물 사이 0.6m 틈, 창 빛 없음, 벽·장식 색 구분 약함은 그대로다.
 - 사용자 제안 8 (U8) → **수용.** 절차서 `docs/ai-asset-pipeline/adv_background_module_assembly.md`를 썼다(지킬 것, 에셋, 파일, 실행, 배치 JSON, 모듈 규약과 제작자 구성, 마감, 검수, 함정, 남은 일). `AGENTS.md`의 `ADV 배경 제작` 절과 `docs/README.md`에 연결했다. 한 번에 도는 `run_trial.sh`를 시험 폴더에 추가하고, 절차서의 명령대로 `street_mansard_b`를 다시 돌려 이전 결과와 화소가 같음을 확인했다(다른 화소 0). 스크립트는 시험 폴더(로컬 전용)에 그대로 있으며 공통 도구로 옮기지 않았다.
+  - AI가 도구 이전을 지금 할지 물었고 사용자가 “배경 확정 뒤에”라고 답했다(2026-12-07 KST). 이전은 보류이며 절차서 §9에 반영했다.
 
 ## 3. AI가 제안한 것
 
