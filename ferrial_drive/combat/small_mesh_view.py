@@ -72,7 +72,8 @@ class SmallMeshView:
         """config: 교전 설정의 `rendering.small_runtime_mesh`. 경로는 base(교전 설정 폴더) 기준이다.
 
         `part_mesh`({"lower": npz, "textures": {basecolor, normal, energy}})가 있으면 하체를 텍스처 강체 부품 메시로
-        바꾸고, 블록아웃은 역할별 상체만 준다. 포즈 표는 새 하체의 관절 위치로 리타깃한다."""
+        바꾸고, 블록아웃은 역할별 상체만 준다. `part_mesh`의 pose_table·walk_types·death_types가 있으면 새 하체로
+        구운 표를 그대로 쓰고, 없으면 블록아웃 포즈 표를 새 하체의 관절 위치로 리타깃한다."""
         blockout = load_blockout(base / config["blockout"])
         geometry = blockout
         part = config.get("part_mesh")
@@ -82,9 +83,15 @@ class SmallMeshView:
         if part:
             textures = {kind: base / path for kind, path in part["textures"].items()}
             geometry = load_part_mesh(base / part["lower"], blockout, textures)
+            native = part.get("pose_table")
+            if native and (base / native).is_file():
+                config = dict(config, **{key: part[key] for key in ("pose_table", "walk_types", "death_types")
+                                         if key in part})
+            else:
+                native = None
         table = config.get("pose_table")
         pose_table = load_pose_table(base / table) if table and (base / table).is_file() else None
-        if pose_table is not None and geometry is not blockout:
+        if pose_table is not None and geometry is not blockout and not (part and native):
             pose_table = (retarget_pose_table(pose_table[0], blockout, geometry), *pose_table[1:])
         self.pose_source = "pose_table" if pose_table is not None else "procedural"
         self.display_scale = float(config.get("display_scale", 1.))

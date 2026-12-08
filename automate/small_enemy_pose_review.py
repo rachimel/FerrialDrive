@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from ferrial_drive.rendering.small_enemy_mesh import (CAMERA_ELEVATION_DEGREES, CLIPS, PIXELS_PER_METER, ROLES,  # noqa: E402
-                                                      ROW_FLOATS, SmallEnemyMeshBatch, load_blockout, load_pose_table)
+                                                      ROW_FLOATS, TEXTURE_KINDS, SmallEnemyMeshBatch, load_blockout,
+                                                      load_part_mesh, load_pose_table)
 
 BLOCKOUT = ROOT / "data/runtime/enemy_mesh/small_r28/blockout.json"
 GROUND = (58, 62, 56)
@@ -182,19 +183,25 @@ def main(argv=None):
     parser.add_argument("--scale", type=float, default=1.6)
     parser.add_argument("--sheet-scale", type=float, default=1.)
     parser.add_argument("--no-gif", action="store_true")
+    parser.add_argument("--part-mesh", help="텍스처 강체 부품 하체 폴더(lower.npz·basecolor/normal/energy.png).")
+    parser.add_argument("--lighting", help="플레이어 조명 파일(lighting.json). 주면 게임과 같은 PBR로 그린다.")
     args = parser.parse_args(argv)
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
     from ferrial_drive.rendering.canvas import PicoCanvas
 
     geometry = load_blockout(BLOCKOUT)
+    if args.part_mesh:
+        folder = Path(args.part_mesh)
+        geometry = load_part_mesh(folder / "lower.npz", geometry, {kind: folder / f"{kind}.png" for kind in TEXTURE_KINDS})
     table = load_pose_table(args.table)
     size = (1500, 420)
     report = {"table": str(args.table), "clips": list(table[2]), "info": table[1].tolist()}
     with PicoCanvas(*size, "Small Enemy Pose Review", driver="native_gl", vsync=False) as canvas:
-        batches = [SmallEnemyMeshBatch(canvas.pico, geometry, pose_table=table)]
+        lighting = Path(args.lighting) if args.lighting else None
+        batches = [SmallEnemyMeshBatch(canvas.pico, geometry, pose_table=table, lighting=lighting)]
         if args.compare:
-            batches.append(SmallEnemyMeshBatch(canvas.pico, geometry))
+            batches.append(SmallEnemyMeshBatch(canvas.pico, geometry, lighting=lighting))
         try:
             stage = Stage(canvas, batches)
             stage.table_path = args.table

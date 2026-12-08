@@ -22,20 +22,43 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "automate/unreal"))
 
-from ferrial_drive.rendering.small_enemy_mesh import LEGS, UPPER_BONE, load_blockout  # noqa: E402
+from ferrial_drive.rendering.small_enemy_mesh import LEGS, UPPER_BONE, load_blockout, load_part_mesh  # noqa: E402
 import pose_math  # noqa: E402
 
 BLOCKOUT = ROOT / "data/runtime/enemy_mesh/small_r28/blockout.json"
-WORK = "automate/workspace/enemy_small_r28"
-SKELETAL_MESH = "/Game/MechLab/FreshRigEnemySmallR28/SK_FreshRig"
-ANIMATION_ROOT = "/Game/MechLab/EnemySmallR28"
+# 동작 대상. r28은 블록아웃 하체, small_v2는 텍스처 강체 부품 하체(블록아웃은 역할별 상체)다.
+# 대상마다 작업 폴더와 Unreal 에셋 경로를 따로 써서 이전 대상의 에셋을 덮어쓰지 않는다.
+TARGETS = {
+    "r28": {"work": "automate/workspace/enemy_small_r28",
+            "skeletal_mesh": "/Game/MechLab/FreshRigEnemySmallR28/SK_FreshRig",
+            "animation_root": "/Game/MechLab/EnemySmallR28"},
+    "small_v2": {"work": "automate/workspace/enemy_small_v2",
+                 "skeletal_mesh": "/Game/MechLab/FreshRigEnemySmallV2/SK_FreshRig",
+                 "animation_root": "/Game/MechLab/EnemySmallV2",
+                 "part_mesh": "data/runtime/enemy_mesh/small_v2/lower.npz"},
+}
+TARGET = "r28"
+WORK = TARGETS[TARGET]["work"]
+SKELETAL_MESH = TARGETS[TARGET]["skeletal_mesh"]
+ANIMATION_ROOT = TARGETS[TARGET]["animation_root"]
 KEY_FPS = 12
 TABLE_FPS = 30
 SEGMENTS = ("hip", "femur", "tibia")
 # 포즈 표 본 순서(small_enemy_mesh._bone_of와 같다).
 BONE_NAMES = ("body", *(f"{segment}_{leg.lower()}" for leg in LEGS for segment in SEGMENTS), "upper")
-BODY_PIVOT_Z = .77  # 몸체 회전 중심(compose_pose와 같은 upper_pivot.z × 0.7)
 UE_FLIP = np.diag((1., -1., 1.))
+
+
+def configure(target):
+    """대상의 작업 폴더·Unreal 경로를 고르고 형상을 읽는다."""
+    global TARGET, WORK, SKELETAL_MESH, ANIMATION_ROOT
+    if target not in TARGETS:
+        raise ValueError(f"알 수 없는 동작 대상: {target}")
+    TARGET = target
+    row = TARGETS[target]
+    WORK, SKELETAL_MESH, ANIMATION_ROOT = row["work"], row["skeletal_mesh"], row["animation_root"]
+    blockout = load_blockout(BLOCKOUT)
+    return load_part_mesh(ROOT / row["part_mesh"], blockout) if "part_mesh" in row else blockout
 
 # 이름, 12fps 키 프레임 수, 반복. 순서가 클립 번호다. 사망 유형 클립은 JSON 순서대로 뒤에 붙는다.
 BASE_CLIPS = (("walk", 24, True), ("windup", 8, False), ("attack", 4, False), ("recovery", 6, False),
@@ -95,7 +118,8 @@ class Rig:
     def __init__(self, geometry):
         self.geometry = geometry
         self.pivots = geometry.pivots
-        self.body_pivot = np.array((0., 0., BODY_PIVOT_Z))
+        # 몸체 회전 중심: compose_pose와 같은 상체 피봇 높이 × 0.7(r28은 0.77m).
+        self.body_pivot = np.array((0., 0., float(geometry.upper_pivot[2]) * .7))
         self.upper_pivot = np.asarray(geometry.upper_pivot, dtype=float)
         self.rest_feet = {leg: self.pivots[leg]["foot"].copy() for leg in LEGS}
         self.lengths = {}
@@ -572,6 +596,55 @@ def rig_requests(rig):
             "rig": {"operation": "rig_workspace", "report": f"{WORK}/rig_result.json", "jobs": [build, *rebinds]}}
 
 
+V2_SEGMENT_BONES = {"Hip": "hip", "Thigh": "femur", "Shin": "tibia"}
+
+
+def v2_part_bone(name):
+    """small_v2 Unreal 입력 부품 이름 → 본. 하체는 Body·<다리>_Hip/Thigh/Shin, 나머지는 r28 상체 부품."""
+    if name == "Body":
+        return "body"
+    leg, _, segment = name.partition("_")
+    if leg in LEGS and segment in V2_SEGMENT_BONES:
+        return f"{V2_SEGMENT_BONES[segment]}_{leg.lower()}"
+    return "upper"
+
+
+def rig_requests_v2(rig):
+    """텍스처 부품 하체 + 돌격 상체 한 벌의 강체 리그. 역할별 상체는 포즈 표에 영향이 없어 다시 묶지 않는다."""
+    work = ROOT / WORK
+    geometry = json.loads((work / "geometry/geometry.json").read_text(encoding="utf-8"))
+
+    def surface(color, roughness, metallic, energy=0.):
+        return {"maps": {}, "base_color": [*color, 1], "roughness": roughness, "metallic": metallic, "coat": 0,
+                "specular": .42, "coat_roughness": .45, "energy_color": [*(color if energy else (0, 0, 0)), 1],
+                "energy_strength": energy}
+
+    materials = {"Lower": surface((.1, .105, .11), .6, .3), "Upper": surface((.42, .43, .44), .55, .25),
+                 "Glow": surface((.95, .06, .04), .5, 0., 4.)}
+    used = {m for part in geometry["parts"] for m in part["materials"]}
+    imports = [{"workspace_operation": "import_static_geometry", "asset_root": "/Game/MechLab/FreshRigPartsSmallV2",
+                "fbx": geometry["fbx"], "fbx_sha256": geometry["fbx_sha256"],
+                "surface_materials": {name: row for name, row in materials.items() if name in used},
+                "report": f"{WORK}/import_parts_job.json"},
+               {"workspace_operation": "import_geometry", "asset_root": "/Game/MechLab/FreshRigSeedSmallV2",
+                "skeletal": True,
+                "fbx": str(ROOT / "automate/workspace/fresh_rig_sample/geometry/geometry.fbx"),
+                "fbx_sha256": "090e8f07a676eb59b6fbc35b0ec2b84da9ca294011a250756279c07b131afb77",
+                "report": f"{WORK}/seed_job.json"}]
+    positions, parents = rig.bone_positions(), rig.parents()
+    order = ["body", "upper", *(f"{s}_{leg.lower()}" for leg in LEGS for s in SEGMENTS)]
+    bones = [{"name": name, "parent": parents[name],
+              "position_cm": [round(float(v), 4) for v in UE_FLIP @ positions[name] * 100]} for name in order]
+    root = "/Game/MechLab/FreshRigPartsSmallV2/Geometry"
+    parts = [{"id": part["id"], "name": part["name"], "bone": v2_part_bone(part["name"]),
+              "asset": f"{root}/geometry_{part['id']}.geometry_{part['id']}"} for part in geometry["parts"]]
+    build = {"workspace_operation": "build_rigid_rig", "asset_root": "/Game/MechLab/FreshRigEnemySmallV2",
+             "seed_mesh": "/Game/MechLab/FreshRigSeedSmallV2/FDPart_0001", "bones": bones, "parts": parts,
+             "report": f"{WORK}/rig_job.json"}
+    return {"import": {"operation": "rig_workspace", "report": f"{WORK}/import_result.json", "jobs": imports},
+            "rig": {"operation": "rig_workspace", "report": f"{WORK}/rig_result.json", "jobs": [build]}}
+
+
 def clip_request(rig, name, frames, loop, revision):
     matrices = key_matrices(rig, name, frames, loop)
     poses = [{"frame": index, "controls": rig.controls(matrix)} for index, matrix in enumerate(matrices)]
@@ -588,6 +661,8 @@ def clip_request(rig, name, frames, loop, revision):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", choices=tuple(TARGETS), default="r28",
+                        help="동작 대상: r28 블록아웃 하체 또는 small_v2 텍스처 부품 하체.")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("rig")
     clips = sub.add_parser("clips")
@@ -597,10 +672,11 @@ def main(argv=None):
     preview.add_argument("--output", required=True)
     sub.add_parser("check")
     args = parser.parse_args(argv)
-    rig = Rig(load_blockout(BLOCKOUT))
+    rig = Rig(configure(args.target))
     work = ROOT / WORK
     if args.command == "rig":
-        for key, request in rig_requests(rig).items():
+        requests = rig_requests_v2(rig) if args.target == "small_v2" else rig_requests(rig)
+        for key, request in requests.items():
             target = work / f"{key}.json"
             if target.exists():
                 raise FileExistsError(target)

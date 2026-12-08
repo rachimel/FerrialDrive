@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "automate"))
 
 from ferrial_drive.rendering.runtime_mesh import GltfAsset, MeshSkeleton, SkinMotion  # noqa: E402
-from ferrial_drive.rendering.small_enemy_mesh import load_blockout, load_pose_table  # noqa: E402
+from ferrial_drive.rendering.small_enemy_mesh import load_pose_table  # noqa: E402
 import small_enemy_motion as motion  # noqa: E402
 
 FPS = 30
@@ -130,8 +130,10 @@ def main(argv=None):
     parser.add_argument("--gltf", required=True, help="runtime_mesh_export 출력 폴더")
     parser.add_argument("--output", required=True)
     parser.add_argument("--only", nargs="*", help="일부 클립만 굽는다(첫 클립 검증용).")
+    parser.add_argument("--target", choices=tuple(motion.TARGETS), default="r28",
+                        help="동작 대상 형상(small_enemy_motion.py와 같은 이름).")
     args = parser.parse_args(argv)
-    rig = motion.Rig(load_blockout(motion.BLOCKOUT))
+    rig = motion.Rig(motion.configure(args.target))
     clips = [row for row in motion.CLIPS if not args.only or row[0] in args.only]
     packed, report = bake(args.gltf, rig, clips)
     output = Path(args.output)
@@ -154,7 +156,9 @@ def main(argv=None):
     report["walk_types"] = walk_map
     report.update({"output": str(output), "sha256": sha256(output), "table_shape": list(table.shape),
                    "info": info.tolist(), "names": list(names), "blockout_sha256": sha256(motion.BLOCKOUT),
-                   "source_gltf": str(args.gltf)})
+                   "target": args.target, "source_gltf": str(args.gltf)})
+    if "part_mesh" in motion.TARGETS[args.target]:
+        report["part_mesh_sha256"] = sha256(ROOT / motion.TARGETS[args.target]["part_mesh"])
     output.with_suffix(".json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps({key: value for key, value in report.items() if key != "info"}, indent=1, ensure_ascii=False))
 
