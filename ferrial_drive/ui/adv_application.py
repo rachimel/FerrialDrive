@@ -14,6 +14,7 @@ from ferrial_drive.adv_scene import (
 from ferrial_drive.adv_storage import AdvStorage
 from ferrial_drive.animation import smooth_step
 from ferrial_drive.audio.adv_beep import PicoAdvBeep
+from ferrial_drive.audio.effects import SoundEffects
 from ferrial_drive.audio.adv_voice import load_adv_voices
 from ferrial_drive.ui.adv_dialogue_controls import AdvDialogueControls
 from ferrial_drive.ui.adv_fonts import DialogueFont, DialogueFonts, FontFace
@@ -42,6 +43,8 @@ OPENING_ART_DIR = ROOT / "data" / "runtime" / "adv"
 FONT_PATH = ROOT / "data" / "fonts" / "SUITE-otf" / "SUITE-Regular.otf"
 PORTRAIT_CONFIG_PATH = ROOT / "game" / "rose_portrait.json"
 VOICE_CONFIG_PATH = ROOT / "game" / "adv_voices.json"
+SOUND_BANK_PATH = ROOT / "game" / "adv_sound_bank.json"
+SOUND_DIRECTORY = ROOT / "data" / "source" / "audio" / "sources" / "mechanical"
 DIALOGUE_FONTS = {
     "suite": DialogueFont(ADV_DIALOGUE_FONTS["suite"], FontFace(FONT_PATH),
                           FontFace(FONT_PATH.with_name("SUITE-ExtraBold.otf"))),
@@ -93,6 +96,7 @@ BACKLOG_ENTRY_GAP_PIXELS = 28
 BACKLOG_PADDING_X_PIXELS = 28
 BACKLOG_PADDING_Y_PIXELS = 14
 SKIP_INTERVAL_SECONDS = 0.09
+TYPEWRITER_MAX_PER_FRAME = 2
 
 
 def _display_speaker(name):
@@ -127,6 +131,8 @@ class AdvApplication:
         self.initial_language = language
         self.mute = mute
         self.beep = None
+        # 겹쳐 울리는 실녹음 효과음(제목 카드 타자기 등). 대사 비프·음성은 beep 큐를 쓴다.
+        self.effects = None
         # 화자명→인물 음성. 없는 화자는 scene_00에서만 기존 비프를 쓴다.
         self.voices = {}
         self.comm_speakers = frozenset()
@@ -184,6 +190,8 @@ class AdvApplication:
         self._apply_dialogue_style(AdvDialogueStyle())
         audio_unavailable = False
         if not self.mute:
+            self.effects = SoundEffects(SOUND_BANK_PATH, SOUND_DIRECTORY, volume=self.voice_gain, channels=8,
+                                        warn_missing_files=False)
             try:
                 self.beep = PicoAdvBeep(self.renderer.pico, self.voice_gain)
             except OSError:
@@ -251,6 +259,9 @@ class AdvApplication:
         if self.beep is not None:
             self.beep.close()
             self.beep = None
+        if self.effects is not None:
+            self.effects.close()
+            self.effects = None
         if self.gradient:
             self.renderer.pico.SDL_DestroyTexture(self.gradient)
             self.gradient = None
@@ -266,6 +277,8 @@ class AdvApplication:
         self.voice_gain = gain
         if self.beep is not None:
             self.beep.set_gain(gain)
+        if self.effects is not None:
+            self.effects.set_volume(gain)
 
     def _use_colors(self, colors):
         self.colors = DEFAULT_COLORS | (colors or {})
@@ -532,7 +545,9 @@ class AdvApplication:
         title = self.title_card
         if title is not None:
             # 제목 카드은 대사 속도 대신 자체 시간표로 찍는다.
+            before = title.typed_count
             title.advance(delta_seconds)
+            self._play_typewriter(before, title.typed_count)
             if title.typed:
                 self.visible_characters = end
             return self.visible_characters >= end
@@ -559,6 +574,13 @@ class AdvApplication:
             self.beep = None
             self._show_notice("비프 재생 실패", "Could not play the dialogue beep")
         return False
+
+    def _play_typewriter(self, before, after):
+        """제목 카드에 새로 찍힌 글자마다 자판 소리를 넣는다. 즉시 완성으로 글자가 몰려도 소리는 프레임당 최대 개수까지만 낸다."""
+        if self.effects is None:
+            return
+        for _ in range(min(after - before, TYPEWRITER_MAX_PER_FRAME)):
+            self.effects.play("title_card_key")
 
     def _radio_line(self, beat):
         return self.comm_portrait or beat.speaker in self.comm_speakers
@@ -597,6 +619,8 @@ class AdvApplication:
 
     def update(self, delta_seconds):
         self.notice_seconds = max(0, self.notice_seconds - delta_seconds)
+        if self.effects is not None:
+            self.effects.update(delta_seconds)
         if self.overlay or self.playback is None:
             return
         if self.portrait is not None:

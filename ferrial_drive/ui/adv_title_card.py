@@ -69,6 +69,12 @@ class TitleCard:
     def gone(self):
         return self.exiting and self.exit_seconds >= EXIT_SECONDS
 
+    @property
+    def typed_count(self):
+        """지금까지 찍힌 글자 수. 공백은 소리·강조 대상이 아니라 제외한다."""
+        return sum(not character.isspace()
+                   for line, text in enumerate(self.lines) for character in text[:self._shown(line)[0]])
+
     def finish_typing(self):
         # 마지막 글자의 강조 빛까지 지난 상태로 맞춘다.
         self.elapsed_seconds = max(self.elapsed_seconds, self.typed_seconds + HOT_SECONDS)

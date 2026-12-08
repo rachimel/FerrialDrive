@@ -1,0 +1,5 @@
+{
+    "events": {
+        "title_card_key": {"layers": [{"files": ["typewriter.wav"], "volume": 0.7, "rate_jitter": 0.07}]}
+    }
+}

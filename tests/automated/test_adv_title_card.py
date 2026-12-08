@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from ferrial_drive.adv_scene import AdvScene
+from ferrial_drive.audio.effects import SoundEffects
 from ferrial_drive.ui.adv_title_card import EXIT_SECONDS, START_DELAY_SECONDS, TitleCard
 
 
@@ -73,6 +74,30 @@ class AdvTitleCardTests(unittest.TestCase):
             for language, beats in scene.scripts.items():
                 found = [index for index, beat in enumerate(beats) if beat.kind == "title_card"]
                 self.assertEqual(found, positions, (number, language))
+
+    def test_typed_count_skips_spaces(self):
+        title = TitleCard(TEXT)
+        self.assertEqual(title.typed_count, 0)
+        title.advance(START_DELAY_SECONDS + 0.13)
+        self.assertEqual(title.typed_count, 1)
+        title.finish_typing()
+        self.assertEqual(title.typed_count, sum(not ch.isspace() for ch in TEXT))
+
+    def test_typewriter_bank_plays_recorded_sample(self):
+        root = Path(__file__).resolve().parents[2]
+        directory = root / "data" / "source" / "audio" / "sources" / "mechanical"
+        if not (directory / "typewriter.wav").is_file():
+            self.skipTest("typewriter.wav 원본이 없다.")
+        effects = SoundEffects(root / "game" / "adv_sound_bank.json", directory, offline=True,
+                               warn_missing_files=False)
+        try:
+            if effects.disabled_reason:
+                self.skipTest(effects.disabled_reason)
+            self.assertTrue(effects.play("title_card_key"))
+            self.assertTrue(effects.play("title_card_key"))
+            self.assertTrue(any(effects.mixer.render(2048)))
+        finally:
+            effects.close()
 
     def test_rejects_empty_title_card_line(self):
         document = {"id": "probe", "revision": 1,
