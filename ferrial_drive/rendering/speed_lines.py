@@ -14,10 +14,14 @@ from random import Random
 
 STYLES = ("flow", "world", "radial")
 
-# 길이 방향 단면 (위치 0=꼬리·1=머리, 폭 비율, 밝기 비율). 폭은 양 끝에서 0이고 밝기는 꼬리에서 올라 머리 쪽에서 사라진다.
+# 보이는 구간의 단면 (위치 0=꼬리·1=머리, 폭 비율, 밝기 비율). 폭은 양 끝에서 0이고 밝기는 꼬리에서 머리로 오를수록 세진다.
 SEGMENTS = 8
-_PROFILE = tuple((i / SEGMENTS, sin(pi * i / SEGMENTS) ** .6, sin(pi * (i / SEGMENTS) ** .75))
+_PROFILE = tuple((i / SEGMENTS, sin(pi * i / SEGMENTS) ** .6, sin(pi / 2 * (i / SEGMENTS) ** .8))
                  for i in range(SEGMENTS + 1))
+# 줄기의 생애. 머리가 수명의 HEAD_END까지 빠르게 뻗고(ease-out), 꼬리가 TAIL_START부터 따라붙어(ease-in) 머리와 만나면 사라진다.
+# 전체를 같은 비율로 흐리게 하지 않으므로 사라짐이 선형으로 보이지 않는다.
+HEAD_END, TAIL_START = .35, .3
+MIN_VISIBLE_PIXELS = 2.0
 
 DEFAULTS = {
     "style": "flow",
@@ -38,6 +42,8 @@ DEFAULTS = {
     "burst_seconds": 0.3,
     "sustain_ratio": 0.25,
     "angle_jitter_degrees": 2.5,
+    # 이미 있는 줄기가 현재 진행 방향으로 돌아서는 속도. 방향이 꺾여도 옛 방향의 선분이 남지 않는다.
+    "turn_rate_per_second": 16.0,
     # flow: 깊이 계수 범위. 클수록 가깝다(빠르고 길고 굵고 옅다).
     "depth_range": [0.55, 1.0],
     # flow: 기체 화면 위치에서 이 비율(반폭·반높이 기준) 안쪽 타원에는 만들지 않는다.
@@ -78,6 +84,7 @@ class SpeedLines:
         self.burst = merged["burst_seconds"]
         self.sustain = merged["sustain_ratio"]
         self.jitter = radians(merged["angle_jitter_degrees"])
+        self.turn_rate = merged["turn_rate_per_second"]
         self.depth_range = tuple(merged["depth_range"])
         self.clear_radius = merged["clear_radius"]
         self.ground_range = tuple(merged["ground_radius_pixels"])
@@ -87,8 +94,8 @@ class SpeedLines:
         self.max_lines = merged["max_lines"]
         values = (*self.spawn.values(), *self.opacity.values(), *self.length_range, *self.width_range,
                   *self.depth_range, *self.ground_range, *self.ring_range, self.length_power, self.flow,
-                  self.lifetime, self.burst, self.sustain, self.jitter, self.clear_radius, self.squash,
-                  self.length_exponent)
+                  self.lifetime, self.burst, self.sustain, self.jitter, self.turn_rate, self.clear_radius,
+                  self.squash, self.length_exponent)
         if (self.style not in STYLES or not all(isfinite(value) and value >= 0 for value in values)
                 or self.lifetime <= 0 or self.length_power <= 0 or self.squash <= 0 or self.sustain > 1
                 or not isfinite(self.reference_speed) or self.reference_speed <= 0
@@ -127,20 +134,26 @@ class SpeedLines:
             self._state, self._state_age = movement_state, 0.0
         else:
             self._state_age += delta_seconds
+        length = hypot(*direction)
+        flow_x, flow_y = (-direction[0] / length, -direction[1] / length) if length else (0.0, 0.0)
+        turn = min(1.0, self.turn_rate * delta_seconds) if length and self.style != "radial" else 0.0
         for line in self.lines:
             line.age += delta_seconds
+            if turn:
+                # 방향이 꺾여도 옛 방향의 선분이 남지 않도록 현재 흐름 방향으로 돌린다.
+                tx, ty = line.dx + (flow_x - line.dx) * turn, line.dy + (flow_y - line.dy) * turn
+                norm = hypot(tx, ty)
+                line.dx, line.dy = (tx / norm, ty / norm) if norm > 1e-6 else (flow_x, flow_y)
             line.x += line.dx * line.speed * delta_seconds
             line.y += line.dy * line.speed * delta_seconds
             if line.anchored:
                 line.x += scroll_pixels[0]
                 line.y += scroll_pixels[1]
         self.lines = [line for line in self.lines if line.age < line.life]
-        length = hypot(*direction)
         rate = self.spawn.get(movement_state, 0.0)
         if not length or not rate:
             self._carry = 0.0
             return
-        flow_x, flow_y = -direction[0] / length, -direction[1] / length
         self._carry += rate * self.burst_scale() * delta_seconds
         width, height = window_size
         center = center or (width / 2, height / 2)
@@ -189,23 +202,31 @@ class SpeedLines:
                 return x, y
         return x, y
 
-    def vertices(self):
-        """꼬리에서 서서히 밝아져 머리 쪽에서 부드럽게 사라지는 방추형 줄기의 (x, y, 색, 불투명도) 꼭짓점.
+    @staticmethod
+    def visible_span(progress):
+        """수명 진행도(0~1)에서 줄기 전체 길이 중 보이는 구간 (꼬리 위치, 머리 위치). 0=꼬리 끝·1=머리 끝이다."""
+        grow = min(1.0, progress / HEAD_END)
+        head = 1.0 - (1.0 - grow) ** 3
+        follow = min(1.0, max(0.0, (progress - TAIL_START) / (1.0 - TAIL_START)))
+        return head * follow ** 3, head
 
-        길이 방향으로 SEGMENTS개 구간으로 나누고, 폭 방향은 가장자리(0)·중심(밝음)·가장자리(0)의 세 꼭짓점으로
-        그려 가장자리가 부드럽게 사라진다. 폭은 양 끝에서 0으로 가늘어진다."""
+    def vertices(self):
+        """머리가 빠르게 뻗고 꼬리가 따라붙어 짧아지다 사라지는 방추형 줄기의 (x, y, 색, 불투명도) 꼭짓점.
+
+        보이는 구간을 SEGMENTS개로 나누고, 폭 방향은 가장자리(0)·중심(밝음)·가장자리(0)의 세 꼭짓점으로
+        그려 가장자리가 부드럽게 사라진다. 폭은 양 끝에서 0으로 가늘어진다. 전체 알파를 줄이지 않는다."""
         rows = []
         for line in self.lines:
-            progress = line.age / line.life
-            envelope = min(1.0, progress / .15) * min(1.0, (1 - progress) / .45)
-            alpha = line.peak * envelope
-            if alpha <= 1 / 255:
+            tail, head = self.visible_span(line.age / line.life)
+            if (head - tail) * line.length < MIN_VISIBLE_PIXELS or line.peak <= 1 / 255:
                 continue
+            alpha = line.peak
             fx, fy, nx, ny = line.dx, line.dy, -line.dy, line.dx
             start_x, start_y = line.x - fx * line.length / 2, line.y - fy * line.length / 2
             side = line.width / 2
             stations = []
-            for index, (t, shape, bright) in enumerate(_PROFILE):
+            for index, (u, shape, bright) in enumerate(_PROFILE):
+                t = tail + (head - tail) * u
                 x, y = start_x + fx * line.length * t, start_y + fy * line.length * t
                 w, a = side * shape, alpha * bright
                 stations.append(((x + nx * w, y + ny * w), (x, y), (x - nx * w, y - ny * w), a))

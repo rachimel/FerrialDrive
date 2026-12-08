@@ -118,6 +118,54 @@ class SpeedLineTests(unittest.TestCase):
         lines.reset()
         self.assertEqual(lines.vertices(), [])
 
+    def test_line_fades_by_head_growing_and_tail_catching_up_not_by_alpha_mask(self):
+        self.assertEqual(SpeedLines.visible_span(0.0), (0.0, 0.0))
+        self.assertEqual(SpeedLines.visible_span(1.0), (1.0, 1.0))
+        previous_head = 0.0
+        for step in range(101):
+            tail, head = SpeedLines.visible_span(step / 100)
+            self.assertLessEqual(tail, head + 1e-12)
+            self.assertGreaterEqual(head, previous_head - 1e-12)
+            previous_head = head
+        self.assertGreater(SpeedLines.visible_span(.1)[1], .5)  # 머리는 초반에 빠르게(ease-out) 뻗는다.
+        self.assertEqual(SpeedLines.visible_span(.25)[0], 0.0)  # 꼬리는 늦게 출발한다.
+        # 꼬리는 ease-in이라 선형보다 늦게 따라붙는다.
+        self.assertLess(SpeedLines.visible_span(.65)[0], .5 * SpeedLines.visible_span(.65)[1])
+        lines = SpeedLines(seed=11)
+        dash(lines, .1)
+        line = lines.lines[0]
+        lines.lines = [line]
+        peaks = []
+        for progress in (.2, .45, .7):
+            line.age = line.life * progress
+            peaks.append(max(row[3] for row in lines.vertices()))
+        self.assertEqual(len({round(value, 9) for value in peaks}), 1)  # 전체 알파는 줄지 않는다.
+        line.age = line.life * .999
+        self.assertEqual(lines.vertices(), [])  # 꼬리가 머리를 따라잡으면 사라진다.
+
+    def test_existing_lines_turn_to_new_direction_instead_of_leaving_old_segments(self):
+        lines = SpeedLines(seed=12)
+        dash(lines, .05, (1, 0))
+        old = list(lines.lines)
+        self.assertTrue(old)
+        for line in old:
+            self.assertLess(line.dx, -.99)  # 오른쪽으로 진행하면 왼쪽으로 흐른다.
+        dash(lines, .05, (0, -1))
+        for line in old:
+            self.assertGreater(line.dy, .9)  # 위로 꺾이면 아래로 흐르는 방향으로 돌아 있다.
+        dash(lines, .05, (0, -1))
+        for line in old:
+            if line in lines.lines:
+                self.assertAlmostEqual(hypot(line.dx, line.dy), 1.0)
+                self.assertGreater(line.dy, .99)
+
+    def test_radial_lines_do_not_turn_with_direction(self):
+        lines = SpeedLines({"style": "radial"}, seed=13)
+        dash(lines, .05, (1, 0), center=CENTER)
+        before = [(line.dx, line.dy) for line in lines.lines]
+        dash(lines, .02, (0, -1), center=CENTER)
+        self.assertEqual(before, [(line.dx, line.dy) for line in lines.lines[:len(before)]])
+
     def test_length_grows_with_speed(self):
         slow, fast = SpeedLines(seed=9), SpeedLines(seed=9)
         dash(slow, .1, speed_mps=130)
