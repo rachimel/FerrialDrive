@@ -10,7 +10,8 @@ from math import atan2, cos, hypot, pi, radians, sin
 import numpy as np
 
 from ferrial_drive.rendering.small_enemy_mesh import (CAMERA_ELEVATION_DEGREES, PIXELS_PER_METER, ROLES, ROW_FLOATS,
-                                                      SmallEnemyMeshBatch, load_blockout, load_pose_table)
+                                                      SmallEnemyMeshBatch, load_blockout, load_part_mesh,
+                                                      load_pose_table, retarget_pose_table)
 from .attack_telegraph import windup_progress
 from .enemy_storage import EnemyView
 
@@ -68,10 +69,23 @@ def model_yaw(fx, fy):
 
 class SmallMeshView:
     def __init__(self, pico, config, base, lighting):
-        """config: 교전 설정의 `rendering.small_runtime_mesh`. 경로는 base(교전 설정 폴더) 기준이다."""
-        geometry = load_blockout(base / config["blockout"])
+        """config: 교전 설정의 `rendering.small_runtime_mesh`. 경로는 base(교전 설정 폴더) 기준이다.
+
+        `part_mesh`({"lower": npz, "textures": {basecolor, normal, energy}})가 있으면 하체를 텍스처 강체 부품 메시로
+        바꾸고, 블록아웃은 역할별 상체만 준다. 포즈 표는 새 하체의 관절 위치로 리타깃한다."""
+        blockout = load_blockout(base / config["blockout"])
+        geometry = blockout
+        part = config.get("part_mesh")
+        # 로컬 에셋(Git 제외)이 없으면 블록아웃 하체로 돌아간다.
+        if part and not (base / part["lower"]).is_file():
+            part = None
+        if part:
+            textures = {kind: base / path for kind, path in part["textures"].items()}
+            geometry = load_part_mesh(base / part["lower"], blockout, textures)
         table = config.get("pose_table")
         pose_table = load_pose_table(base / table) if table and (base / table).is_file() else None
+        if pose_table is not None and geometry is not blockout:
+            pose_table = (retarget_pose_table(pose_table[0], blockout, geometry), *pose_table[1:])
         self.pose_source = "pose_table" if pose_table is not None else "procedural"
         self.display_scale = float(config.get("display_scale", 1.))
         self.stride_m = float(config.get("stride_m", DEFAULT_STRIDE_M))
@@ -91,7 +105,8 @@ class SmallMeshView:
         self.batch = SmallEnemyMeshBatch(
             pico, geometry, detail=int(config.get("detail", 1)), shadow_proxy=True, shadow_depth=True,
             shadow_divisor=2, indexed=True, bone_pass=True, direct_body=True, backface_cull=True,
-            pose_table=pose_table, lighting=lighting, material_pbr=config.get("material_pbr"))
+            pose_table=pose_table, lighting=lighting, material_pbr=config.get("material_pbr"),
+            energy_color=(part or {}).get("energy_color"))
         try:
             for name in (self.walk_default, *self.walk_clips.values(), "hit", "break", self.death_default,
                          *self.death_clips.values(),

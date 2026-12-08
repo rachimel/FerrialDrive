@@ -4,9 +4,28 @@ import unittest
 
 import numpy as np
 
-from ferrial_drive.rendering.small_enemy_mesh import (BONES, CLIPS, MATERIALS, ROLES, UPPER_BONE, WALK_FRAMES,
-                                                      BlockoutGeometry, _bone_of, _pick_area, bake_clips, bake_walk,
-                                                      demo_operations, load_pose_table)
+from ferrial_drive.rendering.small_enemy_mesh import (BONES, CLIPS, LEGS, MATERIALS, ROLES, TEXTURED, UPPER_BONE,
+                                                      VERTEX_FLOATS, WALK_FRAMES, BlockoutGeometry, PartMeshGeometry,
+                                                      _bone_of, _pick_area, bake_clips, bake_walk, demo_operations,
+                                                      load_pose_table, retarget_pose_table)
+
+
+def synthetic_part_lower(scale=1.3):
+    """공개 시연 블록아웃의 하체를 배율만 바꿔 부품 하체 배열로 만든다(관절 위치가 다른 형상)."""
+    source = BlockoutGeometry(demo_operations())
+    start, count = source.ranges["lower"]
+    section = slice(start, start + count)
+    lower = {"positions": source.positions[section] * scale, "normals": source.normals[section],
+             "uvs": np.zeros((count, 2), np.float32),
+             "tangents": np.tile(np.array((1, 0, 0, 1), np.float32), (count, 1)),
+             "attributes": np.column_stack((source.attributes[section, 0], np.full(count, TEXTURED))).astype(np.float32)}
+    for leg in LEGS:
+        pivot = source.pivots[leg]
+        lower[f"pivot_{leg}_hip_yaw_pivot"] = pivot["turret"] * scale
+        lower[f"pivot_{leg}_thigh_pivot"] = pivot["shoulder"] * scale
+        lower[f"pivot_{leg}_knee_pivot"] = pivot["knee"] * scale
+        lower[f"pivot_{leg}_knee_axis"] = pivot["knee_axis"]
+    return source, lower
 
 
 class SmallEnemyMeshTest(unittest.TestCase):
@@ -45,8 +64,41 @@ class SmallEnemyMeshTest(unittest.TestCase):
         vertices, indices = self.geometry.shared_vertices()
         self.assertEqual(len(indices), len(self.geometry.positions))
         self.assertLess(len(vertices), len(self.geometry.positions))
-        original = np.hstack((self.geometry.positions, self.geometry.normals, self.geometry.attributes))
+        original = self.geometry.interleaved()
+        self.assertEqual(original.shape[1], VERTEX_FLOATS)
         self.assertTrue(np.array_equal(vertices[indices], original))
+
+    def test_part_mesh_lifts_uppers_and_shares_lower(self):
+        source, lower = synthetic_part_lower()
+        geometry = PartMeshGeometry(lower, source)
+        count = len(lower["positions"])
+        for ranges in (geometry.ranges, geometry.lod_ranges, geometry.low_ranges, geometry.shadow_ranges):
+            self.assertEqual(ranges["lower"], (0, count))
+            self.assertEqual(set(ranges), {"lower", *ROLES})
+        body_top = lower["positions"][lower["attributes"][:, 0] == 0][:, 2].max()
+        self.assertAlmostEqual(float(geometry.upper_pivot[2]), float(body_top), places=5)
+        start, length = geometry.ranges["assault"]
+        source_start, _ = source.ranges["assault"]
+        lift = geometry.positions[start, 2] - source.positions[source_start, 2]
+        self.assertAlmostEqual(float(lift), float(body_top - source.upper_pivot[2]), places=4)
+        self.assertEqual(geometry.interleaved().shape, (len(geometry.positions), VERTEX_FLOATS))
+        self.assertEqual(set(geometry.attributes[:count, 1].astype(int)), {TEXTURED})
+
+    def test_part_mesh_rejects_upper_bone_in_lower(self):
+        source, lower = synthetic_part_lower()
+        lower["attributes"] = lower["attributes"].copy()
+        lower["attributes"][0, 0] = UPPER_BONE
+        with self.assertRaises(ValueError):
+            PartMeshGeometry(lower, source)
+
+    def test_retarget_matches_procedural_pose_of_target(self):
+        source, lower = synthetic_part_lower()
+        target = PartMeshGeometry(lower, source)
+        table, _ = bake_clips(source)
+        expected, _ = bake_clips(target)
+        moved = retarget_pose_table(table, source, target)
+        self.assertEqual(moved.shape, table.shape)
+        np.testing.assert_allclose(moved, expected, atol=1e-5)
 
     def test_pick_area_keeps_widest_quad_of_hexagon(self):
         angles = np.linspace(0, 2 * np.pi, 6, endpoint=False)

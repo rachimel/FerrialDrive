@@ -333,8 +333,8 @@ class MeshPath:
     def __init__(self, pico, size, options):
         import numpy as np
 
-        from ferrial_drive.rendering.small_enemy_mesh import (BlockoutGeometry, SmallEnemyMeshBatch, demo_operations,
-                                                              load_blockout)
+        from ferrial_drive.rendering.small_enemy_mesh import (TEXTURE_KINDS, BlockoutGeometry, SmallEnemyMeshBatch,
+                                                              demo_operations, load_blockout, load_part_mesh)
 
 
         self.np = np
@@ -342,6 +342,12 @@ class MeshPath:
             self.geometry, self.source = load_blockout(MANIFEST), "r28_manifest"
         else:
             self.geometry, self.source = BlockoutGeometry(demo_operations()), "demo"
+        if options.part_mesh:
+            # 텍스처 강체 부품 하체(lower.npz + 기본색·노멀·Energy png)로 하체를 바꾸고 블록아웃은 상체만 쓴다.
+            folder = Path(options.part_mesh)
+            self.geometry = load_part_mesh(folder / "lower.npz", self.geometry,
+                                           {kind: folder / f"{kind}.png" for kind in TEXTURE_KINDS})
+            self.source = f"part_mesh:{folder.name}"
         self.batch = SmallEnemyMeshBatch(pico, self.geometry, size, msaa=options.msaa,
                                          shadow_opacity=0 if options.no_shadow else SHADOW_OPACITY,
                                          blend_samples=options.blend_samples, shadow_proxy=options.shadow_proxy,
@@ -766,6 +772,7 @@ def parse(argv=None):
                         help="--detail 1과 같다(이전 기록 재현).")
     parser.add_argument("--backface-cull", action="store_true", help="본체 패스에서 뒷면을 버린다.")
     parser.add_argument("--lighting", help="플레이어 조명 파일(lighting.json). 주면 플레이어와 같은 PBR로 그린다.")
+    parser.add_argument("--part-mesh", help="텍스처 강체 부품 하체 폴더(lower.npz·basecolor/normal/energy.png).")
     parser.add_argument("--direct-body", action="store_true", help="본체를 월드 타깃에 직접 그린다(합성 제거).")
     parser.add_argument("--world-target", action="store_true", help="월드를 타깃 텍스처에 그린 뒤 화면에 복사한다.")
     parser.add_argument("--front-to-back", action="store_true", help="역할 묶음 안에서 앞쪽 기체부터 그린다.")

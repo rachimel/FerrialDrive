@@ -25,6 +25,11 @@ ROLES = ("assault", "ranged", "guardian", "buffer")
 MANIFEST_ROLE = {"assault": "Assault", "ranged": "Ranged", "guardian": "Guardian", "buffer": "Buffer"}
 LEGS = ("FL", "FR", "BL", "BR")
 MATERIALS = ("Lower", "Upper", "Glow")
+# 강체 부품 하체(npz)는 기본색·노멀·Energy 텍스처를 읽는 네 번째 재질을 쓴다. 블록아웃 매니페스트에는 없다.
+TEXTURED = len(MATERIALS)
+MATERIAL_NAMES = (*MATERIALS, "Textured")
+TEXTURE_KINDS = ("basecolor", "normal", "energy")
+DEFAULT_ENERGY_COLOR = (1., .08, .07)
 HIP_PARTS = ("Turret", "ShoulderCheekA", "ShoulderCheekB", "ShoulderPin")
 FEMUR_PARTS = ("FemurEye", "Femur", "KneeWeb", "KneeCheekA", "KneeCheekB", "KneePin")
 TIBIA_PARTS = ("TibiaEye", "Tibia")
@@ -42,7 +47,8 @@ PIXELS_PER_METER = 25.6
 ROW_FLOATS = 16  # (x, foot_y, yaw, scale), (clipA, secondsA, clipB, secondsB), (weightB, role, hitAngle, hitAmount),
 #                  (flash, 예비 3개)
 SURFACE_CENTER_CM = 220.  # 플레이어 조명 그림자 축의 기준 높이(PicoRuntimeMesh와 같음)
-DEFAULT_MATERIAL_PBR = {"Lower": (.55, .5, .5), "Upper": (.45, .42, .5), "Glow": (0., 1., 0.)}  # (metal, rough, spec)
+DEFAULT_MATERIAL_PBR = {"Lower": (.55, .5, .5), "Upper": (.45, .42, .5), "Glow": (0., 1., 0.),
+                        "Textured": (.6, .55, .5)}  # (metal, rough, spec)
 LIGHT_TOWARD = (-.45, .35, .82)  # 지면 기준 광원 쪽 방향(동, 북, 위)
 HIT_TILT_DEGREES = 12
 # 그림자 대리 형상에서 빼는 파츠(포크 판 안쪽의 작은 결합부). 포크 판(Cheek)은 그림자 면적이 커서 남긴다.
@@ -230,6 +236,10 @@ class BlockoutGeometry:
         self.positions = np.asarray(positions, dtype=np.float32)
         self.normals = np.asarray(normals, dtype=np.float32)
         self.attributes = np.asarray(attributes, dtype=np.float32)
+        # 블록아웃은 텍스처가 없다. 정점 형식을 부품 하체와 맞추려고 UV 0·접선 +x를 둔다.
+        self.uvs = np.zeros((len(positions), 2), dtype=np.float32)
+        self.tangents = np.tile(np.array((1., 0., 0., 1.), dtype=np.float32), (len(positions), 1))
+        self.textures = None
         # 평면 셰이딩이라 정점을 공유하지 않는다. 인덱스는 0..n-1이며 범위 제출을 위해 둔다.
         self.indices = np.arange(len(positions), dtype=np.uint32)
         self.ranges = ranges
@@ -277,13 +287,17 @@ class BlockoutGeometry:
     def low_triangles(self):
         return {group: count // 3 for group, (_, count) in self.low_ranges.items()}
 
+    def interleaved(self):
+        """정점 float32 (N, VERTEX_FLOATS): 위치·법선·(본, 재질)·UV·접선(xyz, 손잡이)."""
+        return np.ascontiguousarray(np.hstack((self.positions, self.normals, self.attributes, self.uvs,
+                                               self.tangents)), dtype=np.float32)
+
     def shared_vertices(self):
-        """같은 위치·법선·본·재질 정점을 합친다. 반환: (정점 float32 (M, 8), 인덱스 uint32 (N,)).
+        """같은 위치·법선·본·재질·UV·접선 정점을 합친다. 반환: (정점 float32 (M, VERTEX_FLOATS), 인덱스 uint32 (N,)).
 
         인덱스 순서·개수는 그대로라 범위(ranges 등)를 그대로 쓴다. 첫 등장 순서를 지켜 읽기 지역성을 유지한다.
         """
-        interleaved = np.ascontiguousarray(np.hstack((self.positions, self.normals, self.attributes)),
-                                           dtype=np.float32)
+        interleaved = self.interleaved()
         _, first, inverse = np.unique(interleaved, axis=0, return_index=True, return_inverse=True)
         order = np.argsort(first)
         rank = np.empty_like(order)
@@ -292,12 +306,162 @@ class BlockoutGeometry:
                 rank[inverse.reshape(-1)].astype(np.uint32))
 
     def nbytes(self):
-        return self.positions.nbytes + self.normals.nbytes + self.attributes.nbytes + self.indices.nbytes
+        return (self.positions.nbytes + self.normals.nbytes + self.attributes.nbytes + self.uvs.nbytes
+                + self.tangents.nbytes + self.indices.nbytes)
+
+
+VERTEX_FLOATS = 14
 
 
 def load_blockout(path):
     document = json.loads(path.read_text(encoding="utf-8"))
     return BlockoutGeometry(document["operations"])
+
+
+PART_MESH_ARRAYS = ("positions", "normals", "uvs", "tangents", "attributes")
+# 내보낸 피봇 키 → 런타임 피봇 이름. 넓적다리·무릎 축은 같은 무릎 드럼 축(다리 평면의 법선)을 쓴다.
+PART_PIVOT_KEYS = {"turret": "hip_yaw_pivot", "shoulder": "thigh_pivot", "knee": "knee_pivot"}
+
+
+class PartMeshGeometry(BlockoutGeometry):
+    """강체 부품 하체(npz, `Tools/blender_pipeline/export_rigid_parts.py` 출력)와 블록아웃의 역할별 상체를 한 배열에 담는다.
+
+    하체는 TEXTURED 재질로 기본색·노멀·Energy 텍스처를 읽는다. 상체는 하체 몸체(본 0) 윗면 높이로 올린다.
+    하체는 모든 폴리 수 후보·그림자에서 같은 범위를 공유하고, 상체만 블록아웃의 후보별 범위를 따른다.
+    """
+
+    def __init__(self, lower, blockout, textures=None):
+        missing = [key for key in PART_MESH_ARRAYS if key not in lower]
+        if missing:
+            raise ValueError(f"부품 하체 배열 누락: {missing}")
+        count = len(lower["positions"])
+        if count == 0 or count % 3 or any(len(lower[key]) != count for key in PART_MESH_ARRAYS):
+            raise ValueError("부품 하체 배열 길이가 맞지 않는다.")
+        bones = lower["attributes"][:, 0]
+        if bones.min() < 0 or bones.max() >= UPPER_BONE:
+            raise ValueError("부품 하체 본 번호는 하체 본(0~12)이어야 한다.")
+        self.source = blockout
+        self.materials = dict(blockout.materials, Textured=(1., 1., 1.))
+        body_top = float(lower["positions"][bones == 0][:, 2].max())
+        lift = body_top - float(blockout.upper_pivot[2])
+        self.upper_lift = lift
+        columns = {key: [np.asarray(lower[key], dtype=np.float32)] for key in PART_MESH_ARRAYS}
+        lower_range = (0, count)
+        total = count
+
+        def add_roles(source_ranges):
+            nonlocal total
+            ranges = {"lower": lower_range}
+            for role in ROLES:
+                start, length = source_ranges[role]
+                section = slice(start, start + length)
+                positions = blockout.positions[section].copy()
+                positions[:, 2] += lift
+                columns["positions"].append(positions)
+                columns["normals"].append(blockout.normals[section])
+                columns["uvs"].append(blockout.uvs[section])
+                columns["tangents"].append(blockout.tangents[section])
+                columns["attributes"].append(blockout.attributes[section])
+                ranges[role] = (total, length)
+                total += length
+            return ranges
+
+        self.ranges = add_roles(blockout.ranges)
+        self.lod_ranges = add_roles(blockout.lod_ranges)
+        self.low_ranges = add_roles(blockout.low_ranges)
+        self.shadow_ranges = add_roles(blockout.shadow_ranges)
+        self.detail_ranges = (self.ranges, self.lod_ranges, self.low_ranges)
+        for key, parts in columns.items():
+            setattr(self, key, np.ascontiguousarray(np.concatenate(parts), dtype=np.float32))
+        self.indices = np.arange(len(self.positions), dtype=np.uint32)
+        self.bounds = self.positions.min(axis=0), self.positions.max(axis=0)
+        self.upper_pivot = np.array((0., 0., body_top))
+        self.pivots = self._part_pivots(lower)
+        self.textures = dict(textures) if textures else None
+
+    def _part_pivots(self, lower):
+        pivots = {}
+        lower_positions = self.positions[:self.ranges["lower"][1]]
+        lower_bones = self.attributes[:self.ranges["lower"][1], 0]
+        for leg_index, leg in enumerate(LEGS):
+            try:
+                info = {name: np.asarray(lower[f"pivot_{leg}_{key}"], dtype=float)
+                        for name, key in PART_PIVOT_KEYS.items()}
+                axis = np.asarray(lower[f"pivot_{leg}_knee_axis"], dtype=float)
+            except KeyError as error:
+                raise ValueError(f"부품 하체 피봇 누락: {error}") from None
+            axis = axis / np.linalg.norm(axis)
+            shin = lower_positions[lower_bones == 1 + leg_index * 3 + 2]
+            info.update(shoulder_axis=axis, knee_axis=axis, foot=shin[np.argmin(shin[:, 2])].astype(float))
+            pivots[leg] = info
+        return pivots
+
+
+def load_part_mesh(path, blockout, textures=None):
+    """path: 부품 하체 npz. blockout: 역할별 상체를 줄 BlockoutGeometry. textures: 종류 → 이미지 경로."""
+    with np.load(path, allow_pickle=False) as data:
+        lower = {key: np.asarray(data[key]) for key in data.files}
+    if textures is not None and set(textures) != set(TEXTURE_KINDS):
+        raise ValueError(f"부품 하체 텍스처는 {TEXTURE_KINDS} 세 종류가 필요하다.")
+    return PartMeshGeometry(lower, blockout, textures)
+
+
+def _signed_angle(rotation, axis):
+    """3x3 회전들 (F,3,3) → axis 둘레 부호 있는 각도(라디안). 축 밖 성분은 버린다."""
+    vee = np.stack((rotation[:, 2, 1] - rotation[:, 1, 2], rotation[:, 0, 2] - rotation[:, 2, 0],
+                    rotation[:, 1, 0] - rotation[:, 0, 1]), axis=1)
+    # 축 θ 회전이면 vee = 2 sinθ·axis, trace = 1 + 2 cosθ다.
+    return np.arctan2(vee @ axis / 2, (np.trace(rotation, axis1=1, axis2=2) - 1) / 2)
+
+
+def retarget_pose_table(table, source, target):
+    """포즈 표(F, BONES, 4, 4 열 우선)의 동작을 target 형상의 관절 위치로 옮긴다.
+
+    몸체·회전대(수직축)·상체는 부모 기준 회전을 유지하고 회전 중심만 바꾼다.
+    넓적다리·정강이는 원래 관절 축 둘레 각도를 꺼내 새 축 둘레로 다시 적용하고, 다리를 드는 방향의 부호를 맞춘다.
+    부모 기준 변환에서 회전 중심으로 설명되지 않는 이동(잔여 이동)은 그대로 더한다.
+    """
+    matrices = np.asarray(table, dtype=np.float64).transpose(0, 1, 3, 2)
+    out = np.empty_like(matrices)
+
+    def local(parent_old, bone_old):
+        return np.linalg.inv(parent_old) @ bone_old
+
+    def rebuild(parent_new, local_old, pivot_old, pivot_new, rotation_new=None):
+        rotation = local_old[:, :3, :3]
+        residual = local_old[:, :3, 3] - (pivot_old - rotation @ pivot_old)
+        if rotation_new is not None:
+            rotation = rotation_new
+        result = np.zeros_like(local_old)
+        result[:, :3, :3] = rotation
+        result[:, :3, 3] = pivot_new - rotation @ pivot_new + residual
+        result[:, 3, 3] = 1.
+        return parent_new @ result
+
+    def about_axis(axis, angles):
+        return np.stack([_rotation(axis, angle)[:3, :3] for angle in angles])
+
+    # 몸체는 몸통 중심(compose_pose와 같은 상체 피봇 높이의 0.7배) 둘레 회전으로 보고 중심만 바꾼다.
+    identity = np.broadcast_to(np.eye(4), matrices[:, 0].shape)
+    out[:, 0] = rebuild(identity, matrices[:, 0], np.array((0., 0., source.upper_pivot[2] * .7)),
+                        np.array((0., 0., target.upper_pivot[2] * .7)))
+    for leg_index, leg in enumerate(LEGS):
+        base = 1 + leg_index * 3
+        old, new = source.pivots[leg], target.pivots[leg]
+        hip = rebuild(out[:, 0], local(matrices[:, 0], matrices[:, base]), old["turret"], new["turret"])
+        out[:, base] = hip
+        segments = ((base + 1, "shoulder", "shoulder_axis", "knee"), (base + 2, "knee", "knee_axis", "foot"))
+        parent_new, parent_old = hip, matrices[:, base]
+        for bone, pivot, axis, probe in segments:
+            local_old = local(parent_old, matrices[:, bone])
+            angles = _signed_angle(local_old[:, :3, :3], old[axis])
+            sign = (_lift_sign(old[pivot], old[axis], old[probe]) * _lift_sign(new[pivot], new[axis], new[probe]))
+            rotation_new = about_axis(new[axis], angles * sign)
+            out[:, bone] = rebuild(parent_new, local_old, old[pivot], new[pivot], rotation_new)
+            parent_new, parent_old = out[:, bone], matrices[:, bone]
+    out[:, UPPER_BONE] = rebuild(out[:, 0], local(matrices[:, 0], matrices[:, UPPER_BONE]), source.upper_pivot,
+                                 target.upper_pivot)
+    return np.ascontiguousarray(out.transpose(0, 1, 3, 2), dtype=np.float32)
 
 
 def demo_operations():
@@ -486,6 +650,8 @@ VERTEX = b"""#version 430 core
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec2 boneMaterial;
+layout(location=3) in vec2 uv;
+layout(location=4) in vec4 tangent;
 layout(std430, binding=0) readonly buffer Rows { vec4 rows[]; };
 layout(std430, binding=1) readonly buffer Poses { mat4 poses[]; };
 uniform int firstRow;
@@ -500,6 +666,8 @@ uniform vec2 depthRange;    // (min, 1/range) of screen-pixel depth
 uniform vec3 lightToward;
 uniform float hitTilt;
 out vec3 worldNormal;
+out vec4 worldTangent;
+out vec2 texUv;
 out vec3 surfacePosition;
 out float flash;
 flat out int material;
@@ -522,15 +690,18 @@ void main() {
     mat4 m = poses[(firstRow + gl_InstanceID) * poseBones + bone];
     vec3 p = (m * vec4(position, 1.0)).xyz;
     vec3 n = mat3(m) * normal;
+    vec3 t = mat3(m) * tangent.xyz;
 #else
     vec4 b = rows[row + 1], c = rows[row + 2];
     mat4 m = samplePose(b.z, b.w, bone);
     if (blendSamples == 4) m = samplePose(b.x, b.y, bone) * (1.0 - c.x) + m * c.x;
     vec3 p = (m * vec4(position, 1.0)).xyz;
     vec3 n = mat3(m) * normal;
+    vec3 t = mat3(m) * tangent.xyz;
     float co = cos(a.z), si = sin(a.z);
     p = vec3(co * p.x - si * p.y, si * p.x + co * p.y, p.z) * a.w;
     n = vec3(co * n.x - si * n.y, si * n.x + co * n.y, n.z);
+    t = vec3(co * t.x - si * t.y, si * t.x + co * t.y, t.z);
     if (c.w > 0.0) {
         // Directional hit: tilt the whole model away from the hit about a ground axis.
         float angle = hitTilt * c.w;
@@ -538,8 +709,11 @@ void main() {
         float ca = cos(angle), sa = sin(angle);
         p = p * ca + cross(k, p) * sa + k * dot(k, p) * (1.0 - ca);
         n = n * ca + cross(k, n) * sa + k * dot(k, n) * (1.0 - ca);
+        t = t * ca + cross(k, t) * sa + k * dot(k, t) * (1.0 - ca);
     }
 #endif
+    worldTangent = vec4(t, tangent.w);
+    texUv = uv;
     // Player surface space: centimetres, +y toward the camera (model +y is north), unscaled by screen zoom.
     surfacePosition = vec3(p.x, -p.y, p.z) * (100.0 / max(a.w, 0.0001));
     flash = rows[row + 3].x;
@@ -611,24 +785,43 @@ FRAGMENT = b"""#version 430 core
 #define PBR_LIGHTING 0
 #endif
 in vec3 worldNormal;
+in vec4 worldTangent;
+in vec2 texUv;
 in vec3 surfacePosition;
 in float flash;
 flat in int material;
 uniform int shadowMode;
-uniform vec3 colors[3];
+uniform vec3 colors[4];
 uniform vec3 lightToward;
-uniform vec4 materialPbr[3];
+uniform vec4 materialPbr[4];
 uniform vec3 viewDirection;
+uniform sampler2D baseMap;
+uniform sampler2D normalMap;
+uniform sampler2D energyMap;
+uniform vec3 energyColor;
 out vec4 outColor;
 //LIGHTING_FUNCTIONS
+vec3 decodeSrgb(vec3 c) {
+    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
 void main() {
     if (shadowMode == 1) { outColor = vec4(1.0); return; }
     vec3 base = colors[material];
     vec3 color;
+    float energy = 0.0;
     if (material == 2) {
         color = linearToSrgb(min(base * 1.6, vec3(1.0)));
     } else {
         vec3 n = normalize(worldNormal);
+        if (material == 3) {
+            // Textured part mesh: baked sRGB base colour, tangent-space normal map (OpenGL +Y) and energy mask.
+            base = decodeSrgb(texture(baseMap, texUv).rgb);
+            vec3 t = normalize(worldTangent.xyz - n * dot(n, worldTangent.xyz));
+            vec3 bt = cross(n, t) * worldTangent.w;
+            vec3 m = texture(normalMap, texUv).xyz * 2.0 - 1.0;
+            n = normalize(t * m.x + bt * m.y + n * m.z);
+            energy = texture(energyMap, texUv).r;
+        }
 #if PBR_LIGHTING
         color = shadePbr(base, vec3(n.x, -n.y, n.z), surfacePosition, materialPbr[material].xyz, vec2(0.0), 1.0,
                          viewDirection);
@@ -637,6 +830,7 @@ void main() {
         float sky = 0.5 + 0.5 * n.z;
         color = linearToSrgb(base * (0.18 + 0.32 * sky + 1.05 * diffuse));
 #endif
+        color = mix(color, linearToSrgb(min(energyColor * 1.6, vec3(1.0))), clamp(energy, 0.0, 1.0));
     }
     // Hit flash: blend toward white in display space.
     color = mix(color, vec3(1.0), clamp(flash, 0.0, 1.0) * 0.75);
@@ -700,7 +894,8 @@ class SmallEnemyMeshBatch:
 
     def __init__(self, pico, geometry, size=None, *, msaa=0, shadow_opacity=.45, blend_samples=4,
                  shadow_proxy=False, shadow_depth=False, shadow_divisor=1, indexed=False, bone_pass=False, detail=0,
-                 direct_body=False, backface_cull=False, pose_table=None, lighting=None, material_pbr=None):
+                 direct_body=False, backface_cull=False, pose_table=None, lighting=None, material_pbr=None,
+                 energy_color=None):
         """size는 이전 호출 호환용이며 쓰지 않는다(타깃 크기를 따른다).
         shadow_proxy: 그림자에 대리 형상. shadow_depth: 마스크 깊이로 겹친 그림자 조기 기각.
         shadow_divisor: 마스크 해상도 축소(2면 가로·세로 절반, 합성 때 선형 보간).
@@ -713,7 +908,8 @@ class SmallEnemyMeshBatch:
         pose_table: load_pose_table 결과 (table, info, names). 없으면 절차 초안(bake_clips)을 쓴다.
         lighting: 플레이어 조명 파일(lighting.json) 경로. 주면 플레이어와 같은 key 광원·환경·노출의 PBR로 그리고
             그림자 사영도 key 광원 방향을 따른다. 없으면 단순 Lambert(측정 기준선).
-        material_pbr: 재질 이름 → (metal, roughness, specular). 없으면 DEFAULT_MATERIAL_PBR."""
+        material_pbr: 재질 이름 → (metal, roughness, specular). 없으면 DEFAULT_MATERIAL_PBR.
+        energy_color: 텍스처 하체 Energy 마스크의 발광색(선형 RGB). 없으면 DEFAULT_ENERGY_COLOR."""
         from OpenGL import GL as gl
 
         from ferrial_drive.gl_error_check import raise_if_gl_error
@@ -753,7 +949,11 @@ class SmallEnemyMeshBatch:
         self.environment = 0
         self.light_toward = np.asarray(LIGHT_TOWARD, dtype=float) / np.linalg.norm(LIGHT_TOWARD)
         pbr = dict(DEFAULT_MATERIAL_PBR, **(material_pbr or {}))
-        self.material_pbr = np.asarray([(*pbr[name], 0.) for name in MATERIALS], dtype=np.float32)
+        self.material_pbr = np.asarray([(*pbr[name], 0.) for name in MATERIAL_NAMES], dtype=np.float32)
+        self.energy_color = np.asarray(energy_color or DEFAULT_ENERGY_COLOR, dtype=np.float32)
+        self.surface_textures = {}
+        # 텍스처 하체는 유닛 1~3에 기본색·노멀·Energy를 묶는다. 유닛 0은 환경이다. mesh_state가 쓴 유닛을 되돌린다.
+        self.texture_units = 1 + len(TEXTURE_KINDS) if geometry.textures else 1
         if lighting is not None:
             lighting = Path(lighting)
             self.light = json.loads(lighting.read_text(encoding="utf-8"))
@@ -785,7 +985,8 @@ class SmallEnemyMeshBatch:
             self.program = ShaderProgram(pico, ((VERTEX_STAGE, vertex_source), (FRAGMENT_STAGE, fragment_source)),
                                          ("firstRow", "poseBones", "shadowMode", "blendSamples", "clips",
                                           "canvasProjection", "camera", "pixelsPerMeter", "depthRange", "lightToward",
-                                          "hitTilt", "colors", "materialPbr", "viewDirection", *PBR_UNIFORMS))
+                                          "hitTilt", "colors", "materialPbr", "viewDirection", "baseMap", "normalMap",
+                                          "energyMap", "energyColor", *PBR_UNIFORMS))
             if self.light is not None:
                 from .atlas_texture_cache import AtlasTextureCache
 
@@ -797,8 +998,10 @@ class SmallEnemyMeshBatch:
             if bone_pass:
                 self.bone_program = ShaderProgram(pico, ((COMPUTE_STAGE, BONE_COMPUTE),),
                                                   ("instanceCount", "poseBones", "blendSamples", "clips", "hitTilt"))
-            with self.native.shader_pass(self), self.native.mesh_state(1, initializing=True):
+            with self.native.shader_pass(self), self.native.mesh_state(self.texture_units, initializing=True):
                 self._create_mesh_resources()
+                if geometry.textures:
+                    self._create_surface_textures(geometry.textures)
                 if self.light is not None:
                     gl.glActiveTexture(gl.GL_TEXTURE0)
                     if pico.SDL_GL_BindTexture(environment["texture"], None, None):
@@ -819,13 +1022,13 @@ class SmallEnemyMeshBatch:
         if self.indexed:
             interleaved, indices = g.shared_vertices()
         else:
-            interleaved = np.ascontiguousarray(np.hstack((g.positions, g.normals, g.attributes)), dtype=np.float32)
+            interleaved = g.interleaved()
             indices = g.indices
         gl.glBindVertexArray(self.vao)
         gl.glBindBuffer(gl.GL_ARRAY_BUFFER, vertex)
         gl.glBufferData(gl.GL_ARRAY_BUFFER, interleaved.nbytes, interleaved, gl.GL_STATIC_DRAW)
-        stride = 8 * 4
-        for location, (count, offset) in enumerate(((3, 0), (3, 12), (2, 24))):
+        stride = VERTEX_FLOATS * 4
+        for location, (count, offset) in enumerate(((3, 0), (3, 12), (2, 24), (2, 32), (4, 40))):
             gl.glEnableVertexAttribArray(location)
             gl.glVertexAttribPointer(location, count, gl.GL_FLOAT, gl.GL_FALSE, stride, ct.c_void_p(offset))
         gl.glBindBuffer(gl.GL_ELEMENT_ARRAY_BUFFER, index)
@@ -837,6 +1040,31 @@ class SmallEnemyMeshBatch:
         gl.glBindBuffer(gl.GL_SHADER_STORAGE_BUFFER, 0)
         self.storage.update(vertex_bytes=interleaved.nbytes, index_bytes=indices.nbytes, pose_bytes=self.poses.nbytes)
         self.vertex_count = len(interleaved)
+
+    def _create_surface_textures(self, paths):
+        """기본색(sRGB 값 그대로 올리고 셰이더에서 선형화)·노멀·Energy 이미지를 밉맵 텍스처로 올린다.
+
+        이미지 첫 행은 위쪽이고 UV v=0은 아래쪽이라 위아래를 뒤집어 올린다."""
+        from PIL import Image
+
+        gl = self.gl
+        for kind in TEXTURE_KINDS:
+            with Image.open(paths[kind]) as image:
+                image = image.convert("RGBA").transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+                width, height = image.size
+                pixels = image.tobytes()
+            name = int(np.atleast_1d(gl.glGenTextures(1))[0])
+            gl.glBindTexture(gl.GL_TEXTURE_2D, name)
+            gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, gl.GL_RGBA8, width, height, 0, gl.GL_RGBA, gl.GL_UNSIGNED_BYTE,
+                            pixels)
+            gl.glGenerateMipmap(gl.GL_TEXTURE_2D)
+            for key, value in ((gl.GL_TEXTURE_MIN_FILTER, gl.GL_LINEAR_MIPMAP_LINEAR),
+                               (gl.GL_TEXTURE_MAG_FILTER, gl.GL_LINEAR),
+                               (gl.GL_TEXTURE_WRAP_S, gl.GL_CLAMP_TO_EDGE), (gl.GL_TEXTURE_WRAP_T, gl.GL_CLAMP_TO_EDGE)):
+                gl.glTexParameteri(gl.GL_TEXTURE_2D, key, value)
+            gl.glBindTexture(gl.GL_TEXTURE_2D, 0)
+            self.surface_textures[kind] = name
+            self.storage[f"texture_{kind}_bytes"] = width * height * 4 * 4 // 3
 
     def _texture(self, internal, fmt, size, sampling):
         gl = self.gl
@@ -997,12 +1225,19 @@ class SmallEnemyMeshBatch:
         high = height * cos(e) + reach
         gl.glUniform2f(u["depthRange"], low, 1 / (high - low))
         gl.glUniform3f(u["lightToward"], *self.light_toward)
-        colors = [self.geometry.materials[name] for name in MATERIALS]
-        gl.glUniform3fv(u["colors"], 3, np.asarray(colors, dtype=np.float32))
+        colors = [self.geometry.materials.get(name, (1., 1., 1.)) for name in MATERIAL_NAMES]
+        gl.glUniform3fv(u["colors"], len(MATERIAL_NAMES), np.asarray(colors, dtype=np.float32))
+        if self.surface_textures and not shadow:
+            gl.glUniform3f(u["energyColor"], *self.energy_color)
+            for unit, (kind, uniform) in enumerate(zip(TEXTURE_KINDS, ("baseMap", "normalMap", "energyMap")), 1):
+                gl.glUniform1i(u[uniform], unit)
+                gl.glActiveTexture(gl.GL_TEXTURE0 + unit)
+                gl.glBindTexture(gl.GL_TEXTURE_2D, self.surface_textures[kind])
+            gl.glActiveTexture(gl.GL_TEXTURE0)
         if self.light is not None and not shadow:
             # 플레이어 표면 좌표의 시선(카메라 쪽 +y, 고도 e)과 조명 상수. 환경은 유닛 0(mesh_state가 되돌림).
             gl.glUniform3f(u["viewDirection"], 0., cos(e), sin(e))
-            gl.glUniform4fv(u["materialPbr"], 3, self.material_pbr)
+            gl.glUniform4fv(u["materialPbr"], len(MATERIAL_NAMES), self.material_pbr)
             for key, name in (("pbrEnvironmentSize", "environment_size"), ("pbrKeyPosition", "key_position"),
                               ("pbrKeyColor", "key_color"), ("pbrKeyDirection", "key_direction")):
                 gl.glUniform4f(u[key], *self.light[name])
@@ -1034,7 +1269,7 @@ class SmallEnemyMeshBatch:
     def _pass(self):
         """(논리 뷰포트, 픽셀 뷰포트, 타깃 픽셀 크기)를 넘긴다. 시저는 끈다(패스 종료가 렌더러 값으로 되돌린다)."""
         native = self.native
-        with native.shader_pass(self) as pixel_viewport, native.mesh_state(1):
+        with native.shader_pass(self) as pixel_viewport, native.mesh_state(self.texture_units):
             gl = self.gl
             gl.glDisable(gl.GL_SCISSOR_TEST)
             try:
@@ -1155,6 +1390,9 @@ class SmallEnemyMeshBatch:
                 gl.glDeleteBuffers(len(self.buffers), self.buffers)
             if self.vao:
                 gl.glDeleteVertexArrays(1, [self.vao])
+            if getattr(self, "surface_textures", None):
+                gl.glDeleteTextures(len(self.surface_textures), list(self.surface_textures.values()))
+        self.surface_textures = {}
         self.buffers = ()
         self.vao = 0
         for program in (self.program, self.composite, self.bone_program):
