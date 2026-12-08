@@ -7,6 +7,16 @@
       "text": "주인공은 루비아 공화국군 모병센터를 찾아 돈을 벌기 위해 지원했다고 답한다.\n신체검사 결과는 군 복무 적합. 페리얼 운용 기초교육 대상자로 분류된다."
     }
   },
+  "backdrop": [
+    {
+      "art": "scene02_recruit_wide_v03.png",
+      "start_beat": 0
+    },
+    {
+      "art": "scene02_recruit_counter_v03.png",
+      "start_beat": 2
+    }
+  ],
   "scripts": {
     "ko": [
       {

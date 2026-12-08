@@ -191,3 +191,16 @@
 - 원인(AI 확인): K8 실제 치수는 0.47×0.45×1.47 m로 깊이가 있다. 각도 60°에서 앞면이 BG-07 카메라를 거의 정면으로 봐 옆면이 안 보이고, 툰 단색이라 판처럼 읽혔다.
 - AI 수행: 키오스크 각도 60° → 120°(앞면을 안쪽으로 틀어 입구 쪽 옆면을 카메라에 보임). 확대에서 휘어진 뒷판·기울어진 화면이 입체로 읽힘(AI 확인).
 - 결과: `psd/scene02_recruit_wide_v03.psd`·`scene02_recruit_counter_v03.psd`(3/10판), 재개방 차이 0, 게임 모의 `psd/game_mock_both_v03.png`. 사용자 확인 전.
+
+## 게임 연결 (2026-12-08 KST)
+
+- **사용자 결정 (U23):** “응, 연결해”(PSD v03 게이트 3 통과로 봄).
+- AI 수행:
+  - 런타임 사본 `data/runtime/adv/scene02_recruit_wide_v03.png`·`scene02_recruit_counter_v03.png`(PSD v03 미리보기, 로컬 전용).
+  - `game/scenes/scene_02.json` `backdrop` 목록: 항목 0(제목 카드)·1(나레이션) 전경, 2(담당관 첫 질문)부터 창구. 대사 항목이 바뀌지 않아 `revision` 3 유지.
+  - `tests/automated/test_adv_backdrop.py`에 SCENE 02 구간 검사 추가. `game/credits.json` 배경 절에 CC BY 4건(W2 RaflyNaHa·D1 Mehdi Shahsavan·K8 VeinSyct·P3 RenendStudio, 가공 사용·링크)과 CC0 3건(Interiors-A·Kenney Furniture Kit·Poly Haven 저작자) 추가.
+- 검증:
+  - 자동: `test_adv_backdrop`·`test_game_credits` 13개 통과(game2d python, unittest).
+  - 실제 화면: SCENE 01 캡처 스크립트를 씬·항목 인자로 바꾼 `20261208_plan/adv_capture.py`로 실제 `AdvApplication`(SDL `opengl`) 항목 0·1·2·10을 캡처(`capture/capture_sheet.png`). 0~1 전경, 2부터 창구로 바뀌고 제목 카드·나레이션·이름·대사가 배경 위에서 읽힘(AI 확인).
+  - 크레딧 줄 폭: SUITE Regular 28px 기준 최장 줄 약 1,710 px(1920 안). 실제 크레딧 화면 표시는 미확인.
+- 미검증·남은 것: 본편 `native_gl` 경로 화면, 직접 플레이 확인. 나레이션 “대기석에는 지원자 몇 명뿐”과 대기자 6명 배치의 어울림은 사용자 판단 대상. 담당관 스탠딩은 별도 작업. MPFB 인물 에셋과 SCENE 00·01의 3D 에셋 크레딧 반영 여부는 이번 범위 밖.

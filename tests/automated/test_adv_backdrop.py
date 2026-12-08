@@ -37,6 +37,13 @@ class AdvBackdropTests(unittest.TestCase):
         self.assertEqual(scene.backdrop.art, "scene00_street_a_v02.png")    # 첫 배경(배경 하나인 씬과 같은 뜻)
         self.assertEqual(scene.script("ko")[9].kind, "title_card")
 
+    def test_scene02_switches_to_counter_at_first_dialogue(self):
+        scene = AdvScene.load(TUTORIAL / "scene_02.json")
+        arts = [getattr(scene.backdrop_at(p), "art", None) for p in (0, 1, 2, 15)]
+        self.assertEqual(arts, ["scene02_recruit_wide_v03.png", "scene02_recruit_wide_v03.png",
+                                "scene02_recruit_counter_v03.png", "scene02_recruit_counter_v03.png"])
+        self.assertEqual(scene.script("ko")[2].kind, "dialogue")              # 담당관 첫 질문부터 창구 구도
+
     def test_single_backdrop_scene_uses_same_lookup(self):
         third = AdvScene.load(TUTORIAL / "scene_03.json")
         self.assertEqual([third.backdrop_at(p) is not None for p in (0, 6, 7)], [True, True, False])
