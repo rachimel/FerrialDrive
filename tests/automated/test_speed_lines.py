@@ -3,7 +3,7 @@
 from math import cos, hypot, radians
 import unittest
 
-from ferrial_drive.rendering.speed_lines import SpeedLines
+from ferrial_drive.rendering.speed_lines import SEGMENTS, SpeedLines
 
 WINDOW = (1920, 1080)
 CENTER = (WINDOW[0] / 2, WINDOW[1] / 2)
@@ -97,16 +97,24 @@ class SpeedLineTests(unittest.TestCase):
         dash(lines, .01, center=CENTER)
         self.assertGreater(hypot(first.x - CENTER[0], first.y - CENTER[1]), before)
 
-    def test_vertices_form_triangles_with_bright_middle_and_faded_tail(self):
+    def test_vertices_form_soft_spindle_with_faded_edges_and_ends(self):
         lines = SpeedLines(seed=5)
         dash(lines, .05)
         dash(lines, .03)
         rows = lines.vertices()
         self.assertTrue(rows)
-        self.assertEqual(len(rows) % 6, 0)
+        self.assertEqual(len(rows) % 12, 0)  # 구간마다 삼각형 4개
+        self.assertEqual(len(rows) / 12 % SEGMENTS, 0)
         self.assertTrue(all(row[2] == lines.color for row in rows))
-        self.assertTrue(all(row[3] <= 1 for row in rows))
-        self.assertEqual(rows[4][3], 0.0)
+        self.assertTrue(all(0 <= row[3] <= 1 for row in rows))
+        self.assertEqual(min(row[3] for row in rows), 0.0)  # 가장자리와 양 끝은 투명하다.
+        peak = max(line.peak for line in lines.lines)
+        self.assertGreater(max(row[3] for row in rows), 0)
+        self.assertLessEqual(max(row[3] for row in rows), peak + 1e-9)
+        # 첫 구간(꼬리)의 중심 밝기는 0에서 시작하고 가운데 구간이 더 밝다.
+        first, middle = rows[1][3], rows[SEGMENTS // 2 * 12 + 1][3]
+        self.assertEqual(first, 0.0)
+        self.assertGreater(middle, first)
         lines.reset()
         self.assertEqual(lines.vertices(), [])
 

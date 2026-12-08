@@ -9,10 +9,15 @@ style에 따라 줄기의 생성 위치와 움직임이 다르다.
 """
 
 from ctypes import byref, c_int
-from math import atan2, cos, hypot, isfinite, radians, sin
+from math import atan2, cos, hypot, isfinite, pi, radians, sin
 from random import Random
 
 STYLES = ("flow", "world", "radial")
+
+# 길이 방향 단면 (위치 0=꼬리·1=머리, 폭 비율, 밝기 비율). 폭은 양 끝에서 0이고 밝기는 꼬리에서 올라 머리 쪽에서 사라진다.
+SEGMENTS = 8
+_PROFILE = tuple((i / SEGMENTS, sin(pi * i / SEGMENTS) ** .6, sin(pi * (i / SEGMENTS) ** .75))
+                 for i in range(SEGMENTS + 1))
 
 DEFAULTS = {
     "style": "flow",
@@ -185,7 +190,10 @@ class SpeedLines:
         return x, y
 
     def vertices(self):
-        """머리(흐름 앞쪽)가 밝고 꼬리로 사라지는 마름모꼴 줄기의 (x, y, 색, 불투명도) 꼭짓점."""
+        """꼬리에서 서서히 밝아져 머리 쪽에서 부드럽게 사라지는 방추형 줄기의 (x, y, 색, 불투명도) 꼭짓점.
+
+        길이 방향으로 SEGMENTS개 구간으로 나누고, 폭 방향은 가장자리(0)·중심(밝음)·가장자리(0)의 세 꼭짓점으로
+        그려 가장자리가 부드럽게 사라진다. 폭은 양 끝에서 0으로 가늘어진다."""
         rows = []
         for line in self.lines:
             progress = line.age / line.life
@@ -194,14 +202,19 @@ class SpeedLines:
             if alpha <= 1 / 255:
                 continue
             fx, fy, nx, ny = line.dx, line.dy, -line.dy, line.dx
-            half, side = line.length / 2, line.width / 2
-            head = (line.x + fx * half, line.y + fy * half)
-            tail = (line.x - fx * half, line.y - fy * half)
-            mid = (line.x + fx * half * .55, line.y + fy * half * .55)
-            left = (mid[0] + nx * side, mid[1] + ny * side)
-            right = (mid[0] - nx * side, mid[1] - ny * side)
-            rows.extend(((*head, self.color, alpha * .5), (*left, self.color, alpha), (*right, self.color, alpha),
-                         (*left, self.color, alpha), (*tail, self.color, 0.0), (*right, self.color, alpha)))
+            start_x, start_y = line.x - fx * line.length / 2, line.y - fy * line.length / 2
+            side = line.width / 2
+            stations = []
+            for index, (t, shape, bright) in enumerate(_PROFILE):
+                x, y = start_x + fx * line.length * t, start_y + fy * line.length * t
+                w, a = side * shape, alpha * bright
+                stations.append(((x + nx * w, y + ny * w), (x, y), (x - nx * w, y - ny * w), a))
+            for (l0, c0, r0, a0), (l1, c1, r1, a1) in zip(stations, stations[1:]):
+                color = self.color
+                rows.extend(((*l0, color, 0.0), (*c0, color, a0), (*l1, color, 0.0),
+                             (*c0, color, a0), (*c1, color, a1), (*l1, color, 0.0),
+                             (*c0, color, a0), (*r0, color, 0.0), (*c1, color, a1),
+                             (*r0, color, 0.0), (*r1, color, 0.0), (*c1, color, a1)))
         return rows
 
     def draw(self, renderer):
