@@ -32,6 +32,15 @@
       "min_hand_speed_mps": 8,
       "full_hand_speed_mps": 30
     },
+    "movement_motion_blur": {
+      "enabled": true,
+      "min_speed_mps": 60,
+      "full_speed_mps": 220,
+      "max_length_pixels": 42,
+      "strength": 0.65,
+      "samples": 25,
+      "warp_amount": 0
+    },
     "spin_motion_blur": {
       "enabled": true,
       "samples": 10,

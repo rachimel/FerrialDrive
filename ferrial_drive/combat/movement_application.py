@@ -268,6 +268,7 @@ class MovementApplication:
                                               **self.config.get("camera_dash_kick", {})})
         self.movement_vignette = MovementVignette(self.config.get("movement_vignette"))
         self.speed_lines = SpeedLines(self.config.get("speed_lines"))
+        self.movement_blur_direction = (0.0, 0.0)
         self.timings = TimingRecorder(enabled=profile is not None)
         self.profile_path = Path(profile) if profile else None
         self.demo, self.running, self.paused, self.grid = demo, True, False, True
@@ -2278,7 +2279,8 @@ class MovementApplication:
             self.finish_assault_effects(assault)
         movement_state = self.controller.presentation_state
         self.movement_vignette.update(dt, movement_state)
-        self.speed_lines.update(dt, movement_state, self.speed_line_direction(movement), self.window_size,
+        self.movement_blur_direction = self.speed_line_direction(movement)
+        self.speed_lines.update(dt, movement_state, self.movement_blur_direction, self.window_size,
                                 self.camera.world_to_screen(self.projection.project(self.controller.position_m)),
                                 self.controller.speed_mps)
         zoom = self.state_zoom(movement_state)
@@ -2865,7 +2867,8 @@ class MovementApplication:
         direction = direction_name((cos(radians(angles[1])), sin(radians(angles[1]))))
         self.draw_movement_effects(direction)
         self.draw_arm_motion_blur(name, seconds, loop, angles, lower, held, x, y, scale, color)
-        with self.ultimate_player_filter() or self.spin_stretch_filter() or nullcontext():
+        with (self.ultimate_player_filter() or self.spin_stretch_filter() or self.movement_stretch_filter()
+              or nullcontext()):
             self.player_mesh.paint(draws, x, y, scale, energy_color=color,
                                    rim=self.current_rim_light(), fade=self.weapon_fade(),
                                    muzzle_light=self.muzzle_body_light(color))
@@ -2965,6 +2968,27 @@ class MovementApplication:
         length = settings["max_length_pixels"] * strength * zoom
         left, top, width, height = self.player_world_bounds()
         x, y = self.camera.world_to_screen((left, top))
+        # 끌려 나간 꼬리가 잘리지 않도록 끄는 길이만큼 영역을 넓힌다.
+        bounds = Rect(x - length, y - length, width * zoom + 2 * length, height * zoom + 2 * length)
+        return blur(bounds, (-dx / axis * length, -dy / axis * length), settings["strength"], settings["samples"],
+                    forward_bias=1, warp_amount=settings.get("warp_amount", 0))
+
+    def movement_stretch_filter(self):
+        """대시·부스트의 실제 속도에 비례해 기체를 진행 반대 방향으로 끌어 늘어뜨린다. 조건이 아니면 None."""
+        settings = self.config["upper_lower"].get("movement_motion_blur")
+        blur = getattr(self.renderer, "directional_blur", None)
+        if (not settings or not settings.get("enabled", True) or blur is None or self.paused
+                or not self.effect_preferences.motion_blur):
+            return None
+        strength = self.blur_strength(self.controller.speed_mps, settings["min_speed_mps"], settings["full_speed_mps"])
+        dx, dy = self.movement_blur_direction
+        axis = hypot(dx, dy)
+        if strength <= 0 or axis < 1e-6:
+            return None
+        length = settings["max_length_pixels"] * strength * self.camera.zoom
+        left, top, width, height = self.player_world_bounds()
+        x, y = self.camera.world_to_screen((left, top))
+        zoom = self.camera.zoom
         # 끌려 나간 꼬리가 잘리지 않도록 끄는 길이만큼 영역을 넓힌다.
         bounds = Rect(x - length, y - length, width * zoom + 2 * length, height * zoom + 2 * length)
         return blur(bounds, (-dx / axis * length, -dy / axis * length), settings["strength"], settings["samples"],
