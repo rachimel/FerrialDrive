@@ -4,7 +4,7 @@
 - 대화 범위: 2026-12-08 KST 오후. 사용자 요청 “모병 센터 만들자”부터 가구 에셋 선택까지.
 - 기록 작성: 2026-12-08 KST.
 - 근거: 현재 대화, `game/scenes/scene_02.json`, `docs/private/adv_resource_inventory.md` BG-07·BG-08, 로컬 후보 폴더 `data/source/adv/free_candidates/20261208_recruit_interior/`·`data/candidates/adv_recruit_center/20261208_assets/`(Git 제외).
-- **상태:** 범위·분위기·에셋 방향 결정, 공간 뼈대 키트 확보. 가구 3종(CC BY)은 사용자 다운로드 대기. 계획서 전. 판 예산 0/10.
+- **상태:** 범위·분위기·에셋 결정, 공간 뼈대(Interiors-A)와 가구 3종(CC BY) 확보·라이선스 확인. 계획서 전. 판 예산 0/10.
 
 ## 1. 사용자가 제안한 것
 
@@ -53,4 +53,10 @@
   - W2 “Waiting Chair” — Ranaha Creative Studio(ranahacs), https://sketchfab.com/3d-models/waiting-chair-3bd109dcaaab463b92e747ad6f95f46f, 12,124면
   - K1 “Interactive Kiosk” — skylineentourage, https://sketchfab.com/3d-models/interactive-kiosk-828a97c923a541afb09fcc96fab02105, 318면
   - D1 “Office desk metallic - 4MB” — Mehdi Shahsavan(ahmagh2e), https://sketchfab.com/3d-models/office-desk-metallic-4mb-267d9821aa9a455ebb26676cb357afbb, 472면
-- 다음: 세 모델 확보 → 라이선스·형상 확인 → `BACKGROUND_CREDITS`에 출처·저작자 기록 → 계획서(`adv-plan`)와 밑그림.
+- **사용자 제안 3 (U3):** 받기 안내 뒤 “넣었어, 확인해”(사용자가 Sketchfab에서 세 모델 glTF zip을 직접 받아 지정 폴더에 넣음).
+- AI 확인:
+  - 세 zip 동봉 `license.txt` 모두 CC-BY-4.0(저작자 표시, 상업 이용 허용). W2 저작자는 검색 API의 `ranahacs`(Ranaha Creative Studio)가 아니라 license.txt의 **RaflyNaHa**로 적혀 있어 license.txt를 따른다.
+  - 크기(원본 단위): W2 25.95×7.22×8.99(10 cm 단위로 보면 길이 2.6 m·높이 0.9 m 4인석), K1 11.4×3.4×24.7(단위 불분명, 대형 키오스크 높이 1.9 m에 맞추면 배율 약 0.077), D1 1.73×0.97×0.92 m(사무 책상 0.75 m보다 약간 높음). 배율은 계획서에서 실제 크기 목표로 정한다.
+  - 외형(`selected_ccby_models.png`): D1 짙은 회색 금속 책상(서랍장+U자 다리), K1 세로형 대형 화면 스탠드(화면 텍스처에 “ROOM CONTROL 21°C” 글자 → 툰에서 단색 판으로 교체 예정), W2 검은 금속 빔 4인 의자(팔걸이).
+  - `data/source/adv/BACKGROUND_CREDITS.txt`에 [7] Interiors-A(CC0)·[8] W2·K1·D1(CC BY, license.txt 표시 문구 그대로, 해시, 가공 예정, 게임 크레딧 표시 미구현)을 적었다(로컬, Git 제외).
+- 다음: 계획서(`adv-plan`)와 밑그림.
