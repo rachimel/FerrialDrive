@@ -26,9 +26,9 @@ MIN_VISIBLE_PIXELS = 2.0
 DEFAULTS = {
     "style": "flow",
     # 상태별 초당 생성 수. presentation_state의 run(약출력)·dash(강출력)·boost를 쓴다. burst가 0이 아니면 시작에 몰린다.
-    "spawn_per_second": {"run": 0.0, "dash": 60.0, "boost": 0.0},
+    "spawn_per_second": {"run": 0.0, "dash": 0.0, "boost": 220.0},
     # 상태별 최대 불투명도
-    "opacity": {"run": 0.0, "dash": 0.22, "boost": 0.0},
+    "opacity": {"run": 0.0, "dash": 0.0, "boost": 0.85},
     # 길이는 짧은 쪽에 몰리도록 u ** length_power로 고른다. 긴 줄기는 드물다.
     "length_pixels": [60.0, 300.0],
     "length_power": 2.0,
@@ -42,8 +42,9 @@ DEFAULTS = {
     "burst_seconds": 0.3,
     "sustain_ratio": 0.25,
     "angle_jitter_degrees": 2.5,
-    # 이미 있는 줄기가 현재 진행 방향으로 돌아서는 속도. 방향이 꺾여도 옛 방향의 선분이 남지 않는다.
-    "turn_rate_per_second": 16.0,
+    # 줄기는 돌지 않는다. 현재 흐름 방향과 이 각도 넘게 어긋난 줄기는 수명이 retire_speed배 빨라져 꼬리가 따라붙어 접히며 사라진다.
+    "retire_angle_degrees": 25.0,
+    "retire_speed": 5.0,
     # flow: 깊이 계수 범위. 클수록 가깝다(빠르고 길고 굵고 옅다).
     "depth_range": [0.55, 1.0],
     # flow: 기체 화면 위치에서 이 비율(반폭·반높이 기준) 안쪽 타원에는 만들지 않는다.
@@ -84,7 +85,8 @@ class SpeedLines:
         self.burst = merged["burst_seconds"]
         self.sustain = merged["sustain_ratio"]
         self.jitter = radians(merged["angle_jitter_degrees"])
-        self.turn_rate = merged["turn_rate_per_second"]
+        self.retire_angle = radians(merged["retire_angle_degrees"])
+        self.retire_speed = merged["retire_speed"]
         self.depth_range = tuple(merged["depth_range"])
         self.clear_radius = merged["clear_radius"]
         self.ground_range = tuple(merged["ground_radius_pixels"])
@@ -94,10 +96,11 @@ class SpeedLines:
         self.max_lines = merged["max_lines"]
         values = (*self.spawn.values(), *self.opacity.values(), *self.length_range, *self.width_range,
                   *self.depth_range, *self.ground_range, *self.ring_range, self.length_power, self.flow,
-                  self.lifetime, self.burst, self.sustain, self.jitter, self.turn_rate, self.clear_radius,
-                  self.squash, self.length_exponent)
+                  self.lifetime, self.burst, self.sustain, self.jitter, self.retire_angle, self.retire_speed,
+                  self.clear_radius, self.squash, self.length_exponent)
         if (self.style not in STYLES or not all(isfinite(value) and value >= 0 for value in values)
                 or self.lifetime <= 0 or self.length_power <= 0 or self.squash <= 0 or self.sustain > 1
+                or self.retire_angle > pi or self.retire_speed < 1
                 or not isfinite(self.reference_speed) or self.reference_speed <= 0
                 or any(value > 1 for value in self.opacity.values()) or self.length_range[0] > self.length_range[1]
                 or self.width_range[0] > self.width_range[1] or self.depth_range[0] > self.depth_range[1]
@@ -136,14 +139,12 @@ class SpeedLines:
             self._state_age += delta_seconds
         length = hypot(*direction)
         flow_x, flow_y = (-direction[0] / length, -direction[1] / length) if length else (0.0, 0.0)
-        turn = min(1.0, self.turn_rate * delta_seconds) if length and self.style != "radial" else 0.0
+        retire = bool(length) and self.style != "radial"
+        retire_cos = cos(self.retire_angle)
         for line in self.lines:
-            line.age += delta_seconds
-            if turn:
-                # 방향이 꺾여도 옛 방향의 선분이 남지 않도록 현재 흐름 방향으로 돌린다.
-                tx, ty = line.dx + (flow_x - line.dx) * turn, line.dy + (flow_y - line.dy) * turn
-                norm = hypot(tx, ty)
-                line.dx, line.dy = (tx / norm, ty / norm) if norm > 1e-6 else (flow_x, flow_y)
+            # 줄기는 돌지 않는다. 진행 방향이 크게 꺾였으면 옛 방향 줄기는 빨리 늙어 접히며 사라진다.
+            fast = retire and line.dx * flow_x + line.dy * flow_y < retire_cos
+            line.age += delta_seconds * (self.retire_speed if fast else 1.0)
             line.x += line.dx * line.speed * delta_seconds
             line.y += line.dy * line.speed * delta_seconds
             if line.anchored:
