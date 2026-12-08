@@ -1,11 +1,16 @@
-"""속도선의 상태별 생성, 기체 뒤 부채꼴 생성, 진행 반대 흐름과 꼭짓점 구성을 검사한다."""
+"""속도선의 상태별 생성, 시작 몰림, 스타일별(flow·world·radial) 생성 위치와 움직임, 꼭짓점 구성을 검사한다."""
 
-from math import hypot
+from math import cos, hypot, radians
 import unittest
 
 from ferrial_drive.rendering.speed_lines import SpeedLines
 
 WINDOW = (1920, 1080)
+CENTER = (WINDOW[0] / 2, WINDOW[1] / 2)
+
+
+def dash(lines, seconds=.1, direction=(1, 0), center=None, **options):
+    lines.update(seconds, "dash", direction, WINDOW, center, **options)
 
 
 class SpeedLineTests(unittest.TestCase):
@@ -13,38 +18,89 @@ class SpeedLineTests(unittest.TestCase):
         lines = SpeedLines()
         lines.update(.5, "run", (1, 0), WINDOW)
         self.assertEqual(lines.lines, [])
-        lines.update(.5, "dash", (1, 0), WINDOW)
+        lines.update(.5, "boost", (1, 0), WINDOW)
         self.assertEqual(lines.lines, [])
-        boost = SpeedLines()
-        boost.update(.1, "boost", (1, 0), WINDOW)
-        self.assertGreater(len(boost.lines), 5)
-        boost.update(1.0, "idle", (0, 0), WINDOW)
-        self.assertEqual(boost.lines, [])
+        lines.update(.1, "dash", (1, 0), WINDOW)
+        self.assertGreater(len(lines.lines), 0)
+        lines.update(1.0, "idle", (0, 0), WINDOW)
+        self.assertEqual(lines.lines, [])
 
-    def test_lines_spawn_behind_player_and_flow_opposite_to_motion(self):
+    def test_spawn_rate_bursts_at_state_start_then_settles(self):
+        lines = SpeedLines()
+        dash(lines, 0)
+        self.assertEqual(lines.burst_scale(), 1.0)
+        dash(lines, lines.burst / 2)
+        self.assertLess(lines.sustain, lines.burst_scale())
+        self.assertLess(lines.burst_scale(), 1.0)
+        dash(lines, lines.burst)
+        self.assertEqual(lines.burst_scale(), lines.sustain)
+        lines.update(.01, "run", (1, 0), WINDOW)
+        lines.update(.01, "dash", (1, 0), WINDOW)
+        self.assertEqual(lines.burst_scale(), 1.0)  # 상태가 바뀌면 다시 몰린다.
+        constant = SpeedLines({"burst_seconds": 0})
+        dash(constant, 1)
+        self.assertEqual(constant.burst_scale(), 1.0)
+
+    def test_flow_lines_avoid_player_and_flow_opposite_to_motion_with_depth(self):
         lines = SpeedLines(seed=3)
-        lines.update(.1, "boost", (0, -1), WINDOW)
-        center = (WINDOW[0] / 2, WINDOW[1] / 2)
+        dash(lines, .3, (0, -1), (1700, 540))
+        self.assertGreater(len(lines.lines), 4)
         for line in lines.lines:
-            self.assertEqual((line.dx, line.dy), (0.0, 1.0))
-            self.assertGreater(line.y, center[1])  # 위로 진행하면 기체 아래쪽(뒤)에서 생성된다.
-            self.assertLessEqual(hypot(line.x - center[0], (line.y - center[1]) / lines.squash),
-                                 lines.radius_range[1] + 1e-6)
-        offset = SpeedLines(seed=4)
-        offset.update(.1, "boost", (1, 0), WINDOW, (1700, 540))
-        for line in offset.lines:
-            self.assertLess(line.x, 1700)  # 오른쪽으로 진행하면 기체 왼쪽(뒤)에서 생성된다.
-            self.assertGreaterEqual(hypot(line.x - 1700, (line.y - 540) / offset.squash),
-                                    offset.radius_range[0] - 1e-6)
+            self.assertGreater(hypot((line.x - 1700) / 960, (line.y - 540) / 540), lines.clear_radius - 1e-6)
+            self.assertGreater(line.dy, cos(radians(3)))  # 위로 진행하면 아래로 흐른다. 각도 흔들림은 작다.
+        self.assertGreater(len({round(line.speed) for line in lines.lines}), 1)  # 깊이마다 속도가 다르다.
         first = lines.lines[0]
         y = first.y
-        lines.update(.01, "boost", (0, -1), WINDOW)
+        lines.update(.01, "dash", (0, -1), WINDOW, (1700, 540))
         self.assertGreater(first.y, y)
+
+    def test_length_prefers_short_lines(self):
+        lines = SpeedLines({"max_lines": 5000, "spawn_per_second": {"dash": 20000}}, seed=2)
+        dash(lines, .2)
+        low, high = lines.length_range
+        short = sum(line.length < (low + high) / 2 for line in lines.lines)
+        self.assertGreater(short, len(lines.lines) * .6)
+
+    def test_world_lines_stay_on_ground_and_follow_camera_scroll(self):
+        lines = SpeedLines({"style": "world"}, seed=6)
+        dash(lines, .2, center=CENTER)
+        self.assertTrue(lines.lines)
+        for line in lines.lines:
+            self.assertTrue(line.anchored)
+            self.assertEqual(line.speed, 0.0)
+            self.assertLessEqual(hypot(line.x - CENTER[0], (line.y - CENTER[1]) / lines.squash),
+                                 lines.ground_range[1] + 1e-6)
+        first = lines.lines[0]
+        x, y = first.x, first.y
+        dash(lines, .01, center=CENTER, scroll_pixels=(-30.0, 5.0))
+        self.assertAlmostEqual(first.x, x - 30.0)
+        self.assertAlmostEqual(first.y, y + 5.0)
+
+    def test_flow_lines_ignore_camera_scroll(self):
+        lines = SpeedLines(seed=7)
+        dash(lines, .1)
+        first = lines.lines[0]
+        x = first.x
+        dash(lines, 0, scroll_pixels=(-500.0, 0.0))
+        self.assertEqual(first.x, x)
+
+    def test_radial_lines_start_in_ring_and_move_outward(self):
+        lines = SpeedLines({"style": "radial"}, seed=8)
+        dash(lines, .2, center=CENTER)
+        self.assertTrue(lines.lines)
+        for line in lines.lines:
+            offset = (line.x - CENTER[0], line.y - CENTER[1])
+            self.assertGreater(offset[0] * line.dx + offset[1] * line.dy, 0)
+            self.assertAlmostEqual(hypot(line.dx, line.dy), 1.0)
+        first = lines.lines[0]
+        before = hypot(first.x - CENTER[0], first.y - CENTER[1])
+        dash(lines, .01, center=CENTER)
+        self.assertGreater(hypot(first.x - CENTER[0], first.y - CENTER[1]), before)
 
     def test_vertices_form_triangles_with_bright_middle_and_faded_tail(self):
         lines = SpeedLines(seed=5)
-        lines.update(.05, "boost", (1, 0), WINDOW)
-        lines.update(.03, "boost", (1, 0), WINDOW)
+        dash(lines, .05)
+        dash(lines, .03)
         rows = lines.vertices()
         self.assertTrue(rows)
         self.assertEqual(len(rows) % 6, 0)
@@ -56,20 +112,20 @@ class SpeedLineTests(unittest.TestCase):
 
     def test_length_grows_with_speed(self):
         slow, fast = SpeedLines(seed=9), SpeedLines(seed=9)
-        slow.update(.1, "boost", (1, 0), WINDOW, speed_mps=130)
-        fast.update(.1, "boost", (1, 0), WINDOW, speed_mps=455)
+        dash(slow, .1, speed_mps=130)
+        dash(fast, .1, speed_mps=455)
         ratio = fast.lines[0].length / slow.lines[0].length
         self.assertAlmostEqual(ratio, 3.5 ** fast.length_exponent, places=6)
         with self.assertRaises(ValueError):
             SpeedLines({"reference_speed_mps": 0})
 
     def test_rejects_invalid_settings_and_caps_count(self):
-        with self.assertRaises(ValueError):
-            SpeedLines({"opacity": {"boost": 1.5}})
-        with self.assertRaises(ValueError):
-            SpeedLines({"lifetime_seconds": 0})
+        for settings in ({"opacity": {"dash": 1.5}}, {"lifetime_seconds": 0}, {"style": "manga"},
+                         {"sustain_ratio": 1.5}, {"length_power": 0}, {"ring_pixels": [400, 100]}):
+            with self.subTest(settings=settings), self.assertRaises(ValueError):
+                SpeedLines(settings)
         capped = SpeedLines({"max_lines": 4})
-        capped.update(1.0, "boost", (1, 0), WINDOW)
+        dash(capped, 1.0)
         self.assertLessEqual(len(capped.lines), 4)
 
 

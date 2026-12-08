@@ -2282,7 +2282,8 @@ class MovementApplication:
         self.movement_blur_direction = self.speed_line_direction(movement)
         self.speed_lines.update(dt, movement_state, self.movement_blur_direction, self.window_size,
                                 self.camera.world_to_screen(self.projection.project(self.controller.position_m)),
-                                self.controller.speed_mps)
+                                self.controller.speed_mps,
+                                tuple(-value * dt for value in self.camera.velocity_pixels_per_second))
         zoom = self.state_zoom(movement_state)
         focus = None if casting else self.locked_target_position()
         cast = self.ultimate.cast if self.casting_ultimate else None
