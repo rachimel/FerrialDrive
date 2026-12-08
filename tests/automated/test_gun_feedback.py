@@ -159,7 +159,7 @@ class GunFeedbackTests(unittest.TestCase):
                     self.assertFalse(flashes.flashes)
                     self.assertFalse(paint())
             finally:
-                owned = 8 + bool(effects.muzzle_renderer.ground) + len(effects.hit_effects.textures) + bool(effects.overdrive_blasts.texture)
+                owned = 9 + bool(effects.muzzle_renderer.ground) + len(effects.hit_effects.textures) + bool(effects.overdrive_blasts.texture)
                 with patch.object(pico, 'SDL_DestroyTexture', wraps=pico.SDL_DestroyTexture) as destroy:
                     effects.close()
                     effects.close()
@@ -412,12 +412,16 @@ class GunFeedbackTests(unittest.TestCase):
                     effects.draw_enemy_projectiles([], lambda: None)
                     self.assertFalse(flush.called)
                     effects.draw_enemy_projectiles([(10, 20, 40, 20), (80, 100, 80, 50)], lambda: None)
-                    submit.assert_called_once()
-                    _, texture, vertices, count, _, indices = submit.call_args.args
-                    self.assertIs(texture, effects.bolt_texture)
+                    # 같은 정점 배열을 알파 혼합 층과 가산 코어 층으로 두 번 제출한다.
+                    self.assertEqual(submit.call_count, 2)
+                    (_, base, vertices, count, _, indices), (_, core, *_rest) = (c.args for c in submit.call_args_list)
+                    self.assertIs(base, effects.bolt_base_texture)
+                    self.assertIs(core, effects.bolt_core_texture)
                     self.assertEqual((count, indices), (8, 12))
-                    self.assertEqual(vertices[1].position.x, 40)
-                    self.assertEqual(vertices[5].position.y, 50)
+                    # 머리 앞 12px·뒤 58px. 첫 탄은 +x, 둘째 탄은 -y 방향이다.
+                    self.assertAlmostEqual(vertices[1].position.x, 40 + 12)
+                    self.assertAlmostEqual(vertices[0].position.x, 40 - 58)
+                    self.assertAlmostEqual(vertices[5].position.y, 50 - 12)
             finally:
                 effects.close()
                 renderer.close()
