@@ -148,6 +148,21 @@ AI가 구도 시안을 직접 보고 발견했다(사용자 평가 전).
 - 수행: 조립 코드에 옆면별 `side_k1`/`side_k3`(없으면 공통 `side`, 하위 호환), 시험 스크립트에 건물 옵션 `plain_roof_sides`(지붕창 → `Roof_SlateCornice_Center`로 바꾼 배치 사본을 `out/layouts_tmp/`에 써서 조립, 원본 배치 파일 불변), 생성기 `mark_adjoin`이 열마다 이웃과 맞붙는 옆면만 지정(열 양 끝 바깥 옆면 유지). 길 끝: g3 +l 쪽, arch_b 양쪽, g −l 쪽.
 - 결과: V자 틈의 박공이 사라지고 두 지붕 경사와 하늘만 남는다(`psd/compare_vgap_v01_v02.png`). 툰 렌더 변경 화소 a 778·b 769 px, 대부분 그 틈(x 320, y 0~80), 그 밖은 화면 위 가장자리에서 잘리는 맞은편 건물 조각(64 px)과 칸당 15 px 이하 렌더 잡음. SBR 재적용 후 **PSD v02**(`psd/scene00_street_a_v02.psd`·`_b_v02.psd`, 2/10판): 레이어 12/12, 합친 그림 차이 0. 게임 모의 `psd/game_mock_ab_v02.png`.
 - **사용자 결정 (U18):** “응, 확정”(2026-12-08 KST) → **PSD v02가 최종본**(2/10판). 남은 일: O4 게임 연결과 실제 게임 화면·제목 카드 겹침 확인(미검증).
+
+## 게임 연결 O4 (2026-12-08 KST)
+
+- **사용자 결정 (U19):** “응, 이어서 해”(게임 연결을 이 세션에서).
+- 조사: ADV 씬은 배경을 한 장(`backdrop` 객체, `start_beat`·`end_beat`)만 지원했다. SCENE 00 항목 9가 제목 카드 `며칠 후`이고 계획서가 상태 b를 항목 9~17로 정했다.
+- 구현(AI 설계, 하위 호환):
+  - `ferrial_drive/adv_scene.py`: `backdrop`이 객체 또는 시작 항목 순서의 목록. 목록이면 각 배경은 자기 `end_beat`나 다음 배경 시작 전까지. 빈 목록·순서 역전·구간 겹침·대사 범위 초과·도입부 겹침은 불러오기 오류. `AdvScene.backdrops`·`backdrop_at(위치)` 추가, 기존 `backdrop`(첫 배경)은 유지.
+  - `ferrial_drive/ui/adv_application.py`: 배경 텍스처를 이미지 이름별로 불러 두고 현재 위치의 배경을 그린다(TV 끄기 전환 포함). 미리보기 모드는 기존처럼 배경을 싣지 않는다.
+  - `game/scenes/scene_00.json`: 항목 4부터 `scene00_street_a_v02.png`, 9부터 `scene00_street_b_v02.png`(임시 `street_unicorn_preview.jpg` 대체). 대사 항목이 바뀌지 않아 `revision` 4 유지.
+  - 게임용 이미지: `data/runtime/adv/scene00_street_{a,b}_v02.png`(Git 제외, PSD v02 합친 그림 = SBR 최종본과 화소 동일 확인 후 저장).
+  - 문서 `docs/tutorial/README.md`에 SCENE 00 배경 구간과 목록 형식.
+- 검증:
+  - 자동: `tests/automated/test_adv_backdrop.py`에 SCENE 00 전환 위치(3 없음, 4·8 a, 9·17 b)·배경 하나 씬의 같은 조회·목록 순서·겹침·빈 목록 오류 시험 추가. ADV 테스트 78개 통과(건너뜀 3), 캠페인 관련 5개 통과. 전체 `unittest discover`는 2,135개 중 오류 8개: 7개는 테스트 보조 모듈 import 실패(`legacy_action_effects`·`ui_fixture` 등), 1개는 `test_hardware_profile` 하위 프로세스 stderr 없음으로, ADV·이번 변경과 무관(이번 변경 전 상태와 비교하지는 않음).
+  - 실제 화면(AI): 임시 저장 폴더로 실제 `AdvApplication`을 띄워 항목 8·9·이후를 SDL 렌더러에서 캡처. 항목 8 상태 a + 나레이션, 항목 9 상태 b + 제목 카드 `며칠 후`(하단 어두운 그라데이션 위 흰 글씨, 1:1에서 선명), 이후 상태 b 유지. 세 번째 캡처는 대기 중 자동 진행으로 항목 11이었다. 캡처 스크립트는 일회용(scratchpad), 사용자 저장 데이터 미사용.
+  - 미검증: 처음부터 이어 플레이한 TV 끄기 → 상태 a 전환의 실제 연출, 사용자 직접 플레이, 영어 대사.
 - 절차서 `adv_background_module_assembly.md`에 옆면별 지정·`plain_roof_sides`와 함정 한 줄 추가.
 - 상태 b SBR(같은 설정) 51초, 획 없는 비율 2.2%. 어두운 화소 툰/SBR a 155,400/154,469, b 115,149/114,224(선 유지). 축소 비교 `out/sbr_ab.png`.
 

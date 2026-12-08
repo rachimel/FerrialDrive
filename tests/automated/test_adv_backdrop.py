@@ -29,6 +29,32 @@ class AdvBackdropTests(unittest.TestCase):
         self.assertEqual((third.start_beat, third.end_beat), (0, 7))
         self.assertEqual((sixth.start_beat, sixth.end_beat), (0, None))
 
+    def test_scene00_switches_street_state_at_title_card(self):
+        scene = AdvScene.load(TUTORIAL / "scene_00.json")
+        arts = [getattr(scene.backdrop_at(p), "art", None) for p in (3, 4, 8, 9, 17)]
+        self.assertEqual(arts, [None, "scene00_street_a_v02.png", "scene00_street_a_v02.png",
+                                "scene00_street_b_v02.png", "scene00_street_b_v02.png"])
+        self.assertEqual(scene.backdrop.art, "scene00_street_a_v02.png")    # 첫 배경(배경 하나인 씬과 같은 뜻)
+        self.assertEqual(scene.script("ko")[9].kind, "title_card")
+
+    def test_single_backdrop_scene_uses_same_lookup(self):
+        third = AdvScene.load(TUTORIAL / "scene_03.json")
+        self.assertEqual([third.backdrop_at(p) is not None for p in (0, 6, 7)], [True, True, False])
+
+    def test_backdrop_list_must_be_ordered_without_overlap(self):
+        import json
+        import tempfile
+        base = json.loads((TUTORIAL / "scene_00.json").read_text(encoding="utf-8"))
+        for rows in ([{"art": "b.png", "start_beat": 9}, {"art": "a.png", "start_beat": 4}],
+                     [{"art": "a.png", "start_beat": 4, "end_beat": 10}, {"art": "b.png", "start_beat": 9}],
+                     []):
+            document = dict(base, backdrop=rows)
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "scene.json"
+                path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    AdvScene.load(path)
+
 
 if __name__ == "__main__":
     unittest.main()

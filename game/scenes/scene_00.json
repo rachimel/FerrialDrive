@@ -12,10 +12,16 @@
     "beats": 4,
     "effect": "tv_news"
   },
-  "backdrop": {
-    "art": "street_unicorn_preview.jpg",
-    "start_beat": 4
-  },
+  "backdrop": [
+    {
+      "art": "scene00_street_a_v02.png",
+      "start_beat": 4
+    },
+    {
+      "art": "scene00_street_b_v02.png",
+      "start_beat": 9
+    }
+  ],
   "scripts": {
     "ko": [
       {

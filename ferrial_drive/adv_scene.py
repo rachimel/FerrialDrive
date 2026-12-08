@@ -94,8 +94,17 @@ class AdvScene:
     scripts: dict[str, tuple[AdvBeat, ...]]
     opening: AdvOpening | None = None
     removed_leading_beats: int = 0
-    backdrop: AdvBackdrop | None = None
+    backdrop: AdvBackdrop | None = None          # 첫 배경(배경이 하나인 씬과 같은 뜻)
     summaries: dict[str, AdvSummary] | None = None
+    backdrops: tuple[AdvBackdrop, ...] = ()      # 시작 위치 순서의 모든 배경
+
+    def backdrop_at(self, position):
+        """이 위치에 보이는 배경. 앞 배경은 다음 배경이 시작하면 끝난다."""
+        for index, backdrop in enumerate(self.backdrops):
+            following = self.backdrops[index + 1].start_beat if index + 1 < len(self.backdrops) else None
+            if backdrop.visible_at(position) and (following is None or position < following):
+                return backdrop
+        return None
 
     def script(self, language):
         """대사는 한국어만 제작한다. 다른 언어를 요청하면 한국어 대본을 돌려준다."""
@@ -144,25 +153,34 @@ class AdvScene:
                 raise ValueError(f"ADV 재생 데이터 오류 ({language})")
             scripts[language] = beats
         opening = AdvOpening(**document["opening"]) if "opening" in document else None
-        backdrop = AdvBackdrop(**document["backdrop"]) if "backdrop" in document else None
+        # 배경은 객체 하나 또는 시작 위치 순서의 목록이다. 목록이면 각 배경은 자기 end_beat나 다음 배경 시작 전까지 보인다.
+        raw = document.get("backdrop")
+        rows = [] if raw is None else raw if isinstance(raw, list) else [raw]
+        if isinstance(raw, list) and not raw:
+            raise ValueError("ADV 배경 목록이 비었다.")
+        backdrops = tuple(AdvBackdrop(**row) for row in rows)
         removed = document.get("removed_leading_beats", 0)
         if type(removed) is not int or removed < 0:
             raise ValueError("ADV 삭제 항목 수 오류")
         if opening and any(opening.beats > len(beats) for beats in scripts.values()):
             raise ValueError("ADV 도입부 범위가 대사 수를 넘는다.")
-        if backdrop and any(backdrop.start_beat >= len(beats) for beats in scripts.values()):
-            raise ValueError("ADV 배경 시작 위치가 대사 수를 넘는다.")
-        if backdrop and backdrop.end_beat is not None and any(
-                backdrop.end_beat > len(beats) for beats in scripts.values()):
-            raise ValueError("ADV 배경 끝 위치가 대사 수를 넘는다.")
-        if opening and backdrop and backdrop.start_beat < opening.beats:
-            raise ValueError("ADV 배경 시작 위치가 도입부와 겹친다.")
+        for index, backdrop in enumerate(backdrops):
+            if any(backdrop.start_beat >= len(beats) for beats in scripts.values()):
+                raise ValueError("ADV 배경 시작 위치가 대사 수를 넘는다.")
+            if backdrop.end_beat is not None and any(backdrop.end_beat > len(beats) for beats in scripts.values()):
+                raise ValueError("ADV 배경 끝 위치가 대사 수를 넘는다.")
+            if opening and backdrop.start_beat < opening.beats:
+                raise ValueError("ADV 배경 시작 위치가 도입부와 겹친다.")
+            if index and (backdrop.start_beat <= backdrops[index - 1].start_beat
+                          or (backdrops[index - 1].end_beat or 0) > backdrop.start_beat):
+                raise ValueError("ADV 배경 목록의 순서가 틀리거나 구간이 겹친다.")
         summaries = None
         if "summary" in document:
             if set(document["summary"]) != set(scripts):
                 raise ValueError("ADV 씬 요약의 언어가 대사와 다르다.")
             summaries = {language: AdvSummary(**row) for language, row in document["summary"].items()}
-        return cls(document["id"], document["revision"], scripts, opening, removed, backdrop, summaries)
+        return cls(document["id"], document["revision"], scripts, opening, removed,
+                   backdrops[0] if backdrops else None, summaries, backdrops)
 
 
 @dataclass(frozen=True)

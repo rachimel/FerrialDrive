@@ -157,7 +157,7 @@ class AdvApplication:
         self.renderer = None
         self.gradient = None
         self.opening_background = None
-        self.scene_backdrop = None
+        self.scene_backdrops = {}            # 배경 이미지 이름 → 텍스처(씬에 배경이 여러 장이면 위치에 따라 바꿔 그린다)
         self.opening_elapsed_seconds = OPENING_FADE_SECONDS
         self.tv_effect = None
         self.tv_off_seconds = None
@@ -243,14 +243,17 @@ class AdvApplication:
             self.playback.beats[:self.playback.position + 1], previous)
         self.portrait.show(self.portrait_state)
 
+    def _close_scene_backdrops(self):
+        for backdrop in self.scene_backdrops.values():
+            backdrop.close()
+        self.scene_backdrops = {}
+
     def exit(self):
         self._close_portrait()
         if self.opening_background is not None:
             self.opening_background.close()
             self.opening_background = None
-        if self.scene_backdrop is not None:
-            self.scene_backdrop.close()
-            self.scene_backdrop = None
+        self._close_scene_backdrops()
         if self.tv_effect is not None:
             self.tv_effect.close()
             self.tv_effect = None
@@ -432,19 +435,18 @@ class AdvApplication:
             if self.opening_background is not None:
                 self.opening_background.close()
                 self.opening_background = None
-            if self.scene_backdrop is not None:
-                self.scene_backdrop.close()
-                self.scene_backdrop = None
+            self._close_scene_backdrops()
             opening = playback.scene.opening
             if opening is not None and not self.preview:
                 path = OPENING_ART_DIR / opening.art if opening.art is not None else None
                 self.opening_background = AdvOpeningBackground(self.renderer.pico, path)
                 if opening.effect == TV_NEWS_EFFECT and self.opening_background.texture is not None:
                     self.tv_effect = AdvTvEffect(self.renderer.pico, self.window_size[1])
-            backdrop = playback.scene.backdrop
-            if backdrop is not None and not self.preview:
-                path = OPENING_ART_DIR / backdrop.art
-                self.scene_backdrop = AdvOpeningBackground(self.renderer.pico, path)
+            if not self.preview:
+                for backdrop in playback.scene.backdrops:
+                    if backdrop.art not in self.scene_backdrops:
+                        self.scene_backdrops[backdrop.art] = AdvOpeningBackground(
+                            self.renderer.pico, OPENING_ART_DIR / backdrop.art)
         self.opening_elapsed_seconds = 0.0 if start_opening and self.opening_background else OPENING_FADE_SECONDS
         if self.playback is None:
             self.mouse = (-1, -1)
@@ -1063,10 +1065,10 @@ class AdvApplication:
         show_backdrop = (viewport is None and not overlay and self.playback is not None
                          and self.opening_background is not None
                          and self.playback.position < self.scene.opening.beats)
-        show_scene_backdrop = (viewport is None and not overlay and self.playback is not None
-                               and self.scene_backdrop is not None
-                               and self.scene_backdrop.texture is not None
-                               and self.scene.backdrop.visible_at(self.playback.position))
+        current = self.scene.backdrop_at(self.playback.position) if self.playback is not None else None
+        scene_backdrop = self.scene_backdrops.get(current.art) if current is not None else None
+        show_scene_backdrop = (viewport is None and not overlay and scene_backdrop is not None
+                               and scene_backdrop.texture is not None)
         width, height = self.window_size
         # 미리보기는 축소하지 않고 대사 영역을 잘라 본편과 같은 글자 크기로 보여 준다.
         offset_x = viewport.x + (viewport.width - width) / 2 if viewport else 0
@@ -1094,7 +1096,7 @@ class AdvApplication:
             if tv_off["phase"] != "reveal":
                 self.tv_effect.draw_power_off(self.opening_background, self.window_size, tv_off)
             elif show_scene_backdrop:
-                self.scene_backdrop.draw(renderer, self.window_size, tv_off["progress"] * OPENING_FADE_SECONDS)
+                scene_backdrop.draw(renderer, self.window_size, tv_off["progress"] * OPENING_FADE_SECONDS)
             return
         if show_backdrop:
             self.opening_background.draw(renderer, self.window_size, self.opening_elapsed_seconds)
@@ -1105,7 +1107,7 @@ class AdvApplication:
             if self.opening_active:
                 return
         elif show_scene_backdrop:
-            self.scene_backdrop.draw(renderer, self.window_size, OPENING_FADE_SECONDS)
+            scene_backdrop.draw(renderer, self.window_size, OPENING_FADE_SECONDS)
         if viewport is None:
             self._draw_portrait()
         with renderer.clip(viewport) if viewport else nullcontext():
