@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [소형 적 공통 하체 Meshy 원형](2026-12-08-small-enemy-meshy-chassis.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261208-small-enemy-meshy-chassis:scope]]. 검색 단서: “소형 적 콘셉트 다시짤까”, “주인공 기준으로 맞추는게”, “저폴리판 채택”.
 - [SCENE 04·05 통합과 종합 평가 맵 안 재시작](2026-12-08-scene04-05-merge.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261208-scene04-05-merge:scope]], U2의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261208-scene04-05-merge:U2]], I1 위치 튐의 원인 [[FDLOG_MISSING_CAUSE:FDLOG-20261208-scene04-05-merge:I1]]. 검색 단서: “하나로 묶는게 좋을걸?”, “정상 진행 중에 느낀건데”, “맵 안에서 재시작”.
 - [씬 스크립트 점검과 교관 반응 말투 기준](2026-12-08-scene-script-tone-review.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261208-scene-script-tone-review:scope]], U3의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261208-scene-script-tone-review:U3]]. 검색 단서: “씬 스크립트에서 문제점이 있나”, “기획서를 반말로”.
 - [훈련 데모 리뷰와 SCENE 04 진행 수정 세 건](2026-12-06-training-flow-fixes.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261206-training-flow-fixes:scope]], U2~U4의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261206-training-flow-fixes:U2-U4]], A4의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261206-training-flow-fixes:A4]]. 검색 단서: “게임 리뷰 해보실래요”, “드론 Break는 일단 고쳐야할 과제”, “지금이야 하고 ADV 화면”.
