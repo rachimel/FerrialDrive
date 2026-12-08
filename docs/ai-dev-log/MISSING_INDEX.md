@@ -1,5 +1,6 @@
 # 대화 기록의 누락 인덱스
 
+- [씬 스크립트 점검과 교관 반응 말투 기준](2026-12-08-scene-script-tone-review.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261208-scene-script-tone-review:scope]], U3의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261208-scene-script-tone-review:U3]]. 검색 단서: “씬 스크립트에서 문제점이 있나”, “기획서를 반말로”.
 - [훈련 데모 리뷰와 SCENE 04 진행 수정 세 건](2026-12-06-training-flow-fixes.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261206-training-flow-fixes:scope]], U2~U4의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261206-training-flow-fixes:U2-U4]], A4의 수용 [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261206-training-flow-fixes:A4]]. 검색 단서: “게임 리뷰 해보실래요”, “드론 Break는 일단 고쳐야할 과제”, “지금이야 하고 ADV 화면”.
 - [ADV 배경의 형상 원형을 3D 에셋 배치로 결정](2026-12-06-adv-background-form-source.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261206-adv-background-form-source:scope]], A1을 고른 이유 [[FDLOG_MISSING_REASON:FDLOG-20261206-adv-background-form-source:A1]], U2·U3의 이유 [[FDLOG_MISSING_REASON:FDLOG-20261206-adv-background-form-source:U2]] [[FDLOG_MISSING_REASON:FDLOG-20261206-adv-background-form-source:U3]], U7 선택 이유 [[FDLOG_MISSING_REASON:FDLOG-20261206-adv-background-form-source:U7]]. 검색 단서: “배경도 솔직히 비슷한 문제”, “1번으로 확정”, “Meshy 생성으로 가자”, “무료 에셋 찾아보고 가공해보자”.
 - [data/ 폴더 정리와 대사 스크립트 위치](2026-12-06-data-folder-cleanup.md)의 개별 발언 시각 [[FDLOG_MISSING_TIME:FDLOG-20261206-data-folder-cleanup:scope]]. 검색 단서: “데이터 파일 너무 난잡함”.
