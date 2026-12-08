@@ -159,7 +159,7 @@ class GunFeedbackTests(unittest.TestCase):
                     self.assertFalse(flashes.flashes)
                     self.assertFalse(paint())
             finally:
-                owned = 7 + bool(effects.muzzle_renderer.ground) + len(effects.hit_effects.textures) + bool(effects.overdrive_blasts.texture)
+                owned = 8 + bool(effects.muzzle_renderer.ground) + len(effects.hit_effects.textures) + bool(effects.overdrive_blasts.texture)
                 with patch.object(pico, 'SDL_DestroyTexture', wraps=pico.SDL_DestroyTexture) as destroy:
                     effects.close()
                     effects.close()
@@ -414,7 +414,7 @@ class GunFeedbackTests(unittest.TestCase):
                     effects.draw_enemy_projectiles([(10, 20, 40, 20), (80, 100, 80, 50)], lambda: None)
                     submit.assert_called_once()
                     _, texture, vertices, count, _, indices = submit.call_args.args
-                    self.assertIs(texture, effects.texture)
+                    self.assertIs(texture, effects.bolt_texture)
                     self.assertEqual((count, indices), (8, 12))
                     self.assertEqual(vertices[1].position.x, 40)
                     self.assertEqual(vertices[5].position.y, 50)

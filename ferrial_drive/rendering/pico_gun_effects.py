@@ -53,6 +53,29 @@ def enemy_slash_pixels(width=128, height=32):
     return bytes(pixels)
 
 
+ENEMY_BOLT_WIDTH_PIXELS = 12.0
+ENEMY_BOLT_MIN_LENGTH_RATIO = 2.6
+
+
+def enemy_bolt_pixels(width=64, height=32):
+    """큰 발광 구체 머리와 짧은 혜성 꼬리의 적 탄 RGBA를 굽는다(오른쪽이 탄두)."""
+    pixels = bytearray()
+    for y in range(height):
+        across = (y + .5) / height * 2 - 1
+        for x in range(width):
+            along = (x + .5) / width
+            head = hypot((along - .8) / .2, across)
+            body = max(0., 1 - head) ** 1.4
+            core = exp(-(head / .42) ** 2)
+            ahead = min(1., along / .8)
+            tail_half = max(.04, .5 * ahead ** 1.2)
+            tail = exp(-1.6 * (abs(across) / tail_half) ** 2) * ahead ** .8 * .75 if along < .8 else 0.
+            alpha = min(1., max(body, tail) + core)
+            hot = min(1., core * 1.3 + tail * .25)
+            pixels.extend((255, round(70 + 175 * hot), round(48 + 165 * hot), round(255 * alpha)))
+    return bytes(pixels)
+
+
 class PicoGunEffects:
     def __init__(self, renderer, settings=None):
         self.renderer = renderer
@@ -65,7 +88,7 @@ class PicoGunEffects:
         if (len(self.length_scales_by_energy_level) != 3
                 or any(not isfinite(v) or v <= 0 for v in self.length_scales_by_energy_level)):
             raise ValueError("총탄 Trail 길이 배율은 에너지 1~3단계별 양수 유한값이어야 한다.")
-        self.texture = self.slash_texture = None
+        self.texture = self.slash_texture = self.bolt_texture = None
         self.muzzle_renderer = None
         self.hit_reactions = None
         self.hit_effects = None
@@ -106,6 +129,14 @@ class PicoGunEffects:
             if (p.SDL_SetTextureBlendMode(self.slash_texture, p.SDL_BLENDMODE_ADD)
                     or p.SDL_SetTextureScaleMode(self.slash_texture, p.SDL_ScaleModeLinear)):
                 raise RuntimeError("적 베기 텍스처 합성 설정 실패")
+            self.bolt_texture = p.SDL_CreateTexture(p.renderer, p.SDL_PIXELFORMAT_RGBA32,
+                                                    p.SDL_TEXTUREACCESS_STATIC, 64, 32)
+            if not self.bolt_texture or p.SDL_UpdateTexture(self.bolt_texture, None, enemy_bolt_pixels(), 64 * 4):
+                raise RuntimeError("적 탄 텍스처 준비 실패")
+            # 밝은 바닥에서도 빨강 외곽이 남도록 가산이 아닌 알파 혼합을 쓴다.
+            if (p.SDL_SetTextureBlendMode(self.bolt_texture, p.SDL_BLENDMODE_BLEND)
+                    or p.SDL_SetTextureScaleMode(self.bolt_texture, p.SDL_ScaleModeLinear)):
+                raise RuntimeError("적 탄 텍스처 합성 설정 실패")
         except BaseException:
             self.close()
             raise
@@ -128,7 +159,7 @@ class PicoGunEffects:
         self.tracer_vertices = self.tracer_indices = None
         self.tracer_views.clear()
         self.tracer_capacity = 0
-        for name in ("texture", "slash_texture"):
+        for name in ("texture", "slash_texture", "bolt_texture"):
             texture = getattr(self, name, None)
             if texture:
                 self.renderer.pico.SDL_DestroyTexture(texture)
@@ -161,9 +192,17 @@ class PicoGunEffects:
 
     def draw_enemy_projectiles(self, segments, flush):
         count = 0
+        width = ENEMY_BOLT_WIDTH_PIXELS
         for tx, ty, x, y in segments:
-            count = self._add_tracer(count, (tx, ty), (x, y), 3.5, (255, 94, 77), (255, 231, 181))
-        self._submit_tracers(count, flush)
+            # 구체 머리가 찌그러지지 않도록 꼬리를 최소 길이까지 늘린다. 색은 텍스처에 구웠다.
+            length = hypot(x - tx, y - ty)
+            if length < 1e-9:
+                continue
+            if length < width * ENEMY_BOLT_MIN_LENGTH_RATIO:
+                scale = width * ENEMY_BOLT_MIN_LENGTH_RATIO / length
+                tx, ty = x - (x - tx) * scale, y - (y - ty) * scale
+            count = self._add_tracer(count, (tx, ty), (x, y), width, (255, 255, 255), (255, 255, 255))
+        self._submit_tracers(count, flush, texture=self.bolt_texture)
 
     def draw_enemy_melee(self, strokes, flush):
         count = 0
