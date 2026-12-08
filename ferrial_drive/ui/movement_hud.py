@@ -82,17 +82,7 @@ class MovementHud(HudPreview):
         self.player_world_bounds = None
         if getattr(self, "world_camera", None) is not None:
             self.camera = self.world_camera
-        self.enemies = TargetEntries()
-        self.target_columns = TargetColumns()
-        self._tracks_encounter_geometry = False
-        self._visible_geometry = None
-        self.auto_target.reset()
-        self.apply_target(None)
-        self.set_manual_lock(None)
-        self.defeated_targets.tracks.clear()
-        self.lock_motion.reset(None, None)
-        self.break_tracks = {}
-        self.break_visuals = ()
+        self.reset_targets()
         self.set_hud(player_health=Health(self.state.hud.player_health.maximum, self.state.hud.player_health.maximum),
                      combo_count=0, total_damage_dealt=0, active_weapon_kind="melee", radar_contacts=())
         self.player_health.reset(1)
@@ -105,6 +95,26 @@ class MovementHud(HudPreview):
         self.dash_override = None
         self.radar_motion = RadarMotion(self.config.data["radar"]["motion"])
         self.map_facing = None
+
+    def reset_targets(self):
+        """적 항목·표적 열·록온·Break 표시만 비운다. 적 배치를 통째로 바꿀 때 쓴다."""
+        self.enemies = TargetEntries()
+        self.target_columns = TargetColumns()
+        self._tracks_encounter_geometry = False
+        self._visible_geometry = None
+        self.auto_target.reset()
+        self.apply_target(None)
+        self.set_manual_lock(None)
+        self.defeated_targets.tracks.clear()
+        self.lock_motion.reset(None, None)
+        self.break_tracks = {}
+        self.break_visuals = ()
+
+    def refill_health(self):
+        """기체 HP를 최대로 채운다."""
+        maximum = self.state.hud.player_health.maximum
+        self.set_hud(player_health=Health(maximum, maximum))
+        self.player_health.reset(1)
 
     def load_icon_manifest(self, path):
         """로컬 제작 아이콘을 연결하고 초기화 뒤에도 같은 원본을 사용한다."""

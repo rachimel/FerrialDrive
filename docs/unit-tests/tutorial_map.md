@@ -1,6 +1,6 @@
 # 튜토리얼 맵
 
-컨셉 평면도(`concept/training-map-conceptpng.png`)의 배치를 옮긴 훈련장이다. 본편 캠페인은 SCENE 04 훈련과 SCENE 05 종합 평가를 이 맵에서 이어서 진행한다(아래 **맵 훈련**·**종합 평가**). 독립 실행에서는 적 없이 맵·벽·게이트·충돌·미니맵을 확인하며 실제 기체로 걸을 수도 있다.
+컨셉 평면도(`concept/training-map-conceptpng.png`)의 배치를 옮긴 훈련장이다. 본편 캠페인은 SCENE 04 한 씬에서 기초 훈련과 종합 평가를 이 맵에서 이어서 진행한다(아래 **맵 훈련**·**종합 평가**). 독립 실행에서는 적 없이 맵·벽·게이트·충돌·미니맵을 확인하며 실제 기체로 걸을 수도 있다.
 
 ## 구성
 
@@ -95,8 +95,8 @@ WASD 이동, Shift 가속(100m/s), Space 부스트(250m/s), 1~5 게이트 개폐
 .venv/Scripts/python.exe tests/tutorial_training_test.py
 ```
 
-- 본편 `GameApplication`의 SCENE 04 맵 훈련을 타이틀·앞선 ADV 없이 연다. 훈련 로직은 복제하지 않아 본편 변경이 그대로 반영된다. Unit Test Runner에서는 처음부터·TRAINING 02·TRAINING 03을 고른다(명령줄은 `--checkpoint training_01`~`training_03`).
-- 훈련을 마치면 SCENE 05로 넘어가지 않고 종료한다. 일시정지에서 메뉴로 나가도 종료한다. 다시 하려면 테스트를 다시 실행한다.
+- 본편 `GameApplication`의 SCENE 04 맵 훈련을 타이틀·앞선 ADV 없이 연다. 훈련 로직은 복제하지 않아 본편 변경이 그대로 반영된다. Unit Test Runner에서는 처음부터·TRAINING 02·TRAINING 03·종합 평가를 고른다(명령줄은 `--checkpoint training_01`~`training_03`·`evaluation`).
+- 종합 평가까지 마치면 결과 ADV로 넘어가지 않고 종료한다. 평가에서 지면 본편처럼 평가 시작부터 다시 한다. 일시정지에서 메뉴로 나가도 종료한다. 다시 하려면 테스트를 다시 실행한다.
 - 체크포인트 자동 저장은 임시 폴더에 쓰고 종료할 때 지워 실제 캠페인 저장을 바꾸지 않는다. 언어·음량 등 게임 설정은 본편 설정을 읽으며, 일시정지의 설정 화면에서 저장하면 본편에도 반영된다.
 - `--mute`, 제작 에셋 없는 `--demo`, `--frames N`을 지원한다.
 - 확인(2026-12-02, native_gl, 다른 작업의 미커밋 변경이 있는 작업 폴더 기준): 실제 창에서 처음부터·TRAINING 02·TRAINING 03의 시작 항목과 위치, 목표를 대신 완료시킨 처음부터·TRAINING 03의 완주 후 종료, 메뉴 이탈 시 종료, `--demo --frames 30` 실행, Runner의 진입점 판별을 확인했다. 직접 조작, Runner 선택창 조작은 미검증이다.
@@ -118,15 +118,15 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 
 맵 위 교전의 배치·경계 규약이다. 본편의 웨이브 진행은 **종합 평가** 절을 따른다.
 
-- `GameApplication`은 `map_path=game/tutorial_map.json`, `map_encounter="evaluation"`으로 SCENE 05 교전을 연다. 맵 JSON의 `encounters.evaluation`이 플레이어 시작점(평가장 입구 안쪽, [1340, 245])·적 제한 구역(`arena`)·적 배치(H1 [1420, 290])를 정한다. 좌표는 컨셉 그림 단위다. 적 능력치는 `game/training_encounter.json`을 그대로 쓰며 그 파일의 `spawns`는 본편에서 무시된다.
+- `GameApplication`은 `map_path=game/tutorial_map.json`, `map_encounter="evaluation"`으로 평가장 교전을 연다. 본편 SCENE 04는 종합 평가에 도착할 때 같은 배치로 적만 바꾼다. 맵 JSON의 `encounters.evaluation`이 플레이어 시작점(평가장 입구 안쪽, [1340, 245])·적 제한 구역(`arena`)·적 배치(H1 [1420, 290])를 정한다. 좌표는 컨셉 그림 단위다. 적 능력치는 `game/training_encounter.json`을 그대로 쓰며 그 파일의 `spawns`는 본편에서 무시된다.
 - 적 몸체와 적 탄환은 `EnemyEncounter(bounds_m=...)`의 직사각형(평가장 구역의 외접 직사각형)에 머문다. numba 일괄 이동·탄환 커널이 같은 경계를 쓴다. 지정하지 않으면 기존처럼 `(0, 0, map_size_m, map_size_m)`이다. 적의 벽·문 충돌은 여전히 없으며, 평가장이 직사각형이라 경계가 벽과 같다.
 - 게이트는 모두 닫힌 채 시작하므로 플레이어도 평가장 안에 머문다. 평가 교전에서는 START부터 시작하는 목표 패널을 표시하지 않는다.
 - 확인(2026-12-01): `tests/automated/test_level_encounter.py` 9개(배치·경계·Python/numba 추격·탄환 소멸) 통과. 실제 창(native_gl, 1920×1080)에서 평가장 철판·입구 문·미니맵, H1의 접근·사격을 캡처로 확인했다. 사람의 직접 플레이, 승리·패배 뒤 ADV 전환의 실제 입력, SDL `opengl` 렌더러, 프레임 시간은 미검증이다.
 
 ## 맵 훈련 (SCENE 04)
 
-- 캠페인에서 SCENE 03이 끝나면 `campaign.json`의 `"stage": "map_training"`에 따라 SCENE 04를 ADV 대신 이 맵에서 플레이한다. 진입은 `GameApplication._start_training`, 진행은 `ferrial_drive/level/training_run.py`(`TrainingRun`)와 `ferrial_drive/training_director.py`다. 끝나면 ADV로 나가지 않고 같은 자리에서 SCENE 05 종합 평가로 이어진다(기체 위치·열린 문 유지, 적 배치·HP는 새로 시작). SCENE 05도 `"stage": "map_training"`이며 맵 배치는 `scene_placements`(`scene_05` → `evaluation`)를 따른다. 평가에서 기체가 쓰러지면 0.65초 뒤 `scene_05_defeat` ADV로, 끝까지 이기면 `scene_05_result`로 간다. 패배 뒤 다시 하면 평가장 시작점에서 연다. SCENE 03에서 Jump하거나 ADV에서 SCENE 04 저장을 불러와도 맵 훈련으로 연다. 확인 검사는 `tests/rendering/test_game_training_entry.py`다.
-- 체크포인트: TRAINING 01·02·03 제목 카드(`checkpoint`: `training_01`~`03`)에 도착하면 ADV 자동 슬롯(`auto`)에 그 위치를 저장하고 목표 패널 아래에 “체크포인트 저장됨 / Checkpoint saved”를 2.5초(끝 0.5초 페이드) 띄운다. 자동 슬롯은 캠페인 ADV의 불러오기 화면에 AUTO로 보이며 직접 저장할 수 없다. 체크포인트 위치를 불러오면 그 단계부터 시작한다. 앞 단계 목표는 끝난 것으로 보고, 그 목표가 여는 문은 연출 없이 열고, 쓰러뜨려야 했던 표적은 쓰러진 상태로 둔다. 기체는 목표 설정의 `checkpoints.<이름>.player_start`(없으면 START)에서 시작한다. 체크포인트가 아닌 SCENE 04 위치를 불러오면 처음부터 시작한다.
+- 캠페인에서 SCENE 03이 끝나면 `campaign.json`의 `"stage": "map_training"`에 따라 SCENE 04를 ADV 대신 이 맵에서 플레이한다. 진입은 `GameApplication._start_training`, 진행은 `ferrial_drive/level/training_run.py`(`TrainingRun`)와 `ferrial_drive/training_director.py`다. 기초 훈련이 끝나면 같은 씬에서 종합 평가로 이어진다(아래 **종합 평가**). 씬의 첫 맵 배치는 `scene_placements`(`scene_04` → `training`)를 따른다. 평가를 끝까지 이기면 `scene_05_result` ADV로 간다. 평가에서 기체가 쓰러지면 0.65초 뒤 맵 위 대화창에 `scene_05_defeat`의 대사를 띄우고(교전 시간 정지, 클릭으로 넘김), 다 넘기면 `evaluation` 체크포인트부터 다시 한다(`campaign.json`의 `on_defeat`). SCENE 03에서 Jump하거나 ADV에서 SCENE 04 저장을 불러와도 맵 훈련으로 연다. 확인 검사는 `tests/rendering/test_game_training_entry.py`다.
+- 체크포인트: TRAINING 01·02·03 제목 카드(`checkpoint`: `training_01`~`03`)와 종합 평가 제목 카드(`evaluation`)에 도착하면 ADV 자동 슬롯(`auto`)에 그 위치를 저장하고 목표 패널 아래에 “체크포인트 저장됨 / Checkpoint saved”를 2.5초(끝 0.5초 페이드) 띄운다. 자동 슬롯은 캠페인 ADV의 불러오기 화면에 AUTO로 보이며 직접 저장할 수 없다. 체크포인트 위치를 불러오면 그 단계부터 시작한다. 앞 단계 목표는 끝난 것으로 보고, 그 목표가 여는 문은 연출 없이 열고, 쓰러뜨려야 했던 표적은 쓰러진 상태로 둔다. 기체는 목표 설정의 `checkpoints.<이름>.player_start`(없으면 START)에서 시작한다. `checkpoints.<이름>.placement`가 있는 체크포인트(`evaluation` → `evaluation`)는 도착할 때 적만 그 배치로 바꾸고, 그 체크포인트부터 다시 시작할 때는 처음부터 그 배치로 연다. 체크포인트가 아닌 SCENE 04 위치를 불러오면 처음부터 시작한다.
 - 맵 훈련은 첫 대사가 교전을 멈춘 채 시작하므로 HUD의 타이틀→교전 전환을 시작할 때 바로 끝낸다(`SceneTransition.finish`).
 - 대화·지시·카메라 비춤 동안은 조작을 막지만 교전 시간은 흐르고, 깨어 있는 적은 그동안 멈춰 세워 공격하지 않는다. 교전 시간까지 멈추는 것은 제목 카드·카메라 비춤과 대본에서 `"pause": true`로 지정한 대사뿐이다(`"pause": false`면 제목 카드도 멈추지 않는다).
 - Break 훈련을 마치면 0.8초 뒤 드론을 Break 자세에서 일으켜 세운다(목표의 `recover_on_complete`). 카운터 훈련에서 다시 공격해 온다.
@@ -139,7 +139,7 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 - 목표는 `game/tutorial_map_training.json`이다. 조건은 도착 영역(`reach`), 지점을 차례로 밟는 코스(`course`: 맵의 점 목록 이름 또는 좌표, `course_radius`), 대시 뒤 부스트(`dash_then_boost`), 지정한 적 전멸(`defeat`), 실행부가 알리는 사건(`event`)이다. 사건은 진행 중인 목표만 인정한다.
 - 이동 코스: `move_marker`는 맵의 `move_markers` 세 지점(START 구역 안)을 순서대로 밟는다. 반지름 14단위(7m). 진행 중인 코스는 `ferrial_drive/ui/course_marker.py`가 그린다. 다음 지점은 옅은 바닥면·바깥 고리·가는 안쪽 고리·네 곳이 끊긴 테두리 조각(발판)과 지주 위의 번호판(`01`), 그다음 지점은 가는 고리와 흐린 번호, 지점 사이는 다음 지점 쪽으로 흐르는 점선이다. 다음 지점은 5초 주기로 크기(최대 10%)·밝기가 맥동하고, 뒤 지점은 지점마다 주기의 0.2배씩 늦게 작게(최대 6%) 맥동한다. 발판에는 조명이 있다. 바닥에 번지는 빛(`glow`, 지름 1.6배)이 맥동에 맞춰 밝아지고, 밝은 광점 하나가 발판 안쪽을 25초에 한 바퀴 돈다. 발판 테두리의 틈 4곳이 25초에 한 바퀴 돈다. 새 형상을 덧붙이지 않고 틈 위치만 다른 `pad_ring_gap_0~35`(512×256, 90° 간격을 36프레임으로 구움, 약 19MB)를 순환한다. 점선은 가로 반지름 둘레를 25초에 도는 속도(2π·가로 반지름÷25초)로 흐른다. 이 연출 시계는 대사·수업 팝업·교전 정지 중에도 흐르고 일시정지에서만 멈춘다. 지점이 새로 나타나거나 다음 지점으로 넘어가면 발판이 0.5초 동안 커지며 지주가 올라오고 뒤 지점은 0.08초 간격으로 늦게 뜬다. 번짐·빛기둥과 마커의 진행도 표시는 없다. 효과음은 아직 없다. 지점을 밟으면 퇴장 연출(0.9초)을 남긴다. 밟은 순간의 틈 위치에서 시작한 바깥 테두리 호 네 조각이 동시에 퍼지며 135° 돌고, 끊기지 않은 안쪽 테두리 원은 돌지 않고 퍼지며 흐려지고, 바닥에 흰 섬광이 번지며, 깃발이 지주와 함께 아래로 내려가며 흐려진다. 등장·퇴장 보간은 5차(quint) 감속과 지수 곡선이다. 다음 지점이 화면 밖이면 가장자리(왼쪽 위 HUD 영역 제외)에 사선 번호판·남은 거리·방향 화살표를 표시하고, 이때 목표 패널의 거리는 생략한다. 화면 안이면 목표 패널이 다음 지점 고리까지의 거리를 표시한다. 이동 목표가 시작되면 “앞에 표시된 지점 보이지?”(`camera_focus`) 동안 교전을 멈추고 카메라가 세 지점을 비춘 뒤 돌아온다(`ferrial_drive/level/camera_tour.py`, 지점마다 이동 0.75초·머묾 0.5초, 복귀 0.7초).
 - 대시 장애물 코스: 이동 통로에 `gate_dash_1`~`3`(x 525·595·665 단위, 35m 간격, 앞에 위험 띠)을 둔다. 대시 목표가 진행되는 동안 `gate_cycle`(`ferrial_drive/level/gate_cycle.py`)이 3초 주기로 0.7초씩, 문마다 0.25초 늦게 열기 명령을 낸다. 문 움직임과 “기체 위에서는 닫지 않음”은 기존 `GateMotion`이 맡는다. 실제 창 측정(출발 위상 12개, 4초 제한)에서 대시(100m/s)는 4개 위상에서 멈춤 없이 1.25초에 통과하고, 달리기(50m/s)는 1개 위상에서만 멈춤 없이 통과했다. 닫힌 문 앞에서 기다리면 다음 주기에 지나가므로 실패 판정은 없다. 끝나면 대시 문을 모두 열어 둔다.
-- 단계별 UI·조작(`unlock`): “모니터에 기체 상태가 표시된다.” 내레이션 전에는 교전 UI를 모두 숨기고 조작을 막는다. 이 내레이션에서 HP·에너지·대시 표시(`core`)만 드러나고, 이동·대시·부스트 조작과 이동 안내(`move`)는 이동 목표의 카메라 비춤·지시가 끝난 뒤 연다. 사격 훈련(`gun_targets` 시작)에서 기관단총 카드·조준점·표적 표시와 사격·록온, 근접 훈련(`melee_targets` 시작)에서 도검 카드·무기 전환 슬롯·미니맵·레이더와 전환을 연다. Overdrive(R)는 SCENE 05 평가장의 에너지·Overdrive 설명 뒤에 연다. 가드는 꺼 둔 채 시작하고 막기 훈련(`guard_block` 시작)에서 X로 켤 수 있다(켜 두면 받는 피해를 에너지로 줄인다). Break Assault(C)는 `break_assault` 목표에서 연다. 새 조작은 모두 아래 **조작 데모 수업**이 알린다. 훈련 내내 로드아웃은 01만 쓰고(02 전환 F와 탭 숨김), 필살기(V)와 백웨폰(원거리 카드의 보조 슬롯과 전환 시 미사일)은 빼며, F5 재시작도 막는다. 원거리 무기를 든 채 시작한다. 훈련을 마치면 HUD와 로드아웃 2세트를 되돌린다. 숨김은 `UiV2View.hidden_parts`(`HUD_PARTS`)로, 단계·조작 대응은 `game/application.py`의 `TRAINING_UNLOCK_PARTS`·`TRAINING_ACTION_UNLOCKS`다.
+- 단계별 UI·조작(`unlock`): “모니터에 기체 상태가 표시된다.” 내레이션 전에는 교전 UI를 모두 숨기고 조작을 막는다. 이 내레이션에서 HP·에너지·대시 표시(`core`)만 드러나고, 이동·대시·부스트 조작과 이동 안내(`move`)는 이동 목표의 카메라 비춤·지시가 끝난 뒤 연다. 사격 훈련(`gun_targets` 시작)에서 기관단총 카드·조준점·표적 표시와 사격·록온, 근접 훈련(`melee_targets` 시작)에서 도검 카드·무기 전환 슬롯·미니맵·레이더와 전환을 연다. Overdrive(R)는 종합 평가의 에너지·Overdrive 설명 뒤에 연다. 가드는 꺼 둔 채 시작하고 막기 훈련(`guard_block` 시작)에서 X로 켤 수 있다(켜 두면 받는 피해를 에너지로 줄인다). Break Assault(C)는 `break_assault` 목표에서 연다. 새 조작은 모두 아래 **조작 데모 수업**이 알린다. 훈련 내내 로드아웃은 01만 쓰고(02 전환 F와 탭 숨김), 필살기(V)와 백웨폰(원거리 카드의 보조 슬롯과 전환 시 미사일)은 빼며, F5 재시작도 막는다. 원거리 무기를 든 채 시작한다. 훈련을 마치면 HUD와 로드아웃 2세트를 되돌린다. 숨김은 `UiV2View.hidden_parts`(`HUD_PARTS`)로, 단계·조작 대응은 `game/application.py`의 `TRAINING_UNLOCK_PARTS`·`TRAINING_ACTION_UNLOCKS`다.
 
 | 목표 | 시작 시 | 완료 조건 | 완료 시 |
 | --- | --- | --- | --- |
@@ -172,7 +172,7 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 | `guard` 가드 | `guard_block` | 가드 켜기·끄기(X) → 토글 |
 | `counter` 카운터 | `counter` | 공격이 닿는 순간 전환(E) → 카운터 성공 |
 | `assault` Break Assault | `break`(팝업), `break_assault`(연습 카드만) | Break 적에게 시전(C) → 시전 종료 |
-| `overdrive` Overdrive | `wave_assault`(SCENE 05 첫 웨이브) | STANDBY일 때 발동(R) → 발동 |
+| `overdrive` Overdrive | `wave_assault`(종합 평가 첫 웨이브) | STANDBY일 때 발동(R) → 발동 |
 
 - 줄의 `practice`가 있으면 그 이름으로 해냈는지 확인한다(`melee`의 공격 줄은 `melee`, `counter`의 전환 줄은 `counter`). 판정은 `game/application.py`가 진행에 알린다(`perform_hud_action`의 전환·Overdrive, `toggle_guard`, 카운터·Assault 사건, 근접 공격).
 - 수업의 `"card": false`는 큰 팝업만 띄우고 연습 카드를 남기지 않는다. 그 자리에서 해낼 수 없는 Overdrive가 쓴다(STANDBY는 레벨 3 완충 뒤에 뜬다).
@@ -187,13 +187,16 @@ Unit Test Runner의 `sword_movement_test.py`에서 **튜토리얼 맵 걷기 · 
 - 영상은 `python automate/run.py tutorial-demo`가 본편에서 사전 지정 입력으로 녹화해 `data/runtime/tutorial_demos/`에 둔다(Git 제외, 영상마다 640×360·30fps 프레임 격자 한 장). 목표의 영상만 첫 팝업 때 올리고 다음 목표나 훈련 종료 때 내린다. 파일이 없으면 설명과 키만 보인다. 기체·효과 외형이 바뀌면 다시 녹화한다. 영상 속 조작은 기본 배치이며 배정을 바꾸면 키캡 표시만 바뀐다.
 - 구현은 `level/training_lessons.py`(순서·상태), `ui/lesson_popup.py`(표시), `automate/tutorial_demo.py`(녹화)다.
 
-## 종합 평가 (SCENE 05)
+## 종합 평가
+
+- SCENE 04의 제목 카드 `종합 모의전`(체크포인트 `evaluation`)에서 시작한다. 도착하면 기체 위치·카메라·무기·효과는 그대로 두고 적만 `encounters.evaluation` 배치로 바꾼다(`EncounterApplication.swap_map_encounter`). 이때 확정한 반항 등급으로 추가 적을 거르고 `rebellion_mild`·`rebellion_severe` 조건을 켠다. HP는 가득 채우고 에너지는 비운다. HUD의 적 항목·록온만 비우고 나머지 HUD 상태는 유지한다.
 
 - 평가장에 들어서면 `SIMULATION START` 전에 로제가 에너지(명중으로 충전·레벨별 강화·자연 감소·가드 소모)와 Overdrive(레벨 3 완충 → Overdrive 게이지 → STANDBY 3초 안에 R)를 설명하고, 마지막 줄에서 R을 연다. 첫 웨이브(`wave_assault`)가 시작되면 Overdrive 수업 팝업이 뜬다.
 - 대본의 웨이브 항목(조건 `scripted_waves`)을 따라 평가장으로 이동(`arena_entry`, 훈련장 출구·평가장 입구 열기) → 소형 근접형 → 소형 사격형 → 중형 → 인간형 순서로 하늘에서 떨어뜨린다. 웨이브마다 전멸을 기다린다. 기본 36기(16·12·6·2)이고 반항 등급의 `min_rebellion` 추가 적과 인간형 뒤 증원 페이즈(`wave_reinforce`, 약간 18기·심함 48기)가 붙는다. 모의전에서 지면 반항 등급을 한 단계 내린다. 외형은 통합 파츠 카탈로그(`enemy_combined_r03`)를 쓴다.
 - 평가 적 프로필(`game/training_encounter.json`)은 공격 패턴 필드를 쓴다. `attacks`로 공격 종류를 지정해 소형 사격형이 근접과 사격을 모두 하고(비우면 소형 근접만·중형 사격만·나머지 둘 다), `burst_count`만큼 `active_seconds` 간격으로 플레이어를 다시 겨눠 연사한다(사격형 3, 중형·인간형 2). 인간형은 `lunge_range_m`(30m) 안에서 근접 준비를 시작하고 타격 구간에 `lunge_speed_mps`(110m/s)로 플레이어 몸에 닿기 전까지 다가간다. 근접 경고음 거리도 돌진 거리를 쓴다.
-- 평가에서도 로드아웃 01만 쓰고 필살기·백웨폰은 뺀다. 대본에 `unlock`이 없어 나머지 조작은 모두 열린다.
+- 평가에서도 로드아웃 01만 쓰고 필살기·백웨폰은 뺀다. 평가 제목 카드에서 Overdrive를 뺀 조작을 모두 열고, Overdrive 설명 마지막 줄에서 R을 연다.
 - 확인(2026-12-02): 실제 창에서 TRAINING 03 체크포인트 → 평가로 이어짐(위치·문 유지) → 네 웨이브 낙하 → `scene_05_result`, 평가장 시작 → 네 웨이브 → 결과 씬을 흉내 낸 처치로 확인했다. 소형 근접형·인간형 낙하, 그림자 먼저 표시, 착지 먼지를 캡처로 확인했다. 평가 중 HP를 0으로 두면 `scene_05_defeat`로 간다. 실제 교전 난이도·사람의 직접 플레이·프레임 시간은 미검증이다.
+- 확인(2026-12-08, SCENE 04·05 통합): 실제 창(native_gl) 사전 입력 검사에서 기초 훈련을 끝까지 진행해 평가 제목 카드에 도착하면 같은 진행에서 기체 위치가 유지되고, HP가 가득 차고, 심함 등급 평가 배치(웨이브 28·20·11·3·증원 48)와 `rebellion_severe` 조건이 켜졌다. 평가 체크포인트에서 패배하면 맵 위 패배 대사 3줄 뒤 평가 시작부터 다시 하고 등급이 한 단계(약간) 내려가며 `rebellion_eased`가 켜졌다. 사람의 직접 플레이, 실제 에셋 실행, 도착 순간의 화면 체감은 미검증이다.
 
 ## 검증 범위 (2026-11-30)
 

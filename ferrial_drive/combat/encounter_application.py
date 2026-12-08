@@ -442,6 +442,26 @@ class EncounterApplication(MovementApplication):
         self.encounter.bounds_m = placement.enemy_bounds_m
         self.encounter.clear_wins = placement.clear_wins
 
+    def swap_map_encounter(self, name, keep=None):
+        """교전 도중 같은 맵의 다른 배치로 적만 바꾼다. 기체·카메라·무기·효과 상태는 그대로 둔다.
+
+        `keep(출현 행)`이 거짓인 출현은 배치하지 않는다.
+        """
+        if self.stage is None:
+            raise ValueError("맵 교전 배치에는 map_path가 필요하다.")
+        placement = self.stage.begin_encounter(name)
+        self.controller.spawn_m = placement.player_start
+        self.encounter.settings["spawns"] = [dict(row) for row in placement.spawns if keep is None or keep(row)]
+        self.encounter.bounds_m = placement.enemy_bounds_m
+        self.encounter.clear_wins = placement.clear_wins
+        self.encounter.reset()
+        self.melee_cue_ids = set()
+        self.counter_landings, self.primary_landing_id = [], None
+        self.kill_effects.reset()
+        self.death_styles.clear()
+        if self.hud:
+            self.hud.reset_targets()
+
     def equip_practice_shotgun(self):
         self.hud.set_hud(active_loadout_index=1, active_weapon_kind="ranged")
         self.hud.loadout_slide.reset(1)

@@ -313,20 +313,23 @@ class CampaignStageTests(unittest.TestCase):
         from ferrial_drive.adv_campaign import AdvCampaign
 
         campaign = AdvCampaign(Path(__file__).resolve().parents[2] / "game/scenes/campaign.json")
-        self.assertEqual(campaign.routes["scene_04"].stage, "map_training")
-        self.assertEqual(campaign.routes["scene_04"].next_scene, "scene_05")
-        evaluation = campaign.routes["scene_05"]
-        self.assertEqual((evaluation.stage, evaluation.encounter, evaluation.next_scene, evaluation.on_defeat),
+        # 기초 훈련과 종합 평가는 한 씬이다. 패배하면 맵 위에 패배 대사를 띄우고 평가 시작부터 다시 한다.
+        training = campaign.routes["scene_04"]
+        self.assertEqual((training.stage, training.encounter, training.next_scene, training.on_defeat),
                          ("map_training", None, "scene_05_result", "scene_05_defeat"))
-        self.assertTrue(all(route.stage is None for key, route in campaign.routes.items()
-                            if key not in ("scene_04", "scene_05")))
+        self.assertNotIn("scene_05", campaign.routes)
+        self.assertIsNone(campaign.routes["scene_05_defeat"].next_scene)
+        self.assertTrue(all(route.stage is None for key, route in campaign.routes.items() if key != "scene_04"))
 
-    def test_scene05_waves_follow_the_script_only_on_the_map(self):
-        scene = AdvScene.load(Path(__file__).resolve().parents[2] / "game/scenes/scene_05.json")
+    def test_evaluation_waves_follow_the_script_only_on_the_map(self):
+        scene = AdvScene.load(Path(__file__).resolve().parents[2] / "game/scenes/scene_04.json")
         cases = ((), ("rebellion_mild",), ("rebellion_severe",))
         for language, extra in ((language, extra) for language in ("ko", "en") for extra in cases):
             with self.subTest(language=language, flags=extra):
-                director = TrainingDirector(scene.script(language), flags={"scripted_waves", *extra})
+                beats = scene.script(language)
+                start = next(index for index, beat in enumerate(beats) if beat.checkpoint == "evaluation")
+                self.assertEqual(beats[start].text, "종합 모의전")
+                director = TrainingDirector(beats, flags={"scripted_waves", *extra}, start=start)
                 started = []
                 for _ in range(200):
                     started += director.pop_started()
@@ -344,7 +347,7 @@ class CampaignStageTests(unittest.TestCase):
                 self.assertEqual(started, ["arena_entry", "wave_assault", "wave_gunner", "wave_heavy",
                                            "wave_humanoid"] + ["wave_reinforce"] * bool(extra))
                 # ADV로 재생하면 웨이브 항목은 건너뛴다.
-                plain = TrainingDirector(scene.script(language))
+                plain = TrainingDirector(beats, start=start)
                 self.assertEqual(plain.active, {})
 
     def test_stage_must_be_known_and_not_an_encounter(self):

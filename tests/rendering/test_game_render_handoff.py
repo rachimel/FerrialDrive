@@ -32,13 +32,13 @@ class GameRenderHandoffTests(unittest.TestCase):
                     states.append((self.hud.scene, self.adv is not None, None, hasattr(self.pico, "fdrive_native_gl")))
                     self.running = False
                     return
-                # SCENE 05는 맵 진행(종합 평가)으로 교전 화면에서 플레이한다.
+                # SCENE 04(기초 훈련·종합 평가)는 맵 진행으로 교전 화면에서 플레이한다.
                 route = self.encounter_route or self.training_route
                 states.append((self.hud.scene, self.adv is not None, route.scene.scene_id if route else None,
                                hasattr(self.pico, "fdrive_native_gl")))
                 if self.step == 2:
                     self.new_game_started_at = self.new_game_black_at = None
-                    self.adv.set_scene(self.campaign.routes["scene_05"].scene, self.adv.playback.language)
+                    self.adv.set_scene(self.campaign.routes["scene_04"].scene, self.adv.playback.language)
                     self.adv.finished = True
                 elif self.step == 4:
                     self._enter_adv("scene_05_result")
@@ -53,8 +53,8 @@ class GameRenderHandoffTests(unittest.TestCase):
         self.assertTrue(all(state[3] for state in states))
         visited = [state[:3] for state in states]
         self.assertIn(("menu", True, None), visited)
-        self.assertIn(("combat", False, "scene_05"), visited)
-        adv_after_combat = visited.index(("combat", False, "scene_05")) + 1
+        self.assertIn(("combat", False, "scene_04"), visited)
+        adv_after_combat = visited.index(("combat", False, "scene_04")) + 1
         self.assertTrue(any(adv for _, adv, _ in visited[adv_after_combat:]))
         self.assertEqual(visited[-1], ("menu", False, None))
 

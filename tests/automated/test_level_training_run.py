@@ -6,7 +6,8 @@ import unittest
 
 from ferrial_drive.adv_scene import AdvScene
 from ferrial_drive.level.layout import load_layout
-from ferrial_drive.level.training_run import TrainingRun, load_training_checkpoints, load_training_objectives
+from ferrial_drive.level.training_run import (TrainingRun, load_checkpoint_placements, load_training_checkpoints,
+                                              load_training_objectives)
 
 ROOT = Path(__file__).resolve().parents[2]
 MAP = ROOT / "game/tutorial_map.json"
@@ -223,10 +224,13 @@ class TrainingRunTests(unittest.TestCase):
 
     def test_every_training_title_card_is_a_checkpoint(self):
         names = [beat.checkpoint for beat in SCENE.scripts["ko"] if beat.checkpoint]
-        self.assertEqual(names, ["training_01", "training_02", "training_03"])
+        self.assertEqual(names, ["training_01", "training_02", "training_03", "evaluation"])
         for beat in SCENE.scripts["ko"]:
             if beat.checkpoint:
                 self.assertEqual((beat.kind, beat.when), ("title_card", ""))
+        # 종합 평가 체크포인트만 적 배치를 바꾼다. 다시 시작할 위치도 따로 둔다.
+        self.assertEqual(load_checkpoint_placements(MAP), {"evaluation": "evaluation"})
+        self.assertIn("evaluation", load_training_checkpoints(MAP))
 
     def test_panel_progress_counts_course_points_and_present_targets(self):
         self.assertIsNone(self.run.course_progress())

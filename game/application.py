@@ -16,14 +16,16 @@ from ferrial_drive.combat.enemy_drop import EnemyDrops
 from ferrial_drive.combat.geometry import Vec2
 from ferrial_drive.continuation import ContinueSession
 from ferrial_drive.level.camera_tour import CameraTour
-from ferrial_drive.level.training_run import (GRADED_EVENTS, TrainingRun, load_training_checkpoints,
-                                              load_training_objectives, load_training_placements)
+from ferrial_drive.level.training_run import (GRADED_EVENTS, TrainingRun, load_checkpoint_placements,
+                                              load_training_checkpoints, load_training_objectives,
+                                              load_training_placements)
 from ferrial_drive.training_reactions import TrainingReactions, load_reactions
 from ferrial_drive.ui.components import Button, Rect
 from ferrial_drive.animation import exponential_out, smooth_step
 from ferrial_drive.runtime import poll_events
 from ferrial_drive.ui.adv_application import AdvApplication, SAVE_DIR
 from ferrial_drive.ui.course_marker import REACH_FLASH_SECONDS, draw_course_markers, draw_reach_flash
+from ferrial_drive.ui.energy import EnergyCharge
 from ferrial_drive.ui.hud_view import HUD_PARTS
 from ferrial_drive.combat.key_bindings import MOVE_TOKENS
 from ferrial_drive.level.training_lessons import LessonBoard, load_lessons
@@ -280,6 +282,8 @@ class GameApplication(EncounterApplication):
         # 직전 모의전 패배로 반항 등급을 한 단계 내렸는지. 재도전 대본의 완화 대사 조건이다.
         self._rebellion_eased = False
         self._training_restart_position = 0
+        # 기체가 쓰러져 패배 대사를 띄웠는지. 대사가 끝나면 마지막 체크포인트부터 다시 시작한다.
+        self._training_defeated = False
         self._training_input = self._training_attacked = False
         self._training_shots_seen = 0
         # 보호 중인 훈련 드론이 무시한 명중 수 중 이미 교관 반응에 알린 수
@@ -571,7 +575,11 @@ class GameApplication(EncounterApplication):
         if keep_position:
             kept = (tuple(self.controller.position_m),
                     [gate.gate_id for gate in self.stage.layout.gates if self.stage.gate_motion.is_opening(gate.gate_id)])
-        placement = load_training_placements(TUTORIAL_MAP).get(route.scene.scene_id, "training")
+        language = self.game_settings.language
+        # 배치를 바꾸는 체크포인트(종합 평가)부터 다시 시작하면 처음부터 그 배치를 쓴다.
+        checkpoint = route.scene.script(language)[start].checkpoint if start else ""
+        placement = (load_checkpoint_placements(TUTORIAL_MAP).get(checkpoint)
+                     or load_training_placements(TUTORIAL_MAP).get(route.scene.scene_id, "training"))
         self.use_map_encounter(placement)
         if route.reactions is not None and start == 0:
             # 반응을 쓰는 훈련을 처음부터 하면 반항 기록을 새로 센다.
@@ -593,7 +601,6 @@ class GameApplication(EncounterApplication):
         # 첫 대사가 교전을 멈춘 채 시작하므로 HUD의 타이틀→교전 전환을 기다리지 않고 끝낸다.
         self.hud.transition.request("combat")
         self.hud.transition.finish()
-        language = self.game_settings.language
         gates = [gate.gate_id for gate in self.stage.layout.gates]
         reactions = None
         if route.reactions is not None:
@@ -607,6 +614,7 @@ class GameApplication(EncounterApplication):
                                     language, start=start, flags=flags, reactions=reactions)
         self.training_route = route
         self._training_restart_position = start
+        self._training_defeated = False
         self._training_input = self._training_attacked = False
         self._training_shots_seen = sum(gun.shots_fired for gun in self.guns)
         self._shield_blocks_seen = self.encounter.shield_blocks
@@ -781,6 +789,35 @@ class GameApplication(EncounterApplication):
             self._training_notice = "체크포인트 저장됨" if run.language == "ko" else "Checkpoint saved"
         self._training_notice_seconds = CHECKPOINT_NOTICE_SECONDS
 
+    def _begin_training_placement(self, placement):
+        """배치를 바꾸는 체크포인트(종합 평가)에 도착하면 적만 그 배치로 바꾸고 HP를 채운다.
+
+        기체 위치·카메라·무기는 그대로 둔다. 이 시점의 반항 등급으로 대본 조건과 추가 적을 정한다.
+        체크포인트부터 다시 시작할 때는 `_start_training`이 처음부터 이 배치를 쓰므로 부르지 않는다.
+        """
+        run = self.training
+        if run.reactions is not None:
+            self._training_rebellion, self._rebellion_grade = run.reactions.rebellion, run.reactions.grade
+        grade = self._rebellion_grade
+        if grade in REBELLION_FLAGS:
+            run.director.set_flag(REBELLION_FLAGS[grade])
+        self._dialogue_hold.clear()
+        self.swap_map_encounter(placement, keep=lambda row: row.get("min_rebellion", 0) <= grade)
+        self.enemy_drops.clear()
+        self._drop_passive.clear()
+        self.encounter_view.lift_pixels = {}
+        self._defense_health = self._assault_target = None
+        self._break_recoveries = []
+        self._shield_blocks_seen = self.encounter.shield_blocks
+        # 평가는 HP를 채우고 에너지 없이 시작한다(체크포인트 재시작의 reset()과 같은 상태).
+        self.hud.refill_health()
+        self.hud.set_energy_charge(EnergyCharge(0))
+
+    def _defeat_beats(self, route, language):
+        """패배 씬의 대사를 맵 위 대화창에 띄울 항목으로 바꾼다. 교전 시간을 멈추고 클릭으로 넘긴다."""
+        beats = self.campaign.routes[route.on_defeat].scene.script(language)
+        return tuple(replace(beat, display="adv", pause=True) for beat in beats if not beat.when)
+
     @staticmethod
     def _training_checkpoint_start(route, playback):
         """불러온 ADV 재생 위치가 체크포인트 항목이면 그 맵 훈련 항목 위치, 아니면 0."""
@@ -914,24 +951,31 @@ class GameApplication(EncounterApplication):
                 self._drop_passive[enemy_id] = False
             elif enemy_id in self.encounter.enemies:
                 self.encounter.set_passive(enemy_id, False)
-        for _, position in run.pop_checkpoints():
+        for name, position in run.pop_checkpoints():
+            placement = load_checkpoint_placements(TUTORIAL_MAP).get(name)
+            if placement:
+                self._begin_training_placement(placement)
             self._save_training_checkpoint(position)
         if self._training_notice_seconds > 0 and not self.paused:
             self._training_notice_seconds = max(0.0, self._training_notice_seconds - min(delta_seconds, .1))
         route = self.training_route
-        if self.encounter.result == "defeat" and route.on_defeat and not self.paused:
-            # 기체가 쓰러지면 잠시 뒤 패배 씬으로 간다.
+        restart = run.game_over
+        if (self.encounter.result == "defeat" and route.on_defeat and not self._training_defeated
+                and not self.paused):
+            # 기체가 쓰러지면 잠시 뒤 맵 위에 패배 대사를 띄우고, 다 보면 마지막 체크포인트부터 다시 한다.
             self.result_seconds += delta_seconds
-            if self.result_seconds >= ENCOUNTER_RESULT_SECONDS:
+            if self.result_seconds < ENCOUNTER_RESULT_SECONDS:
+                return
+            self._training_defeated = True
+            restart = not run.director.interject(self._defeat_beats(route, run.language), game_over=True)
+        if restart and not self.paused:
+            if self._training_defeated:
                 # 지면 반항 등급을 한 단계 내려 재도전이 끝없이 막히지 않게 한다.
                 self._rebellion_eased = self._rebellion_grade > 0
                 self._rebellion_grade = max(0, self._rebellion_grade - 1)
-                self._close_training()
-                self._enter_adv(route.on_defeat)
-            return
-        if run.game_over and not self.paused:
-            # 교관 불합격: 끝낸 단계의 반항 점수는 두고 마지막 체크포인트부터 다시 한다.
-            self._training_rebellion = run.reactions.rebellion
+            elif run.reactions is not None:
+                # 교관 불합격: 끝낸 단계의 반항 점수는 두고 마지막 체크포인트부터 다시 한다.
+                self._training_rebellion = run.reactions.rebellion
             start = self._training_restart_position
             self._close_training()
             self._start_training(route, start=start)

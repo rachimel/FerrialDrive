@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TUTORIAL = ROOT / "game" / "scenes"
 CONFIG = PortraitConfig.load(ROOT / "game" / "rose_portrait.json", ROOT)
 POSES = json.loads((ROOT / "Tools" / "portrait_editor" / "rose_pose_values.json").read_text(encoding="utf-8"))
-SCENES = ("scene_03", "scene_04", "scene_05", "scene_05_defeat", "scene_05_result", "scene_06")
+SCENES = ("scene_03", "scene_04", "scene_05_defeat", "scene_05_result", "scene_06")
 
 
 def line(speaker="", portrait="", kind="dialogue"):

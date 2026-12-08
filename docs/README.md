@@ -8,7 +8,7 @@ Blender에서 만든 형상은 Unreal에서 새로 리깅하고 애니메이션�
 
 - [전투 테스트](../samples/combat_test_v1_5/README.md): 다수 적 교전 실행과 조작
 - [본편 ADV 스크립트](tutorial/README.md): 캠페인 씬 목록·대본 형식·맵 훈련 필드
-- [튜토리얼 맵](unit-tests/tutorial_map.md): 맵 구성·맵 훈련(SCENE 04)·종합 평가(SCENE 05)와 남은 작업
+- [튜토리얼 맵](unit-tests/tutorial_map.md): 맵 구성·맵 훈련과 종합 평가(SCENE 04)와 남은 작업
 - [교전 로딩화면](unit-tests/loading_boot.md): 중앙선 부팅 연출·렌더 스레드 구조와 확인 상태
 - [독립 ADV Unit Test](unit-tests/adv_scene.md): 프롤로그 재생 조작과 검증 범위
 - [초기 1대1 전투 기록](unit-tests/combat_prototype.md): 도형 기체 교전 구현과 과거 검증 범위

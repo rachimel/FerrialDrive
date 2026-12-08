@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ferrial_drive.adv_scene import AdvPlayback
 from ferrial_drive.runtime import run_application
+from ferrial_drive.ui.state import Health
 from game.application import CAMPAIGN_PATH, GameApplication, GameRenderSession
 from ferrial_drive.adv_campaign import AdvCampaign
 
@@ -184,52 +185,93 @@ class GameTrainingEntryTests(unittest.TestCase):
         self.assertEqual(results["guard"], (True, False))
         self.assertTrue(results["dodge"])
 
-    def test_rebellion_grade_adds_evaluation_enemies_and_lines(self):
-        def evaluate_as_rebel(app):
+    @staticmethod
+    def evaluation_start(run):
+        return next(index for index, beat in enumerate(run.director.beats) if beat.checkpoint == "evaluation")
+
+    def test_arriving_at_evaluation_swaps_enemies_but_keeps_the_mech(self):
+        arrival = {}
+
+        def arrive_as_rebel(app):
             app.adv._jump_scene()
             app._update_adv(0)
-            app._close_training()
-            app._rebellion_grade = 2
-            app._start_training(app.campaign.routes["scene_05"])
+            run = app.training
+            # 기초 훈련을 끝까지 진행해 종합 평가 제목 카드에 도착한다.
+            for _ in range(400):
+                step = run.director.step
+                if step.beat is not None and step.beat.checkpoint == "evaluation":
+                    break
+                if step.mode == "adv":
+                    run.advance()
+                elif step.mode == "wait":
+                    run.complete(step.objective)
+                else:
+                    run.update(60, app.controller)
+            arrival["position"] = (app.controller.position_m[0] + 30.0, app.controller.position_m[1] + 20.0)
+            app.controller.position_m = arrival["position"]
+            maximum = app.hud.state.hud.player_health.maximum
+            app.hud.set_hud(player_health=Health(maximum * 0.2, maximum))
+            run.reactions.rebellion = 100  # 남은 분노가 심함 기준(90)을 넘었다.
+            arrival["run"] = run
+            app._update_training(1 / 60)
 
         def inspect(app):
             run = app.training
+            health = app.hud.state.hud.player_health
             waves = {name: len(rows) for name, rows in app.encounter.waves.items()}
-            lines = [beat.text for beat in run.director.beats if beat.when == "rebellion_severe"]
-            return waves, "rebellion_severe" in run.director.flags, len(lines)
+            return (run is arrival["run"], tuple(app.controller.position_m), health.current == health.maximum, waves,
+                    sorted(flag for flag in run.director.flags if flag.startswith("rebellion")),
+                    run.director.step.beat.text, app._rebellion_grade)
 
-        states = self.run_entry(evaluate_as_rebel, inspect)
-        waves, flagged, lines = states[0][5]
+        states = self.run_entry(arrive_as_rebel, inspect)
+        same_run, position, full, waves, flags, text, grade = states[0][5]
+        # 씬을 바꾸지 않고 같은 진행에서 적만 평가 배치로 바뀐다. 기체 위치는 그대로, HP는 가득 찬다.
+        self.assertTrue(same_run)
+        self.assertEqual(position, arrival["position"])
+        self.assertTrue(full)
         self.assertEqual(waves, {"assault": 28, "gunner": 20, "heavy": 11, "humanoid": 3, "reinforce": 48})
-        self.assertTrue(flagged)
-        # 시작 전 3, 사격형 1, 인간형 앞 1, 증원 페이즈 7.
-        self.assertEqual(lines, 12)
+        self.assertEqual((flags, grade), (["rebellion_severe"], 2))
+        self.assertEqual(text, "종합 모의전")
 
-    def test_evaluation_defeat_lowers_the_rebellion_grade_once(self):
+    def test_evaluation_defeat_restarts_on_the_map_and_lowers_the_grade_once(self):
+        result = {}
+
         def lose_as_rebel(app):
             app.adv._jump_scene()
             app._update_adv(0)
+            route = app.training_route
+            result["start"] = start = self.evaluation_start(app.training)
             app._close_training()
             app._rebellion_grade = 2
-            app._start_training(app.campaign.routes["scene_05"])
-            # 기체가 쓰러진 판정을 만들고 결과 대기 시간을 넘긴다.
+            app._start_training(route, start=start)
+            run, shown = app.training, []
+            # 기체가 쓰러진 판정을 만들고, 맵 위에 뜬 패배 대사를 넘긴다.
             for _ in range(600):
-                if app.training is None:
+                if app.training is not run:
                     break
                 app.encounter.result = "defeat"
                 app._update_training(1 / 60)
-            self.assertIsNone(app.training)
-            self.assertEqual((app._rebellion_grade, app._rebellion_eased), (1, True))
-            # 패배 씬 뒤 재도전: 약간 등급 배치와 완화 대사 조건.
-            app._start_training(app.campaign.routes["scene_05"])
+                step = run.director.step
+                if run.director.interjecting and step.mode == "adv":
+                    shown.append(step.beat.text)
+                    run.advance()
+            result["shown"] = shown
+            result["ended"] = app.adv is None and app.training is not None and app.training is not run
 
         def inspect(app):
             run = app.training
             waves = {name: len(rows) for name, rows in app.encounter.waves.items()}
-            return waves, sorted(flag for flag in run.director.flags if flag.startswith("rebellion"))
+            return (waves, sorted(flag for flag in run.director.flags if flag.startswith("rebellion")),
+                    (app._rebellion_grade, app._rebellion_eased), run.director.position)
 
         states = self.run_entry(lose_as_rebel, inspect)
-        waves, flags = states[0][5]
+        waves, flags, grade, position = states[0][5]
+        # ADV로 나가지 않고 맵에서 패배 대사 3줄을 띄운 뒤 평가 시작부터 다시 한다.
+        self.assertTrue(result["ended"])
+        self.assertEqual(len(result["shown"]), 3)
+        self.assertEqual(position, result["start"])
+        # 등급을 한 단계 내려 약간 등급 배치와 완화 대사 조건으로 재도전한다.
+        self.assertEqual(grade, (1, True))
         self.assertEqual(waves, {"assault": 22, "gunner": 16, "heavy": 8, "humanoid": 2, "reinforce": 18})
         self.assertEqual(flags, ["rebellion_eased", "rebellion_mild"])
 
@@ -275,7 +317,7 @@ class GameTrainingEntryTests(unittest.TestCase):
             app.perform_hud_action("loadout")
             snapshots["blocked"] = (app.hud.state.ultimate_cooldown_seconds == cooldown,
                                     app.hud.state.hud.active_loadout_index)
-            app._start_encounter(app.campaign.routes["scene_05"])
+            app._start_encounter(app.campaign.routes["scene_04"])
             snapshots["after"] = snapshot(app)
 
         self.run_entry(play)

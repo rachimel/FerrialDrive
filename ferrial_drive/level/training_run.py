@@ -86,6 +86,15 @@ def load_training_checkpoints(map_path):
     return checkpoints
 
 
+def load_checkpoint_placements(map_path):
+    """체크포인트 이름 → 그 체크포인트에서 바꿔 쓰는 맵 교전 배치 이름. 배치를 바꾸지 않는 체크포인트는 넣지 않는다.
+
+    맵 훈련이 이 체크포인트에 도착하거나 이 체크포인트부터 다시 시작하면 적 배치를 이 배치로 바꾼다.
+    """
+    return {name: entry["placement"] for name, entry in read_json(training_path(map_path)).get("checkpoints", {}).items()
+            if entry.get("placement")}
+
+
 def load_training_placements(map_path):
     """씬 ID → 그 씬을 맵에서 플레이할 때 쓰는 맵 교전 배치 이름. 없는 씬은 `training`이다."""
     return dict(read_json(training_path(map_path)).get("scene_placements", {}))

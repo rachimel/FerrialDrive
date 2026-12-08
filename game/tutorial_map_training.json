@@ -2,9 +2,10 @@
   "version": 1,
   "checkpoints": {
     "training_02": {"player_start": [800, 245]},
-    "training_03": {"player_start": [820, 380]}
+    "training_03": {"player_start": [820, 380]},
+    "evaluation": {"player_start": [1340, 245], "placement": "evaluation"}
   },
-  "scene_placements": {"scene_04": "training", "scene_05": "evaluation"},
+  "scene_placements": {"scene_04": "training"},
   "lessons": {
     "move": {
       "title": {"ko": "이동", "en": "Move"},
