@@ -18,8 +18,8 @@ STYLES = ("flow", "world", "radial")
 SEGMENTS = 8
 _PROFILE = tuple((i / SEGMENTS, sin(pi * i / SEGMENTS) ** .6, sin(pi / 2 * (i / SEGMENTS) ** .8))
                  for i in range(SEGMENTS + 1))
-# 줄기의 생애. 머리가 수명의 HEAD_END까지 빠르게 뻗고(ease-out), 꼬리가 TAIL_START부터 따라붙어(ease-in) 머리와 만나면 사라진다.
-# 전체를 같은 비율로 흐리게 하지 않으므로 사라짐이 선형으로 보이지 않는다.
+# 줄기의 생애. 머리가 수명의 HEAD_END까지 빠르게 뻗고, 꼬리가 TAIL_START부터 따라붙어 머리와 만나면 사라진다.
+# 머리·꼬리·이동 모두 ease-out(처음에 빠르고 끝에 잦아든다)이며 전체를 같은 비율로 흐리게 하지 않는다.
 HEAD_END, TAIL_START = .35, .3
 MIN_VISIBLE_PIXELS = 2.0
 
@@ -144,9 +144,12 @@ class SpeedLines:
         for line in self.lines:
             # 줄기는 돌지 않는다. 진행 방향이 크게 꺾였으면 옛 방향 줄기는 빨리 늙어 접히며 사라진다.
             fast = retire and line.dx * flow_x + line.dy * flow_y < retire_cos
+            # 이동 속도는 수명 동안 ease-out(처음 빠르고 끝에 느려진다). 총 이동 거리는 speed * life로 일정하다.
+            remaining = max(0.0, 1.0 - line.age / line.life)
+            step = line.speed * 3.0 * remaining * remaining * delta_seconds
             line.age += delta_seconds * (self.retire_speed if fast else 1.0)
-            line.x += line.dx * line.speed * delta_seconds
-            line.y += line.dy * line.speed * delta_seconds
+            line.x += line.dx * step
+            line.y += line.dy * step
             if line.anchored:
                 line.x += scroll_pixels[0]
                 line.y += scroll_pixels[1]
@@ -209,7 +212,7 @@ class SpeedLines:
         grow = min(1.0, progress / HEAD_END)
         head = 1.0 - (1.0 - grow) ** 3
         follow = min(1.0, max(0.0, (progress - TAIL_START) / (1.0 - TAIL_START)))
-        return head * follow ** 3, head
+        return head * (1.0 - (1.0 - follow) ** 3), head
 
     def vertices(self):
         """머리가 빠르게 뻗고 꼬리가 따라붙어 짧아지다 사라지는 방추형 줄기의 (x, y, 색, 불투명도) 꼭짓점.

@@ -3,7 +3,7 @@
 from math import cos, hypot, radians, sin
 import unittest
 
-from ferrial_drive.rendering.speed_lines import SEGMENTS, SpeedLines
+from ferrial_drive.rendering.speed_lines import SEGMENTS, TAIL_START, SpeedLines
 
 WINDOW = (1920, 1080)
 CENTER = (WINDOW[0] / 2, WINDOW[1] / 2)
@@ -129,8 +129,13 @@ class SpeedLineTests(unittest.TestCase):
             previous_head = head
         self.assertGreater(SpeedLines.visible_span(.1)[1], .5)  # 머리는 초반에 빠르게(ease-out) 뻗는다.
         self.assertEqual(SpeedLines.visible_span(.25)[0], 0.0)  # 꼬리는 늦게 출발한다.
-        # 꼬리는 ease-in이라 선형보다 늦게 따라붙는다.
-        self.assertLess(SpeedLines.visible_span(.65)[0], .5 * SpeedLines.visible_span(.65)[1])
+        # 꼬리도 ease-out이라 선형보다 먼저 많이 따라붙고 끝에서 잦아든다.
+        for progress in (.4, .5, .65, .8):
+            tail, head = SpeedLines.visible_span(progress)
+            self.assertGreater(tail, head * (progress - TAIL_START) / (1 - TAIL_START))
+        early = SpeedLines.visible_span(.5)[0] - SpeedLines.visible_span(.4)[0]
+        late = SpeedLines.visible_span(.95)[0] - SpeedLines.visible_span(.85)[0]
+        self.assertGreater(early, late * 3)
         lines = SpeedLines(seed=11)
         boost(lines, .1)
         line = lines.lines[0]
@@ -142,6 +147,22 @@ class SpeedLineTests(unittest.TestCase):
         self.assertEqual(len({round(value, 9) for value in peaks}), 1)  # 전체 알파는 줄지 않는다.
         line.age = line.life * .999
         self.assertEqual(lines.vertices(), [])  # 꼬리가 머리를 따라잡으면 사라진다.
+
+    def test_movement_eases_out_with_fixed_total_distance(self):
+        lines = SpeedLines(seed=14)
+        boost(lines, .05)
+        line = lines.lines[0]
+        lines.lines = [line]
+        line.age, line.x, line.y = 0.0, 0.0, 0.0
+        steps = 60
+        positions = [0.0]
+        for _ in range(steps - 1):
+            lines.update(line.life / steps, "idle", (0, 0), WINDOW)
+            positions.append(abs(line.x) + abs(line.y))
+        first, last = positions[steps // 3] - positions[0], positions[-1] - positions[-1 - steps // 3]
+        self.assertGreater(first, last * 4)  # 처음 1/3 동안 훨씬 많이 간다.
+        self.assertAlmostEqual(positions[-1], line.speed * line.life, delta=line.speed * line.life * .06)
+        self.assertTrue(all(b >= a for a, b in zip(positions, positions[1:])))  # 뒤로 가지 않는다.
 
     def test_lines_never_rotate_and_misaligned_lines_retire_fast(self):
         lines = SpeedLines(seed=12)
