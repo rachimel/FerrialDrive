@@ -1,4 +1,4 @@
-"""속도선의 상태별 생성, 중앙 비움, 진행 반대 흐름과 꼭짓점 구성을 검사한다."""
+"""속도선의 상태별 생성, 기체 뒤 부채꼴 생성, 진행 반대 흐름과 꼭짓점 구성을 검사한다."""
 
 from math import hypot
 import unittest
@@ -14,25 +14,28 @@ class SpeedLineTests(unittest.TestCase):
         lines.update(.5, "run", (1, 0), WINDOW)
         self.assertEqual(lines.lines, [])
         lines.update(.5, "dash", (1, 0), WINDOW)
-        dash_count = len(lines.lines)
-        self.assertGreater(dash_count, 0)
+        self.assertEqual(lines.lines, [])
         boost = SpeedLines()
         boost.update(.1, "boost", (1, 0), WINDOW)
         self.assertGreater(len(boost.lines), 5)
         boost.update(1.0, "idle", (0, 0), WINDOW)
         self.assertEqual(boost.lines, [])
 
-    def test_lines_avoid_center_and_flow_opposite_to_motion(self):
+    def test_lines_spawn_behind_player_and_flow_opposite_to_motion(self):
         lines = SpeedLines(seed=3)
         lines.update(.1, "boost", (0, -1), WINDOW)
+        center = (WINDOW[0] / 2, WINDOW[1] / 2)
         for line in lines.lines:
-            nx, ny = (line.x / WINDOW[0] - .5) * 2, (line.y / WINDOW[1] - .5) * 2
-            self.assertGreater(hypot(nx, ny), lines.clear_radius * 2)
             self.assertEqual((line.dx, line.dy), (0.0, 1.0))
+            self.assertGreater(line.y, center[1])  # 위로 진행하면 기체 아래쪽(뒤)에서 생성된다.
+            self.assertLessEqual(hypot(line.x - center[0], (line.y - center[1]) / lines.squash),
+                                 lines.radius_range[1] + 1e-6)
         offset = SpeedLines(seed=4)
         offset.update(.1, "boost", (1, 0), WINDOW, (1700, 540))
         for line in offset.lines:
-            self.assertGreater(hypot((line.x - 1700) / 960, (line.y - 540) / 540), offset.clear_radius * 2)
+            self.assertLess(line.x, 1700)  # 오른쪽으로 진행하면 기체 왼쪽(뒤)에서 생성된다.
+            self.assertGreaterEqual(hypot(line.x - 1700, (line.y - 540) / offset.squash),
+                                    offset.radius_range[0] - 1e-6)
         first = lines.lines[0]
         y = first.y
         lines.update(.01, "boost", (0, -1), WINDOW)
@@ -53,8 +56,8 @@ class SpeedLineTests(unittest.TestCase):
 
     def test_length_grows_with_speed(self):
         slow, fast = SpeedLines(seed=9), SpeedLines(seed=9)
-        slow.update(.1, "boost", (1, 0), WINDOW, speed_mps=100)
-        fast.update(.1, "boost", (1, 0), WINDOW, speed_mps=350)
+        slow.update(.1, "boost", (1, 0), WINDOW, speed_mps=130)
+        fast.update(.1, "boost", (1, 0), WINDOW, speed_mps=455)
         ratio = fast.lines[0].length / slow.lines[0].length
         self.assertAlmostEqual(ratio, 3.5 ** fast.length_exponent, places=6)
         with self.assertRaises(ValueError):

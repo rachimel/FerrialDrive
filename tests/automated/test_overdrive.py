@@ -162,7 +162,7 @@ class OverdriveTests(unittest.TestCase):
                 app.update_hud(9.95)
                 self.assertFalse(app.hud.state.overdrive)
                 self.assertEqual(app.controller.speed_multiplier, 1)
-                self.assertEqual(app.combat.speed, 1.25)
+                self.assertEqual(app.combat.speed, 1.5)
         self.assertAlmostEqual(phases[1], phases[0] * 2)
 
     def test_sword_trail_follows_attack_phase_but_ages_and_pauses_in_real_time(self):

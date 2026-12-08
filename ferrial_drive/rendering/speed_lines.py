@@ -4,25 +4,27 @@
 """
 
 from ctypes import byref, c_int
-from math import hypot, isfinite
+from math import atan2, cos, hypot, isfinite, radians, sin
 from random import Random
 
 DEFAULTS = {
     # 상태별 초당 생성 수. presentation_state의 run(약출력)·dash(강출력)·boost를 쓴다.
-    "spawn_per_second": {"run": 0.0, "dash": 18.0, "boost": 90.0},
+    "spawn_per_second": {"run": 0.0, "dash": 0.0, "boost": 70.0},
     # 상태별 최대 불투명도
-    "opacity": {"run": 0.0, "dash": 0.32, "boost": 0.6},
-    "length_pixels": [90.0, 260.0],
+    "opacity": {"run": 0.0, "dash": 0.0, "boost": 0.5},
+    "length_pixels": [70.0, 190.0],
     # length_pixels는 reference_speed_mps 기준이다. 실제 속도 비율의 length_speed_exponent 제곱만큼 늘이거나 줄인다.
-    "reference_speed_mps": 100.0,
+    "reference_speed_mps": 130.0,
     "length_speed_exponent": 0.7,
-    "width_pixels": [1.6, 3.4],
-    "flow_pixels_per_second": 2600.0,
-    "lifetime_seconds": 0.22,
-    # 플레이어 화면 위치에서 이 비율(반폭·반높이 기준) 안쪽 타원에는 만들지 않는다.
-    "clear_radius": 0.42,
-    "color": "#CFEFFF",
-    "max_lines": 160,
+    "width_pixels": [1.4, 3.0],
+    "flow_pixels_per_second": 1900.0,
+    "lifetime_seconds": 0.2,
+    # 기체 화면 위치에서 이 거리(픽셀) 범위의 진행 반대쪽 부채꼴에서 생성한다. 세로는 지면 투영에 맞춰 vertical_squash로 줄인다.
+    "spawn_radius_pixels": [70.0, 240.0],
+    "spread_degrees": 70.0,
+    "vertical_squash": 0.6,
+    "color": "#8FD8FF",
+    "max_lines": 120,
 }
 
 
@@ -46,16 +48,20 @@ class SpeedLines:
         self.width_range = tuple(merged["width_pixels"])
         self.flow = merged["flow_pixels_per_second"]
         self.lifetime = merged["lifetime_seconds"]
-        self.clear_radius = merged["clear_radius"]
+        self.radius_range = tuple(merged["spawn_radius_pixels"])
+        self.spread = radians(merged["spread_degrees"])
+        self.squash = merged["vertical_squash"]
         self.color = merged["color"]
         self.max_lines = merged["max_lines"]
         values = (*self.spawn.values(), *self.opacity.values(), *self.length_range, *self.width_range,
-                  self.flow, self.lifetime, self.clear_radius, self.length_exponent)
+                  *self.radius_range, self.flow, self.lifetime, self.spread, self.squash, self.length_exponent)
         if (not all(isfinite(value) and value >= 0 for value in values) or self.lifetime <= 0
                 or not isfinite(self.reference_speed) or self.reference_speed <= 0
                 or any(value > 1 for value in self.opacity.values()) or self.length_range[0] > self.length_range[1]
-                or self.width_range[0] > self.width_range[1] or type(self.max_lines) is not int or self.max_lines < 0):
-            raise ValueError("속도선 생성 수·불투명도(0~1)·길이·폭·흐름 속도·수명 범위 오류")
+                or self.width_range[0] > self.width_range[1] or self.radius_range[0] > self.radius_range[1]
+                or self.spread > radians(180) or self.squash <= 0
+                or type(self.max_lines) is not int or self.max_lines < 0):
+            raise ValueError("속도선 생성 수·불투명도(0~1)·길이·폭·흐름 속도·수명·생성 반경·부채꼴 범위 오류")
         self.random = Random(seed)
         self.lines = []
         self._carry = 0.0
@@ -91,20 +97,17 @@ class SpeedLines:
             self._carry -= 1
             if len(self.lines) >= self.max_lines:
                 continue
-            x, y = self._edge_point(width, height, center or (width / 2, height / 2))
+            x, y = self._spawn_point(flow_x, flow_y, center or (width / 2, height / 2))
             self.lines.append(SpeedLine(
                 x, y, flow_x, flow_y, self.random.uniform(*self.length_range) * scale,
                 self.random.uniform(*self.width_range), peak * self.random.uniform(.55, 1.0),
                 self.lifetime * self.random.uniform(.75, 1.15)))
 
-    def _edge_point(self, width, height, center):
-        # 플레이어 주변 타원 밖에서 고르게 뽑는다. 화면을 조금 넘어선 곳도 허용해 들어오는 줄기를 만든다.
-        for _ in range(64):
-            x, y = self.random.uniform(-.1, 1.1) * width, self.random.uniform(-.1, 1.1) * height
-            nx, ny = (x - center[0]) / (width / 2), (y - center[1]) / (height / 2)
-            if hypot(nx, ny) > self.clear_radius * 2:
-                return x, y
-        return x, y
+    def _spawn_point(self, flow_x, flow_y, center):
+        # 기체 뒤(흐름 방향) 부채꼴에서 뽑는다. 줄기가 기체에서 뻗어 나가는 꼬리로 보이게 한다.
+        angle = atan2(flow_y, flow_x) + self.random.uniform(-self.spread, self.spread)
+        distance = self.random.uniform(*self.radius_range)
+        return center[0] + cos(angle) * distance, center[1] + sin(angle) * distance * self.squash
 
     def vertices(self):
         """머리(흐름 앞쪽)가 밝고 꼬리로 사라지는 마름모꼴 줄기의 (x, y, 색, 불투명도) 꼭짓점."""

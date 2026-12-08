@@ -284,7 +284,7 @@ class MovementIntegrationTests(unittest.TestCase):
             distances.append(hypot(*(b - a for a, b in zip(start, end))))
             screen_start, screen_end = program.projection.project(start), program.projection.project(end)
             screen_distances.append(hypot(*(b - a for a, b in zip(screen_start, screen_end))))
-        self.assertEqual(distances, [45, 45])
+        self.assertEqual(distances, [58.5, 58.5])
         self.assertAlmostEqual(screen_distances[1] / screen_distances[0], program.projection.y_scale)
     def test_projection_inverse_for_map_and_camera_coordinates(self):
         projection = GroundProjection(25.6, 0.3209)

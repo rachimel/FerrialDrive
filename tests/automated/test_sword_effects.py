@@ -381,12 +381,13 @@ class SwordEffectTests(unittest.TestCase):
         config = json.loads((ROOT / "samples/sword_movement/movement_config.json").read_text(encoding="utf-8"))["sword_effects"]
         first, second, third = config["levels"]
         # 색상은 별도 표현 설정이다. 범위·수명·잔상의 기준만 보존한다.
-        for name, value in {"reach_scale": 2.4, "trail_seconds": 0.26, "trail_opacity": 0.5,
+        for name, value in {"reach_scale": 2.9, "trail_seconds": 0.26, "trail_opacity": 0.5,
                             "echo_count": 0, "echo_seconds": 0.22, "echo_opacity": 0.3}.items():
             self.assertEqual(first[name], value)
         for name in ("reach_scale", "trail_seconds", "trail_opacity", "echo_count", "echo_tint_mix"):
             self.assertLess(first[name], second[name])
             self.assertLess(second[name], third[name])
+        # 돌찌르기 폭은 범위를 키워도 유지한다. 폭 계산이 레벨 1 reach_scale로 나누므로 비율은 이전 값(2.4 기준)을 보존한다.
         self.assertAlmostEqual(config["thrust_width_ratio"], 0.25 * 2.4 / 1.3)
         self.assertGreater(config["thrust_outer_half_width_pixels"], config["thrust_core_half_width_pixels"])
         self.assertGreater(config["thrust_core_half_width_pixels"], 0)

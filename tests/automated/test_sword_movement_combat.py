@@ -67,12 +67,12 @@ class MovementCombatTests(unittest.TestCase):
                         bridge.controller = LocomotionController(LocomotionSettings(**config["movement"]))
                         bridge.speed = config["combat"]["playback_speed"]
                         bridge.acceleration = config["combat"]["acceleration"]
-                        self.assertEqual(bridge.speed, 1.25)
+                        self.assertEqual(bridge.speed, 1.5)
                         self.assertEqual(bridge.acceleration, "constant")
                         bridge.request_attack((1, 0))
                         bridge.combo.attack_index = index
                         duration = bridge.combo.clips[bridge.combo.clip_name].duration_ms / 1000 / bridge.speed
-                        speed = ((90, 90, 120, 90) if dash else (50, 50, 70, 50))[index]
+                        speed = ((117, 117, 156, 117) if dash else (65, 65, 91, 65))[index]
                         for _ in range(fps):
                             bridge.update(1 / fps, (0, 0), (1, 0), dash=dash)
                         self.assertAlmostEqual(bridge.controller.distance_m, speed * duration)
@@ -395,7 +395,7 @@ class MovementCombatTests(unittest.TestCase):
 
     def test_constant_training_attack_reaches_speed_on_first_frame(self):
         config = json.loads((ROOT / "samples/sword_movement/movement_config.json").read_text(encoding="utf-8"))
-        for dash, speeds in ((False, (50, 50, 70, 50)), (True, (90, 90, 120, 90))):
+        for dash, speeds in ((False, (65, 65, 91, 65)), (True, (117, 117, 156, 117))):
             for index, speed in enumerate(speeds):
                 with self.subTest(dash=dash, strike=index + 1):
                     bridge = combat(acceleration="constant")
