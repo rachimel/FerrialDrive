@@ -71,7 +71,8 @@ class SmallMeshView:
     def __init__(self, pico, config, base, lighting):
         """config: 교전 설정의 `rendering.small_runtime_mesh`. 경로는 base(교전 설정 폴더) 기준이다.
 
-        `part_mesh`({"lower": npz, "textures": {basecolor, normal, energy}})가 있으면 하체를 텍스처 강체 부품 메시로
+        `part_mesh`({"lower": npz, "textures": {basecolor, normal, energy}, "uppers": {역할: {"mesh", "textures"}}})가
+        있으면 하체(와 지정한 역할의 상체)를 텍스처 강체 부품 메시로
         바꾸고, 블록아웃은 역할별 상체만 준다. `part_mesh`의 pose_table·walk_types·death_types가 있으면 새 하체로
         구운 표를 그대로 쓰고, 없으면 블록아웃 포즈 표를 새 하체의 관절 위치로 리타깃한다."""
         blockout = load_blockout(base / config["blockout"])
@@ -82,7 +83,11 @@ class SmallMeshView:
             part = None
         if part:
             textures = {kind: base / path for kind, path in part["textures"].items()}
-            geometry = load_part_mesh(base / part["lower"], blockout, textures)
+            # 역할별 부품 상체(`uppers`)는 파일이 있는 역할만 쓰고, 나머지 역할은 블록아웃 상체를 쓴다.
+            uppers = {role: {"mesh": base / info["mesh"],
+                             "textures": {kind: base / path for kind, path in info["textures"].items()}}
+                      for role, info in part.get("uppers", {}).items() if (base / info["mesh"]).is_file()}
+            geometry = load_part_mesh(base / part["lower"], blockout, textures, uppers)
             native = part.get("pose_table")
             if native and (base / native).is_file():
                 config = dict(config, **{key: part[key] for key in ("pose_table", "walk_types", "death_types")

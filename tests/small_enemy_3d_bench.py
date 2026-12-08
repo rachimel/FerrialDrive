@@ -334,7 +334,8 @@ class MeshPath:
         import numpy as np
 
         from ferrial_drive.rendering.small_enemy_mesh import (TEXTURE_KINDS, BlockoutGeometry, SmallEnemyMeshBatch,
-                                                              demo_operations, load_blockout, load_part_mesh)
+                                                              demo_operations, folder_uppers, load_blockout,
+                                                              load_part_mesh)
 
 
         self.np = np
@@ -344,9 +345,11 @@ class MeshPath:
             self.geometry, self.source = BlockoutGeometry(demo_operations()), "demo"
         if options.part_mesh:
             # 텍스처 강체 부품 하체(lower.npz + 기본색·노멀·Energy png)로 하체를 바꾸고 블록아웃은 상체만 쓴다.
+            # 같은 폴더의 upper_<역할>.npz가 있으면 그 역할의 상체도 부품 상체로 바꾼다.
             folder = Path(options.part_mesh)
             self.geometry = load_part_mesh(folder / "lower.npz", self.geometry,
-                                           {kind: folder / f"{kind}.png" for kind in TEXTURE_KINDS})
+                                           {kind: folder / f"{kind}.png" for kind in TEXTURE_KINDS},
+                                           folder_uppers(folder))
             self.source = f"part_mesh:{folder.name}"
         self.batch = SmallEnemyMeshBatch(pico, self.geometry, size, msaa=options.msaa,
                                          shadow_opacity=0 if options.no_shadow else SHADOW_OPACITY,

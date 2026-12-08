@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from ferrial_drive.rendering.small_enemy_mesh import (CAMERA_ELEVATION_DEGREES, CLIPS, PIXELS_PER_METER, ROLES,  # noqa: E402
-                                                      ROW_FLOATS, TEXTURE_KINDS, SmallEnemyMeshBatch, load_blockout,
+                                                      ROW_FLOATS, TEXTURE_KINDS, SmallEnemyMeshBatch, folder_uppers,
+                                                      load_blockout,
                                                       load_part_mesh, load_pose_table)
 
 BLOCKOUT = ROOT / "data/runtime/enemy_mesh/small_r28/blockout.json"
@@ -193,7 +194,8 @@ def main(argv=None):
     geometry = load_blockout(BLOCKOUT)
     if args.part_mesh:
         folder = Path(args.part_mesh)
-        geometry = load_part_mesh(folder / "lower.npz", geometry, {kind: folder / f"{kind}.png" for kind in TEXTURE_KINDS})
+        geometry = load_part_mesh(folder / "lower.npz", geometry, {kind: folder / f"{kind}.png" for kind in TEXTURE_KINDS},
+                                  folder_uppers(folder))
     table = load_pose_table(args.table)
     size = (1500, 420)
     report = {"table": str(args.table), "clips": list(table[2]), "info": table[1].tolist()}

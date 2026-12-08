@@ -240,6 +240,7 @@ class BlockoutGeometry:
         self.uvs = np.zeros((len(positions), 2), dtype=np.float32)
         self.tangents = np.tile(np.array((1., 0., 0., 1.), dtype=np.float32), (len(positions), 1))
         self.textures = None
+        self.role_textures = {}
         # 평면 셰이딩이라 정점을 공유하지 않는다. 인덱스는 0..n-1이며 범위 제출을 위해 둔다.
         self.indices = np.arange(len(positions), dtype=np.uint32)
         self.ranges = ranges
@@ -326,11 +327,14 @@ PART_PIVOT_KEYS = {"turret": "hip_yaw_pivot", "shoulder": "thigh_pivot", "knee":
 class PartMeshGeometry(BlockoutGeometry):
     """강체 부품 하체(npz, `Tools/blender_pipeline/export_rigid_parts.py` 출력)와 블록아웃의 역할별 상체를 한 배열에 담는다.
 
-    하체는 TEXTURED 재질로 기본색·노멀·Energy 텍스처를 읽는다. 상체는 하체 몸체(본 0) 윗면 높이로 올린다.
+    하체는 TEXTURED 재질로 기본색·노멀·Energy 텍스처를 읽는다. 블록아웃 상체는 하체 몸체(본 0) 윗면 높이로 올린다.
     하체는 모든 폴리 수 후보·그림자에서 같은 범위를 공유하고, 상체만 블록아웃의 후보별 범위를 따른다.
+
+    uppers({역할: {"arrays": 부품 상체 배열, "textures": 종류 → 경로}})가 있으면 그 역할은 블록아웃 상체 대신
+    부품 상체(전부 상체 본, 런타임 좌표 그대로)를 모든 후보·그림자에 공통으로 쓰고, 자기 텍스처 세트를 쓴다.
     """
 
-    def __init__(self, lower, blockout, textures=None):
+    def __init__(self, lower, blockout, textures=None, uppers=None):
         missing = [key for key in PART_MESH_ARRAYS if key not in lower]
         if missing:
             raise ValueError(f"부품 하체 배열 누락: {missing}")
@@ -348,11 +352,35 @@ class PartMeshGeometry(BlockoutGeometry):
         columns = {key: [np.asarray(lower[key], dtype=np.float32)] for key in PART_MESH_ARRAYS}
         lower_range = (0, count)
         total = count
+        uppers = dict(uppers or {})
+        unknown = set(uppers) - set(ROLES)
+        if unknown:
+            raise ValueError(f"부품 상체의 역할 이름이 잘못됐다: {sorted(unknown)}")
+        upper_ranges = {}
+        for role in ROLES:
+            if role not in uppers:
+                continue
+            arrays = uppers[role]["arrays"]
+            missing = [key for key in PART_MESH_ARRAYS if key not in arrays]
+            if missing:
+                raise ValueError(f"{role} 부품 상체 배열 누락: {missing}")
+            length = len(arrays["positions"])
+            if length == 0 or length % 3 or any(len(arrays[key]) != length for key in PART_MESH_ARRAYS):
+                raise ValueError(f"{role} 부품 상체 배열 길이가 맞지 않는다.")
+            if np.any(arrays["attributes"][:, 0] != UPPER_BONE):
+                raise ValueError(f"{role} 부품 상체는 모두 상체 본({UPPER_BONE})이어야 한다.")
+            for key in PART_MESH_ARRAYS:
+                columns[key].append(np.asarray(arrays[key], dtype=np.float32))
+            upper_ranges[role] = (total, length)
+            total += length
 
         def add_roles(source_ranges):
             nonlocal total
             ranges = {"lower": lower_range}
             for role in ROLES:
+                if role in upper_ranges:
+                    ranges[role] = upper_ranges[role]
+                    continue
                 start, length = source_ranges[role]
                 section = slice(start, start + length)
                 positions = blockout.positions[section].copy()
@@ -378,6 +406,8 @@ class PartMeshGeometry(BlockoutGeometry):
         self.upper_pivot = np.array((0., 0., body_top))
         self.pivots = self._part_pivots(lower)
         self.textures = dict(textures) if textures else None
+        self.role_textures = {role: dict(uppers[role]["textures"]) for role in upper_ranges
+                              if uppers[role].get("textures")}
 
     def _part_pivots(self, lower):
         pivots = {}
@@ -397,13 +427,30 @@ class PartMeshGeometry(BlockoutGeometry):
         return pivots
 
 
-def load_part_mesh(path, blockout, textures=None):
-    """path: 부품 하체 npz. blockout: 역할별 상체를 줄 BlockoutGeometry. textures: 종류 → 이미지 경로."""
+def _load_npz(path):
     with np.load(path, allow_pickle=False) as data:
-        lower = {key: np.asarray(data[key]) for key in data.files}
-    if textures is not None and set(textures) != set(TEXTURE_KINDS):
-        raise ValueError(f"부품 하체 텍스처는 {TEXTURE_KINDS} 세 종류가 필요하다.")
-    return PartMeshGeometry(lower, blockout, textures)
+        return {key: np.asarray(data[key]) for key in data.files}
+
+
+def load_part_mesh(path, blockout, textures=None, uppers=None):
+    """path: 부품 하체 npz. blockout: 역할별 상체를 줄 BlockoutGeometry. textures: 종류 → 이미지 경로.
+
+    uppers: {역할: {"mesh": 부품 상체 npz, "textures": 종류 → 이미지 경로}}. 없는 역할은 블록아웃 상체를 쓴다."""
+    for label, kinds in (("부품 하체", textures),
+                         *((f"{role} 부품 상체", info.get("textures")) for role, info in (uppers or {}).items())):
+        if kinds is not None and set(kinds) != set(TEXTURE_KINDS):
+            raise ValueError(f"{label} 텍스처는 {TEXTURE_KINDS} 세 종류가 필요하다.")
+    loaded = {role: {"arrays": _load_npz(info["mesh"]), "textures": info.get("textures")}
+              for role, info in (uppers or {}).items()}
+    return PartMeshGeometry(_load_npz(path), blockout, textures, loaded)
+
+
+def folder_uppers(folder):
+    """부품 메시 폴더의 `upper_<역할>.npz`·`upper_<역할>_<종류>.png`를 load_part_mesh의 uppers로 모은다."""
+    folder = Path(folder)
+    return {role: {"mesh": folder / f"upper_{role}.npz",
+                   "textures": {kind: folder / f"upper_{role}_{kind}.png" for kind in TEXTURE_KINDS}}
+            for role in ROLES if (folder / f"upper_{role}.npz").is_file()}
 
 
 def _signed_angle(rotation, axis):
@@ -952,8 +999,12 @@ class SmallEnemyMeshBatch:
         self.material_pbr = np.asarray([(*pbr[name], 0.) for name in MATERIAL_NAMES], dtype=np.float32)
         self.energy_color = np.asarray(energy_color or DEFAULT_ENERGY_COLOR, dtype=np.float32)
         self.surface_textures = {}
-        # 텍스처 하체는 유닛 1~3에 기본색·노멀·Energy를 묶는다. 유닛 0은 환경이다. mesh_state가 쓴 유닛을 되돌린다.
-        self.texture_units = 1 + len(TEXTURE_KINDS) if geometry.textures else 1
+        # 텍스처 하체·부품 상체는 유닛 1~3에 기본색·노멀·Energy를 묶는다. 세트(하체, 역할별 상체)는 그 범위를
+        # 그리기 직전에 바꿔 묶는다. 유닛 0은 환경이다. mesh_state가 쓴 유닛을 되돌린다.
+        self.surface_sets = {**({"lower": geometry.textures} if geometry.textures else {}),
+                             **getattr(geometry, "role_textures", {})}
+        self.texture_units = 1 + len(TEXTURE_KINDS) if self.surface_sets else 1
+        self.bind_surfaces = False
         if lighting is not None:
             lighting = Path(lighting)
             self.light = json.loads(lighting.read_text(encoding="utf-8"))
@@ -1000,8 +1051,8 @@ class SmallEnemyMeshBatch:
                                                   ("instanceCount", "poseBones", "blendSamples", "clips", "hitTilt"))
             with self.native.shader_pass(self), self.native.mesh_state(self.texture_units, initializing=True):
                 self._create_mesh_resources()
-                if geometry.textures:
-                    self._create_surface_textures(geometry.textures)
+                for key, paths in self.surface_sets.items():
+                    self._create_surface_textures(key, paths)
                 if self.light is not None:
                     gl.glActiveTexture(gl.GL_TEXTURE0)
                     if pico.SDL_GL_BindTexture(environment["texture"], None, None):
@@ -1041,13 +1092,14 @@ class SmallEnemyMeshBatch:
         self.storage.update(vertex_bytes=interleaved.nbytes, index_bytes=indices.nbytes, pose_bytes=self.poses.nbytes)
         self.vertex_count = len(interleaved)
 
-    def _create_surface_textures(self, paths):
-        """기본색(sRGB 값 그대로 올리고 셰이더에서 선형화)·노멀·Energy 이미지를 밉맵 텍스처로 올린다.
+    def _create_surface_textures(self, key, paths):
+        """세트 key의 기본색(sRGB 값 그대로 올리고 셰이더에서 선형화)·노멀·Energy 이미지를 밉맵 텍스처로 올린다.
 
         이미지 첫 행은 위쪽이고 UV v=0은 아래쪽이라 위아래를 뒤집어 올린다."""
         from PIL import Image
 
         gl = self.gl
+        names = self.surface_textures.setdefault(key, {})
         for kind in TEXTURE_KINDS:
             with Image.open(paths[kind]) as image:
                 image = image.convert("RGBA").transpose(Image.Transpose.FLIP_TOP_BOTTOM)
@@ -1063,8 +1115,19 @@ class SmallEnemyMeshBatch:
                                (gl.GL_TEXTURE_WRAP_S, gl.GL_CLAMP_TO_EDGE), (gl.GL_TEXTURE_WRAP_T, gl.GL_CLAMP_TO_EDGE)):
                 gl.glTexParameteri(gl.GL_TEXTURE_2D, key, value)
             gl.glBindTexture(gl.GL_TEXTURE_2D, 0)
-            self.surface_textures[kind] = name
-            self.storage[f"texture_{kind}_bytes"] = width * height * 4 * 4 // 3
+            names[kind] = name
+            self.storage[f"texture_{key}_{kind}_bytes"] = width * height * 4 * 4 // 3
+
+    def _bind_surface(self, key):
+        """세트 key의 텍스처를 유닛 1~3에 묶는다. 세트가 없으면(블록아웃 상체) 그대로 둔다."""
+        names = self.surface_textures.get(key)
+        if not names:
+            return
+        gl = self.gl
+        for unit, kind in enumerate(TEXTURE_KINDS, 1):
+            gl.glActiveTexture(gl.GL_TEXTURE0 + unit)
+            gl.glBindTexture(gl.GL_TEXTURE_2D, names[kind])
+        gl.glActiveTexture(gl.GL_TEXTURE0)
 
     def _texture(self, internal, fmt, size, sampling):
         gl = self.gl
@@ -1227,13 +1290,11 @@ class SmallEnemyMeshBatch:
         gl.glUniform3f(u["lightToward"], *self.light_toward)
         colors = [self.geometry.materials.get(name, (1., 1., 1.)) for name in MATERIAL_NAMES]
         gl.glUniform3fv(u["colors"], len(MATERIAL_NAMES), np.asarray(colors, dtype=np.float32))
-        if self.surface_textures and not shadow:
+        self.bind_surfaces = bool(self.surface_textures) and not shadow
+        if self.bind_surfaces:
             gl.glUniform3f(u["energyColor"], *self.energy_color)
-            for unit, (kind, uniform) in enumerate(zip(TEXTURE_KINDS, ("baseMap", "normalMap", "energyMap")), 1):
+            for unit, uniform in enumerate(("baseMap", "normalMap", "energyMap"), 1):
                 gl.glUniform1i(u[uniform], unit)
-                gl.glActiveTexture(gl.GL_TEXTURE0 + unit)
-                gl.glBindTexture(gl.GL_TEXTURE_2D, self.surface_textures[kind])
-            gl.glActiveTexture(gl.GL_TEXTURE0)
         if self.light is not None and not shadow:
             # 플레이어 표면 좌표의 시선(카메라 쪽 +y, 고도 e)과 조명 상수. 환경은 유닛 0(mesh_state가 되돌림).
             gl.glUniform3f(u["viewDirection"], 0., cos(e), sin(e))
@@ -1252,6 +1313,8 @@ class SmallEnemyMeshBatch:
         u = self.program.uniforms
         total = int(sum(counts))
         start, count = ranges["lower"]
+        if self.bind_surfaces:
+            self._bind_surface("lower")
         gl.glUniform1i(u["firstRow"], 0)
         gl.glDrawElementsInstanced(gl.GL_TRIANGLES, count, gl.GL_UNSIGNED_INT, ct.c_void_p(start * 4), total)
         self.submits += 1
@@ -1259,6 +1322,8 @@ class SmallEnemyMeshBatch:
         for role, role_count in zip(ROLES, counts):
             if role_count:
                 start, count = ranges[role]
+                if self.bind_surfaces:
+                    self._bind_surface(role)
                 gl.glUniform1i(u["firstRow"], first)
                 gl.glDrawElementsInstanced(gl.GL_TRIANGLES, count, gl.GL_UNSIGNED_INT, ct.c_void_p(start * 4),
                                            role_count)
@@ -1390,8 +1455,9 @@ class SmallEnemyMeshBatch:
                 gl.glDeleteBuffers(len(self.buffers), self.buffers)
             if self.vao:
                 gl.glDeleteVertexArrays(1, [self.vao])
-            if getattr(self, "surface_textures", None):
-                gl.glDeleteTextures(len(self.surface_textures), list(self.surface_textures.values()))
+            names = [name for group in getattr(self, "surface_textures", {}).values() for name in group.values()]
+            if names:
+                gl.glDeleteTextures(len(names), names)
         self.surface_textures = {}
         self.buffers = ()
         self.vao = 0

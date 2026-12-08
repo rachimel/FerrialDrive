@@ -84,6 +84,32 @@ class SmallEnemyMeshTest(unittest.TestCase):
         self.assertEqual(geometry.interleaved().shape, (len(geometry.positions), VERTEX_FLOATS))
         self.assertEqual(set(geometry.attributes[:count, 1].astype(int)), {TEXTURED})
 
+    def test_part_upper_replaces_role_in_every_range(self):
+        source, lower = synthetic_part_lower()
+        count = 6
+        upper = {"positions": np.random.default_rng(0).random((count, 3)).astype(np.float32),
+                 "normals": np.tile(np.array((0, 0, 1), np.float32), (count, 1)),
+                 "uvs": np.zeros((count, 2), np.float32),
+                 "tangents": np.tile(np.array((1, 0, 0, 1), np.float32), (count, 1)),
+                 "attributes": np.tile(np.array((UPPER_BONE, TEXTURED), np.float32), (count, 1))}
+        textures = {"basecolor": "b.png", "normal": "n.png", "energy": "e.png"}
+        geometry = PartMeshGeometry(lower, source, uppers={"assault": {"arrays": upper, "textures": textures}})
+        part_range = geometry.ranges["assault"]
+        self.assertEqual(part_range[1], count)
+        for ranges in (geometry.ranges, geometry.lod_ranges, geometry.low_ranges, geometry.shadow_ranges):
+            self.assertEqual(ranges["assault"], part_range)
+        start = part_range[0]
+        np.testing.assert_allclose(geometry.positions[start:start + count], upper["positions"])
+        self.assertEqual(geometry.role_textures, {"assault": textures})
+        # 나머지 역할은 블록아웃 상체를 그대로 올려 쓴다.
+        self.assertEqual(geometry.ranges["ranged"][1], source.ranges["ranged"][1])
+        bad = dict(upper, attributes=upper["attributes"].copy())
+        bad["attributes"][0, 0] = 0
+        with self.assertRaises(ValueError):
+            PartMeshGeometry(lower, source, uppers={"assault": {"arrays": bad}})
+        with self.assertRaises(ValueError):
+            PartMeshGeometry(lower, source, uppers={"tank": {"arrays": upper}})
+
     def test_part_mesh_rejects_upper_bone_in_lower(self):
         source, lower = synthetic_part_lower()
         lower["attributes"] = lower["attributes"].copy()
