@@ -9,11 +9,11 @@
   },
   "backdrop": [
     {
-      "art": "scene02_recruit_wide_v03.png",
+      "art": "scene02_recruit_wide_v04.png",
       "start_beat": 0
     },
     {
-      "art": "scene02_recruit_counter_v03.png",
+      "art": "scene02_recruit_counter_v04.png",
       "start_beat": 2
     }
   ],
