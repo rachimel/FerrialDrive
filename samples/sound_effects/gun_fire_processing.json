@@ -258,6 +258,7 @@
    }
   },
   "rate_jitter": 0.04,
+  "master_gain": 1.6,
   "layers": [
    {
     "name": "pop",

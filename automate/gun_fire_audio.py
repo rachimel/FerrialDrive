@@ -372,7 +372,7 @@ def build(recipe, sources_root, output):
         name = f"energy_blast_{row['name']}.wav"
         write_wav(output / name, build_blast_layer(load(sources_root / row["source"]), row,
                                                    recipe["highpass_hz"], recipe["peak"]))
-        events["gun_explosion"].append({"files": [name], "volume": row["volume"],
+        events["gun_explosion"].append({"files": [name], "volume": round(row["volume"] * blast.get("master_gain", 1), 4),
                                         "rate_jitter": blast["rate_jitter"]})
     return events
 
