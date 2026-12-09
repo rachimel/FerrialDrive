@@ -61,6 +61,7 @@ AI 생성 이미지·모델과 가공 에셋은 로컬에 보관한다.
 
 - [이미지 제작 파이프라인](ai-asset-pipeline/image_pipeline.md): 현행 제작 흐름과 이전 LoRA 자료의 경계
 - [애니메이션 제작 흐름](ai-asset-pipeline/animation_workflow.md): Unreal 짧은 동작 초안·전체 재생 검수·수정
+- [메시 토폴로지 규칙](ai-asset-pipeline/topology_rules.md): 면 4각 이하·평판 최소 면·곡면 경계 분리·원통 뚜껑, 외부 자료 요약, 자동 검사
 - [신 기체 리토폴로지·UV·베이크 계획](ai-asset-pipeline/new_player_retopo_plan.md): 초안, 사용자 결정 대기
 - [메카 동작 검토](tool-usage/mech_keypose_catalog.md): 관절·가림·모션 출력 검토
 - [이미지 보정 체크리스트](ai-asset-pipeline/image_correction_checklist.md): 손·발·겹침·비율·조명 확인에 재사용하는 품질 기준
