@@ -40,8 +40,8 @@ class AdvBackdropTests(unittest.TestCase):
     def test_scene02_switches_to_counter_at_first_dialogue(self):
         scene = AdvScene.load(TUTORIAL / "scene_02.json")
         arts = [getattr(scene.backdrop_at(p), "art", None) for p in (0, 1, 2, 15)]
-        self.assertEqual(arts, ["scene02_recruit_wide_v06.png", "scene02_recruit_wide_v06.png",
-                                "scene02_recruit_counter_v06.png", "scene02_recruit_counter_v06.png"])
+        self.assertEqual(arts, ["scene02_recruit_wide_v07.png", "scene02_recruit_wide_v07.png",
+                                "scene02_recruit_counter_v07.png", "scene02_recruit_counter_v07.png"])
         self.assertEqual(scene.script("ko")[2].kind, "dialogue")              # 담당관 첫 질문부터 창구 구도
 
     def test_single_backdrop_scene_uses_same_lookup(self):
