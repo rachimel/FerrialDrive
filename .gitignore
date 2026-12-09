@@ -89,7 +89,21 @@ Desktop.ini
 /automate/*.local.json
 # 툴의 로컬 저장 프로젝트·레이아웃·영역 작업
 /Tools/*/workspace/
-/Tools/blender_pipeline/99_Archives/
+# 제작용 파이프라인(모델·Unreal·제작 문서)은 비공개
+/Tools/blender_pipeline/
+/Tools/unreal_pipeline/
+/automate/unreal/
+/samples/model_pipeline/
+/samples/unreal_pipeline/
+/tests/blender/
+/tests/automated/test_model_*.py
+/tests/automated/test_unreal_*.py
+/tests/frame_interpolation_unreal_test.py
+/docs/ai-asset-pipeline/
+/docs/blender_pipeline.md
+/docs/tool-usage/unreal_*.md
+/docs/ai-dev-log/*blender*
+/docs/ai-dev-log/*unreal*
 /docs/report-archive/
 # 이전 로컬 전용 보고서는 legacy로 옮긴 뒤에도 제외
 /legacy/lora/local-only/
