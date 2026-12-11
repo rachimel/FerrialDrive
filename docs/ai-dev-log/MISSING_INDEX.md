@@ -1739,3 +1739,7 @@
 ## FDLOG-20261211-adv-training-corridor
 
 - [훈련시설 복도 배경(BG-09)](2026-12-11-adv-training-corridor.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261211-adv-training-corridor:scope]]. 개별 발언 시각. ACCEPTANCE(A2) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261211-adv-training-corridor:A2]]. 복도 결정 넷 추천안의 명시 수용 여부. 검색 단서: “복도부터 ㄱㄱ”, “덕트는 굳이?”.
+
+## FDLOG-20261212-adv-observation-room
+
+- [훈련 관측실 배경(BG-10)](2026-12-12-adv-observation-room.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261212-adv-observation-room:scope]]. 개별 발언 시각. ACCEPTANCE(A1) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261212-adv-observation-room:A1]]. SCENE 05 범위 제외의 명시 수용 여부. 검색 단서: “B 모니터 벽”, “A로, 계획서 진행”.
