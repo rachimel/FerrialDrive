@@ -4,7 +4,7 @@
 - 대화 범위: 2026-12-10~11 KST. 사용자 “남은 씬 배경 작업들?”부터 복도 계획서(게이트 1 제출)까지. 개별 발언 시각은 기록하지 않았다 [[FDLOG_MISSING_TIME:FDLOG-20261211-adv-training-corridor:scope]].
 - 기록 작성: 2026-12-11 KST.
 - 근거: 현재 대화, `game/scenes/scene_03.json`·`scene_06.json`, `docs/private/adv_resource_inventory.md` BG-09, 로컬 작업 폴더 `data/candidates/adv_training_corridor/20261211_plan/`(make_plan.py·corridor/scene.json·plan.md·blender/make_sketch.py·out/, Git 제외), 커밋 `c85171d9`(SCENE 06 속보 엔딩 추가 이력).
-- **상태:** 게이트 1(“기본값으로 승인”)·게이트 2(“조명하면서 고칠 수 있다면 통과”) 통과. 바닥·끝 벽 모서리 틈을 고친 h3로 SBR·**PSD v03(3/10판)** 제출, **게이트 3 대기.** 게임 연결 없음.
+- **상태:** 게이트 1·2·3 통과(게이트 3 사용자 “응, 연결해”). **PSD v03(3/10판)을 SCENE 03 항목 0~6·SCENE 06 전체에 연결.** 실제 ADV 캡처(두 렌더러) 확인. 로제 스탠딩 겹침과 본편 직접 플레이 화면은 미확인.
 
 ## 1. 사용자가 제안한 것
 
@@ -16,6 +16,7 @@
 - **사용자 제안 6 (U6):** 시안 e에 “응, 계획서로”.
 - **사용자 제안 7 (U7):** 계획서에 “기본값으로 승인” — 게이트 1. O1 게시판 빈 판, O2 표지 없음, O3 관측창 반투명 유리.
 - **사용자 제안 8 (U8):** 밑그림 g에 “가장자리 밝은게 조금 어색하다...? 조명하면서 고칠 수 있다면 통과.” — 조건부 게이트 2.
+- **사용자 제안 9 (U9):** PSD v03에 “응, 연결해” — 게이트 3.
 
 ## 2. 사용자 제안 중 AI가 수용한 것
 
@@ -65,4 +66,6 @@
 - I8(사용자 지적, U8): 벽 아래 가장자리 밝은 줄. AI 확인 원인은 조명이 아니라 바닥 조각 폭 3.0 m < 벽 안쪽 3.1 m의 5 cm 틈으로 비친 기본 지면. 바닥 조각 l 방향 1.1배(3.3 m)로 해결, 벽 색 (186,186,178)→(200,196,184)·아래 띠 (128,132,126)→(140,140,130)으로 그늘 톤(O5) 완화(h).
 - I9(AI 확인): PSD v01(h)의 ‘하늘’ 레이어 198 px. 1차 가설(끝 문 구멍이 양문보다 넓음)로 뒤에 막이벽을 세운 h2·PSD v02는 그대로 198 px — 가설 틀림, 확인 전에 PSD를 뽑아 판 1개 소모. 자홍 표시 확대로 끝 벽(3.0 m)이 복도(3.3 m)보다 좁은 양 모서리 15 cm 틈임을 확인, 막이벽을 1.2배로 넓힌 h3에서 투명 0 px. v01·v02는 결함 판으로 쓰지 않는다.
 - PSD v03(`psd/bg09_training_corridor_v03.psd`, 원본 `sbr_bg09_corridor_h3.png`, SBR 기본 합성·소실점 (989.4, 430)): 레이어 12/12, 불일치 0, 최종 대비 차이 0, 하늘·기타 0 px. 게이트 3 시트 `blender/out/gate3_bg09_v03.png`(최종·게임 합성 모의·임시본·SCENE 02).
-- 미검증: 사용자 최종 확인(게이트 3), 게임 연결·실제 ADV 화면.
+- 연결(U9): 런타임 `data/runtime/adv/bg09_training_corridor_v03.png`(PSD 미리보기와 SHA-256 같음, 로컬). `scene_03.json`·`scene_06.json` `backdrop.art` 교체(항목 수·`end_beat` 7·`revision` 불변). `game/credits.json`에서 옛 복도 임시본 출처(Wikimedia ‘Main hallway of the Conway County Courthouse’)와 GPT-Image 문구의 ‘복도 배경 가공’ 제거 — 새 복도의 Interiors-A·Kenney Furniture Kit·Poly Haven·W2(RaflyNaHa)는 기존 항목에 있다. `docs/tutorial/README.md`의 ‘SCENE 03 항목 0~10’을 실제(0~6, `end_beat` 7)로 정정.
+- 검증: ADV 자동 테스트 56개 통과(3개 건너뜀, game2d 환경). 실제 `AdvApplication`으로 SCENE 03 항목 2·7, SCENE 06 항목 2·20을 SDL `opengl`·`native_gl`로 캡처(`capture/capture_sheet.png`): 복도 배경 정상, SCENE 03 항목 7은 단색(관측실 배경 없음), 두 렌더러 평균 차이 0.
+- 미검증: 캡처 환경에 `live2d` 모듈이 없어 로제 스탠딩 없이 찍었다(스탠딩과 의자·게시판 겹침 미확인). 본편을 직접 플레이하며 본 화면.

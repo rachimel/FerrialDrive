@@ -62,8 +62,6 @@
         {"name": "Street Background", "by": "Unicorn Creates", "note": "unicorncreates.itch.io/street-background"},
         {"name": "Glasgow, Skotska, UK u srpnju 2024", "by": "August Dominus",
          "note": "CC0 1.0 · Wikimedia Commons"},
-        {"name": "Main hallway of the Conway County Courthouse", "by": "Brandonrush",
-         "note": {"ko": "CC0 1.0 · Wikimedia Commons · 가공 사용", "en": "CC0 1.0 · Wikimedia Commons · Modified"}},
         {"name": "Waiting Chair", "by": "RaflyNaHa",
          "note": {"ko": "가공 사용 · CC BY 4.0 · sketchfab.com/3d-models/waiting-chair-3bd109dcaaab463b92e747ad6f95f46f",
                   "en": "Modified · CC BY 4.0 · sketchfab.com/3d-models/waiting-chair-3bd109dcaaab463b92e747ad6f95f46f"}},
@@ -89,7 +87,7 @@
       "entries": [
         {"name": "VARCO AI", "by": null, "note": {"ko": "일부 효과음 생성", "en": "Some sound effects"}},
         {"name": "GPT-Image · Codex", "by": null,
-         "note": {"ko": "자동문 표면 생성 · 복도 배경 가공", "en": "Door surface · corridor background"}}
+         "note": {"ko": "자동문 표면 생성", "en": "Door surface"}}
       ]
     }
   ]

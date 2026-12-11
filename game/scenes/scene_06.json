@@ -8,7 +8,7 @@
     }
   },
   "backdrop": {
-    "art": "training_corridor_v01.png",
+    "art": "bg09_training_corridor_v03.png",
     "start_beat": 0
   },
   "scripts": {
