@@ -1735,3 +1735,7 @@
 ## FDLOG-20261210-adv-hostel
 
 - [SCENE 01 숙소 배경(BG-06)](2026-12-10-adv-hostel.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261210-adv-hostel:scope]]. 개별 발언 시각. REASON(U2-U6) [[FDLOG_MISSING_REASON:FDLOG-20261210-adv-hostel:U2-U6]]. 지적·선택 이유는 표현 외에 직접 제시되지 않았다.
+
+## FDLOG-20261211-adv-training-corridor
+
+- [훈련시설 복도 배경(BG-09)](2026-12-11-adv-training-corridor.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261211-adv-training-corridor:scope]]. 개별 발언 시각. ACCEPTANCE(A2) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261211-adv-training-corridor:A2]]. 복도 결정 넷 추천안의 명시 수용 여부. 검색 단서: “복도부터 ㄱㄱ”, “덕트는 굳이?”.
