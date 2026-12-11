@@ -62,8 +62,6 @@
         {"name": "Street Background", "by": "Unicorn Creates", "note": "unicorncreates.itch.io/street-background"},
         {"name": "Glasgow, Skotska, UK u srpnju 2024", "by": "August Dominus",
          "note": "CC0 1.0 · Wikimedia Commons"},
-        {"name": "Twin room in a German youth hostel", "by": "Profpcde",
-         "note": {"ko": "CC0 1.0 · Wikimedia Commons · 가공 사용", "en": "CC0 1.0 · Wikimedia Commons · Modified"}},
         {"name": "Main hallway of the Conway County Courthouse", "by": "Brandonrush",
          "note": {"ko": "CC0 1.0 · Wikimedia Commons · 가공 사용", "en": "CC0 1.0 · Wikimedia Commons · Modified"}},
         {"name": "Waiting Chair", "by": "RaflyNaHa",
@@ -80,8 +78,10 @@
                   "en": "Modified · CC BY 4.0 · sketchfab.com/3d-models/game-ready-water-cooler-brochure-stand-a04da2d567774f4fb2908ed092bf5a59"}},
         {"name": "Interiors-A", "by": "loafbrr", "note": "CC0 1.0 · loafbrr.itch.io/interiors-a"},
         {"name": "Furniture Kit", "by": "Kenney", "note": "CC0 1.0 · kenney.nl"},
-        {"name": "Poly Haven", "by": "PierreB3D · Rico Cilliers · Alexander Otterbeck · Yann Kervran · Ethan Place",
-         "note": "CC0 · polyhaven.com"}
+        {"name": "Poly Haven", "by": "PierreB3D · Rico Cilliers · Alexander Otterbeck · Yann Kervran · Ethan Place · Ulan Cabanilla · Kuutti Siitonen · Kirill Sannikov · Arrangemonk · SV Garip · Benny Weimer",
+         "note": "CC0 · polyhaven.com"},
+        {"name": "Downtown City MegaKit", "by": "Quaternius", "note": "CC0 1.0 · quaternius.com"},
+        {"name": "cases", "by": "loafbrr_1", "note": "CC0 1.0 · opengameart.org/node/136473"}
       ]
     },
     {
@@ -89,7 +89,7 @@
       "entries": [
         {"name": "VARCO AI", "by": null, "note": {"ko": "일부 효과음 생성", "en": "Some sound effects"}},
         {"name": "GPT-Image · Codex", "by": null,
-         "note": {"ko": "자동문 표면 생성 · 숙소·복도 배경 가공", "en": "Door surface · hostel and corridor backgrounds"}}
+         "note": {"ko": "자동문 표면 생성 · 복도 배경 가공", "en": "Door surface · corridor background"}}
       ]
     }
   ]

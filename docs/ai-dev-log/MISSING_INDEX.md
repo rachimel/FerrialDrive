@@ -1731,3 +1731,7 @@
 ## FDLOG-20261206-training-flow-fixes
 
 - [훈련 데모 리뷰와 SCENE 04 진행 수정 세 건](2026-12-06-training-flow-fixes.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261206-training-flow-fixes:scope]]. 개별 발언 시각. REASON(U2-U4) [[FDLOG_MISSING_REASON:FDLOG-20261206-training-flow-fixes:U2-U4]]. 세 수정 요청의 이유는 표현 외에 직접 제시되지 않았다. ACCEPTANCE(A4) [[FDLOG_MISSING_ACCEPTANCE:FDLOG-20261206-training-flow-fixes:A4]]. 구조 정리 순서와 첫 사용자 관찰 제안에 대한 응답 없음.
+
+## FDLOG-20261210-adv-hostel
+
+- [SCENE 01 숙소 배경(BG-06)](2026-12-10-adv-hostel.md): TIME(scope) [[FDLOG_MISSING_TIME:FDLOG-20261210-adv-hostel:scope]]. 개별 발언 시각. REASON(U2-U6) [[FDLOG_MISSING_REASON:FDLOG-20261210-adv-hostel:U2-U6]]. 지적·선택 이유는 표현 외에 직접 제시되지 않았다.

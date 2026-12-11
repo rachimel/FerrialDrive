@@ -12,7 +12,7 @@
     "beats": 2
   },
   "backdrop": {
-    "art": "scene01_hostel_v02.png",
+    "art": "scene01_hostel_room_v01.png",
     "start_beat": 2
   },
   "scripts": {
