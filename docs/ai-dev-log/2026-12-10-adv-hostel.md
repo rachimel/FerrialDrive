@@ -4,7 +4,7 @@
 - 대화 범위: 2026-12-10~11 KST. 원래 세션(훈련시설 복도·관측실 담당)이 숙소를 이 세션에 맡긴 지시부터 PSD v01 게임 연결까지. 개별 발언 시각은 기록하지 않았다 [[FDLOG_MISSING_TIME:FDLOG-20261210-adv-hostel:scope]].
 - 기록 작성: 2026-12-11 KST.
 - 근거: 현재 대화, `game/scenes/scene_01.json`, `docs/private/adv_resource_inventory.md` BG-06, 로컬 작업 폴더 `data/candidates/adv_hostel/`(make_plan.py·blender/make_sketch.py·psd·capture, Git 제외), `data/source/adv/BACKGROUND_CREDITS.txt` [13].
-- **상태:** PSD v01(1/10판) 게이트 3 통과(사용자 “응, 연결해”), `scene_01.json` 배경 교체·크레딧·문서 갱신, 실제 ADV 화면 캡처 확인(AI). 본편 직접 플레이 화면은 미확인.
+- **상태:** PSD v01(1/10판) 게이트 3 통과(사용자 “응, 연결해”) 뒤 사용자 요청으로 모서리 이중선을 고친 **PSD v02(2/10판)**를 게임에 연결. 크레딧·문서 갱신, 실제 ADV 화면 캡처 확인(AI). 본편 직접 플레이 화면은 미확인.
 
 ## 1. 사용자가 제안한 것
 
@@ -60,3 +60,14 @@
 - 결과(AI 확인): PSD `data/candidates/adv_hostel/20261210_plan/psd/scene01_hostel_v01.psd` 레이어 12/12, 재개방 불일치 0, 최종 그림과 차이 0. 런타임 `data/runtime/adv/scene01_hostel_room_v01.png`(미리보기와 SHA-256 같음, 로컬). `scene_01.json` `backdrop.art` 교체(항목 수 불변, `revision` 3 유지). `game/credits.json`: Poly Haven 저작자 6명·Quaternius Downtown City MegaKit·cases(loafbrr_1) 추가, 옛 숙소 출처(Wikimedia 사진)와 GPT 가공 문구의 ‘숙소’ 제거. `docs/tutorial/README.md` SCENE 01 문장 정정(시작 항목 2, 앞부분은 중앙역 광장).
 - 검증: `test_adv_backdrop`·`test_adv_background`·`test_game_credits` 41개 통과(3개 건너뜀). 실제 `AdvApplication`에 SCENE 01 항목 1·2·5를 SDL `opengl`·`native_gl`로 캡처(`capture/capture_sheet_v01.png`) — 1은 역 광장, 2·5는 새 숙소, 창·책상·단말기가 글자 영역 위, 두 렌더러 평균 차이 0.001.
 - 남은 점(AI): 안쪽 벽·왼쪽 벽 모서리 선이 벽등 근처에서 약간 이중선, 왼쪽 아래 침대 머리판이 큰 갈색 면(대사창이 대부분 덮음). 본편 직접 플레이 화면은 미확인.
+
+## PSD v02 (2026-12-11 KST)
+
+- **사용자 제안 7 (U7):** “모서리 이중선 고쳐서 v02 만들어”(v01 보고에서 AI가 남은 점으로 적은 안쪽·왼쪽 벽 모서리 이중선).
+- 원인(AI 확인): Kenney wallWindow를 창틀 몰딩까지 포함한 경계 상자 중심으로 놓아, 실제 벽면이 s 4.046에 있었다. 옆벽 끝(s 4.0)과 4.6 cm 떨어져 모서리마다 선 두 줄 사이에 밝은 띠가 보였다(양쪽 모서리 확대에서 확인).
+- AI 수행:
+  - 1차: 4.6 cm 당기고 폭 3.0 → 3.1 m로 양 끝을 옆벽 속에 묻음. 이중선은 사라졌지만 모서리가 어느 메시의 가장자리도 아니게 되어 선이 아예 없어졌다.
+  - 2차: 당긴 위치(s 4.054)는 두고 폭 3.0 m 유지 → 양쪽 모서리 선 한 줄(확대 비교 `psd/corner_zoom_compare.png`).
+- 결과: `psd/scene01_hostel_v02.psd`(2/10판) 레이어 12/12·재개방 불일치 0·최종 그림 차이 0. v01 대비 변화 2.2%. 허용 구역(창 벽 주변) 밖 변화 0.47%는 창 위치가 같이 4.6 cm 움직여 바닥 햇빛 무늬·침대 그림자 경계가 밀린 것이다(차이 지도 `psd/diff_v01_v02.png`, AI 확인).
+- 연결: 런타임 `data/runtime/adv/scene01_hostel_room_v02.png`, `scene_01.json`·`docs/tutorial/README.md`를 v02로. 테스트 41개 통과(3개 건너뜀). 실제 ADV 항목 2·5를 `opengl`·`native_gl`로 캡처(`capture_v02/capture_sheet_v02.png`), 두 렌더러 평균 차이 0.001.
+- 남은 점(AI): 왼쪽 아래 침대 머리판의 큰 갈색 면(대사창이 대부분 덮음). 사용자 확인 전.
