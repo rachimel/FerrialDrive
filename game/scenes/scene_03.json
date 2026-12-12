@@ -7,11 +7,16 @@
       "text": "몇 주간의 기초 훈련을 마친 주인공은 페리얼 운용 훈련시설에 배치된다.\n훈련생을 호되게 지도하던 여성은 담당 교관 로제였다. 주인공은 대기실에서 교육 시작을 기다린다."
     }
   },
-  "backdrop": {
-    "art": "bg09_training_corridor_v03.png",
-    "start_beat": 0,
-    "end_beat": 7
-  },
+  "backdrop": [
+    {
+      "art": "bg09_training_corridor_v03.png",
+      "start_beat": 0
+    },
+    {
+      "art": "bg10_observation_room_v01.png",
+      "start_beat": 7
+    }
+  ],
   "scripts": {
     "ko": [
       {

@@ -24,9 +24,11 @@ class AdvBackdropTests(unittest.TestCase):
                 AdvBackdrop("art.png", 3, end)
 
     def test_campaign_scenes_load_corridor_ranges(self):
-        third = AdvScene.load(TUTORIAL / "scene_03.json").backdrop
+        third = AdvScene.load(TUTORIAL / "scene_03.json")
         sixth = AdvScene.load(TUTORIAL / "scene_06.json").backdrop
-        self.assertEqual((third.start_beat, third.end_beat), (0, 7))
+        arts = [getattr(third.backdrop_at(p), "art", None) for p in (0, 6, 7, 26)]
+        self.assertEqual(arts, ["bg09_training_corridor_v03.png", "bg09_training_corridor_v03.png",
+                                "bg10_observation_room_v01.png", "bg10_observation_room_v01.png"])
         self.assertEqual((sixth.start_beat, sixth.end_beat), (0, None))
 
     def test_scene00_switches_street_state_at_title_card(self):
@@ -45,8 +47,8 @@ class AdvBackdropTests(unittest.TestCase):
         self.assertEqual(scene.script("ko")[2].kind, "dialogue")              # 담당관 첫 질문부터 창구 구도
 
     def test_single_backdrop_scene_uses_same_lookup(self):
-        third = AdvScene.load(TUTORIAL / "scene_03.json")
-        self.assertEqual([third.backdrop_at(p) is not None for p in (0, 6, 7)], [True, True, False])
+        sixth = AdvScene.load(TUTORIAL / "scene_06.json")
+        self.assertEqual(sixth.backdrop_at(0).art, sixth.backdrop.art)
 
     def test_backdrop_list_must_be_ordered_without_overlap(self):
         import json
