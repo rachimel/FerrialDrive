@@ -69,7 +69,7 @@ class AdvTitleCardTests(unittest.TestCase):
     def test_title_cards_match_between_languages(self):
         # SCENE 04는 기초 훈련(장소·TRAINING 01~03)과 종합 평가(종합 모의전·SIMULATION START)를 함께 담는다.
         expected = {"00": [9], "01": [0], "02": [0], "03": [0], "04": [0, 10, 24, 45, 89, 113],
-                    "05_result": [], "06": [0, 31, 32]}
+                    "05_result": [], "06": [0, 27, 28]}
         for number, positions in expected.items():
             scene = AdvScene.load(TUTORIAL / f"scene_{number}.json")
             for language, beats in scene.scripts.items():
