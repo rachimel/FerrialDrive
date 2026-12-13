@@ -190,6 +190,17 @@ class SoundCueTests(unittest.TestCase):
         self.cues.update(.016,self.controller,[],[],dashing=True)
         self.player.play.assert_called_once_with("dash_ignite")
 
+    def test_stop_loops_releases_dash_and_scrape_and_next_dash_reignites(self):
+        # 본편 훈련은 대사·팝업·종료 때 update를 거른다. 이때 반복음이 마지막 상태로 남지 않아야 한다.
+        self.cues.update(.016, self.controller, [], [], dashing=True, scraping=True)
+        self.player.reset_mock()
+        self.cues.stop_loops()
+        self.player.set_loop.assert_any_call("dash_jet", False)
+        self.player.set_loop.assert_any_call("scrape", False)
+        self.player.play.assert_not_called()
+        self.cues.update(.016, self.controller, [], [], dashing=True)
+        self.player.play.assert_called_once_with("dash_ignite")
+
 
 class SoundPlayerTests(unittest.TestCase):
     def test_same_sample_tails_duck_without_reducing_new_attacks_or_other_sounds(self):

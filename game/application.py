@@ -858,6 +858,7 @@ class GameApplication(EncounterApplication):
             # 수업 팝업이 떠 있는 동안은 교전을 멈추고 데모만 재생한다.
             self.keys.clear()
             self.release_attack()
+            self._stop_movement_loops()
             self.lesson_board.update(min(delta_seconds, .1))
             self.hud.pause.update(delta_seconds)
             self.hud.scanline_motion.update(delta_seconds)
@@ -871,6 +872,8 @@ class GameApplication(EncounterApplication):
         if not stops_time:
             super().update(delta_seconds)
         else:
+            # 교전 갱신을 거르므로 대시 반복음을 여기서 끈다.
+            self._stop_movement_loops()
             # 교전 시간이 멈춘 대사에서 일시정지를 풀어도 메뉴는 닫혀야 한다. HUD의 일시정지 전환만 이어 간다.
             self.hud.pause.request(self.paused)
             self.hud.pause.update(delta_seconds)
@@ -1201,7 +1204,14 @@ class GameApplication(EncounterApplication):
             draw_practice_card(view, shot.lesson, shot.clip, shot.seconds, done, self.key_bindings, enlarge, opacity,
                                motion.card.reveal)
 
+    def _stop_movement_loops(self):
+        """교전 갱신을 거르는 동안 대시 분사·마찰 반복음이 남지 않게 한다."""
+        if self.sound_cues:
+            self.sound_cues.stop_loops()
+
     def _close_training(self):
+        # 훈련을 마치고 ADV·타이틀로 나가면 교전 갱신이 멈추므로 반복음을 먼저 끈다.
+        self._stop_movement_loops()
         if self.training_adv is not None:
             self.training_adv.exit()
         self.training = self.training_adv = self.training_route = None

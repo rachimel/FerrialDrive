@@ -30,6 +30,16 @@ class MovementSoundCues:
         self.pebble_remaining_seconds = 0
         self.player.reset()
 
+    def stop_loops(self):
+        """대시 분사·마찰 반복음을 페이드아웃한다. `update`를 거르는 정지·장면 전환 전에 부른다.
+
+        반복음은 `update`가 매 프레임 켜고 끄므로, 부르지 않고 갱신을 멈추면 마지막 상태로 계속 울린다.
+        """
+        self.player.set_loop("dash_jet", False)
+        self.player.set_loop("scrape", False)
+        self.dash_active = False
+        self.pebble_remaining_seconds = 0
+
     def play_sword_impact(self, energy_level, *, metal_hit, gain=1, attack_index=None):
         """gain은 전용 타격층이 겹치는 연출(Break Assault)에서 기본 피격음을 낮출 때 쓴다.
 
