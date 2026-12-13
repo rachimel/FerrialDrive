@@ -1,6 +1,6 @@
 # ADV 배경 공통 코어
 
-ADV 정적 배경을 3D 좌표에서 계산해 레이어 PSD로 만드는 공통 모듈이다. 씬마다 다른 값은 `scene.json`, 씬 고유 형태는 패스 함수에 둔다. 그림체 기준은 [그림체 요구사항](../../docs/ai-asset-pipeline/art_style_requirements.md), 제작 경험과 개선 근거는 [SCENE 00 과정 분석](../../docs/ai-asset-pipeline/adv_background_scene00_review.md)을 따른다.
+ADV 정적 배경을 3D 좌표에서 계산해 레이어 PSD로 만드는 공통 모듈이다. 씬마다 다른 값은 `scene.json`, 씬 고유 형태는 패스 함수에 둔다.
 
 ## 구성
 
@@ -78,7 +78,7 @@ Opus 세션이 패스마다 다음을 반복한다. Sonnet은 서브에이전트
 
 - `elements[]`: `id`, `kind`, `box`([s0, s1, l0, l1, h0, h1] m), `body`(붙는 몸체), `material`, `reason`(존재 이유), `connects`(연결 요소). 존재 이유가 없는 요소는 넣지 않는다.
 - `pass_plan[]`: `pass`, `covers`(그리는 요소), `must_not_cover`(덮으면 안 되는 요소), `criteria`(합격 기준). 모든 패스와 모든 요소가 연결돼야 검사를 통과한다.
-- `plan.md` 6절은 [요구사항](../../docs/ai-asset-pipeline/art_style_requirements.md) 필수 목록의 공통 항목 + `conditions` 조건부 + `scene_checks`다.
+- `plan.md` 6절은 요구사항 필수 목록의 공통 항목 + `conditions` 조건부 + `scene_checks`다.
 
 ## 밑그림 (`sketch.py`)
 
@@ -132,7 +132,7 @@ python Tools/adv_background/check_psd_match.py 기준.psd 후보.psd
 
 - `check_region_diff`: 국소 수정이 허용 구역만 바꿨는지 본다. 구역 밖 변화 비율이 `--max-outside-ratio`(기본 0)를 넘으면 실패다. 차이 지도는 구역 안 변화 초록, 밖 변화 빨강이다.
 - `check_psd_match`: 리팩터링·코어 교체 뒤 레이어 단위 동일성을 본다.
-- 자동 검사 통과는 외관 승인이 아니다. 판정은 [요구사항 등급](../../docs/ai-asset-pipeline/art_style_requirements.md)의 필수·권장을 실제 표시 크기에서 본다.
+- 자동 검사 통과는 외관 승인이 아니다. 판정은 요구사항 등급의 필수·권장을 실제 표시 크기에서 본다.
 
 ## 의존성
 

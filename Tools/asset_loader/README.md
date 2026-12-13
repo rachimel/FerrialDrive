@@ -1,6 +1,6 @@
 # FDrive 에셋 로더
 
-Unreal의 PNG 파츠+JSON을 받아 **2D 파츠 조립·프레임 편집·시트 패킹·미리보기·등록**을 수행한다. 제작 입력은 [Unreal 인계 규약](../../docs/ai-asset-pipeline/unreal_pipeline.md)을 따른다.
+Unreal의 PNG 파츠+JSON을 받아 **2D 파츠 조립·프레임 편집·시트 패킹·미리보기·등록**을 수행한다.
 
 ## 실행
 

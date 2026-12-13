@@ -4,22 +4,22 @@
 - C++ 군집 렌더 배치 후보는 `python automate/run.py render-batch`로 빌드한다. 현재 Python 개발 헤더·라이브러리, CMake 3.20 이상과 C++17 컴파일러가 필요하다. 소스는 `automate/render_batch/`, 빌드 출력은 `output/build/render_batch/`, 설치 바이너리는 Git 제외된 `automate/runtime/render_batch/`다. Python 버전·아키텍처 변경 시 다시 빌드한다. [에셋 없는 수치 시연](../samples/native_crowd_batch/README.md)
 
 - 플레이어와 인간형 적의 런타임 메시는 `unreal-units`의 `operation=runtime_mesh_export`로 출력한다. 요청의 `assets`에 게임 동작 또는 메시 이름과 Unreal 에셋 경로를 매핑한다. 새 `output/` 경로에 glTF, 버퍼와 재질 텍스처를 저장하고 `report`에 삼각형·동작 채널을 기록한다. Unreal glTF Exporter가 필요하다. 명령줄 전용 모드로 재질을 굽는 경우 렌더링을 허용한다. [런타임 카탈로그 연결](../docs/rendering.md#인간형-런타임-메시)
-- r28 소형 적 동작: `python automate/small_enemy_motion.py rig|clips --revision rNN|preview|check`가 14본 강체 리그·다리 IK 클립 요청을 만들고(역할별 걷기는 `automate/small_enemy_walk_types.json`, 사망 유형은 `automate/small_enemy_death_types.json`. 굽기 때 `walk_types.json`·`death_types.json` 대응표도 쓴다) `unreal-units`로 실행한다. `runtime_mesh_export` 뒤 `small_enemy_pose_bake.py --gltf 출력 --output data/runtime/enemy_mesh/small_r28/pose_table.npz`가 게임 포즈 표를 굽고, `small_enemy_pose_review.py --table 표 --output 폴더 --compare`가 게임 렌더러로 검수 시트·GIF를 만든다. `--target small_v2`(동작·굽기)는 텍스처 부품 하체(`data/runtime/enemy_mesh/small_v2/lower.npz`)의 골격으로 같은 클립을 만들고 Unreal 에셋은 `FreshRigEnemySmallV2`·`EnemySmallV2`에 따로 둔다. 리그 입력 FBX는 하체 부품(Body·<다리>_Hip/Thigh/Shin)과 r28 돌격 상체를 루트 아래에 둔 블렌드에서 `model_source.py export_geometry`로 만든다. 검수 도구는 `--part-mesh 폴더 --lighting 조명`으로 텍스처 하체를 그린다. [작업 기록](../docs/ai-dev-log/2026-12-06-small-enemy-r28-unreal-clips.md)
+- r28 소형 적 동작: `python automate/small_enemy_motion.py rig|clips --revision rNN|preview|check`가 14본 강체 리그·다리 IK 클립 요청을 만들고(역할별 걷기는 `automate/small_enemy_walk_types.json`, 사망 유형은 `automate/small_enemy_death_types.json`. 굽기 때 `walk_types.json`·`death_types.json` 대응표도 쓴다) `unreal-units`로 실행한다. `runtime_mesh_export` 뒤 `small_enemy_pose_bake.py --gltf 출력 --output data/runtime/enemy_mesh/small_r28/pose_table.npz`가 게임 포즈 표를 굽고, `small_enemy_pose_review.py --table 표 --output 폴더 --compare`가 게임 렌더러로 검수 시트·GIF를 만든다. `--target small_v2`(동작·굽기)는 텍스처 부품 하체(`data/runtime/enemy_mesh/small_v2/lower.npz`)의 골격으로 같은 클립을 만들고 Unreal 에셋은 `FreshRigEnemySmallV2`·`EnemySmallV2`에 따로 둔다. 리그 입력 FBX는 하체 부품(Body·<다리>_Hip/Thigh/Shin)과 r28 돌격 상체를 루트 아래에 둔 블렌드에서 `model_source.py export_geometry`로 만든다. 검수 도구는 `--part-mesh 폴더 --lighting 조명`으로 텍스처 하체를 그린다.
 - 게임용 메시 후보는 `npm.cmd install --prefix automate/workspace/runtime_mesh_tool --no-save --ignore-scripts meshoptimizer@1.1.1` 후 `python automate/run.py player-mesh-optimize 원본/ 새후보/ --ratio 0.12 --error-m 0.018 --texture-size 256`으로 만든다. `--texture-size 512`도 지원한다. 재질·분리 형상을 구분하고 관절 경계를 보호하며, 남은 정점의 위치·UV·노멀·웨이트를 보존한다. 회귀는 별도로 확인한다. [meshoptimizer 공식 문서](https://github.com/zeux/meshoptimizer/blob/master/js/README.md)
 - `player-mesh-metadata 이전설정.json 이전PBR/catalog.json 새게임플레이경로 --asset-base samples/sword_movement`는 전환 때 기존 동작 시간·화면 범위·추적과 환경 조명만 추출한다. 이미지 출력 경로는 생성한 전투 런타임에 포함하지 않는다.
 
 - 독립 파츠 GPU 시험: `part-atlas --catalog 파츠/part_catalog.json --motion combo_02 --output 새후보 --legacy-catalog 기존/catalog.json`으로 패킹하고 `part-gpu-check --catalog 새후보/catalog.json --output 새검사`로 실제 GPU/CPU를 비교한다. `--mode baseline/parts --legacy-atlas 기존/atlas.json --frames 960`은 한 기체를 각각 계측한다. [시험 실행·범위·한계](../docs/unit-tests/independent_part_composition.md)를 따른다.
 
-- 독립 파츠 모션: `unreal-part-render`로 색상·에너지·양방향 벡터·깊이를 출력하고, `unreal-part-convert`로 MotionPair/깊이를 변환한다. `unreal-part-catalog`는 혼합 FPS 후보를 연결하며 `unreal-part-review`는 동일 시각의 전신 참조와 비교한다. [입력·제약](../docs/ai-asset-pipeline/unreal_pipeline.md#독립-파츠-모션-출력)과 [게임 없는 수치 시연](../samples/unreal_pipeline/independent_parts/README.md)을 따른다. 게임 아틀라스 교체는 별도다.
+- 독립 파츠 모션: `unreal-part-render`로 색상·에너지·양방향 벡터·깊이를 출력하고, `unreal-part-convert`로 MotionPair/깊이를 변환한다. `unreal-part-catalog`는 혼합 FPS 후보를 연결하며 `unreal-part-review`는 동일 시각의 전신 참조와 비교한다. 게임 아틀라스 교체는 별도다.
 
 - 아틀라스 채널 단축: `python automate/run.py atlas-compact prepare --catalog 원본/catalog.json --output 새폴더`, 별도 검증은 `atlas-compact verify --catalog 새폴더/catalog.json`이다. 기본 BC7 아틀라스는 `--manifest 원본/atlas.json`을 사용한다. [형식·제약](../docs/tool-usage/atlas_memory_options.md)과 [독립 시연](../samples/atlas_compact/README.md)을 따른다.
 
 - CPU 방향·추적 패킹: `python automate/run.py part-metadata-cache --catalog 품질/catalog.json --track 추적.json --output 새캐시.zip`을 사용한다. 입력 옵션을 반복해 여러 품질과 추적을 한 파일로 준비한다. [런타임 연결](../docs/tool-usage/atlas_memory_options.md#cpu-방향자세-메타데이터-패킹)과 [독립 시연](../samples/part_metadata_cache/README.md)을 따른다.
 
 - 상·하체 정지 조준 후보: `python automate/run.py unreal-aim-review --request 요청.json`. 기존 자세에서 상체 선행 보간·±45° 초과 시 하체 추종의 표본과 `unreal-animation`용 요청을 준비한다. 준비와 실제 Unreal 생성·분리 렌더를 구분하며 [검토 범위](../docs/unit-tests/upper_lower_aim.md)를 따른다.
-- 상·하체 입력 표: `python automate/run.py unreal-pose-table prepare/run/pack/extend-canvas/merge --request 요청.json`. 원본 자세를 방향 조합별로 평가·분리 출력하며 [입력용 표의 연결 규약](../docs/tool-usage/unreal_runtime_catalog.md)을 따른다.
+- 상·하체 입력 표: `python automate/run.py unreal-pose-table prepare/run/pack/extend-canvas/merge --request 요청.json`. 원본 자세를 방향 조합별로 평가·분리 출력한다.
 
-- Unreal 출력 연결: `unreal-attachments`는 저장된 본 추적의 총구·접지·검날 투영, `unreal-runtime`은 원본 보존형 이동/공격 카탈로그·별칭 조립을 담당한다. [요청·출력·품질별 준비](../docs/tool-usage/unreal_runtime_catalog.md)와 [게임 없는 시연](../samples/unreal_pipeline/runtime_catalog/README.md)을 따른다.
+- Unreal 출력 연결: `unreal-attachments`는 저장된 본 추적의 총구·접지·검날 투영, `unreal-runtime`은 원본 보존형 이동/공격 카탈로그·별칭 조립을 담당한다.
 
 - Audacity 프로젝트: `python automate/run.py sound-project --source 프로젝트.aup3`로 저장된 트랙 정보를 검사한다. `--mapping 트랙별파일명.json --output 새폴더 --headroom 0.5`는 원본 샘플레이트·스테레오·타이밍·트랙 게인을 보존한 WAV를 만든다. 전체에 같은 감쇠만 적용하며 개별 정규화는 하지 않는다. 저장된 float32·트랙당 한 클립·중앙 패닝·빈 실시간 효과/엔벌로프를 지원하고 미지원 편집·미저장 작업은 거절한다. MP3 출력과 게임 bank 수정은 포함하지 않는다.
 
@@ -73,13 +73,13 @@ python automate/run.py mcp -- --help
 
 ## 적·2D 에셋과 비교용 Unreal 프리렌더
 
-이 절의 프리렌더 도구는 적·2D 에셋과 이전 파츠 후보 재현에 사용한다. [플레이어 glTF 연결](../docs/ai-asset-pipeline/unreal_pipeline.md#플레이어-gltf-출력과-연결)
+이 절의 프리렌더 도구는 적·2D 에셋과 이전 파츠 후보 재현에 사용한다.
 
-`unreal-directional --profile 제작JSON --unreal 실행파일 --project 프로젝트`는 기존 AnimSequence와 8방향 카메라를 재사용해 장면 준비·MRQ 출력·`unreal.import` 패킹을 연결한다. `--stage plan/render/pack`으로 분리하며 제작 입력이 바뀌면 새 작업 폴더를 사용한다. `--stage shadows`는 완료한 장면에 같은 포즈·광원의 무그림자 기준과 그림자 패스를 추가하고 `body`·`shadow`를 함께 패킹한다. `scene_template.reuse_meshes`는 출력 ID별 기존 메시 경로를 지정한다. [2D 출력과 부착점 투영](../docs/tool-usage/unreal_runtime_catalog.md)
+`unreal-directional --profile 제작JSON --unreal 실행파일 --project 프로젝트`는 기존 AnimSequence와 8방향 카메라를 재사용해 장면 준비·MRQ 출력·`unreal.import` 패킹을 연결한다. `--stage plan/render/pack`으로 분리하며 제작 입력이 바뀌면 새 작업 폴더를 사용한다. `--stage shadows`는 완료한 장면에 같은 포즈·광원의 무그림자 기준과 그림자 패스를 추가하고 `body`·`shadow`를 함께 패킹한다. `scene_template.reuse_meshes`는 출력 ID별 기존 메시 경로를 지정한다.
 
 `unreal-motion-vectors`는 기존 애니메이션의 정방향·역방향 MRQ 벡터와 고빈도 정답 렌더를 전용 프로세스에서 출력한다. `motion_vector_convert.py`는 Blender의 이미지 디코더로 이를 Pico2D 보간 입력으로 변환한다. 입력 형식은 [프레임 보간 규약](../docs/unit-tests/frame_interpolation.md)을 따른다. 원본 애니메이션 키는 수정하지 않는다.
 
-`python automate/run.py unreal-render --unreal 실행파일 --project 프로젝트 --request 요청.json`이 별도 Unreal 프로세스에서 MRQ 렌더 완료를 기다린다. `--demo`는 게임 에셋 없는 최소 도형 시연이다. 출력은 PNG+JSON이며 `asset`의 `unreal.import`로 기존 파츠 묶음으로 패킹한다. [인계 규약](../docs/ai-asset-pipeline/unreal_pipeline.md)과 [시연](../samples/unreal_pipeline/README.md)을 따른다. 이미지 패킹 의존성은 `requirements-image.txt`와 `runtime/image/python/`에서 관리한다.
+`python automate/run.py unreal-render --unreal 실행파일 --project 프로젝트 --request 요청.json`이 별도 Unreal 프로세스에서 MRQ 렌더 완료를 기다린다. `--demo`는 게임 에셋 없는 최소 도형 시연이다. 출력은 PNG+JSON이며 `asset`의 `unreal.import`로 기존 파츠 묶음으로 패킹한다. 이미지 패킹 의존성은 `requirements-image.txt`와 `runtime/image/python/`에서 관리한다.
 
 여러 장면은 루트 요청의 `requests` 배열에 기존 렌더 요청을 1~32개 넣어 같은 MRQ 큐에서 출력한다. 루트 `output`은 일괄 완료 보고 경로이며, 개별 `output`은 서로 다른 새 경로를 사용한다. 각 결과의 manifest·완료 기록을 보존하고 루트에도 요약을 남긴다. 실패·시간 초과 뒤에는 개별 출력과 보고부터 확인하며 완료된 출력을 다시 실행하지 않는다. 장면 제작은 기존 `unreal-units`의 `scenes` 배열을 재사용한다.
 
@@ -87,7 +87,7 @@ python automate/run.py mcp -- --help
 
 `python automate/run.py unreal-units --unreal 실행파일 --project 프로젝트 --request 분리요청.json`은 기존 Unreal 골격을 유지한 단위별 메시·공유 포즈·카메라·중성 수신면·비교 장면을 만든다. 부품 ID가 빠지거나 중복되면 실패한다. 요청과 보고는 `automate/workspace/`에 보존하고 원본 프로젝트를 덮어쓰지 않는 새 에셋 경로를 사용한다.
 
-`unreal-render`의 `shadow` 요청은 수신면의 그림자 유무를 2회 렌더한 뒤 `unreal/shadow_pass.py`로 검정 RGBA 그림자를 만든다. 별도 `shadow` 파츠로 순서 맨 아래에 넣으며 수신면은 인계에서 제외한다. `manifest.json`은 후처리 완료 시점에만 생성한다. [입력 필드와 제약](../docs/ai-asset-pipeline/unreal_pipeline.md), [독립 그림자 시연](../samples/unreal_pipeline/README.md)을 따른다.
+`unreal-render`의 `shadow` 요청은 수신면의 그림자 유무를 2회 렌더한 뒤 `unreal/shadow_pass.py`로 검정 RGBA 그림자를 만든다. 별도 `shadow` 파츠로 순서 맨 아래에 넣으며 수신면은 인계에서 제외한다. `manifest.json`은 후처리 완료 시점에만 생성한다.
 
 현재 메카의 보존 요청은 로컬 `workspace/render_units_20261111/prepare_v5.json`과 `render_v5.json`이다. 같은 요청의 에셋·결과 경로는 이미 존재하므로 재실행할 때 새 경로를 사용한다. `verify_parts.py`는 원본 해시·실루엣·손목 전달·검정 그림자·재합성과 통짜 렌더 차이를 기록한다. GUI 조작은 포함하지 않는다.
 
@@ -101,17 +101,17 @@ python automate/run.py mcp -- --help
 
 `unreal-animation`은 `operation=animation_clip` 요청으로 기존 Unreal Skeleton의 새 AnimSequence를 작성한다. `poses`의 프레임·로컬 회전/이동과 `attachments`의 본 추종 파지를 사용하며 이전 키를 읽지 않는다. 생성은 12fps, 기본 30fps 압축 길이와 호환되는 2~12 짝수 프레임이다. 반복 동작은 같은 끝점 키를 포함하고 출력에서는 중복 끝점을 제외한다. 저장 결과 검사는 `frame/fps` 초 단위로 조회한다. `inspect_only=true`는 새 에셋 작성 없이 기존 결과를 읽는다.
 
-`unreal-plan --request 목표.json`은 기준 포즈·본 위치·두 관절 말단/굽힘 면 목표를 공통 `animation_clip` 요청으로 변환한다. 본 길이를 유지하며 도달 범위 밖의 목표는 거절한다. 출력은 새 `automate/workspace/` 경로를 사용한다. 게임/Unreal 없이 계산 경로를 확인하는 [수치 샘플](../samples/unreal_pipeline/pose_targets/README.md)을 제공한다. 실제 관절 외관 검수는 Unreal에서 별도로 수행한다.
+`unreal-plan --request 목표.json`은 기준 포즈·본 위치·두 관절 말단/굽힘 면 목표를 공통 `animation_clip` 요청으로 변환한다. 본 길이를 유지하며 도달 범위 밖의 목표는 거절한다. 출력은 새 `automate/workspace/` 경로를 사용한다. 실제 관절 외관 검수는 Unreal에서 별도로 수행한다.
 
 말단 이름 뒤의 `_rotation_deg`는 component 기준 회전 `[pitch,yaw,roll]`이다. `_contact_cm`과 `_contact_local_cm`을 연속 목표에 동일하게 지정하면 해당 점을 고정한 채 말단을 회전시킨다. 발끝 피봇과 뒤꿈치 들기에 사용하며 골격에 IK 노드를 추가하지 않는다. `tracking.extra_bones`는 지지발·몸통 등 추가 본의 평가 좌표를 함께 기록한다.
 
 `unreal-review --request 검토.json`은 파츠 재합성·통짜 실루엣 비교·Energy Mask 소유 영역 검사와 고정 배율/피봇 GIF·전체 프레임 시트를 만든다. 요청에는 `views`별 Idle 합성 폴더·콤보 `directory`/`tracking` 목록·`pivot_top_left_px`, 공통 `scale`·`canvas`·`anchor`·`fps`·`idle_frames`, `font`·`contact_crop`·`output`을 지정한다. 검 오버레이는 `cutting_edge_root/tip` 투영 좌표를 사용한다. 결과 검사는 화면 조작·외관 승인을 대신하지 않는다.
 
-선택 `contact_response`는 Unreal 실제 메시 접촉 시에만 강체 말단 패널을 분리한다. 비접촉 추가 변환은 0이며 준정적 보정 결과를 AnimSequence에 저장한다. `operation=contact_test/contact_geometry`는 기본 도형 검사와 실제 삼각분할 내보내기다. [설정·한계](../docs/tool-usage/unreal_animation_editing.md#메시-접촉-제어), [에셋 없는 시연](../samples/unreal_pipeline/contact_response/README.md)을 따른다.
+선택 `contact_response`는 Unreal 실제 메시 접촉 시에만 강체 말단 패널을 분리한다. 비접촉 추가 변환은 0이며 준정적 보정 결과를 AnimSequence에 저장한다. `operation=contact_test/contact_geometry`는 기본 도형 검사와 실제 삼각분할 내보내기다.
 
 `attachments[].local_rotation_quat`은 손 기준 파지 회전 `xyzw`를 유지한다. 연계 클립마다 같은 로컬 변환을 사용한다. 선택 `tracking`은 저장된 AnimSequence를 초 단위로 다시 평가해 검 본의 위치·회전·날 양끝을 기록한다. `bone`, `sample_hz`, 새 `Tools/unreal_pipeline/workspace/`의 `output`을 지정한다. 양끝은 `points_local_cm`으로 전달하거나 `blade_mesh`·`blade_axis_bind`로 실제 메시 정점에서 추출한다. 카메라별 좌표는 선택 `cameras`를 사용한다. 좌표계는 메카 component cm이며 게임 월드 좌표와 구분한다. `visual_phase_candidates`는 검토용 구간이고 확정 타격 판정이 아니다.
 
-`model_source.py`의 `inspect_surface`와 `surface_source.py`는 Blender 백그라운드에서 원본 해시를 고정해 표면을 조사/베이크한다. `unreal-surface`의 `operation=surface_import`는 이관 후보의 `surface.json`을 읽어 새 Unreal 재질·텍스처·형상·동일 Skeleton의 출력 메시를 만든다. 완료·실패 보고와 실제 재로딩/렌더 확인을 구분한다. 기본 형상 FBX의 재질 생성 기록만으로 표면 이관 완료를 주장하지 않는다. [표면·조명 인계 규약](../docs/ai-asset-pipeline/unreal_pipeline.md)을 따른다.
+`model_source.py`의 `inspect_surface`와 `surface_source.py`는 Blender 백그라운드에서 원본 해시를 고정해 표면을 조사/베이크한다. `unreal-surface`의 `operation=surface_import`는 이관 후보의 `surface.json`을 읽어 새 Unreal 재질·텍스처·형상·동일 Skeleton의 출력 메시를 만든다. 완료·실패 보고와 실제 재로딩/렌더 확인을 구분한다. 기본 형상 FBX의 재질 생성 기록만으로 표면 이관 완료를 주장하지 않는다.
 
 ## 밸런스 반영
 

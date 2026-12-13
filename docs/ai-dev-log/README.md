@@ -539,8 +539,6 @@
 
 - [2026-11-12 UI 피격·고정 흡수 경로·GPU Instancing](2026-11-12-ui-hit-feedback-instancing.md): 축소 블러 세로 오차·HP 진동 상한·좌우 각 6개 경로·필압 Trail·오브/리본 Instancing
 
-- [2026-11-12 Unreal 모션 벡터·검 콤보 보간](2026-11-12-frame-interpolation-unreal-combo.md): 1~4타·SmoothStep·잔상 방향/강도/노출·A/B 전환·클립 캐시·OpenGL 16개 검사
-
 - [2026-11-12 검격 수정 후보의 게임 8방향 연결](2026-11-12-sword-combo-eight-direction-connect.md): 8방향 32클립·208프레임·RGBA 패킹 대조·SDL 자동 입력·OpenGL 캡처
 
 - [2026-11-12 검 콤보 중앙 찌르기·낮은 자세·슬라이딩·후방 베기](2026-11-12-sword-combo-thrust-slide-rear.md): 중앙 찌르기·반대 손 연동·낮은 자세·접지 슬라이딩·4타 후방 궤적 후보와 팔 접힘 보정
@@ -613,8 +611,6 @@
 
 - [2026-11-11 UI v2 꼭짓점 테두리·적 3기·R 획득](2026-11-11-ui-v2-corners-targeting.md): 곡선/3px/필터·대화창 가림·무기 평면화·거리/각도/이력·자동 88개/8개 렌더·직접 조작/외관 승인 대기
 
-- [2026-11-11 Unreal 검 Idle·표면 정보 인계](2026-11-11-unreal-sword-idle-surface.md): 새 1초 Idle·원본 이미지 116개/PBR·에너지 마스크 보존·조명 위치 변환·12프레임/자동 13개·GUI/품질 승인 대기
-
 - [2026-11-11 UI v2 선택적 축소·정보 정렬](2026-11-11-ui-v2-compact-labels.md): HP 패딩 제거·세 패널 픽셀 유지·일반 HUD 0.81·아이콘 확대·문자 정렬·자동 71개/11개 렌더
 
 - [2026-11-11 UI v2 바 접합·외곽 정렬](2026-11-11-ui-v2-edge-alignment.md): 카운터 우측 이동·HP/에너지 공통 변·레벨 사선 접합·록온 끝 정렬·무장 L자 제거·자동 71개/11개 렌더
@@ -627,8 +623,6 @@
 
 - [2026-11-11 UI v2 사선 스타일·피드백](2026-11-11-ui-v2-style-feedback.md): 에너지/레벨 연결·카운터 원근·마름모/HP/록온 교정·HUD 90%·자동 67개/8개 렌더·외관 확인 대기
 
-- [2026-11-11 Unreal 출력 단위·지면 그림자](2026-11-11-unreal-render-units-shadow.md): 417부품→8단위+RGBA 그림자·기존 툴 패킹/재출력·9개 자동 검사·경계 1픽셀 차이/GUI 사용자 확인 구분
-
 - [2026-11-11 전투 템포·탄약 회복](2026-11-11-combat-tempo-ammo-recovery.md): 이동·적·대시·검 조정·마지막 발사 1초 뒤 지수 회복·기존 재장전 대체·전투 자동 36개·직접 조작 미수행
 
 - [2026-11-11 UI Unit Test v2](2026-11-11-ui-unit-test-v2.md): 사용자 도안·하단 에너지/필살기 흡수 Trail·독립 v2·표적 획득 개편 합의·자동/이미지/조작 검증 구분
@@ -637,15 +631,7 @@
 
 - [2026-11-10 전투 프로토타입 구조 검토](2026-11-10-combat-prototype-structure.md): 전투 프로토타입 우선·구현 전 구조 검토·적 한 기 최소 범위·일반 적 경고 표시 제외·코드 미작성
 
-현재 제작 기준은 [Unreal 제작·반환 명세](../ai-asset-pipeline/unreal_pipeline.md)와 [전체 동작 재생 검수](../ai-asset-pipeline/animation_workflow.md)를 따른다. 아래 날짜별 기록의 도구 선택·미확정 표현·AI 검사 결과는 당시 상태이며 현재 승인이나 실행 방법을 대신하지 않는다.
-
-- [2026-11-10 제작 문서 최신화·Unreal 리깅 전환·검수 단순화](2026-11-10-unreal-pipeline-document-refresh.md): 제거/최신화 목록·행동 전 보고·잘못된 팔 자세 판정 제보·기존 골격 지원/신규 리그 반환 과제
-
-- [2026-11-10 Unreal 41개 애니메이션 재제작](2026-11-10-unreal-animation-41-rebuild.md): 교환 무기 제어·에디터 재시작·Skeleton 저장·41클립 blend 반환·수치 검사·품질 승인 구분
-
-- [2026-11-10 Unreal 스킨 추종 수정](2026-11-10-unreal-skin-follow-fix.md): Chest 회전 제보·본/가중치 이름 불일치 수정·실제 Unreal 스킨 검증·기존 키 보존·사용자 재조작 확인
-
-- [2026-11-10 Unreal 애니메이션 제작안 검토](2026-11-10-unreal-animation-review.md): 기존 흐름 보류·실제 Unreal MCP 포팅/FK 키·사용자 28도 수정·별도 blend 반환과 재로딩 확인
+아래 날짜별 기록의 도구 선택·미확정 표현·AI 검사 결과는 당시 상태이며 현재 승인이나 실행 방법을 대신하지 않는다.
 
 - [2026-11-10 Pose Tool 선택 파일명 유지](2026-11-10-pose-tool-file-names.md): 고정 작업본 이름 수정·선택 파일명 유지·원본 보존·두 파일 저장/재로딩 확인
 
@@ -797,7 +783,6 @@ Ferrial Drive 프로젝트 대화에서 나온 결정과 작업 흐름을 요약
 - [2026-11-05 역할별 폰트·HUD 숫자 수정본](2026-11-05-role-fonts-square-hud-digits.md): 탄약 가물치·무기 Paperlogy Bold·메뉴 SUITE Bold·개별 피해/전투 HUD 텍스트에 Ferrial HUD Square 확장·UI 검사 50개·SDL 렌더 확인
 - [2026-11-05 전투 에셋 분류·맵 구역 출력·바닥 판정](2026-11-05-prerender-asset-types-map-chunks.md): 엔티티 8방향·시트 도구 확장·바닥/배경 구역 합치기·파괴물 그림자 제거·높이맵 검토 보류
 - [2026-11-05 선택형 스왑·스킬·Overdrive 및 에셋 우선 전환](2026-11-05-combat-actions-energy-asset-priority.md): 준비 단계 액션 선택·스킬별 비용 추후 밸런싱·추가 OD 충전 보존·종료 시 에너지 초기화·UI 작업 보류
-- [2026-11-04 Blender 시트·맵 도구 계획](2026-11-04-blender-sprite-map-tool-plan.md): UI 이후 착수·AI 모델 제작·사용자 리깅/애니메이션 감독·3/4 프리렌더 출력
 - [2026-11-04 개별 피해 숫자 간격·크기](2026-11-04-damage-popup-spacing-size.md): 주변 빈자리 배치·완성 크기 예약·자릿수 배율·UI 검사 50개
 - [2026-11-04 도구·HUD 커밋 정리](2026-11-04-tools-commit-checkpoint.md): 세 기능 묶음·전체 검사 118개·로컬 자료 제외·별도 기획 문단 보존
 - [2026-11-04 누락 위치 이동·태그 강조](2026-11-04-log-gap-navigation.md): 누락 클릭 스크롤·선택 강조·중복 설명 제거·Codex 근거 작성 기준
@@ -955,7 +940,6 @@ Ferrial Drive 프로젝트 대화에서 나온 결정과 작업 흐름을 요약
 - [소형 적 r28 3D 본편 연결](2026-12-06-small-enemy-3d-integration.md) — 훈련·Combat Test 소형을 3D 인스턴스 메시로, 크기 1.6배·판정 반영, 동작은 절차 초안, 직접 플레이·성능 확인 전.
 - [훈련 장면 직접 조작 벤치마크와 NumPy 시작 메모리](2026-12-05-training-benchmark-scene.md) — 튜토리얼 플레이에 벤치 체크박스, 본편 import의 약 3 GiB 커밋 원인 수정, 직접 조작 보고서 전, 미커밋.
 - [조작 데모 팝업 등장·퇴장과 전 단계 영상 수업](2026-12-06-lesson-popup-motion.md) — 큰 팝업·연습 카드 등장·퇴장(B안), 이동·근접·가드·카운터·Assault·Overdrive 수업·영상 추가, `key_prompt` 제거, 직접 플레이·SCENE 05 실제 진행 전.
-- [소형 적 r28 Unreal 리그·동작과 사망 유형 포즈 표](2026-12-06-small-enemy-r28-unreal-clips.md) — 14본 강체 리그·다리 IK 레시피·클립 11개(사망 4종은 JSON 정의) → glTF → `pose_table.npz`·`death_types.json`, 근접·사망 사용자 OK, 게임 속도 대비 보폭 불일치 보고, 본편 재생 미검증.
 - [data/ 폴더 정리와 대사 스크립트 위치](2026-12-06-data-folder-cleanup.md) — `candidates` 7개 삭제(약 3.1GB)·`tutorial_demos`·`references` 이동, 대사 JSON을 `game/scenes/`로, 샘플의 cc0 참조 제거, `99_Archives` 근거 오적용 철회, `data/README` 갱신
 - [ADV 배경의 형상 원형을 3D 에셋 배치로 결정](2026-12-06-adv-background-form-source.md) — 배경도 AI가 형상을 지어내 판수만 늘었다는 사용자 판단, 3D 에셋 배치·AI는 배치·조명·선·칠만(사용자 확정), 새 배경부터 적용, 건물류는 무료 공개 에셋을 찾아 가공(Meshy 생성 결정을 같은 날 대체), 첫 시험 에셋은 Quaternius Downtown City MegaKit 무료판(CC0, 사용자 선택·Kenney는 분위기 불일치), SCENE 01 툰·선 처리 시험과 낱개 모듈 조립 시험까지(JSON 배치로 4층+맨사드 한 채, 귀돌·비례 해소·이음선은 T자 이음 용접으로 해결), 사용자 지적 “모듈끼리 부자연스럽게 섞임” → 제작자 완성 건물의 구성(기단·코니스 띠·관통 벽기둥)을 따른 배치로 재조립(사용자 “풀렸어”), 변형 둘과 네 채 거리 시험까지, 사용자 지적으로 방위각 미적용 결함(쿼터니언 회전) 발견·수정, 맨사드와 평지붕이 섞여 안 어울린다는 지적에 사용자가 맨사드 통일 선택, 두 번째 계열(금속 1층·아치 창·모서리 기둥) 추가해 두 계열 교대 거리 렌더(사용자 “실험은 괜찮은 듯”), 절차서 `adv_background_module_assembly.md` 작성·배경 적용 전.
 - [훈련 데모 리뷰와 SCENE 04 진행 수정 세 건](2026-12-06-training-flow-fixes.md) — 근접 단계 사격 핀잔 삭제, Break 순간 조작 유지(`live` 대사)·Assault 수업을 Break 전으로, 드론 보호와 조기 공격 반응. 직접 플레이·대사 문안 승인 전.

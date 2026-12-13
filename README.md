@@ -16,7 +16,7 @@ JRPG식 3/4 Top-Down 화면과 사전 렌더링한 2D 에셋을 사용한다.
 
 본편 연결과 완성은 구분한다. 훈련·평가의 사람 직접 플레이, 난이도, 프레임 시간, 외관 승인의 확인 범위는 각 명세를 따른다. 로제의 Live2D 스탠딩·통신창은 로컬 시험 모델로 연결했으며 모델이 없는 환경에서는 대사만 표시한다. 타이틀·ADV에서 교전으로 들어갈 때는 별도 스레드가 그리는 [교전 로딩화면](docs/unit-tests/loading_boot.md)을 표시한다.
 
-3D 에셋은 **Blender 모델링 → 리그 없는 형상 인계 → Unreal 새 리깅·애니메이션 → 전체 재생 검수** 순서로 제작한다. 플레이어는 glTF 스킨 메시·동작과 전투 메타데이터를 Pico2D/OpenGL에서 직접 사용하며, 동작 전환 블렌드와 가속·부스트·사격 반응은 [런타임 자세 보정](docs/ai-asset-pipeline/basic_weapon_animations.md#런타임-자세-보정)이 더한다. 적과 2D 에셋은 Unreal의 프리렌더 파츠를 아틀라스로 패킹해 재생한다. [제작·인계 규약](docs/ai-asset-pipeline/unreal_pipeline.md)
+3D 에셋은 **Blender 모델링 → 리그 없는 형상 인계 → Unreal 새 리깅·애니메이션 → 전체 재생 검수** 순서로 제작한다. 플레이어는 glTF 스킨 메시·동작과 전투 메타데이터를 Pico2D/OpenGL에서 직접 사용하며, 동작 전환 블렌드와 가속·부스트·사격 반응은 런타임 자세 보정이 더한다. 적과 2D 에셋은 Unreal의 프리렌더 파츠를 아틀라스로 패킹해 재생한다.
 
 맵 훈련만 플레이하려면 `tests/tutorial_training_test.py`를 실행한다. 이동·UI 훈련장은 `tests/sword_movement_test.py`에서 이동·검 공격·표적 명중과 UI v2를 함께 확인한다. 게임 에셋 없는 공개 도형 시연은 `--demo`로 실행한다. [현재 범위와 조작](docs/unit-tests/ui_unit_test.md)을 따른다.
 
@@ -33,10 +33,7 @@ JRPG식 3/4 Top-Down 화면과 사전 렌더링한 2D 에셋을 사용한다.
 - [선택적 성능 계측](docs/tool-usage/performance_timing.md): 게임·테스트 공통 시간/호출 수 수집·반복 측정·JSON 로그
 - [문서 목록](docs/README.md): 제작 도구와 데이터 준비 문서
 - [데이터 배치](data/README.md): 제작 원본·실행 데이터·참고 자료·보관 기록의 경로
-- [이미지 제작 파이프라인](docs/ai-asset-pipeline/image_pipeline.md): 캐릭터 일러스트용 JANIMA 레퍼런스 생성 → GPT 디테일 보정
-- [상세 기획서 PPT](docs/presentation/기획서.pptx): 기존 29쪽 초안. 이후 결정은 PRE-PRD를 따른다.
 - [3차 발표 HTML](docs/presentation/Ferrial_Drive_3rd_Presentation.html): [발표 서버](Tools/presentation_server/README.md)로 여는 발표 페이지와 [대본](docs/presentation/Ferrial_Drive_3rd_Script.md)
-- [발표자료 PPT](docs/presentation/발표자료.pptx): AI 콘셉트 이미지를 제외한 기존 10쪽 공개본
 
 ## 저장소 구성
 
@@ -108,9 +105,6 @@ python Tools/unit_test_runner/run.py
 툴마다 게임과 독립된 최소 시연 데이터를 제공한다. 실행기·UI·모델링·에셋 렌더와 Unreal 교환의 샘플은 [시연 데이터 기준](docs/tool-usage/tool_demo_data.md)을 따른다. 샘플 존재, 일부 자동 확인, 실제 창 조작과 전체 제작 경로 완료를 구분한다. 신규 Unreal 리그에서 기존 출력까지의 독립 시연은 미검증이다.
 
 - [표정 스튜디오](docs/tool-usage/portrait_editor.md)
-- [Blender 모델링·기존 출력](docs/ai-asset-pipeline/blender_pipeline.md)
-- [Unreal 제작과 게임용 메시·아틀라스 인계](docs/ai-asset-pipeline/unreal_pipeline.md)
-- [Unreal 동작 검토](Tools/unreal_pipeline/README.md)
 
 ## Git 관리 범위
 
